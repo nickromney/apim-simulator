@@ -178,7 +178,9 @@ The lookup policy (inbound):
   subscription, so one team never gets another team's cached answer.
 
 The store policy (outbound) saves the vector and a `200` response for
-`duration` seconds.
+`duration` seconds. Add `cache-response="true"` to save the response whatever
+its status. Each policy can be used once in a policy section; a second one
+returns 500.
 
 `embeddings-backend-auth="system-assigned"` is required, as in Azure. When the
 backend has no credentials of its own, the gateway sends its managed identity

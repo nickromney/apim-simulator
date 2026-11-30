@@ -18,12 +18,10 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.config import GatewayConfig, load_config
 from app.main import create_app
-from app.policy import parse_policies_xml
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "policy-fragments"
 ALPHA = {"Ocp-Apim-Subscription-Key": "team-alpha-key"}
@@ -557,33 +555,14 @@ def test_an_unknown_embeddings_backend_fails_to_load(tmp_path: Path, monkeypatch
 
 
 @pytest.mark.contract("POLICY-CORE-FRAGMENTS", "POLICY-LLM-SEMANTIC-CACHE")
-def test_a_second_lookup_include_in_one_section_is_accepted_by_the_simulator(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Microsoft documents llm-semantic-cache-lookup as usable once per policy section, so Azure
-    # would refuse this. The simulator's singleton list does not include it: it loads and serves.
-    # A miss embeds the prompt once per include; a hit returns at the first include.
+def test_a_second_lookup_include_in_one_section_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Microsoft: llm-semantic-cache-lookup "can only be used once in a policy section".
     twice = f"<base />{PII}{SAFETY}{LOOKUP}{LOOKUP}"
     services = _Services()
     with _client(_config(tmp_path, monkeypatch, edit=_with_api("twice", inbound=twice)), services) as client:
-        first = _ask(client, "time off policy", api="twice")
-        second = _ask(client, "time off policy", api="twice")
+        response = _ask(client, "time off policy", api="twice")
 
-    assert (first.status_code, second.status_code) == (200, 200)
-    assert second.headers["x-apim-semantic-cache"] == "hit"
-    assert len(services.embeddings) == 3
-    assert services.model_calls == 1
-
-
-@pytest.mark.contract("POLICY-CORE-FRAGMENTS", "POLICY-LLM-SEMANTIC-CACHE")
-def test_the_store_policy_has_no_cache_response_attribute_in_the_simulator() -> None:
-    # Microsoft's store reference lists cache-response; the simulator rejects it, so the
-    # fragment omits it and relies on the documented default of caching only 200 responses.
-    xml = (
-        "<policies><inbound /><backend /><outbound>"
-        '<llm-semantic-cache-store duration="60" cache-response="true" />'
-        "</outbound><on-error /></policies>"
-    )
-    with pytest.raises(HTTPException) as error:
-        parse_policies_xml(xml)
-    assert "cache-response" in str(error.value.detail)
+    assert response.status_code == 500
+    assert "llm-semantic-cache-lookup can be used only once per section" in response.text
+    assert services.model_calls == 0
+    assert services.embeddings == []

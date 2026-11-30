@@ -138,6 +138,7 @@ class LlmSemanticCacheLookup(PolicyNode):
 @dataclass(frozen=True)
 class LlmSemanticCacheStore(PolicyNode):
     duration: str
+    cache_response: str | None = None
 
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
         if runtime is None:
@@ -145,7 +146,8 @@ class LlmSemanticCacheStore(PolicyNode):
         context = req.variables.get(CONTEXT_VARIABLE)
         if not isinstance(context, SemanticCacheContext):
             return None
-        if req.response_status_code != 200:
+        # Learn: cache-response true caches the current response; omitted, only 200 OK is cached.
+        if req.response_status_code != 200 and not _policy_bool(self.cache_response, req, runtime):
             _record_step(runtime, "llm-semantic-cache-store", {"status": "skipped", "reason": "not-200"})
             return None
         if not req.response_body:
@@ -165,7 +167,7 @@ class LlmSemanticCacheStore(PolicyNode):
             SemanticCacheEntry(
                 expires_at=now + ttl,
                 vector=context.vector,
-                status_code=200,
+                status_code=req.response_status_code,
                 headers=headers,
                 body=req.response_body,
                 media_type=req.response_media_type,
@@ -336,13 +338,13 @@ def _parse_lookup(element: Element) -> LlmSemanticCacheLookup:
 
 
 def _parse_store(element: Element) -> LlmSemanticCacheStore:
-    _reject_unknown_attributes(element, {"id", "duration"}, element.tag)
+    _reject_unknown_attributes(element, {"id", "duration", "cache-response"}, element.tag)
     duration = (element.attrib.get("duration") or "").strip()
     if not duration:
         raise ValueError(f"{element.tag} requires duration")
     if len(element):
         raise ValueError(f"{element.tag} takes no child elements")
-    return LlmSemanticCacheStore(duration=duration)
+    return LlmSemanticCacheStore(duration=duration, cache_response=element.attrib.get("cache-response"))
 
 
 def parse_semantic_cache_policy(element: Element) -> PolicyNode | None:

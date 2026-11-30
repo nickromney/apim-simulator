@@ -37,9 +37,10 @@ def _chat(*user: str, system: str | None = None) -> dict:
 
 
 class _Backends:
-    def __init__(self) -> None:
+    def __init__(self, model_status: int = 200) -> None:
         self.embeddings: list[httpx.Request] = []
         self.model_calls = 0
+        self.model_status = model_status
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "embeddings.test":
@@ -47,10 +48,14 @@ class _Backends:
             text = json.loads(request.content)["input"]
             return httpx.Response(200, json={"data": [{"embedding": _vector(text), "index": 0}]})
         self.model_calls += 1
-        return httpx.Response(200, json={"choices": [{"message": {"content": f"answer {self.model_calls}"}}]})
+        return httpx.Response(
+            self.model_status, json={"choices": [{"message": {"content": f"answer {self.model_calls}"}}]}
+        )
 
 
-def _gateway(backends: _Backends, *, lookup: str = LOOKUP, embeddings_backend: dict | None = None) -> TestClient:
+def _gateway(
+    backends: _Backends, *, lookup: str = LOOKUP, store: str = STORE, embeddings_backend: dict | None = None
+) -> TestClient:
     config = GatewayConfig.model_validate(
         {
             "allow_anonymous": True,
@@ -65,7 +70,7 @@ def _gateway(backends: _Backends, *, lookup: str = LOOKUP, embeddings_backend: d
                     "path": "chat",
                     "upstream_base_url": "http://model.test",
                     "policies_xml": f"<policies><inbound>{lookup}</inbound><backend><forward-request /></backend>"
-                    f"<outbound>{STORE}</outbound><on-error /></policies>",
+                    f"<outbound>{store}</outbound><on-error /></policies>",
                     "operations": {"c": {"name": "c", "method": "POST", "url_template": "/c"}},
                 }
             },
@@ -149,3 +154,59 @@ def test_azure_openai_aliases_parse_and_invalid_attributes_are_rejected() -> Non
     ):
         with pytest.raises(HTTPException):
             parse_policies_xml(f"<policies><inbound>{bad}</inbound><backend /><outbound /><on-error /></policies>")
+
+
+@pytest.mark.contract("POLICY-LLM-SEMANTIC-CACHE")
+@pytest.mark.parametrize(
+    ("lookup", "store", "policy"),
+    [
+        (LOOKUP + LOOKUP, STORE, "llm-semantic-cache-lookup"),
+        (LOOKUP, STORE + STORE, "llm-semantic-cache-store"),
+        (LOOKUP + LOOKUP.replace("llm-", "azure-openai-"), STORE, "llm-semantic-cache-lookup"),
+        (LOOKUP, STORE + STORE.replace("llm-", "azure-openai-"), "llm-semantic-cache-store"),
+    ],
+)
+def test_lookup_and_store_are_refused_twice_in_one_section(lookup: str, store: str, policy: str) -> None:
+    # Microsoft: "This policy can only be used once in a policy section." for both policies.
+    backends = _Backends()
+    with _gateway(backends, lookup=lookup, store=store) as client:
+        response = client.post("/chat/c", json=_chat("what is the time off policy"))
+
+    assert response.status_code == 500
+    assert f"{policy} can be used only once per section" in response.text
+    assert backends.model_calls == 0
+
+
+@pytest.mark.contract("POLICY-LLM-SEMANTIC-CACHE")
+@pytest.mark.parametrize(
+    ("attribute", "stored"),
+    [
+        ("", False),
+        (' cache-response="false"', False),
+        (' cache-response="true"', True),
+        (' cache-response="@(context.Response.StatusCode == 503)"', True),
+        (' cache-response="@(context.Response.StatusCode == 200)"', False),
+    ],
+)
+def test_cache_response_decides_whether_a_non_200_answer_is_stored(attribute: str, stored: bool) -> None:
+    # Microsoft: "Set to true to cache the current HTTP response. If the attribute is omitted,
+    # only HTTP responses with the status code 200 OK are cached. Policy expressions are allowed."
+    backends = _Backends(model_status=503)
+    with _gateway(backends, store=f'<llm-semantic-cache-store duration="120"{attribute} />') as client:
+        first = client.post("/chat/c", json=_chat("what is the time off policy"))
+        second = client.post("/chat/c", json=_chat("what is the time off policy"))
+
+    assert (first.status_code, second.status_code) == (503, 503)
+    assert backends.model_calls == (1 if stored else 2)
+    assert (second.headers.get("x-apim-semantic-cache") == "hit") is stored
+    assert (second.json() == first.json()) is stored
+
+
+@pytest.mark.contract("POLICY-LLM-SEMANTIC-CACHE")
+def test_cache_response_true_still_stores_a_200_answer() -> None:
+    backends = _Backends()
+    with _gateway(backends, store='<llm-semantic-cache-store duration="120" cache-response="true" />') as client:
+        client.post("/chat/c", json=_chat("what is the time off policy"))
+        second = client.post("/chat/c", json=_chat("what is the time off policy"))
+
+    assert (second.status_code, second.headers["x-apim-semantic-cache"], backends.model_calls) == (200, "hit", 1)

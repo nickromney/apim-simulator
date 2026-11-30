@@ -422,14 +422,16 @@ Leave the files in the directory without their named values and the gateway
 refuses to load them, with `unknown named value referenced by policy:
 core-semantic-cache-...`.
 
-Where the simulator differs from what Microsoft documents:
+Limits to plan for:
 
-- Microsoft documents `llm-semantic-cache-lookup` as usable once per policy
-  section. The simulator accepts two `core-semantic-cache-lookup` includes in
-  one section, so Azure may refuse a policy that the simulator runs.
-- The store reference lists a `cache-response` attribute. The simulator rejects
-  it, so the fragment leaves it out. Microsoft documents that without it only
-  200 responses are cached.
+- Include `core-semantic-cache-lookup` once per inbound section and
+  `core-semantic-cache-store` once per outbound section. Microsoft documents
+  both policies as usable once in a policy section, and the simulator answers
+  500 `llm-semantic-cache-lookup can be used only once per section` to a
+  second include.
+- The fragment stores 200 answers only. `llm-semantic-cache-store` also takes
+  `cache-response="true"` to store the current response whatever its status;
+  add it to your own copy of the store fragment if you want that.
 - The simulator keeps the cache in gateway memory. A restart or a configuration
   reload empties it.
 - The simulator does not cache streamed requests. They skip the lookup.

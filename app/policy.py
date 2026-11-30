@@ -6607,6 +6607,9 @@ _SINGLETON_POLICIES = frozenset(
         "cache-lookup",
         "cache-lookup-value",
         "cache-store-value",
+        # Both tag spellings (llm-* and azure-openai-*) parse to these node names.
+        "llm-semantic-cache-lookup",
+        "llm-semantic-cache-store",
     }
 )
 
