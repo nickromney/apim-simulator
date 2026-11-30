@@ -11,7 +11,7 @@ cost. The working prototype is in
 | --- | --- | --- | --- |
 | A. Generic REST provider | A community REST provider pointed at `/apim/management/*` | Not built | You want a one-hour diagnostic, not something to keep |
 | B. ARM facade for `azapi` | Azure-shaped routes, so the real `azapi` provider deploys to the simulator | Spiked, blocked at TLS | The same HCL must run unchanged against Azure and locally |
-| C. Native `apimsim` provider | Go provider on terraform-plugin-framework | Prototype working: 10 resources, acceptance tests pass | You want declarative config of the simulator itself, with drift detection |
+| C. Native `apimsim` provider | Go provider on terraform-plugin-framework | Prototype working: 18 resources, acceptance tests pass | You want declarative config of the simulator itself, with drift detection |
 
 Recommendation: continue with C, and treat the server gaps below as the real
 work. C is already working end to end. B is possible, but each resource type
@@ -82,6 +82,19 @@ Added with the product link and subscription resources (2026-11-27):
   used to save `***` as the key. Subscription GETs return keys in plain text,
   so this only guards clients that mask them themselves.
 
+Added with the platform resources (2026-11-30): version sets, groups,
+users, loggers, diagnostics, schemas, workspaces and workspace gateways.
+
+- **A logger PUT returns what a GET returns.** It returned the stored model,
+  where `resource_id` is the logger's target and `target_resource_id` is
+  missing, so a client could not read its own write back. The contract test
+  now checks that every resource's PUT response equals the GET after it.
+- **The server fills in some values left empty.** A workspace's `gateways`
+  defaults to the managed gateway, a workspace gateway derives a host name,
+  and both derive `display_name` from the ID. The provider makes those lists
+  optional and computed and makes `display_name` required, so a plan never
+  disagrees with what the server stores.
+
 Still open:
 
 - **A simulator started from environment variables alone cannot be
@@ -113,14 +126,15 @@ Tests:
   schema matches its model.
 - `make testacc` starts a simulator and runs the acceptance tests with a real
   `terraform` binary. It covers create, a follow-up plan that must be empty,
-  clearing a field, import of all ten resources, regressions for the two
+  clearing a field, import of every resource, regressions for the two
   fixed gaps, and a product link that survives an update to its API.
 - Both Terraform and OpenTofu planned the example through `dev_overrides`.
 
 Not done yet:
 
-- groups, users, version sets, diagnostics, loggers, schemas and
-  workspaces;
+- nested settings: logger sinks (Application Insights, Event Hubs),
+  diagnostic per-message settings, API-scope diagnostics and workspace
+  policy fragments;
 - data sources;
 - generated docs (`tfplugindocs`);
 - a release pipeline.

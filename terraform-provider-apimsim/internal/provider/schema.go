@@ -1,6 +1,8 @@
 package provider
 
 import (
+	"context"
+
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -8,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -38,6 +41,23 @@ func flag(doc string, value bool) schema.BoolAttribute {
 	return schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(value), Description: doc}
 }
 
+// derivedList is a computedList the server fills in when it is empty, so an
+// empty list is rejected. As with any optional and computed attribute,
+// removing it from configuration keeps the last value.
+func derivedList(doc string) schema.ListAttribute {
+	attribute := computedList(doc)
+	attribute.Validators = []validator.List{nonEmpty{}}
+	return attribute
+}
+
+func optionalBool(doc string) schema.BoolAttribute {
+	return schema.BoolAttribute{Optional: true, Description: doc}
+}
+
+func optionalFloat(doc string) schema.Float64Attribute {
+	return schema.Float64Attribute{Optional: true, Description: doc}
+}
+
 func optionalInt(doc string) schema.Int64Attribute {
 	return schema.Int64Attribute{Optional: true, Description: doc}
 }
@@ -46,12 +66,13 @@ func optionalList(doc string) schema.ListAttribute {
 	return schema.ListAttribute{Optional: true, ElementType: types.StringType, Description: doc}
 }
 
-// adoptedList is a list another resource may also write, such as an API's
-// products, which apimsim_product_api links. Left out of configuration it is
-// unknown in any plan that updates the resource, so the PUT leaves it out and
-// the server keeps what it holds. Carrying the state value forward instead
-// would send stale links back. Set it to [] to clear it.
-func adoptedList(doc string) schema.ListAttribute {
+// computedList is a list the server keeps or works out when configuration
+// leaves it out: an API's products, which apimsim_product_api also writes, or
+// a workspace's gateways, which default to the managed gateway. Left out, it
+// is unknown in any plan that updates the resource, so the PUT leaves it out
+// and the server decides. Carrying the state value forward instead would send
+// stale values back. Set it to [] to clear it.
+func computedList(doc string) schema.ListAttribute {
 	return schema.ListAttribute{
 		Optional:    true,
 		Computed:    true,
@@ -70,6 +91,22 @@ func generatedSecret(doc string) schema.StringAttribute {
 		Sensitive:     true,
 		Description:   doc,
 		PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+	}
+}
+
+// nonEmpty rejects an empty list, for lists where the server turns [] into a
+// default of its own: Terraform would see a value it did not plan and fail.
+type nonEmpty struct{}
+
+func (nonEmpty) Description(context.Context) string {
+	return "must not be empty; leave it out to use the simulator's default"
+}
+
+func (v nonEmpty) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (v nonEmpty) ValidateList(ctx context.Context, req validator.ListRequest, resp *validator.ListResponse) {
+	if !req.ConfigValue.IsNull() && !req.ConfigValue.IsUnknown() && len(req.ConfigValue.Elements()) == 0 {
+		resp.Diagnostics.AddAttributeError(req.Path, "Empty list", v.Description(ctx))
 	}
 }
 

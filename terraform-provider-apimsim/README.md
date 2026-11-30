@@ -1,10 +1,10 @@
 # Terraform provider for the APIM simulator (prototype)
 
-Manage a running simulator's products, APIs, operations, policies, backends,
-named values, tags, policy fragments, product–API links and subscriptions
-with Terraform or OpenTofu. Plans show
-drift when someone changes the simulator through the console or the management
-API, and `terraform destroy` removes what the configuration created.
+Manage a running simulator with Terraform or OpenTofu: its APIs and what
+surrounds them, from products and subscriptions to loggers and workspaces.
+Plans show drift when someone changes the simulator through the console or
+the management API, and `terraform destroy` removes what the configuration
+created.
 
 This is a prototype. It is not published to a registry; you build it from this
 checkout and point Terraform at the build.
@@ -66,6 +66,14 @@ OpenTofu reads the same file: replace `terraform` with `tofu`.
 | `apimsim_policy_fragment` | `{fragment_id}` |
 | `apimsim_product_api` | `{product_id}/{api_id}` |
 | `apimsim_subscription` | `{subscription_id}` |
+| `apimsim_api_version_set` | `{version_set_id}` |
+| `apimsim_group` | `{group_id}` |
+| `apimsim_user` | `{user_id}` |
+| `apimsim_logger` | `{logger_id}` |
+| `apimsim_diagnostic` | `{diagnostic_id}` |
+| `apimsim_global_schema` | `{schema_id}` |
+| `apimsim_workspace` | `{workspace_id}` |
+| `apimsim_workspace_gateway` | `{gateway_id}` |
 
 ```bash
 terraform import apimsim_api_operation.get_item echo/get-item
@@ -83,8 +91,22 @@ Link an API to a product with either `products` on `apimsim_api` or
 `apimsim_product_api`, not both. Left out, `products` keeps whatever links the
 simulator holds; set it to `[]` to remove them all.
 
+Some lists are filled in by the simulator when you leave them out:
+`apimsim_api.products`, `apimsim_workspace.gateways` and
+`apimsim_workspace_gateway.host_names`. As with any optional and computed
+attribute, removing one from configuration keeps its last value rather than
+resetting it. `host_names` cannot be empty, because the simulator would
+replace `[]` with a derived host name.
+
 ## Known gaps
 
+- **Loggers and diagnostics are partly managed.** `apimsim_logger` leaves out
+  the Application Insights and Event Hubs settings, and `apimsim_diagnostic`
+  leaves out the per-message settings (`frontend_request` and the like) and
+  API-scope diagnostics. They need nested blocks, which the flat model does
+  not map yet.
+- **Workspace policy fragments are not managed.** A workspace GET does not
+  return `policy_fragments`, so the provider could not detect drift in them.
 - **A simulator started without `APIM_CONFIG_PATH` refuses API changes.** It
   routes `/api` with a legacy route built from environment variables. Start
   it from a config file, as `make testacc` does.

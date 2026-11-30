@@ -294,6 +294,19 @@ def test_put_of_a_masked_secret_keeps_the_secret(client: TestClient) -> None:
     assert config.named_values["nv2"].value == "hidden"
 
 
+@pytest.mark.parametrize("resource", _params("put_response"))
+def test_put_response_is_what_get_returns(client: TestClient, resource: Resource) -> None:
+    """A declarative client stores the PUT response, then compares it with later GETs."""
+    for path, dependency in resource.requires:
+        _put(client, f"{MANAGEMENT}/{path}", dependency)
+    _put(client, resource.url, resource.body)
+
+    written = _put(client, resource.url, resource.body)
+
+    assert written.status_code == 200, written.text
+    assert written.json() == _read(client, resource)
+
+
 @pytest.mark.parametrize("resource", _params("replace", tuple(r for r in RESOURCES if r.clearable)))
 def test_put_without_a_field_clears_it(client: TestClient, resource: Resource) -> None:
     assert resource.clearable is not None
