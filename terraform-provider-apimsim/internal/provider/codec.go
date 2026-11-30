@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/nickromney/apim-simulator/terraform-provider-apimsim/internal/client"
 )
@@ -52,7 +54,9 @@ var supportedTypes = map[reflect.Type]bool{
 	reflect.TypeFor[types.Bool]():    true,
 	reflect.TypeFor[types.Int64]():   true,
 	reflect.TypeFor[types.Float64](): true,
-	reflect.TypeFor[types.List]():    true, // of strings
+	reflect.TypeFor[types.List]():    true, // of strings, or of objects
+	reflect.TypeFor[types.Map]():     true, // of strings
+	reflect.TypeFor[types.Object]():  true,
 }
 
 func newCodec(model reflect.Type, path string) (codec, error) {
@@ -222,7 +226,8 @@ func (c codec) apply(model any, response client.Object) error {
 		case roleBody, roleReadOnly:
 			raw, present := response[f.name]
 			if present && !client.IsMasked(raw) {
-				decoded, err := fromJSON(target.Type(), raw)
+				current := target.Interface().(attr.Value)
+				decoded, err := fromJSON(current, raw)
 				if err != nil {
 					return fmt.Errorf("%s: %w", f.name, err)
 				}
@@ -230,7 +235,7 @@ func (c codec) apply(model any, response client.Object) error {
 			}
 		}
 		if target.Interface().(attr.Value).IsUnknown() {
-			target.Set(reflect.ValueOf(null(target.Type())))
+			target.Set(reflect.ValueOf(nullLike(target.Interface().(attr.Value))))
 		}
 	}
 	return nil
@@ -259,66 +264,150 @@ func toJSON(value attr.Value) (any, error) {
 			items = append(items, encoded)
 		}
 		return items, nil
+	case types.Map:
+		return toJSONObject(v.Elements())
+	case types.Object:
+		return toJSONObject(v.Attributes())
 	}
 	return nil, fmt.Errorf("unsupported value %T", value)
 }
 
-func fromJSON(t reflect.Type, raw any) (attr.Value, error) {
-	if raw == nil {
-		return null(t), nil
+// toJSONObject encodes a map or an object. Unknown members are left out.
+func toJSONObject(members map[string]attr.Value) (any, error) {
+	out := make(map[string]any, len(members))
+	for name, member := range members {
+		if member.IsUnknown() {
+			continue
+		}
+		encoded, err := toJSON(member)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		out[name] = encoded
 	}
-	mismatch := fmt.Errorf("server returned %T, want %s", raw, t)
-	switch t {
-	case reflect.TypeFor[types.String]():
+	return out, nil
+}
+
+// fromJSON decodes raw into a value of the same type as current. Collections
+// and objects take their element and attribute types from current, which the
+// framework always supplies typed (a null still knows its type). A map keeps
+// the value current holds for a key whose raw value is the secret mask, since
+// the server returns the keys of a credentials map but never the values.
+func fromJSON(current attr.Value, raw any) (attr.Value, error) {
+	if raw == nil {
+		return nullLike(current), nil
+	}
+	mismatch := fmt.Errorf("server returned %T, want %s", raw, current.Type(context.Background()))
+	switch current.(type) {
+	case types.String:
 		if s, ok := raw.(string); ok {
 			return types.StringValue(s), nil
 		}
-	case reflect.TypeFor[types.Bool]():
+	case types.Bool:
 		if b, ok := raw.(bool); ok {
 			return types.BoolValue(b), nil
 		}
-	case reflect.TypeFor[types.Int64]():
+	case types.Int64:
 		if n, ok := raw.(json.Number); ok {
 			i, err := n.Int64()
 			return types.Int64Value(i), err
 		}
-	case reflect.TypeFor[types.Float64]():
+	case types.Float64:
 		if n, ok := raw.(json.Number); ok {
 			f, err := n.Float64()
 			return types.Float64Value(f), err
 		}
-	case reflect.TypeFor[types.List]():
+	case types.List:
 		items, ok := raw.([]any)
 		if !ok {
 			return nil, mismatch
 		}
+		element := listElementType(current.(types.List))
 		elements := make([]attr.Value, len(items))
 		for i, item := range items {
-			s, ok := item.(string)
-			if !ok {
-				return nil, fmt.Errorf("list item %d: server returned %T, want string", i, item)
+			decoded, err := fromJSON(zeroOf(element), item)
+			if err != nil {
+				return nil, fmt.Errorf("item %d: %w", i, err)
 			}
-			elements[i] = types.StringValue(s)
+			elements[i] = decoded
 		}
-		list, diags := types.ListValue(types.StringType, elements)
+		list, diags := types.ListValue(element, elements)
 		if diags.HasError() {
 			return nil, fmt.Errorf("%v", diags)
 		}
 		return list, nil
+	case types.Map:
+		members, ok := raw.(map[string]any)
+		if !ok {
+			return nil, mismatch
+		}
+		element := current.(types.Map).ElementType(context.Background())
+		kept := current.(types.Map).Elements()
+		elements := make(map[string]attr.Value, len(members))
+		for key, member := range members {
+			if client.IsMasked(member) {
+				if old, ok := kept[key]; ok {
+					elements[key] = old
+				} else {
+					elements[key] = types.StringValue("")
+				}
+				continue
+			}
+			decoded, err := fromJSON(zeroOf(element), member)
+			if err != nil {
+				return nil, fmt.Errorf("key %q: %w", key, err)
+			}
+			elements[key] = decoded
+		}
+		out, diags := types.MapValue(element, elements)
+		if diags.HasError() {
+			return nil, fmt.Errorf("%v", diags)
+		}
+		return out, nil
+	case types.Object:
+		members, ok := raw.(map[string]any)
+		if !ok {
+			return nil, mismatch
+		}
+		attrTypes := current.(types.Object).AttributeTypes(context.Background())
+		attributes := make(map[string]attr.Value, len(attrTypes))
+		for name, t := range attrTypes {
+			decoded, err := fromJSON(zeroOf(t), members[name]) // a key the server omits is null
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
+			attributes[name] = decoded
+		}
+		out, diags := types.ObjectValue(attrTypes, attributes)
+		if diags.HasError() {
+			return nil, fmt.Errorf("%v", diags)
+		}
+		return out, nil
 	}
 	return nil, mismatch
 }
 
-func null(t reflect.Type) attr.Value {
-	switch t {
-	case reflect.TypeFor[types.Bool]():
-		return types.BoolNull()
-	case reflect.TypeFor[types.Int64]():
-		return types.Int64Null()
-	case reflect.TypeFor[types.Float64]():
-		return types.Float64Null()
-	case reflect.TypeFor[types.List]():
-		return types.ListNull(types.StringType)
+// listElementType is the list's element type, string for an untyped zero value.
+func listElementType(l types.List) attr.Type {
+	if t := l.ElementType(context.Background()); t != nil {
+		return t
 	}
-	return types.StringNull()
+	return types.StringType
+}
+
+// zeroOf is a null value of type t, the template fromJSON decodes into.
+func zeroOf(t attr.Type) attr.Value {
+	v, err := t.ValueFromTerraform(context.Background(), tftypes.NewValue(t.TerraformType(context.Background()), nil))
+	if err != nil {
+		panic(err) // a null of a type the framework built cannot fail
+	}
+	return v
+}
+
+// nullLike is a null of the same type as v.
+func nullLike(v attr.Value) attr.Value {
+	if l, ok := v.(types.List); ok {
+		return types.ListNull(listElementType(l))
+	}
+	return zeroOf(v.Type(context.Background()))
 }

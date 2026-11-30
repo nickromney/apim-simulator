@@ -11,7 +11,7 @@ cost. The working prototype is in
 | --- | --- | --- | --- |
 | A. Generic REST provider | A community REST provider pointed at `/apim/management/*` | Not built | You want a one-hour diagnostic, not something to keep |
 | B. ARM facade for `azapi` | Azure-shaped routes, so the real `azapi` provider deploys to the simulator | Spiked, blocked at TLS | The same HCL must run unchanged against Azure and locally |
-| C. Native `apimsim` provider | Go provider on terraform-plugin-framework | Prototype working: 18 resources, acceptance tests pass | You want declarative config of the simulator itself, with drift detection |
+| C. Native `apimsim` provider | Go provider on terraform-plugin-framework | Prototype working: 19 resources, acceptance tests pass | You want declarative config of the simulator itself, with drift detection |
 
 Recommendation: continue with C, and treat the server gaps below as the real
 work. C is already working end to end. B is possible, but each resource type
@@ -130,8 +130,26 @@ Tests:
   fixed gaps, and a product link that survives an update to its API.
 - Both Terraform and OpenTofu planned the example through `dev_overrides`.
 
+Resources in the prototype:
+
+| Resource | Covers |
+| --- | --- |
+| `apimsim_product`, `apimsim_api`, `apimsim_api_operation` | The catalogue of products, APIs and operations |
+| `apimsim_product_api`, `apimsim_subscription` | Product links and subscriptions |
+| `apimsim_backend` | Single and pool backends, with header, query and `Authorization` credentials, managed identity and a circuit breaker |
+| `apimsim_named_value`, `apimsim_tag`, `apimsim_policy_fragment` | Named values, tags and fragments |
+| `apimsim_api_version_set`, `apimsim_group`, `apimsim_user`, `apimsim_logger`, `apimsim_diagnostic`, `apimsim_global_schema`, `apimsim_workspace`, `apimsim_workspace_gateway` | Version sets, groups, users, loggers, diagnostics, schemas and workspaces |
+| `apimsim_api_policy` | The policy at API scope |
+| `apimsim_policy` | The policy at `gateway` (global), `product`, `operation`, `api` or `workspace` scope |
+
+A project declares zero, one or many backends by adding or removing resource
+blocks, for example `count = var.content_safety == null ? 0 : 1`. The
+acceptance tests step a project from none to one to two to none and check
+the simulator's backend list after each step.
+
 Not done yet:
 
+- backend `session_affinity`;
 - nested settings: logger sinks (Application Insights, Event Hubs),
   diagnostic per-message settings, API-scope diagnostics and workspace
   policy fragments;

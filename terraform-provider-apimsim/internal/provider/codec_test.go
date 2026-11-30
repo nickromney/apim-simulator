@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -189,6 +190,25 @@ func TestEveryResourceSchemaMatchesItsModel(t *testing.T) {
 				t.Fatalf("schema %v\nmodel  %v", schemaNames, modelNames)
 			}
 		})
+	}
+}
+
+func TestApplyKeepsMaskedMapValuesPerKey(t *testing.T) {
+	type model struct {
+		ID      types.String `tfsdk:"id"`
+		Headers types.Map    `tfsdk:"headers"`
+	}
+	c, err := newCodec(reflect.TypeFor[model](), "things")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &model{Headers: types.MapValueMust(types.StringType, map[string]attr.Value{"a": types.StringValue("secret-a")})}
+
+	err = c.apply(m, client.Object{"headers": map[string]any{"a": "***", "b": "***"}})
+
+	got := m.Headers.Elements()
+	if err != nil || got["a"] != types.StringValue("secret-a") || got["b"] != types.StringValue("") || len(got) != 2 {
+		t.Fatalf("headers = %v, %v", got, err)
 	}
 }
 

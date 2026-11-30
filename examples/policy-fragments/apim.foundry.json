@@ -1,0 +1,202 @@
+{
+  "allow_anonymous": true,
+  "trace_enabled": true,
+  "trace_allow_unauthenticated": true,
+  "proxy_streaming": false,
+  "tenant_access": {
+    "enabled": true,
+    "primary_key": "local-dev-tenant-key",
+    "secondary_key": "local-dev-tenant-key-secondary"
+  },
+  "policy_fragments_directory": "fragments",
+  "named_values": {
+    "core-rate-limit-enabled": {
+      "value": "true"
+    },
+    "core-rate-limit-default-calls": {
+      "value": "60"
+    },
+    "core-rate-limit-default-period": {
+      "value": "60"
+    },
+    "core-token-budget-enabled": {
+      "value": "true"
+    },
+    "core-token-budget-default-limit": {
+      "value": "100000"
+    },
+    "core-token-budget-default-period": {
+      "value": "day"
+    },
+    "core-content-safety-enabled": {
+      "value": "true"
+    },
+    "core-content-safety-backend-id": {
+      "value": "content-safety"
+    },
+    "core-content-safety-shield-prompt": {
+      "value": "true"
+    },
+    "core-content-safety-default-threshold": {
+      "value": "4"
+    },
+    "core-pii-enabled": {
+      "value": "true"
+    },
+    "core-pii-default-action": {
+      "value": "redact"
+    },
+    "core-pii-default-categories": {
+      "value": "all"
+    },
+    "core-pii-language-endpoint": {
+      "value": "http://aifoundry-simulator:8000"
+    },
+    "core-pii-api-version": {
+      "value": "2026-05-01"
+    },
+    "core-pii-language-key": {
+      "value": "local-foundry-key-alpha",
+      "secret": true
+    }
+  },
+  "products": {
+    "foundry-workloads": {
+      "name": "Foundry workloads",
+      "description": "Assistant APIs screened by the core fragments and served by the sibling AI Foundry simulator",
+      "require_subscription": true
+    }
+  },
+  "subscription": {
+    "required": true,
+    "header_names": [
+      "Ocp-Apim-Subscription-Key",
+      "api-key"
+    ],
+    "subscriptions": {
+      "team-alpha": {
+        "id": "sub-team-alpha",
+        "name": "team-alpha",
+        "keys": {
+          "primary": "team-alpha-key",
+          "secondary": "team-alpha-key-secondary"
+        },
+        "products": [
+          "foundry-workloads"
+        ],
+        "created_by": "publisher"
+      },
+      "team-beta": {
+        "id": "sub-team-beta",
+        "name": "team-beta",
+        "keys": {
+          "primary": "team-beta-key",
+          "secondary": "team-beta-key-secondary"
+        },
+        "products": [
+          "foundry-workloads"
+        ],
+        "created_by": "publisher"
+      }
+    }
+  },
+  "policies_xml": "<policies><inbound><include-fragment fragment-id=\"core-rate-limit\" /></inbound><backend><forward-request /></backend><outbound /><on-error /></policies>",
+  "backends": {
+    "aifoundry-simulator": {
+      "url": "http://aifoundry-simulator:8000",
+      "description": "Sibling AI Foundry simulator model endpoint, reached over the shared 'aifoundry' Docker network"
+    },
+    "content-safety": {
+      "url": "http://aifoundry-simulator:8000",
+      "description": "Azure AI Content Safety, served by the sibling aifoundry-simulator",
+      "header_credentials": {
+        "api-key": "local-foundry-key-alpha"
+      }
+    },
+    "content-safety-unreachable": {
+      "url": "http://aifoundry-simulator:9",
+      "description": "Nothing listens on this port; proves the gateway fails closed"
+    },
+    "content-safety-bad-key": {
+      "url": "http://aifoundry-simulator:8000",
+      "description": "Content Safety with a key the simulator rejects; proves the gateway fails closed",
+      "header_credentials": {
+        "api-key": "not-a-foundry-key"
+      }
+    }
+  },
+  "apis": {
+    "assistant": {
+      "name": "Assistant on AI Foundry with personal-data redaction and content safety",
+      "path": "assistant",
+      "upstream_base_url": "http://aifoundry-simulator:8000",
+      "upstream_path_prefix": "/openai",
+      "backend": "aifoundry-simulator",
+      "products": [
+        "foundry-workloads"
+      ],
+      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /></inbound><backend><forward-request /></backend><outbound><base /><include-fragment fragment-id=\"core-content-safety\" /></outbound><on-error><base /></on-error></policies>",
+      "operations": {
+        "chat-completions": {
+          "name": "Chat Completions (deployment)",
+          "method": "POST",
+          "url_template": "/deployments/{deploymentId}/chat/completions"
+        }
+      }
+    },
+    "assistant-screen-output": {
+      "name": "Assistant that screens completions more strictly than prompts",
+      "path": "assistant-screen-output",
+      "upstream_base_url": "http://aifoundry-simulator:8000",
+      "upstream_path_prefix": "/openai",
+      "backend": "aifoundry-simulator",
+      "products": [
+        "foundry-workloads"
+      ],
+      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header><set-variable name=\"core-content-safety-threshold\" value=\"@(6)\" /><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /></inbound><backend><forward-request /></backend><outbound><base /><set-variable name=\"core-content-safety-threshold\" value=\"@(4)\" /><include-fragment fragment-id=\"core-content-safety\" /></outbound><on-error><base /></on-error></policies>",
+      "operations": {
+        "chat-completions": {
+          "name": "Chat Completions (deployment)",
+          "method": "POST",
+          "url_template": "/deployments/{deploymentId}/chat/completions"
+        }
+      }
+    },
+    "assistant-cs-unreachable": {
+      "name": "Assistant whose Content Safety backend is unreachable",
+      "path": "assistant-cs-unreachable",
+      "upstream_base_url": "http://aifoundry-simulator:8000",
+      "upstream_path_prefix": "/openai",
+      "backend": "aifoundry-simulator",
+      "products": [
+        "foundry-workloads"
+      ],
+      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header><set-variable name=\"core-content-safety-backend\" value=\"content-safety-unreachable\" /><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /></inbound><backend><forward-request /></backend><outbound><base /><include-fragment fragment-id=\"core-content-safety\" /></outbound><on-error><base /></on-error></policies>",
+      "operations": {
+        "chat-completions": {
+          "name": "Chat Completions (deployment)",
+          "method": "POST",
+          "url_template": "/deployments/{deploymentId}/chat/completions"
+        }
+      }
+    },
+    "assistant-cs-bad-key": {
+      "name": "Assistant whose Content Safety backend is bad key",
+      "path": "assistant-cs-bad-key",
+      "upstream_base_url": "http://aifoundry-simulator:8000",
+      "upstream_path_prefix": "/openai",
+      "backend": "aifoundry-simulator",
+      "products": [
+        "foundry-workloads"
+      ],
+      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header><set-variable name=\"core-content-safety-backend\" value=\"content-safety-bad-key\" /><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /></inbound><backend><forward-request /></backend><outbound><base /><include-fragment fragment-id=\"core-content-safety\" /></outbound><on-error><base /></on-error></policies>",
+      "operations": {
+        "chat-completions": {
+          "name": "Chat Completions (deployment)",
+          "method": "POST",
+          "url_template": "/deployments/{deploymentId}/chat/completions"
+        }
+      }
+    }
+  }
+}

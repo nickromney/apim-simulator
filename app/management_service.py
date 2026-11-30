@@ -1153,6 +1153,14 @@ class ManagementService:
 
     def delete_backend(self, cfg: GatewayConfig, backend_id: str) -> GatewayConfig:
         self._get_backend_or_404(cfg, backend_id)
+        from app.backend_references import backend_referrers
+
+        referrers = backend_referrers(cfg, backend_id)
+        if referrers:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Backend {backend_id} is still in use by {', '.join(referrers)}",
+            )
         del cfg.backends[backend_id]
         return self.persist_or_apply_config(cfg)
 

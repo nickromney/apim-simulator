@@ -149,11 +149,14 @@ def test_validate_jwt_failure_reports_token_not_present() -> None:
 
 
 def test_unknown_backend_id_enters_on_error() -> None:
-    """A policy that raises stops processing and jumps to on-error."""
+    """A policy that raises stops processing and jumps to on-error.
+
+    A literal unknown ID is rejected at load, so the ID is an expression that only fails at run time.
+    """
     calls: list[httpx.Request] = []
     policy = f"""
     <policies>
-      <inbound><set-backend-service backend-id="missing" /></inbound>
+      <inbound><set-backend-service backend-id="@(&quot;missing&quot;)" /></inbound>
       <on-error>{ERROR_HEADERS}</on-error>
     </policies>
     """

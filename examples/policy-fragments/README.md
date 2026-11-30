@@ -56,6 +56,75 @@ for every API:
 
 Subscription keys `team-alpha-key` and `team-beta-key` have separate counters.
 
+## Using none, one or several of a fragment
+
+### None: a gateway without responsible-AI fragments
+
+To ship a gateway with no personal-data or content-safety filtering, leave out
+all of these:
+
+- the files `fragments/core-pii.xml` and `fragments/core-content-safety.xml`
+- every `core-pii-*` and `core-content-safety-*` named value
+- the `content-safety` backend, and any API that includes those fragments
+
+The gateway loads and the rate-limit and token-budget fragments work as before.
+If you leave a fragment file in the directory without its named values, the
+gateway refuses to load it:
+
+```text
+unknown named value referenced by policy: core-content-safety-backend-id, ...
+```
+
+Every `{{...}}` in every loaded fragment must name a configured value, so
+removing a fragment means removing its file, not only its named values. Azure
+also rejects a fragment that references a missing named value.
+
+The backend is different. `core-content-safety` names its backend through a
+policy expression, so the gateway cannot check it when it loads. If you remove
+the `content-safety` backend but keep an API that includes the fragment, the
+gateway loads, lets you delete the backend, and answers 500 on each request to
+that API. A policy that names a backend literally, such as
+`<set-backend-service backend-id="content-safety" />`, is checked at load.
+
+### Several: include a fragment twice with different settings
+
+Each include reads the variables as they are at that point, so set the
+settings again before the second include.
+
+**Two rate limits.** Set `core-rate-limit-key` as well as the call count, or
+both includes share one counter and one call spends two of the allowed calls:
+
+```xml
+<set-variable name="core-rate-limit-calls" value="@(3)" />
+<include-fragment fragment-id="core-rate-limit" />
+<set-variable name="core-rate-limit-calls" value="@(4)" />
+<set-variable name="core-rate-limit-key" value="shared-across-subscriptions" />
+<include-fragment fragment-id="core-rate-limit" />
+```
+
+Result: each subscription is held to 3 calls a minute, and all subscriptions
+together to 4. The shared limit can refuse a subscription that is under its own.
+
+**Two content-safety passes.** Set the backend and the threshold before each
+include. Each pass calls its own backend and applies its own threshold, and a
+blocked first pass means the second backend is not called:
+
+```xml
+<set-variable name="core-content-safety-backend" value="safety-general" />
+<set-variable name="core-content-safety-threshold" value="@(4)" />
+<include-fragment fragment-id="core-content-safety" />
+<set-variable name="core-content-safety-backend" value="safety-strict" />
+<set-variable name="core-content-safety-threshold" value="@(2)" />
+<include-fragment fragment-id="core-content-safety" />
+```
+
+**Two token budgets in one section do not work.** The simulator answers 500
+`cache-lookup-value can be used only once per section` on the second
+`core-token-budget-check`. Microsoft documents `cache-lookup-value` and
+`cache-store-value` as usable once per policy section, so Azure refuses it as
+well. Use one budget period per API, each with its own
+`core-token-budget-key`.
+
 ## Personal data and content safety
 
 `core-pii` and `core-content-safety` call Azure AI services, configured by
@@ -152,6 +221,92 @@ done
 
 Stop the stack with `STACK_SLOT=7 make down`.
 
+## Run the assistant against the AI Foundry simulator
+
+The Docker example above answers with a mock model. This one sends the
+assistant's calls to the
+[aifoundry-simulator](https://github.com/nickromney/aifoundry-simulator), which
+serves the model deployment, Content Safety and Language PII detection, so one
+request exercises the whole chain: gateway, `core-rate-limit`, `core-pii`,
+`core-content-safety`, a Foundry model, then `core-content-safety` again on the
+completion. [apim.foundry.json](apim.foundry.json) loads the same
+[fragments/](fragments) and adds these APIs, each at
+`/<path>/deployments/{deploymentId}/chat/completions`:
+
+| API path | What it shows |
+| --- | --- |
+| `assistant` | `core-pii`, then `core-content-safety` inbound, `core-content-safety` outbound, platform defaults |
+| `assistant-screen-output` | Admits prompts up to severity 4 (threshold 6) but refuses completions at severity 4 (threshold 4) |
+| `assistant-cs-unreachable`, `assistant-cs-bad-key` | `core-content-safety-backend` points at a dead port, or at a backend with a key Foundry rejects |
+
+The gateway adds the Foundry key (`local-foundry-key-alpha`, the demo key from
+the Foundry simulator's own config); callers send only their APIM subscription
+key.
+
+Docker Compose must reach a running Docker Engine. Check that, then start the
+Foundry simulator from your own checkout of it. That creates the `aifoundry`
+Docker network the gateway joins:
+
+```bash
+docker compose version && docker info >/dev/null
+```
+
+```bash
+make up    # run in your aifoundry-simulator checkout
+```
+
+Check that the Foundry simulator answers on port 8020 before you start the
+gateway:
+
+```bash
+curl -s http://127.0.0.1:8020/foundry/health
+```
+
+The reply is `{"status":"ok","service":"aifoundry-simulator","version":"0.1.0"}`.
+Then, from this repository, start the gateway in slot 7 (published on port 8700)
+and run the smoke:
+
+```bash
+make -C examples/policy-fragments up-foundry STACK_SLOT=7
+make -C examples/policy-fragments smoke-foundry STACK_SLOT=7
+```
+
+The smoke calls only `http://127.0.0.1:8700` and prints one line per check. All
+seven should read `PASS`, ending in `7/7 checks passed`:
+
+| Check | Result to expect |
+| --- | --- |
+| a | A clean prompt returns 200 with a Foundry completion (`x-ms-region: local-simulator`) |
+| b | A prompt with an email address reaches the model as a run of `*`: Foundry's echo shows what it received |
+| c | A harmful prompt (`[simulate:violence=6]`) returns 403 and the trace has no `forward-request` step |
+| d | A prompt attack returns 403 with reason `prompt-attack` from `text:shieldPrompt` |
+| e | On `assistant-screen-output`, a severity-4 prompt reaches the model and its completion returns 403 from the outbound pass |
+| f | With the Language endpoint unreachable the gateway returns 503; with Content Safety unreachable or rejecting its key it returns 500. No prompt reaches the model |
+| g | `x-ratelimit-remaining` counts down, so the global `core-rate-limit` ran |
+
+Behaviour to know about:
+
+- **Completions echo the prompt.** The Foundry simulator answers by repeating
+  the prompt, so on `assistant` a harmful completion always follows a harmful
+  prompt that the inbound pass already refused. Check e therefore uses
+  `assistant-screen-output`, which admits the prompt and screens the completion.
+  The simulator's `[simulate:output-violence=n]` directive does not help: it only
+  acts inside its own model filter, not on the standalone Content Safety calls.
+- **Content Safety failures answer 500, not 503.** `llm-content-safety` reports
+  an unreachable or rejecting service as a gateway error, while `core-pii`
+  answers 503.
+- **Check f changes a named value for a moment.** It sets
+  `core-pii-language-endpoint` to a dead port through the management API, then
+  restores it.
+- The smoke counts calls per API, with a limit of 60 a minute.
+
+Stop both stacks when you finish:
+
+```bash
+make -C examples/policy-fragments down-foundry STACK_SLOT=7
+make down    # run in your aifoundry-simulator checkout
+```
+
 ## Keeping fragments as files
 
 Set `policy_fragments_directory` in a gateway config to load every fragment in
@@ -166,6 +321,13 @@ error.
 
 ## Behaviour to plan for in Azure
 
+- **The token budget check may not publish as a fragment.** Microsoft's
+  [`cache-lookup-value` reference](https://learn.microsoft.com/en-us/azure/api-management/cache-lookup-value-policy)
+  says the policy is not supported inside a policy fragment, and
+  `core-token-budget-check` uses it. The simulator accepts it. Until the
+  [Azure parity lab](../azure-validation/README.md) has replayed the token
+  budget cases, plan to paste the check into the API policy, or use
+  `llm-token-limit` with a `token-quota`.
 - **The token budget is soft.** The check runs before the model call, and the
   usage is added afterwards. Calls that start while budget remains can
   overspend it, as the second call in the example does.

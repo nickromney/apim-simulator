@@ -1156,11 +1156,13 @@ def validate_policy_config(cfg: GatewayConfig) -> GatewayConfig:
     """Reject malformed policy documents before the gateway can serve them."""
     from defusedxml import ElementTree
 
+    from app.backend_references import validate_backend_references
     from app.effective_policy import validate_policy_xml_syntax
     from app.named_values import validate_named_value_references
     from app.policy_fragments import validate_config_fragments
 
     validate_config_fragments(cfg, _policy_xml_entries(cfg))
+    validate_backend_references(cfg)
     _validate_graphql_configs(cfg)
 
     for fragment_id, xml in cfg.policy_fragments.items():

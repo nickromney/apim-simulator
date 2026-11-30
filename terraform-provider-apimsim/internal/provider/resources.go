@@ -69,6 +69,16 @@ var resources = []func() resource.Resource{
 			"xml": required("Policy XML."),
 		},
 	}),
+	register[policyModel](spec{
+		name: "policy",
+		path: "policies/{scope_type}/{scope_name}",
+		doc: "The policy document at one scope: `gateway` (global, with `scope_name = \"global\"`), `product`, `operation` " +
+			"(`scope_name = \"{api_id}:{operation_id}\"`), `api` or `workspace`. Destroying it removes the policy, so the scope " +
+			"only inherits; at `gateway` scope the simulator then serves its built-in default policy.",
+		attributes: map[string]schema.Attribute{
+			"xml": required("Policy XML."),
+		},
+	}),
 	register[productAPIModel](spec{
 		name:       "product_api",
 		path:       "products/{product_id}/apis/{api_id}",
@@ -198,13 +208,44 @@ var resources = []func() resource.Resource{
 		path: "backends/{backend_id}",
 		doc:  "A backend: a named upstream that APIs and policies can forward to.",
 		attributes: map[string]schema.Attribute{
-			"url":            defaulted("Base URL. Leave empty for a pool.", ""),
-			"description":    optional("Description."),
-			"type":           defaulted("`single` or `pool`.", "single"),
-			"auth_type":      defaulted("`none`, `basic`, `managed_identity`, ….", "none"),
-			"basic_username": optional("User name for basic authentication."),
-			"basic_password": secret("Password for basic authentication. The simulator never returns it."),
-			"resource_id":    resourceID,
+			"url":                            defaulted("Base URL. Leave empty for a pool.", ""),
+			"description":                    optional("Description."),
+			"type":                           defaulted("`single` or `pool`.", "single"),
+			"auth_type":                      defaulted("`none`, `basic`, `managed_identity`, ….", "none"),
+			"basic_username":                 optional("User name for basic authentication."),
+			"basic_password":                 secret("Password for basic authentication. The simulator never returns it."),
+			"managed_identity_resource":      optional("Resource (audience) to request a managed-identity token for, such as `https://cognitiveservices.azure.com`. Used with `auth_type = \"managed_identity\"`."),
+			"authorization_scheme":           optional("Scheme of the `Authorization` header sent to the backend, such as `Bearer`."),
+			"authorization_parameter":        secret("Parameter of the `Authorization` header, such as a token. The simulator never returns it."),
+			"header_credentials":             secretMap("Headers sent to the backend, by name. The simulator returns the names and never the values."),
+			"query_credentials":              secretMap("Query parameters sent to the backend, by name. The simulator returns the names and never the values."),
+			"client_certificate_thumbprints": defaultedList("Thumbprints of the client certificates the backend accepts."),
+			"pool": emptyNestedList("Members of a pool backend (`type = \"pool\"`). Members of the lowest `priority` number take traffic first; `weight` splits it within a priority.", schema.NestedAttributeObject{
+				Attributes: map[string]schema.Attribute{
+					"backend_id": schema.StringAttribute{Required: true, Description: "ID of a single backend in the pool."},
+					"weight":     defaultedInt("Share of the traffic within its priority.", 1),
+					"priority":   defaultedInt("Priority group. 1 is tried first.", 1),
+				},
+			}),
+			"circuit_breaker": schema.SingleNestedAttribute{
+				Optional:    true,
+				Description: "Stops sending to the backend for `trip_duration_seconds` after `failure_count` failures inside `interval_seconds`. Leave it out for no circuit breaker.",
+				Attributes: map[string]schema.Attribute{
+					"failure_count":         defaultedInt("Failures that trip the breaker.", 3),
+					"interval_seconds":      defaultedFloat("Window the failures are counted in.", 60),
+					"trip_duration_seconds": defaultedFloat("How long the breaker stays open.", 30),
+					"error_statuses":        defaultedIntList("Exact HTTP statuses that count as a failure. Used when `status_code_ranges` is empty.", 500, 502, 503, 504),
+					"status_code_ranges": emptyNestedList("Inclusive HTTP status ranges that count as a failure.", schema.NestedAttributeObject{
+						Attributes: map[string]schema.Attribute{
+							"min": schema.Int64Attribute{Required: true, Description: "Lowest status in the range."},
+							"max": schema.Int64Attribute{Required: true, Description: "Highest status in the range."},
+						},
+					}),
+					"error_reasons":      defaultedList("Failure reasons that count, such as `timeout`."),
+					"accept_retry_after": flag("Whether a `Retry-After` header sets how long the breaker stays open.", false),
+				},
+			},
+			"resource_id": resourceID,
 		},
 	}),
 	register[namedValueModel](spec{
@@ -283,6 +324,13 @@ type apiPolicyModel struct {
 	ID    types.String `tfsdk:"id"`
 	APIID types.String `tfsdk:"api_id" apim:"path"`
 	XML   types.String `tfsdk:"xml"`
+}
+
+type policyModel struct {
+	ID        types.String `tfsdk:"id"`
+	ScopeType types.String `tfsdk:"scope_type" apim:"path"`
+	ScopeName types.String `tfsdk:"scope_name" apim:"path"`
+	XML       types.String `tfsdk:"xml"`
 }
 
 type productAPIModel struct {
@@ -412,7 +460,17 @@ type backendModel struct {
 	AuthType      types.String `tfsdk:"auth_type"`
 	BasicUsername types.String `tfsdk:"basic_username"`
 	BasicPassword types.String `tfsdk:"basic_password"`
-	ResourceID    types.String `tfsdk:"resource_id" apim:"read_only"`
+
+	ManagedIdentityResource      types.String `tfsdk:"managed_identity_resource"`
+	AuthorizationScheme          types.String `tfsdk:"authorization_scheme"`
+	AuthorizationParameter       types.String `tfsdk:"authorization_parameter"`
+	HeaderCredentials            types.Map    `tfsdk:"header_credentials"`
+	QueryCredentials             types.Map    `tfsdk:"query_credentials"`
+	ClientCertificateThumbprints types.List   `tfsdk:"client_certificate_thumbprints"`
+	Pool                         types.List   `tfsdk:"pool"`
+	CircuitBreaker               types.Object `tfsdk:"circuit_breaker"`
+
+	ResourceID types.String `tfsdk:"resource_id" apim:"read_only"`
 }
 
 type namedValueModel struct {
