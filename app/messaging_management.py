@@ -10,6 +10,7 @@ from app.config import LoggerConfig
 from app.management_body import ManagementBody
 from app.management_service import ManagementService
 from app.named_values import mask_secret_data
+from app.resource_projection import project_logger
 from app.security import require_tenant_access
 
 
@@ -37,7 +38,8 @@ def build_logger_authoring_router(*, require_management_plane: Callable[[], Mana
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         cfg.loggers[logger_id] = body
         updated = require_management_plane().persist_or_apply_config(cfg)
-        return mask_secret_data({"id": logger_id, **updated.loggers[logger_id].model_dump(mode="json")}, updated)
+        # The same shape a GET returns, so a client can read its write back.
+        return mask_secret_data(project_logger(updated, logger_id, updated.loggers[logger_id]), updated)
 
     @router.delete("/apim/management/loggers/{logger_id}")
     async def delete(logger_id: str, request: Request) -> dict:

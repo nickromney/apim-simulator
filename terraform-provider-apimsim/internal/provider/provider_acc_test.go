@@ -199,6 +199,139 @@ resource "apimsim_subscription" "chosen" {
 	})
 }
 
+// TestAccPlatformResources covers the resources around APIs: version sets,
+// groups, users, loggers, diagnostics, schemas, workspaces and workspace
+// gateways. The second step removes every optional attribute, which must
+// clear it on the server, and lets the server fill in computed lists.
+func TestAccPlatformResources(t *testing.T) {
+	suffix := acctest.RandStringFromCharSet(6, acctest.CharSetAlphaNum)
+	full := platformConfig(suffix, true)
+	cleared := platformConfig(suffix, false)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: factories,
+		Steps: []resource.TestStep{
+			{
+				Config: full,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("apimsim_api_version_set.orders", "versioning_scheme", "Header"),
+					resource.TestCheckResourceAttr("apimsim_group.testers", "type", "custom"),
+					resource.TestCheckResourceAttr("apimsim_user.ada", "name", "Ada Lovelace"),
+					resource.TestCheckResourceAttr("apimsim_logger.local", "buffered", "false"),
+					resource.TestCheckResourceAttr("apimsim_diagnostic.service", "sampling_percentage", "25"),
+					resource.TestCheckResourceAttr("apimsim_diagnostic.service", "log_client_ip", "true"),
+					resource.TestCheckResourceAttr("apimsim_global_schema.order", "type", "json"),
+					resource.TestCheckResourceAttr("apimsim_workspace_gateway.edge", "host_names.0", "edge-"+suffix+".example.test"),
+					resource.TestCheckResourceAttr("apimsim_workspace_gateway.derived", "host_names.0", "derived-"+suffix+".gateway.localhost"),
+					resource.TestCheckResourceAttr("apimsim_workspace.team", "gateways.0", "managed"),
+				),
+			},
+			{
+				Config: cleared,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr("apimsim_api_version_set.orders", "description"),
+					resource.TestCheckNoResourceAttr("apimsim_group.testers", "description"),
+					resource.TestCheckNoResourceAttr("apimsim_user.ada", "note"),
+					resource.TestCheckNoResourceAttr("apimsim_logger.local", "description"),
+					resource.TestCheckResourceAttr("apimsim_logger.local", "buffered", "true"),
+					resource.TestCheckNoResourceAttr("apimsim_diagnostic.service", "sampling_percentage"),
+					resource.TestCheckNoResourceAttr("apimsim_global_schema.order", "description"),
+					resource.TestCheckNoResourceAttr("apimsim_workspace.team", "description"),
+					resource.TestCheckNoResourceAttr("apimsim_workspace_gateway.edge", "description"),
+				),
+			},
+			importStep("apimsim_api_version_set.orders"),
+			importStep("apimsim_group.testers"),
+			importStep("apimsim_user.ada"),
+			importStep("apimsim_logger.local"),
+			importStep("apimsim_diagnostic.service"),
+			importStep("apimsim_global_schema.order"),
+			importStep("apimsim_workspace.team"),
+			importStep("apimsim_workspace_gateway.edge"),
+			importStep("apimsim_workspace_gateway.derived"),
+		},
+	})
+}
+
+// platformConfig renders the platform resources, with every optional
+// attribute set when full is true and none of them otherwise.
+func platformConfig(suffix string, full bool) string {
+	opt := func(line string) string {
+		if full {
+			return line
+		}
+		return ""
+	}
+	return fmt.Sprintf(`
+resource "apimsim_api_version_set" "orders" {
+  version_set_id      = "orders-%[1]s"
+  display_name        = "Orders"
+  versioning_scheme   = "Header"
+  version_header_name = "api-version"
+  %[2]s
+}
+
+resource "apimsim_group" "testers" {
+  group_id = "testers-%[1]s"
+  name     = "Testers"
+  %[3]s
+}
+
+resource "apimsim_user" "ada" {
+  user_id    = "ada-%[1]s"
+  email      = "ada-%[1]s@example.test"
+  first_name = "Ada"
+  last_name  = "Lovelace"
+  %[4]s
+}
+
+resource "apimsim_logger" "local" {
+  logger_id = "local-%[1]s"
+  %[5]s
+}
+
+resource "apimsim_diagnostic" "service" {
+  diagnostic_id = "applicationinsights"
+  logger_id     = apimsim_logger.local.logger_id
+  verbosity     = "information"
+  %[6]s
+}
+
+resource "apimsim_global_schema" "order" {
+  schema_id = "order-%[1]s"
+  value     = "{\"type\":\"object\"}"
+  %[7]s
+}
+
+resource "apimsim_workspace_gateway" "edge" {
+  gateway_id   = "edge-%[1]s"
+  display_name = "Edge"
+  host_names   = ["edge-%[1]s.example.test"]
+  %[8]s
+}
+
+resource "apimsim_workspace_gateway" "derived" {
+  gateway_id   = "derived-%[1]s"
+  display_name = "Derived"
+}
+
+resource "apimsim_workspace" "team" {
+  workspace_id = "team-%[1]s"
+  display_name = "Team"
+  %[9]s
+}
+`, suffix,
+		opt(`description = "Orders API versions"`),
+		opt(`description = "Beta testers"`),
+		opt(`note = "Invited for the beta"`),
+		opt("description = \"Local sink\"\n  buffered = false"),
+		opt("sampling_percentage = 25\n  log_client_ip = true"),
+		opt(`description = "An order"`),
+		opt(`description = "Edge gateway"`),
+		opt(`description = "Platform team"`),
+	)
+}
+
 func importStep(address string, writeOnly ...string) resource.TestStep {
 	return resource.TestStep{
 		ResourceName:            address,
