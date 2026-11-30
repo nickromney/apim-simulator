@@ -1,0 +1,21 @@
+<fragment>
+  <!--
+    core-semantic-cache-store: save a model answer so core-semantic-cache-lookup
+    can serve it for similar prompts. It wraps llm-semantic-cache-store.
+
+    Include it in an outbound section of any API whose inbound section includes
+    core-semantic-cache-lookup, after the outbound core-content-safety include
+    so a refused completion is never stored. It does nothing when the lookup
+    did not run or was switched off. Without a cache-response attribute only
+    200 responses are cached.
+
+    Set this context variable before the include to override the default:
+
+      core-semantic-cache-duration  seconds the answer stays cached  default {{core-semantic-cache-default-duration}}
+  -->
+  <choose>
+    <when condition="@(context.Variables.ContainsKey(&quot;core-semantic-cache-active&quot;))">
+      <llm-semantic-cache-store duration="@(Convert.ToInt32(context.Variables.GetValueOrDefault(&quot;core-semantic-cache-duration&quot;, &quot;{{core-semantic-cache-default-duration}}&quot;)))" />
+    </when>
+  </choose>
+</fragment>

@@ -8,6 +8,7 @@ branch of the request normaliser.
 
 from __future__ import annotations
 
+import json
 import uuid
 from unittest.mock import patch
 
@@ -801,3 +802,177 @@ def test_report_size_guard_from_reader_policy() -> None:
 def test_out_variables_cannot_target_private_names() -> None:
     with pytest.raises(ValueError, match="underscore"):
         _evaluate('@{ long __builtins__; return Int64.TryParse("1", out __builtins__); }')
+
+
+# Statements and JSON members the core-pii fragments rely on: loops, lists, and writing text back into a JObject.
+
+_JSON_BODY = b'{"model": "m", "messages": [{"role": "user", "content": "hi"}, {"role": "user", "content": ["x"]}]}'
+
+
+def test_foreach_iterates_a_list_and_accumulates() -> None:
+    expression = "@{ var total = 0; foreach (var n in \"1,2,3\".Split(',')) { total = total + Convert.ToInt32(n); } return total; }"
+    assert _evaluate(expression) == 6
+
+
+def test_for_loop_counts_with_increment_and_indexes_a_list() -> None:
+    expression = """@{
+        var items = "a,b,c".Split(',');
+        var joined = "";
+        for (var i = 0; i < items.Length; i++) { joined = joined + items[i] + Convert.ToString(i); }
+        return joined;
+    }"""
+    assert _evaluate(expression) == "a0b1c2"
+
+
+def test_loop_without_braces_and_nested_loops() -> None:
+    expression = """@{
+        var pairs = 0;
+        foreach (var a in "x,y".Split(','))
+            foreach (var b in "1,2,3".Split(','))
+                pairs++;
+        return pairs;
+    }"""
+    assert _evaluate(expression) == 6
+
+
+def test_new_list_supports_add_count_and_a_typed_cast() -> None:
+    expression = """@{
+        var names = new List<string>();
+        names.Add("a");
+        names.Add("b");
+        var same = (List<string>)names;
+        return same.Count + ":" + same[1];
+    }"""
+    assert _evaluate(expression) == "2:b"
+
+
+def test_new_jarray_supports_add() -> None:
+    assert _evaluate('@{ var items = new JArray(); items.Add("x"); items.Add("y"); return items.Count; }') == 2
+
+
+def test_compound_assignment_and_increment() -> None:
+    assert _evaluate('@{ var s = "a"; s += "b"; var n = 1; n += 2; n++; return s + n; }') == "ab4"
+
+
+def test_a_loop_body_cannot_see_names_that_were_never_declared() -> None:
+    with pytest.raises(ValueError, match="Unsupported expression name: ghost"):
+        _evaluate("@{ var n = 0; foreach (var x in \"a\".Split(',')) { n = ghost; } return n; }")
+
+
+def test_jtoken_type_names_each_json_kind() -> None:
+    expression = """@{
+        var body = context.Request.Body.As<JObject>(preserveContent: true);
+        var kinds = body["model"].Type == JTokenType.String ? "S" : "-";
+        kinds += body["messages"].Type == JTokenType.Array ? "A" : "-";
+        kinds += ((JArray)body["messages"])[0].Type == JTokenType.Object ? "O" : "-";
+        kinds += body["messages"][0]["content"].Type == JTokenType.Array ? "A" : "-";
+        return kinds;
+    }"""
+    assert _evaluate(expression, body=_JSON_BODY) == "SAO-"
+
+
+def test_jtoken_type_distinguishes_numbers_booleans_and_null() -> None:
+    expression = """@{
+        var body = context.Request.Body.As<JObject>(preserveContent: true);
+        return body["i"].Type == JTokenType.Integer && body["f"].Type == JTokenType.Float
+            && body["b"].Type == JTokenType.Boolean && body["n"].Type == JTokenType.Null;
+    }"""
+    assert _evaluate(expression, body=b'{"i": 1, "f": 1.5, "b": true, "n": null}') is True
+
+
+def test_jobject_property_reads_name_and_value_and_is_null_when_absent() -> None:
+    expression = """@{
+        var body = context.Request.Body.As<JObject>(preserveContent: true);
+        var model = body.Property("model");
+        return model.Name + "=" + (string)model.Value + ":" + (body.Property("nope") == null);
+    }"""
+    assert _evaluate(expression, body=_JSON_BODY) == "model=m:True"
+
+
+def test_assigning_a_property_value_changes_the_parsed_object() -> None:
+    expression = """@{
+        var body = context.Request.Body.As<JObject>(preserveContent: true);
+        var slots = new List<JProperty>();
+        slots.Add(body.Property("model"));
+        slots.Add(((JObject)body["messages"][0]).Property("content"));
+        for (var i = 0; i < slots.Count; i++) { slots[i].Value = "new" + Convert.ToString(i); }
+        return body.ToString();
+    }"""
+    assert json.loads(_evaluate(expression, body=_JSON_BODY)) == {
+        "model": "new0",
+        "messages": [{"role": "user", "content": "new1"}, {"role": "user", "content": ["x"]}],
+    }
+
+
+def test_indexer_assignment_sets_an_object_key_and_an_array_item() -> None:
+    expression = """@{
+        var body = context.Request.Body.As<JObject>(preserveContent: true);
+        body["model"] = "other";
+        body["messages"][0]["role"] = "system";
+        return body.ToString();
+    }"""
+    changed = json.loads(_evaluate(expression, body=_JSON_BODY))
+    assert changed["model"] == "other"
+    assert changed["messages"][0]["role"] == "system"
+
+
+def test_jobject_to_string_is_json_for_parsed_and_constructed_objects() -> None:
+    parsed = _evaluate("@(context.Request.Body.As<JObject>(preserveContent: true).ToString())", body=_JSON_BODY)
+    assert json.loads(parsed)["messages"][0] == {"role": "user", "content": "hi"}
+    assert _evaluate('@(new JObject(new JProperty("a", 1)).ToString())') == '{"a": 1}'
+
+
+def test_non_ascii_text_survives_to_string_unescaped() -> None:
+    body = b'{"t": "\\u00e9\\ud83d\\ude00 \\"q\\" \\\\ \\n"}'
+    text = _evaluate("@(context.Request.Body.As<JObject>(preserveContent: true).ToString())", body=body)
+    assert json.loads(text) == {"t": 'é😀 "q" \\ \n'}
+
+
+def test_string_char_escapes_and_split_on_a_private_use_character() -> None:
+    assert _evaluate("@(\"a\\uE000b\\uE000c\".Split('\\uE000').Length)") == 3
+    assert _evaluate('@("a\\uE000b".Contains("\\uE000"))') is True
+
+
+def test_expression_statements_other_than_calls_are_refused() -> None:
+    with pytest.raises(SyntaxError):
+        _evaluate("@{ var n = 1; n; return n; }")
+
+
+def test_a_runaway_loop_is_stopped() -> None:
+    with pytest.raises(ValueError, match="iteration limit"):
+        _evaluate("@{ var n = 0; for (var i = 0; true; i++) { n = n + 1; } return n; }")
+
+
+def test_assigning_to_context_variables_or_unknown_members_is_refused() -> None:
+    with pytest.raises(ValueError, match="set-variable"):
+        _evaluate('@{ context.Variables["x"] = 1; return 1; }')
+    with pytest.raises(ValueError, match="Value of a JProperty"):
+        _evaluate("@{ var items = new JArray(); items.Count = 3; return 1; }")
+    with pytest.raises(SyntaxError, match="undeclared"):
+        _evaluate("@{ undeclared = 1; return 1; }")
+
+
+def test_return_from_inside_a_loop_ends_the_expression() -> None:
+    expression = """@{
+        foreach (var item in "a,b,c".Split(',')) { if (item == "b") { return "found " + item; } }
+        return "none";
+    }"""
+    assert _evaluate(expression) == "found b"
+    assert _evaluate("@{ for (var i = 0; i < 3; i++) { if (i == 1) return i; } return -1; }") == 1
+
+
+def test_a_loop_alone_does_not_satisfy_the_return_on_all_paths_rule() -> None:
+    with pytest.raises(ValueError, match="must return on all code paths"):
+        _evaluate("@{ foreach (var x in \"a\".Split(',')) { return x; } }")
+
+
+def test_a_property_serialises_as_json_for_the_policy_trace() -> None:
+    expression = """@{
+        var body = context.Request.Body.As<JObject>(preserveContent: true);
+        var slots = new List<JProperty>();
+        slots.Add(body.Property("model"));
+        slots[0].Value = "changed";
+        return slots;
+    }"""
+    slots = _evaluate(expression, body=_JSON_BODY)
+    assert json.dumps(slots) == '[{"model": "changed"}]'

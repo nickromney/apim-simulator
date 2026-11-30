@@ -1,0 +1,264 @@
+<fragment>
+  <!--
+    core-pii-response: find personal data in the text a model returned with Azure
+    AI Language PII detection, then redact it, refuse the response, or only
+    record it. It is the completion-side partner of core-pii.
+
+    Include it in an outbound section, before core-content-safety (so the
+    safety service never receives the personal data) and before
+    core-semantic-cache-store (so a refused or redacted answer is not cached
+    as the model wrote it). Set any of these context variables before the
+    include to override the platform defaults held in named values:
+
+      core-pii-response-enabled    "true" or "false"             default {{core-pii-response-enabled}}
+      core-pii-response-action     "redact", "block" or "detect" default {{core-pii-response-default-action}}
+      core-pii-response-streaming  "block" or "allow"            default {{core-pii-response-streaming}}
+      core-pii-categories          comma-separated PII categories, or "all"
+                                                                 default {{core-pii-default-categories}}
+      core-pii-language            document language, such as "en" default {{core-pii-default-language}}
+
+    The last two are shared with core-pii. The Language endpoint, API version
+    and key come from the named values {{core-pii-language-endpoint}},
+    {{core-pii-api-version}} and {{core-pii-language-key}}.
+
+    Only 200 JSON responses are screened; any other status, and any other
+    content type, passes through untouched. A text/event-stream response cannot
+    be rewritten here: with core-pii-response-streaming "block" it is refused
+    with 503, with "allow" it passes unscreened.
+
+    The text is read from: chat completions choices[*].message.content (a
+    string, or the "text" of each part); Responses output[*].content[*].text;
+    Anthropic Messages content[*].text. Packing into documents, the limits and
+    the actions are the same as core-pii. Tool calls, usage and every other
+    field are never sent and never changed.
+
+    Sets core-pii-response-entity-count (0 when there was no text to screen).
+    The response is replaced by a 503, never returned unchecked, when: the
+    JSON has none of choices, output or content; the Language call fails or
+    times out; the answer lacks a document that was sent or returns texts that
+    no longer map back; the text does not fit five documents.
+  -->
+  <choose>
+    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault(&quot;core-pii-response-enabled&quot;, &quot;{{core-pii-response-enabled}}&quot;)))">
+      <set-variable name="core-pii-out-action" value="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-pii-response-action&quot;, &quot;{{core-pii-response-default-action}}&quot;)).ToLower())" />
+      <set-variable name="core-pii-out-streaming" value="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-pii-response-streaming&quot;, &quot;{{core-pii-response-streaming}}&quot;)).ToLower())" />
+      <set-variable name="core-pii-out-categories" value="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-pii-categories&quot;, &quot;{{core-pii-default-categories}}&quot;)))" />
+      <set-variable name="core-pii-out-language" value="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-pii-language&quot;, &quot;{{core-pii-default-language}}&quot;)))" />
+      <set-variable name="core-pii-response-entity-count" value="@(0)" />
+      <choose>
+        <when condition="@(context.Response.StatusCode == 200 &amp;&amp; context.Response.Headers.GetValueOrDefault(&quot;Content-Type&quot;, &quot;&quot;).ToLower().Contains(&quot;event-stream&quot;) &amp;&amp; (string)context.Variables[&quot;core-pii-out-streaming&quot;] == &quot;block&quot;)">
+          <return-response>
+            <set-status code="503" reason="Service Unavailable" />
+            <set-header name="Content-Type" exists-action="override">
+              <value>application/json</value>
+            </set-header>
+            <set-body>{"statusCode": 503, "message": "Personal data check cannot screen a streamed response; set stream to false."}</set-body>
+          </return-response>
+        </when>
+        <when condition="@(context.Response.StatusCode == 200 &amp;&amp; context.Response.Headers.GetValueOrDefault(&quot;Content-Type&quot;, &quot;&quot;).ToLower().Contains(&quot;json&quot;) &amp;&amp; context.Response.Body != null)">
+          <set-variable name="core-pii-out-body" value="@(context.Response.Body.As&lt;JObject&gt;(preserveContent: true))" />
+          <set-variable name="core-pii-out-recognised" value="@(((JObject)context.Variables[&quot;core-pii-out-body&quot;]).ContainsKey(&quot;choices&quot;) || ((JObject)context.Variables[&quot;core-pii-out-body&quot;]).ContainsKey(&quot;output&quot;) || ((JObject)context.Variables[&quot;core-pii-out-body&quot;]).ContainsKey(&quot;content&quot;))" />
+          <set-variable name="core-pii-out-holders" value="@{
+            var body = (JObject)context.Variables[&quot;core-pii-out-body&quot;];
+            var owners = new List&lt;JToken&gt;();
+            owners.Add(body);
+            foreach (var key in &quot;choices,output&quot;.Split(&apos;,&apos;))
+            {
+              if (body[key] != null &amp;&amp; body[key].Type == JTokenType.Array)
+              {
+                foreach (var item in (JArray)body[key])
+                {
+                  owners.Add(key == &quot;choices&quot; &amp;&amp; item.Type == JTokenType.Object ? item[&quot;message&quot;] : item);
+                }
+              }
+            }
+            var holders = new List&lt;JProperty&gt;();
+            foreach (var owner in owners)
+            {
+              if (owner != null &amp;&amp; owner.Type == JTokenType.Object &amp;&amp; ((JObject)owner).Property(&quot;content&quot;) != null)
+              {
+                holders.Add(((JObject)owner).Property(&quot;content&quot;));
+              }
+            }
+            return holders;
+          }" />
+          <set-variable name="core-pii-out-slots" value="@{
+            var slots = new List&lt;JProperty&gt;();
+            foreach (var holder in (List&lt;JProperty&gt;)context.Variables[&quot;core-pii-out-holders&quot;])
+            {
+              if (holder.Value.Type == JTokenType.String) { slots.Add(holder); }
+              if (holder.Value.Type == JTokenType.Array)
+              {
+                foreach (var block in (JArray)holder.Value)
+                {
+                  var text = block.Type == JTokenType.Object ? ((JObject)block).Property(&quot;text&quot;) : null;
+                  if (text != null &amp;&amp; text.Value.Type == JTokenType.String) { slots.Add(text); }
+                }
+              }
+            }
+            var kept = new List&lt;JProperty&gt;();
+            foreach (var slot in slots)
+            {
+              if (((string)slot.Value).Trim().Length &gt; 0) { kept.Add(slot); }
+            }
+            return kept;
+          }" />
+          <choose>
+            <when condition="@(!(bool)context.Variables[&quot;core-pii-out-recognised&quot;])">
+              <return-response>
+                <set-status code="503" reason="Service Unavailable" />
+                <set-header name="Content-Type" exists-action="override">
+                  <value>application/json</value>
+                </set-header>
+                <set-body>{"statusCode": 503, "message": "Personal data check does not recognise this response."}</set-body>
+              </return-response>
+            </when>
+            <when condition="@(((List&lt;JProperty&gt;)context.Variables[&quot;core-pii-out-slots&quot;]).Count &gt; 0)">
+              <set-variable name="core-pii-out-documents" value="@{
+            var documents = new List&lt;string&gt;();
+            var current = &quot;&quot;;
+            foreach (var slot in (List&lt;JProperty&gt;)context.Variables[&quot;core-pii-out-slots&quot;])
+            {
+              var text = (string)slot.Value;
+              if (text.Length &gt; 5000 || text.Contains(&quot;\uE000&quot;)) { return new List&lt;string&gt;(); }
+              if (current.Length &gt; 0 &amp;&amp; current.Length + 1 + text.Length &gt; 5000) { documents.Add(current); current = &quot;&quot;; }
+              current = current.Length &gt; 0 ? current + &quot;\uE000&quot; + text : text;
+            }
+            documents.Add(current);
+            return documents.Count &gt; 5 ? new List&lt;string&gt;() : documents;
+          }" />
+              <choose>
+                <when condition="@(((List&lt;string&gt;)context.Variables[&quot;core-pii-out-documents&quot;]).Count == 0)">
+                  <return-response>
+                    <set-status code="503" reason="Service Unavailable" />
+                    <set-header name="Content-Type" exists-action="override">
+                      <value>application/json</value>
+                    </set-header>
+                    <set-body>{"statusCode": 503, "message": "Personal data check cannot cover this much text: at most 5 documents of 5,000 characters, and no text over 5,000 characters."}</set-body>
+                  </return-response>
+                </when>
+              </choose>
+              <send-request mode="new" response-variable-name="core-pii-out-result" timeout="20" ignore-error="true">
+                <set-url>{{core-pii-language-endpoint}}/language/:analyze-text?api-version={{core-pii-api-version}}</set-url>
+                <set-method>POST</set-method>
+                <set-header name="Content-Type" exists-action="override">
+                  <value>application/json</value>
+                </set-header>
+                <set-header name="Ocp-Apim-Subscription-Key" exists-action="override">
+                  <value>{{core-pii-language-key}}</value>
+                </set-header>
+                <set-body>@{
+          var categories = (string)context.Variables[&quot;core-pii-out-categories&quot;];
+          var parameters = categories == &quot;all&quot;
+            ? new JObject(new JProperty(&quot;modelVersion&quot;, &quot;latest&quot;))
+            : new JObject(new JProperty(&quot;modelVersion&quot;, &quot;latest&quot;), new JProperty(&quot;piiCategories&quot;, new JArray(categories.Split(&apos;,&apos;))));
+          var documents = new JArray();
+          var texts = (List&lt;string&gt;)context.Variables[&quot;core-pii-out-documents&quot;];
+          for (var i = 0; i &lt; texts.Count; i++)
+          {
+            documents.Add(new JObject(
+              new JProperty(&quot;id&quot;, Convert.ToString(i + 1)),
+              new JProperty(&quot;language&quot;, (string)context.Variables[&quot;core-pii-out-language&quot;]),
+              new JProperty(&quot;text&quot;, texts[i])));
+          }
+          return new JObject(
+            new JProperty(&quot;kind&quot;, &quot;PiiEntityRecognition&quot;),
+            new JProperty(&quot;parameters&quot;, parameters),
+            new JProperty(&quot;analysisInput&quot;, new JObject(new JProperty(&quot;documents&quot;, documents)))).ToString();
+        }</set-body>
+              </send-request>
+              <choose>
+                <when condition="@(context.Variables[&quot;core-pii-out-result&quot;] == null || ((IResponse)context.Variables[&quot;core-pii-out-result&quot;]).StatusCode != 200)">
+                  <return-response>
+                    <set-status code="503" reason="Service Unavailable" />
+                    <set-header name="Content-Type" exists-action="override">
+                      <value>application/json</value>
+                    </set-header>
+                    <set-body>{"statusCode": 503, "message": "Personal data check is unavailable."}</set-body>
+                  </return-response>
+                </when>
+              </choose>
+              <set-variable name="core-pii-out-answer" value="@(((IResponse)context.Variables[&quot;core-pii-out-result&quot;]).Body.As&lt;JObject&gt;())" />
+              <choose>
+                <when condition="@(!((JObject)context.Variables[&quot;core-pii-out-answer&quot;]).ContainsKey(&quot;results&quot;) || !((JObject)((JObject)context.Variables[&quot;core-pii-out-answer&quot;])[&quot;results&quot;]).ContainsKey(&quot;documents&quot;))">
+                  <return-response>
+                    <set-status code="503" reason="Service Unavailable" />
+                    <set-header name="Content-Type" exists-action="override">
+                      <value>application/json</value>
+                    </set-header>
+                    <set-body>{"statusCode": 503, "message": "Personal data check could not process this response."}</set-body>
+                  </return-response>
+                </when>
+              </choose>
+              <set-variable name="core-pii-out-answers" value="@{
+          var documents = (JArray)((JObject)context.Variables[&quot;core-pii-out-answer&quot;])[&quot;results&quot;][&quot;documents&quot;];
+          var requested = (List&lt;string&gt;)context.Variables[&quot;core-pii-out-documents&quot;];
+          var answers = new List&lt;JToken&gt;();
+          for (var i = 0; i &lt; requested.Count; i++)
+          {
+            foreach (var document in documents)
+            {
+              if ((string)document[&quot;id&quot;] == Convert.ToString(i + 1)) { answers.Add(document); }
+            }
+          }
+          return answers;
+        }" />
+              <choose>
+                <when condition="@(((List&lt;JToken&gt;)context.Variables[&quot;core-pii-out-answers&quot;]).Count != ((List&lt;string&gt;)context.Variables[&quot;core-pii-out-documents&quot;]).Count)">
+                  <return-response>
+                    <set-status code="503" reason="Service Unavailable" />
+                    <set-header name="Content-Type" exists-action="override">
+                      <value>application/json</value>
+                    </set-header>
+                    <set-body>{"statusCode": 503, "message": "Personal data check could not process this response."}</set-body>
+                  </return-response>
+                </when>
+              </choose>
+              <set-variable name="core-pii-out-pieces" value="@{
+          var pieces = new List&lt;string&gt;();
+          foreach (var answer in (List&lt;JToken&gt;)context.Variables[&quot;core-pii-out-answers&quot;])
+          {
+            foreach (var piece in ((string)answer[&quot;redactedText&quot;]).Split(&apos;\uE000&apos;)) { pieces.Add(piece); }
+          }
+          return pieces;
+        }" />
+              <set-variable name="core-pii-response-entity-count" value="@{
+          var count = 0;
+          foreach (var answer in (List&lt;JToken&gt;)context.Variables[&quot;core-pii-out-answers&quot;]) { count += ((JArray)answer[&quot;entities&quot;]).Count; }
+          return count;
+        }" />
+              <choose>
+                <when condition="@((int)context.Variables[&quot;core-pii-response-entity-count&quot;] &gt; 0 &amp;&amp; (string)context.Variables[&quot;core-pii-out-action&quot;] == &quot;block&quot;)">
+                  <return-response>
+                    <set-status code="403" reason="Forbidden" />
+                    <set-header name="Content-Type" exists-action="override">
+                      <value>application/json</value>
+                    </set-header>
+                    <set-body>{"statusCode": 403, "message": "Response contains personal data."}</set-body>
+                  </return-response>
+                </when>
+                <when condition="@((int)context.Variables[&quot;core-pii-response-entity-count&quot;] &gt; 0 &amp;&amp; (string)context.Variables[&quot;core-pii-out-action&quot;] == &quot;redact&quot; &amp;&amp; ((List&lt;string&gt;)context.Variables[&quot;core-pii-out-pieces&quot;]).Count != ((List&lt;JProperty&gt;)context.Variables[&quot;core-pii-out-slots&quot;]).Count)">
+                  <return-response>
+                    <set-status code="503" reason="Service Unavailable" />
+                    <set-header name="Content-Type" exists-action="override">
+                      <value>application/json</value>
+                    </set-header>
+                    <set-body>{"statusCode": 503, "message": "Personal data check could not process this response."}</set-body>
+                  </return-response>
+                </when>
+                <when condition="@((int)context.Variables[&quot;core-pii-response-entity-count&quot;] &gt; 0 &amp;&amp; (string)context.Variables[&quot;core-pii-out-action&quot;] == &quot;redact&quot;)">
+                  <set-body>@{
+          var slots = (List&lt;JProperty&gt;)context.Variables[&quot;core-pii-out-slots&quot;];
+          var pieces = (List&lt;string&gt;)context.Variables[&quot;core-pii-out-pieces&quot;];
+          for (var i = 0; i &lt; slots.Count; i++) { slots[i].Value = pieces[i]; }
+          return ((JObject)context.Variables[&quot;core-pii-out-body&quot;]).ToString();
+        }</set-body>
+                </when>
+              </choose>
+            </when>
+          </choose>
+        </when>
+      </choose>
+    </when>
+  </choose>
+</fragment>

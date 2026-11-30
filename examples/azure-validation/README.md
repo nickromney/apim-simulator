@@ -53,23 +53,23 @@ read or changed.
 | --- | --- |
 | `core-rate-limit-1` to `-3`, `core-rate-limit-exceeded` | Three calls allowed with `x-ratelimit-remaining` 2, 1, 0, then 429 |
 | `core-rate-limit-off` | A variable set before the include turns the limit off |
-| `core-token-budget-unspent`, `-seed`, `-exhausted` | The check allows a fresh budget, a seed call spends it with `cache-store-value`, then the check returns 403 with `x-token-budget-remaining: 0` |
-| `core-token-budget-off` | The check is skipped when turned off, even with the budget spent |
-| `core-usage-*` | The token-usage expression from `core-token-budget-record`, run on request bodies |
+| `core-token-limit-fresh` | `core-token-limit` publishes as a fragment, with its expressions in `counter-key`, `token-quota` and `token-quota-period`, and a fresh quota admits the call |
+| `core-token-limit-two-quotas` | Two includes on one API, an Hourly and a Monthly quota, both publish and admit the call |
+| `core-token-limit-off` | The fragment does nothing when turned off |
 | `core-subscription-coalesce`, `core-variable-*`, `core-convert-math`, `core-equals-ignore-case` | `??`, `?.`, `GetValueOrDefault`, `Convert`, `Math` and `StringComparison` as the fragments use them |
 
-Each `prepare` gives the run a new `X-Parity-Run` value, and the counters and
-budgets key on it, so a rerun starts from empty counters on both gateways.
+Each `prepare` gives the run a new `X-Parity-Run` value, and the counters key
+on it, so a rerun starts from empty counters on both gateways.
 
 These cases do not cover:
 
-- `core-token-budget-record` in an outbound section. That needs a model
-  response, and this lab has no backend. Only its expressions are replayed.
+- Quota exhaustion, the 403, and the `x-token-quota-remaining` and
+  `x-tokens-consumed` headers. `llm-token-limit` counts the tokens a model
+  response reports, and this lab has no backend, so there is no usage to count
+  and no way to seed a counter. The simulator tests cover them; no Azure run
+  has covered them.
 - The 429 body, which names the seconds until the limit renews. Only the
   status is compared.
-- Timing. Azure stores `cache-store-value` asynchronously, so the
-  `-exhausted` case can fail if Azure has not stored the seed in time. Treat
-  that failure as a timing finding to investigate, not a policy mismatch.
 
 `PARITY_SKIP_FRAGMENTS=1` also excludes these fragment cases. The expression
 cases still run.
@@ -79,6 +79,8 @@ cases still run.
 On 2026-10-03, a fresh Developer-tier APIM in External VNet mode compiled and
 executed all 23 cases, matching the simulator's expected statuses,
 exact bodies and selected response headers. See [the live comparison report](results-2026-10-03.json).
+The corpus has changed since: the token cases now replay `core-token-limit`,
+and no `core-token-limit` case has run against Azure yet.
 The first run excluded fragments because an inherited resource-type allowlist
 denied `Microsoft.ApiManagement/service/policyFragments`. The allowlist was then
 extended through a reviewed Terraform plan adding only that resource type, and

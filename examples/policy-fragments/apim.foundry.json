@@ -19,14 +19,17 @@
     "core-rate-limit-default-period": {
       "value": "60"
     },
-    "core-token-budget-enabled": {
+    "core-token-limit-enabled": {
       "value": "true"
     },
-    "core-token-budget-default-limit": {
+    "core-token-limit-default-quota": {
       "value": "100000"
     },
-    "core-token-budget-default-period": {
-      "value": "day"
+    "core-token-limit-default-period": {
+      "value": "Daily"
+    },
+    "core-token-limit-estimate-prompt-tokens": {
+      "value": "false"
     },
     "core-content-safety-enabled": {
       "value": "true"
@@ -58,6 +61,36 @@
     "core-pii-language-key": {
       "value": "local-foundry-key-alpha",
       "secret": true
+    },
+    "core-pii-default-scope": {
+      "value": "all"
+    },
+    "core-pii-default-language": {
+      "value": "en"
+    },
+    "core-pii-response-enabled": {
+      "value": "true"
+    },
+    "core-pii-response-default-action": {
+      "value": "redact"
+    },
+    "core-pii-response-streaming": {
+      "value": "block"
+    },
+    "core-semantic-cache-enabled": {
+      "value": "true"
+    },
+    "core-semantic-cache-score-threshold": {
+      "value": "0.05"
+    },
+    "core-semantic-cache-embeddings-backend-id": {
+      "value": "foundry-embeddings"
+    },
+    "core-semantic-cache-ignore-system-messages": {
+      "value": "true"
+    },
+    "core-semantic-cache-default-duration": {
+      "value": "120"
     }
   },
   "products": {
@@ -123,6 +156,13 @@
       "header_credentials": {
         "api-key": "not-a-foundry-key"
       }
+    },
+    "foundry-embeddings": {
+      "url": "http://aifoundry-simulator:8000/openai/deployments/text-embedding-demo/embeddings",
+      "description": "Embeddings deployment the semantic cache policies call, served by the sibling aifoundry-simulator; a backend only, not exposed as an API",
+      "header_credentials": {
+        "api-key": "local-foundry-key-alpha"
+      }
     }
   },
   "apis": {
@@ -135,7 +175,7 @@
       "products": [
         "foundry-workloads"
       ],
-      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /></inbound><backend><forward-request /></backend><outbound><base /><include-fragment fragment-id=\"core-content-safety\" /></outbound><on-error><base /></on-error></policies>",
+      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /></inbound><backend><forward-request /></backend><outbound><base /><include-fragment fragment-id=\"core-pii-response\" /><include-fragment fragment-id=\"core-content-safety\" /></outbound><on-error><base /></on-error></policies>",
       "operations": {
         "chat-completions": {
           "name": "Chat Completions (deployment)",
@@ -190,6 +230,60 @@
         "foundry-workloads"
       ],
       "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header><set-variable name=\"core-content-safety-backend\" value=\"content-safety-bad-key\" /><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /></inbound><backend><forward-request /></backend><outbound><base /><include-fragment fragment-id=\"core-content-safety\" /></outbound><on-error><base /></on-error></policies>",
+      "operations": {
+        "chat-completions": {
+          "name": "Chat Completions (deployment)",
+          "method": "POST",
+          "url_template": "/deployments/{deploymentId}/chat/completions"
+        }
+      }
+    },
+    "cached-assistant": {
+      "name": "Assistant with personal-data redaction, content safety and a semantic cache",
+      "path": "cached-assistant",
+      "upstream_base_url": "http://aifoundry-simulator:8000",
+      "upstream_path_prefix": "/openai",
+      "backend": "aifoundry-simulator",
+      "products": [
+        "foundry-workloads"
+      ],
+      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /><include-fragment fragment-id=\"core-semantic-cache-lookup\" /></inbound><backend><forward-request /></backend><outbound><base /><include-fragment fragment-id=\"core-content-safety\" /><include-fragment fragment-id=\"core-semantic-cache-store\" /></outbound><on-error><base /></on-error></policies>",
+      "operations": {
+        "chat-completions": {
+          "name": "Chat Completions (deployment)",
+          "method": "POST",
+          "url_template": "/deployments/{deploymentId}/chat/completions"
+        }
+      }
+    },
+    "assistant-pii-response": {
+      "name": "Assistant that screens only the completion for personal data (the prompt is not screened)",
+      "path": "assistant-pii-response",
+      "upstream_base_url": "http://aifoundry-simulator:8000",
+      "upstream_path_prefix": "/openai",
+      "backend": "aifoundry-simulator",
+      "products": [
+        "foundry-workloads"
+      ],
+      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header></inbound><backend><forward-request /></backend><outbound><base /><include-fragment fragment-id=\"core-pii-response\" /></outbound><on-error><base /></on-error></policies>",
+      "operations": {
+        "chat-completions": {
+          "name": "Chat Completions (deployment)",
+          "method": "POST",
+          "url_template": "/deployments/{deploymentId}/chat/completions"
+        }
+      }
+    },
+    "assistant-pii-response-block": {
+      "name": "Assistant that refuses a completion containing personal data (the prompt is not screened)",
+      "path": "assistant-pii-response-block",
+      "upstream_base_url": "http://aifoundry-simulator:8000",
+      "upstream_path_prefix": "/openai",
+      "backend": "aifoundry-simulator",
+      "products": [
+        "foundry-workloads"
+      ],
+      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header></inbound><backend><forward-request /></backend><outbound><base /><set-variable name=\"core-pii-response-action\" value=\"block\" /><include-fragment fragment-id=\"core-pii-response\" /></outbound><on-error><base /></on-error></policies>",
       "operations": {
         "chat-completions": {
           "name": "Chat Completions (deployment)",
