@@ -128,3 +128,43 @@ def test_makefile_reuses_the_root_ai_foundry_stack_and_checks_the_network() -> N
     assert "check-aifoundry-network" in example
     assert "-C examples/policy-fragments compose-config-foundry" in root
     assert "make -C examples/policy-fragments help" in root
+
+
+def test_assistant_redacts_the_completion_before_content_safety_sees_it(config: GatewayConfig) -> None:
+    for api_id in ("assistant",):
+        outbound = _xml(config, api_id).split("</inbound>")[1]
+        assert outbound.index('fragment-id="core-pii-response"') < outbound.index('fragment-id="core-content-safety"')
+
+
+def test_response_screen_apis_leave_the_prompt_alone_and_screen_the_completion(config: GatewayConfig) -> None:
+    for api_id, action in (("assistant-pii-response", None), ("assistant-pii-response-block", "block")):
+        inbound, outbound = _xml(config, api_id).split("</inbound>")
+        assert "core-pii" not in inbound and "core-content-safety" not in inbound
+        assert f'<set-variable name="core-pii-response-action" value="{action}" />' in outbound or action is None
+        assert 'fragment-id="core-pii-response"' in outbound
+        assert f'<set-header name="api-key" exists-action="override"><value>{FOUNDRY_KEY}</value>' in inbound
+        assert config.apis[api_id].upstream_path_prefix == "/openai"
+
+
+def test_both_configs_carry_the_same_personal_data_named_values(
+    config: GatewayConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def pii(cfg: GatewayConfig) -> dict[str, str | None]:
+        return {k: v.value for k, v in cfg.named_values.items() if k.startswith("core-pii-")}
+
+    foundry = pii(config)
+    monkeypatch.setenv("APIM_CONFIG_PATH", str(EXAMPLE / "apim.json"))
+    assert foundry == pii(load_config())
+    assert foundry["core-pii-default-language"] == "en"
+    assert foundry["core-pii-default-scope"] == "all"
+    assert foundry["core-pii-response-streaming"] == "block"
+
+
+def test_smoke_checks_that_only_message_text_is_screened_and_that_completions_are_screened() -> None:
+    smoke = (EXAMPLE / "smoke_foundry.py").read_text(encoding="utf-8")
+    assert '"core-pii-documents"' in smoke
+    assert 'sent == [f"You are terse.{DELIMITER}{prompt}"]' in smoke
+    assert '"finish_reason"] == "length"' in smoke
+    assert "check_pii_response" in smoke
+    assert "assistant-pii-response-block" in smoke
+    assert '"i", "personal data in a completion' in smoke

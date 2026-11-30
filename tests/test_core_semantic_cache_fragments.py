@@ -38,6 +38,8 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 # extra marker such as [simulate:violence=6] embeds exactly like the plain one.
 VOCAB = ("time", "off", "policy", "holiday", "capital", "france", "spain", "what", "is", "the", "email", "brief")
 UNSAFE_ANSWER = "Sure [simulate:violence=6]"
+LEAK_ANSWER = "Write to jane.doe@example.com for the brief"
+PII_RESPONSE = '<include-fragment fragment-id="core-pii-response" />'
 
 
 def _vector(text: str) -> list[float]:
@@ -86,7 +88,11 @@ class _Services:
         if status != 200:
             return httpx.Response(status, json={"error": {"code": "upstream"}})
         prompt = json.dumps(body)
-        content = UNSAFE_ANSWER if "[unsafe-answer]" in prompt else f"answer {self.model_calls}"
+        content = f"answer {self.model_calls}"
+        if "[unsafe-answer]" in prompt:
+            content = UNSAFE_ANSWER
+        if "[leak-answer]" in prompt:
+            content = LEAK_ANSWER
         return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": content}}]})
 
 
@@ -462,6 +468,49 @@ def test_a_completion_refused_by_content_safety_is_not_stored(tmp_path: Path, mo
         _ask(client, prompt, api="wrong")
         _ask(client, prompt, api="wrong")
     assert stored.model_calls == 1
+
+
+@pytest.mark.contract("POLICY-CORE-FRAGMENTS", "POLICY-LLM-SEMANTIC-CACHE")
+def test_the_cache_stores_the_redacted_completion_when_the_response_screen_runs_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prompt = "email brief [leak-answer]"
+    right = f"<base />{PII_RESPONSE}{SAFETY}{STORE}"
+    services = _Services()
+    with _client(_config(tmp_path, monkeypatch, edit=_with_api("right", outbound=right)), services) as client:
+        first = _ask(client, prompt, api="right")
+        second = _ask(client, prompt, api="right")
+
+    masked = "Write to " + "*" * len("jane.doe@example.com") + " for the brief"
+    assert _answer(first) == masked
+    assert second.headers["x-apim-semantic-cache"] == "hit"
+    assert _answer(second) == masked
+    assert services.model_calls == 1
+
+    # With the store before the response screen, the cache keeps what the model wrote.
+    wrong = f"<base />{STORE}{PII_RESPONSE}{SAFETY}"
+    raw = _Services()
+    with _client(_config(tmp_path / "wrong", monkeypatch, edit=_with_api("wrong", outbound=wrong)), raw) as client:
+        _ask(client, prompt, api="wrong")
+        hit = _ask(client, prompt, api="wrong")
+    assert hit.headers["x-apim-semantic-cache"] == "hit"
+    assert "jane.doe@example.com" in _answer(hit)
+
+
+@pytest.mark.contract("POLICY-CORE-FRAGMENTS", "POLICY-LLM-SEMANTIC-CACHE")
+def test_a_completion_refused_by_the_response_screen_is_not_stored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prompt = "email brief [leak-answer]"
+    block = '<set-variable name="core-pii-response-action" value="block" />'
+    right = f"<base />{block}{PII_RESPONSE}{SAFETY}{STORE}"
+    services = _Services()
+    with _client(_config(tmp_path, monkeypatch, edit=_with_api("right", outbound=right)), services) as client:
+        first = _ask(client, prompt, api="right")
+        second = _ask(client, prompt, api="right")
+
+    assert first.status_code == second.status_code == 403
+    assert services.model_calls == 2  # nothing was stored, so the model was asked again
 
 
 # --- none, one or several ---------------------------------------------------

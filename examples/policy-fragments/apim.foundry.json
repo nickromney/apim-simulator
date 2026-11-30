@@ -62,6 +62,21 @@
       "value": "local-foundry-key-alpha",
       "secret": true
     },
+    "core-pii-default-scope": {
+      "value": "all"
+    },
+    "core-pii-default-language": {
+      "value": "en"
+    },
+    "core-pii-response-enabled": {
+      "value": "true"
+    },
+    "core-pii-response-default-action": {
+      "value": "redact"
+    },
+    "core-pii-response-streaming": {
+      "value": "block"
+    },
     "core-semantic-cache-enabled": {
       "value": "true"
     },
@@ -160,7 +175,7 @@
       "products": [
         "foundry-workloads"
       ],
-      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /></inbound><backend><forward-request /></backend><outbound><base /><include-fragment fragment-id=\"core-content-safety\" /></outbound><on-error><base /></on-error></policies>",
+      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /></inbound><backend><forward-request /></backend><outbound><base /><include-fragment fragment-id=\"core-pii-response\" /><include-fragment fragment-id=\"core-content-safety\" /></outbound><on-error><base /></on-error></policies>",
       "operations": {
         "chat-completions": {
           "name": "Chat Completions (deployment)",
@@ -233,6 +248,42 @@
         "foundry-workloads"
       ],
       "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /><include-fragment fragment-id=\"core-semantic-cache-lookup\" /></inbound><backend><forward-request /></backend><outbound><base /><include-fragment fragment-id=\"core-content-safety\" /><include-fragment fragment-id=\"core-semantic-cache-store\" /></outbound><on-error><base /></on-error></policies>",
+      "operations": {
+        "chat-completions": {
+          "name": "Chat Completions (deployment)",
+          "method": "POST",
+          "url_template": "/deployments/{deploymentId}/chat/completions"
+        }
+      }
+    },
+    "assistant-pii-response": {
+      "name": "Assistant that screens only the completion for personal data (the prompt is not screened)",
+      "path": "assistant-pii-response",
+      "upstream_base_url": "http://aifoundry-simulator:8000",
+      "upstream_path_prefix": "/openai",
+      "backend": "aifoundry-simulator",
+      "products": [
+        "foundry-workloads"
+      ],
+      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header></inbound><backend><forward-request /></backend><outbound><base /><include-fragment fragment-id=\"core-pii-response\" /></outbound><on-error><base /></on-error></policies>",
+      "operations": {
+        "chat-completions": {
+          "name": "Chat Completions (deployment)",
+          "method": "POST",
+          "url_template": "/deployments/{deploymentId}/chat/completions"
+        }
+      }
+    },
+    "assistant-pii-response-block": {
+      "name": "Assistant that refuses a completion containing personal data (the prompt is not screened)",
+      "path": "assistant-pii-response-block",
+      "upstream_base_url": "http://aifoundry-simulator:8000",
+      "upstream_path_prefix": "/openai",
+      "backend": "aifoundry-simulator",
+      "products": [
+        "foundry-workloads"
+      ],
+      "policies_xml": "<policies><inbound><base /><set-header name=\"api-key\" exists-action=\"override\"><value>local-foundry-key-alpha</value></set-header></inbound><backend><forward-request /></backend><outbound><base /><set-variable name=\"core-pii-response-action\" value=\"block\" /><include-fragment fragment-id=\"core-pii-response\" /></outbound><on-error><base /></on-error></policies>",
       "operations": {
         "chat-completions": {
           "name": "Chat Completions (deployment)",

@@ -8,7 +8,8 @@ XML between APIs.
 | --- | --- | --- |
 | [`core-rate-limit`](fragments/core-rate-limit.xml) | inbound | Call-count limit per subscription and API: 429 with `Retry-After` when exceeded |
 | [`core-token-limit`](fragments/core-token-limit.xml) | inbound | Token quota per subscription and API for the hour, day, week, month or year, through `llm-token-limit`: 403 with `Retry-After` when spent, `x-token-quota-remaining` and `x-tokens-consumed` on allowed calls |
-| [`core-pii`](fragments/core-pii.xml) | inbound | Finds personal data with Azure AI Language, then redacts it (the default), refuses the request with 403, or only records it |
+| [`core-pii`](fragments/core-pii.xml) | inbound | Finds personal data in the message text of a request with Azure AI Language, then redacts it (the default), refuses the request with 403, or only records it. Nothing else in the JSON body is sent or changed |
+| [`core-pii-response`](fragments/core-pii-response.xml) | outbound | The same for the text the model returned: redacts it, refuses the response with 403, or only records it |
 | [`core-content-safety`](fragments/core-content-safety.xml) | inbound or outbound | Screens prompts, or completions, with Azure AI Content Safety through `llm-content-safety`: 403 when blocked |
 | [`core-semantic-cache-lookup`](fragments/core-semantic-cache-lookup.xml) | inbound | Answers a repeated or similar prompt from a semantic cache, per caller and API, without calling the model, through `llm-semantic-cache-lookup` |
 | [`core-semantic-cache-store`](fragments/core-semantic-cache-store.xml) | outbound | Saves 200 model answers for the lookup to serve; does nothing when the lookup did not run, through `llm-semantic-cache-store` |
@@ -53,7 +54,7 @@ for every API:
 | `orders` | `/orders/health` | `core-rate-limit-calls` = 3 | The fourth call in a minute returns 429 |
 | `internal` | `/internal/health` | `core-rate-limit-enabled` = `false` | No limit; no `x-ratelimit-remaining` header |
 | `chat` | `/chat/chat/completions`, `/chat/responses`, `/chat/messages` | Global rate-limit default (60 a minute), `core-token-limit-quota` = 100 tokens, default period `Daily` | `x-token-quota-remaining` and `x-tokens-consumed` on each response; 403 once 100 tokens are spent |
-| `assistant` | `/assistant/chat/completions` | `core-pii` then `core-content-safety` inbound, `core-content-safety` outbound, platform defaults | Email addresses and other personal data reach the model as `*`; harmful prompts, prompt attacks and harmful completions return 403 |
+| `assistant` | `/assistant/chat/completions` | `core-pii` then `core-content-safety` inbound; `core-pii-response` then `core-content-safety` outbound; platform defaults | Email addresses and other personal data in messages reach the model as `*`, and in the completion reach the caller as `*`; harmful prompts, prompt attacks and harmful completions return 403 |
 | `cached-assistant` | `/cached-assistant/chat/completions` | `core-pii`, `core-content-safety`, then `core-semantic-cache-lookup` inbound; `core-content-safety`, then `core-semantic-cache-store` outbound | A repeated prompt is answered from the cache without a model call; another subscription misses; refused prompts never reach the embeddings service |
 
 Subscription keys `team-alpha-key` and `team-beta-key` have separate counters.
@@ -65,7 +66,8 @@ Subscription keys `team-alpha-key` and `team-beta-key` have separate counters.
 To ship a gateway with no personal-data or content-safety filtering, leave out
 all of these:
 
-- the files `fragments/core-pii.xml` and `fragments/core-content-safety.xml`
+- the files `fragments/core-pii.xml`, `fragments/core-pii-response.xml` and
+  `fragments/core-content-safety.xml`
 - every `core-pii-*` and `core-content-safety-*` named value
 - the `content-safety` backend, and any API that includes those fragments
   (`assistant` and `cached-assistant` in this example)
@@ -88,6 +90,22 @@ the `content-safety` backend but keep an API that includes the fragment, the
 gateway loads, lets you delete the backend, and answers 500 on each request to
 that API. A policy that names a backend literally, such as
 `<set-backend-service backend-id="content-safety" />`, is checked at load.
+
+### One side: request only, response only, or both
+
+`core-pii` (inbound) and `core-pii-response` (outbound) are independent. Include
+one or both; each has its own enabled flag.
+
+| You want | Include | Result |
+| --- | --- | --- |
+| Screen prompts only | `core-pii` | Personal data in messages is redacted or refused; completions pass untouched |
+| Screen completions only | `core-pii-response` | The model receives the prompt as written; personal data in its answer is redacted or refused before the caller sees it |
+| Both | both | Prompts and completions are screened, each with its own action |
+
+Switch one side off for every API with `core-pii-enabled` or
+`core-pii-response-enabled` set to `false`, or for one API with the same name as
+a context variable set before `<base />` or the include. The tests cover each
+combination.
 
 ### Several: include a fragment twice with different settings
 
@@ -143,43 +161,150 @@ the simulator returns the values from the include that runs last.
 
 ## Personal data and content safety
 
-`core-pii` and `core-content-safety` call Azure AI services, configured by
-named values:
+`core-pii`, `core-pii-response` and `core-content-safety` call Azure AI
+services, configured by named values:
 
 | Named value | Example value | Used by |
 | --- | --- | --- |
-| `core-pii-language-endpoint` | `https://<language-resource>.cognitiveservices.azure.com` | `core-pii` |
-| `core-pii-api-version` | `2026-05-01` | `core-pii` |
-| `core-pii-language-key` | the Language resource key, as a secret or Key Vault named value | `core-pii` |
+| `core-pii-language-endpoint` | `https://<language-resource>.cognitiveservices.azure.com` | `core-pii`, `core-pii-response` |
+| `core-pii-api-version` | `2026-05-01` | `core-pii`, `core-pii-response` |
+| `core-pii-language-key` | the Language resource key, as a secret or Key Vault named value | `core-pii`, `core-pii-response` |
 | `core-content-safety-backend-id` | an APIM backend for `https://<content-safety-resource>.cognitiveservices.azure.com` | `core-content-safety` |
 
-Choose what `core-pii` does with `core-pii-action` (or the platform default
-`core-pii-default-action`):
+Each `core-pii*` setting follows the rule at the top of this page: a context
+variable set before the include wins, then the named value default.
+
+| Setting (context variable) | Named value default | Values | Used by |
+| --- | --- | --- | --- |
+| `core-pii-enabled` | `core-pii-enabled` | `true`, `false` | `core-pii` |
+| `core-pii-action` | `core-pii-default-action` | `redact`, `block`, `detect` | `core-pii` |
+| `core-pii-categories` | `core-pii-default-categories` | `all`, or `Email,PhoneNumber` | both |
+| `core-pii-scope` | `core-pii-default-scope` | `all`, `last` | `core-pii` |
+| `core-pii-language` | `core-pii-default-language` | a language code, `en` in the example | both |
+| `core-pii-response-enabled` | `core-pii-response-enabled` | `true`, `false` | `core-pii-response` |
+| `core-pii-response-action` | `core-pii-response-default-action` | `redact`, `block`, `detect` | `core-pii-response` |
+| `core-pii-response-streaming` | `core-pii-response-streaming` | `block`, `allow` | `core-pii-response` |
+
+Each fragment records what it found for later policies:
+`core-pii-entity-count` and `core-pii-response-entity-count` (0 when there was
+no text to screen).
+
+### What is sent to the Language service
+
+Only the text the user and system wrote. The request body must be JSON. The
+model name, roles, tool definitions, parameters and every other field are never
+sent and never changed, so a detector cannot mask a field name or the model
+name, and the body you forward is the body you received with only those text
+strings replaced. These fields are screened, for every role:
+
+| API shape | Text that is screened |
+| --- | --- |
+| Chat completions | `messages[*].content` when it is a string, or the `text` of each part when it is an array. Image parts are left alone |
+| Responses | `input` when it is a string, the content of each `input` item (a string, or the `text` of each part), and `instructions` |
+| Anthropic Messages | `system` (a string, or text blocks) and `messages[*].content` (a string, or text blocks) |
+
+Personal data anywhere else in the body, for example in tool call arguments,
+tool results nested in blocks, or `metadata`, is not screened.
+
+`core-pii-scope` chooses how much of a conversation to screen. `all` (the
+default) screens every text above. `last` screens only the newest message (the
+last item of `messages` or `input`, or a string `input`), so a long conversation
+can be checked one turn at a time; `system` and `instructions` are then not
+screened.
+
+**Capacity to plan for.** The texts are packed, in order, into at most 5
+documents of at most 5,000 characters each, joined by the private-use character
+U+E000, and each document's `redactedText` is mapped back to its texts by
+position. Microsoft's reference for the synchronous call says at most 5
+documents per request (more is an HTTP 400) and at most 5,120 characters per
+document, measured in text elements; the fragment measures UTF-16 code units,
+which are never fewer, and keeps 120 characters of headroom (the simulator
+counts Unicode code points instead, so an emoji counts as two in .NET and one
+here). That makes about
+25,000 characters of message text per request with `core-pii-scope` `all`. A
+request over that, a single text over 5,000 characters, or a text that contains
+U+E000 is refused with 503 and a message that says why; the model is not called.
+For long conversations, use `core-pii-scope` `last`. The same limit applies to
+a completion.
+
+The tests prove the packing, the 503, five full documents (accepted) and the
+mapping back, including when the service answers its documents in another
+order. They cannot prove Azure's own behaviour; the limits above are from
+Microsoft's reference, and none of this has been run against real Azure.
+
+### Choose what happens
 
 | Action | Result |
 | --- | --- |
-| `redact` (default) | The request body is replaced by the service's `redactedText`. Each entity's characters become `*`, so the body keeps its length and stays valid JSON |
-| `block` | 403 `Request contains personal data.` when any entity is found |
-| `detect` | The request is unchanged; `core-pii-entity-count` records what was found |
+| `redact` (default) | Each screened text is replaced by the service's `redactedText`. Each entity's characters become `*`, so the text keeps its length and the body stays valid JSON |
+| `block` | 403 `Request contains personal data.` (`Response contains personal data.` from `core-pii-response`) when any entity is found |
+| `detect` | The body is unchanged; the entity count records what was found |
 
 Limit detection to some categories with `core-pii-categories`, for example
 `Email,PhoneNumber`, or leave the default `all`.
+
+### When the fragment refuses with 503
+
+`core-pii` answers 503 instead of forwarding text it could not check:
+
+| Situation | Message |
+| --- | --- |
+| The body is not JSON (the `Content-Type` has no `json`, or there is no body) | `Personal data check needs a JSON request body.` |
+| The JSON has none of `messages`, `input`, `instructions` or `system` (for example a legacy `prompt`) | `Personal data check does not recognise this request body.` |
+| The text does not fit five documents of 5,000 characters, or contains U+E000 | `Personal data check cannot cover this much text: at most 5 documents of 5,000 characters, ...` |
+| The Language call fails, times out, or answers non-200 | `Personal data check is unavailable.` |
+| The answer lacks a document that was sent (an oversized document is reported that way, with status 200), or the redacted texts no longer map back to the messages | `Personal data check could not process this request.` |
+
+A request that is recognised but has no text to screen, such as a message with
+only an image part, is forwarded unchanged and does not call the Language
+service. A body whose `Content-Type` says JSON but that does not parse fails
+the policy with a 5xx error and is never forwarded.
+
+### Screen what the model returned
+
+Include `core-pii-response` in the outbound section. It screens 200 JSON
+responses and reads the completion text from chat completions
+`choices[*].message.content`, Responses `output[*].content[*].text`, and
+Anthropic `content[*].text`. It reuses the endpoint, API version, key,
+categories and language of `core-pii`, and has its own enabled flag and action,
+so a project can redact prompts but block completions that leak:
+
+```xml
+<outbound>
+  <base />
+  <set-variable name="core-pii-response-action" value="block" />
+  <include-fragment fragment-id="core-pii-response" />
+</outbound>
+```
+
+The behaviour is pinned by tests:
+
+- **Only 200 JSON is screened.** A non-200 response, and a 200 response with
+  another content type, passes through untouched and the Language service is
+  not called.
+- **A streamed response cannot be rewritten here.** With
+  `core-pii-response-streaming` `block` (the default) a `text/event-stream`
+  response is replaced by a 503 saying to set `stream` to `false`. With `allow`
+  it passes unscreened. To cover every answer, keep `block` and have clients
+  send `stream: false`.
+- **It fails closed.** If the Language call fails, times out or answers
+  without a document, or the JSON has none of `choices`, `output` or `content`,
+  the caller gets a 503 and the completion is not returned. A completion with
+  no text, such as a tool call, passes unchanged.
+- **Order.** Put `core-pii-response` before the outbound `core-content-safety`,
+  as `assistant` does, so the safety service never receives the personal data
+  the model wrote, which is the same reason `core-pii` comes first inbound. A
+  test shows the other order sends the safety service the raw completion.
+  Put `core-semantic-cache-store` after both, see below.
 
 Include `core-pii` before `core-content-safety`, so the Content Safety service
 never receives the personal data either.
 
 Behaviour to plan for:
 
-- **The whole body is one document.** `core-pii` sends the raw request body to
-  the Language service, so JSON field names are scanned too. The service limits
-  document size; check the
-  [Language service limits](https://learn.microsoft.com/en-us/azure/ai-services/language-service/concepts/data-limits)
-  for your prompt sizes.
-- **Failing calls refuse the request.** If the Language call fails or times out,
-  or the service reports it could not process the body (an oversized body is
-  reported this way, with status 200 and no document), `core-pii` answers 503
-  instead of forwarding unchecked personal data.
-- **Key or managed identity.** The fragment sends the key in
+- **Failing calls refuse the request.** See the table above: a failure of the
+  Language call never lets unchecked text through.
+- **Key or managed identity.** The fragments send the key in
   `Ocp-Apim-Subscription-Key`. To use the gateway's managed identity instead,
   replace that header with
   `<authentication-managed-identity resource="https://cognitiveservices.azure.com" />`
@@ -193,7 +318,14 @@ Behaviour to plan for:
   serves Content Safety and, from its Language PII release, PII detection at
   `/language/:analyze-text`. Its detectors are deterministic patterns, so they
   find fewer formats than Azure. Use `[simulate:pii=Person:Jane Doe]` in a
-  prompt to force a Person entity.
+  prompt to force a Person entity. The checks in the Foundry section send it
+  the call shape these fragments use, including the `language` value.
+- **Statements in the expressions.** The fragments use `foreach` and `for`
+  statements, `List<T>`, `JProperty` and `JToken.Type`. Microsoft's expression
+  reference lists the types (`JObject`, `JArray`, `JToken`, `JProperty`,
+  `List<T>`, `System.Linq.Enumerable`) but does not say whether statements such
+  as `foreach` are permitted, so this is not proven in Azure. The simulator
+  runs them.
 
 ## Cache model answers
 
@@ -233,6 +365,14 @@ The order matters, and each part is tested:
 - **Store after the outbound `core-content-safety`.** A completion that the
   outbound pass refuses is never stored, so the next identical prompt reaches
   the model again. With the store first, the refused completion is cached.
+- **Store after the outbound screens.** The store keeps the response as it is
+  when the store runs. If you screen completions for personal data on a cached
+  API, put `core-pii-response` before `core-content-safety` and the store: the
+  cache then holds the redacted answer, and a completion that `block` refuses
+  is never stored. With the store first, the cache keeps what the model wrote.
+  The `cached-assistant` API in this example screens prompts only; add
+  `<include-fragment fragment-id="core-pii-response" />` before its outbound
+  `core-content-safety` to screen its answers too.
 
 Result to expect: the second identical prompt returns the first answer without
 a model call. The simulator marks a hit with `x-apim-semantic-cache: hit` (a
@@ -353,14 +493,15 @@ assistant's calls to the
 [aifoundry-simulator](https://github.com/nickromney/aifoundry-simulator), which
 serves the model deployment, Content Safety and Language PII detection, so one
 request exercises the whole chain: gateway, `core-rate-limit`, `core-pii`,
-`core-content-safety`, a Foundry model, then `core-content-safety` again on the
-completion. [apim.foundry.json](apim.foundry.json) loads the same
+`core-content-safety`, a Foundry model, then `core-pii-response` and
+`core-content-safety` on the completion. [apim.foundry.json](apim.foundry.json) loads the same
 [fragments/](fragments) and adds these APIs, each at
 `/<path>/deployments/{deploymentId}/chat/completions`:
 
 | API path | What it shows |
 | --- | --- |
-| `assistant` | `core-pii`, then `core-content-safety` inbound, `core-content-safety` outbound, platform defaults |
+| `assistant` | `core-pii`, then `core-content-safety` inbound; `core-pii-response`, then `core-content-safety` outbound; platform defaults |
+| `assistant-pii-response`, `assistant-pii-response-block` | Only `core-pii-response` outbound (action `redact`, then `block`), no prompt screening: the model receives the email address and the completion is the only thing screened |
 | `assistant-screen-output` | Admits prompts up to severity 4 (threshold 6) but refuses completions at severity 4 (threshold 4) |
 | `assistant-cs-unreachable`, `assistant-cs-bad-key` | `core-content-safety-backend` points at a dead port, or at a backend with a key Foundry rejects |
 | `cached-assistant` | The `assistant` screens, then `core-semantic-cache-lookup` inbound and `core-semantic-cache-store` after the outbound screen; embeddings come from Foundry's `text-embedding-demo` |
@@ -398,18 +539,19 @@ make -C examples/policy-fragments smoke-foundry STACK_SLOT=7
 ```
 
 The smoke calls only `http://127.0.0.1:8700` and prints one line per check. All
-eight should read `PASS`, ending in `8/8 checks passed`:
+nine should read `PASS`, ending in `9/9 checks passed`:
 
 | Check | Result to expect |
 | --- | --- |
 | a | A clean prompt returns 200 with a Foundry completion (`x-ms-region: local-simulator`) |
-| b | A prompt with an email address reaches the model as a run of `*`: Foundry's echo shows what it received |
+| b | A prompt with an email address reaches the model as a run of `*`: Foundry's echo shows what it received. A second call with a system message, `model`, `max_tokens`, `temperature` and `stream`, and text that makes Foundry's detector mask `max_tokens`, the model name and `user` wherever it sees them, still returns 200 with `finish_reason` `length`: the keys reached Foundry intact. The gateway's trace shows the Language service was sent only the two message texts, joined by U+E000 |
 | c | A harmful prompt (`[simulate:violence=6]`) returns 403 and the trace has no `forward-request` step |
 | d | A prompt attack returns 403 with reason `prompt-attack` from `text:shieldPrompt` |
 | e | On `assistant-screen-output`, a severity-4 prompt reaches the model and its completion returns 403 from the outbound pass |
 | f | With the Language endpoint unreachable the gateway returns 503; with Content Safety unreachable or rejecting its key it returns 500. No prompt reaches the model |
 | g | `x-ratelimit-remaining` counts down, so the global `core-rate-limit` ran |
 | h | On `cached-assistant`, the second identical prompt is a hit with the first answer's completion ID and no `forward-request` step; `team-beta` misses; a harmful prompt returns 403 and the trace has no `llm-semantic-cache-lookup` step |
+| i | On `assistant-pii-response`, the model echoes the email address (the trace shows the Language service was sent it, with no request-side policy run) and the caller gets a run of `*`, with the rest of the answer intact. On `assistant-pii-response-block` the caller gets 403 after the model answered, and a clean prompt returns 200 |
 
 Behaviour to know about:
 

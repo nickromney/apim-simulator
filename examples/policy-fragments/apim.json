@@ -62,6 +62,21 @@
       "value": "local-foundry-key-alpha",
       "secret": true
     },
+    "core-pii-default-scope": {
+      "value": "all"
+    },
+    "core-pii-default-language": {
+      "value": "en"
+    },
+    "core-pii-response-enabled": {
+      "value": "true"
+    },
+    "core-pii-response-default-action": {
+      "value": "redact"
+    },
+    "core-pii-response-streaming": {
+      "value": "block"
+    },
     "core-semantic-cache-enabled": {
       "value": "true"
     },
@@ -211,7 +226,7 @@
       "products": [
         "shared-workloads"
       ],
-      "policies_xml": "<policies><inbound><base /><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /></inbound><backend><base /></backend><outbound><base /><include-fragment fragment-id=\"core-content-safety\" /></outbound><on-error><base /></on-error></policies>",
+      "policies_xml": "<policies><inbound><base /><include-fragment fragment-id=\"core-pii\" /><include-fragment fragment-id=\"core-content-safety\" /></inbound><backend><base /></backend><outbound><base /><include-fragment fragment-id=\"core-pii-response\" /><include-fragment fragment-id=\"core-content-safety\" /></outbound><on-error><base /></on-error></policies>",
       "operations": {
         "chat-completions": {
           "name": "Chat Completions",

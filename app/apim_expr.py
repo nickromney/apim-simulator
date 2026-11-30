@@ -279,7 +279,34 @@ class _JsonProperty:
     value: Any
 
 
-class _JsonObject(dict):
+class _BoundProperty(dict):
+    """JObject.Property(name): a JProperty whose Value reads and writes the owning object.
+
+    It is a one-entry dict, {name: value}, because policy variables are written
+    into the trace as JSON and a JProperty serialises as `"name": value`.
+    """
+
+    def __init__(self, owner: dict[str, Any], name: str):
+        super().__init__({name: owner[name]})
+        self._owner = owner
+        self.Name = name
+
+    @property
+    def Value(self) -> Any:
+        return self._owner[self.Name]
+
+    @Value.setter
+    def Value(self, value: Any) -> None:
+        self._owner[self.Name] = value
+        self[self.Name] = value
+
+
+class _JObjectMembers:
+    def Property(self, name: str) -> _BoundProperty | None:
+        return _BoundProperty(self, name) if name in self else None  # type: ignore[arg-type]
+
+
+class _JsonObject(_JObjectMembers, dict):
     def __init__(self, *properties: _JsonProperty):
         super().__init__((property.name, property.value) for property in properties)
 
@@ -291,11 +318,50 @@ def _json_array(*items: Any) -> list[Any]:
     return list(items)
 
 
-class _JObjectView(dict):
+def _new_list(*source: Any) -> list[Any]:
+    """new List<T>() is empty; new List<T>(items) copies the items."""
+    return list(source[0]) if source else []
+
+
+class _JObjectView(_JObjectMembers, dict):
     """Parsed JSON object whose indexer returns null for an absent property, as Newtonsoft's JObject does."""
 
     def __missing__(self, key: Any) -> None:
         return None
+
+
+class _JTokenTypeNamespace:
+    """JTokenType members, named as _jtoken_type reports them."""
+
+    Object = "Object"
+    Array = "Array"
+    String = "String"
+    Integer = "Integer"
+    Float = "Float"
+    Boolean = "Boolean"
+    Null = "Null"
+
+
+def _jtoken_type(value: Any) -> str:
+    """JToken.Type for a parsed JSON value; an absent property reads as null here, as it does in Newtonsoft."""
+    if value is None:
+        return "Null"
+    if isinstance(value, bool):
+        return "Boolean"
+    for python_type, name in ((str, "String"), (int, "Integer"), (float, "Float"), (list, "Array"), (dict, "Object")):
+        if isinstance(value, python_type):
+            return name
+    raise ValueError(f"Type is not defined for {type(value).__name__}.")
+
+
+def _collection_add(target: Any, *items: Any) -> None:
+    """List<T>.Add and JArray.Add append; JObject.Add(name, value) sets a property."""
+    if isinstance(target, list):
+        target.extend(items)
+    elif isinstance(target, dict) and len(items) == 2:
+        target[items[0]] = items[1]
+    else:
+        raise ValueError("Add is only supported on lists, arrays and JObject.")
 
 
 class _ConvertNamespace:
@@ -593,6 +659,10 @@ ALLOWED_FUNCTIONS = {
     "_linq_all",
     "_try_parse_int32",
     "_try_parse_int64",
+    "_new_list",
+    "_collection_add",
+    "_jtoken_type",
+    "JTokenType",
 }
 
 
@@ -804,8 +874,13 @@ _NON_NULL_CONTEXT_MEMBER = r"\bcontext\.(Request|Response|Deployment|Api|Operati
 
 def _translate_code_fragment(fragment: str) -> str:
     translated = re.sub(
-        r"\((?:string|bool|int|long|double|decimal|float|IResponse|Jwt|JObject|JToken|JArray)\)", "", fragment
+        r"\((?:string|bool|int|long|double|decimal|float|IResponse|Jwt|JObject|JToken|JArray|JProperty|JValue"
+        r"|List<[\w.]+>)\)",
+        "",
+        fragment,
     )
+    translated = re.sub(r"\s*\n\s*", " ", translated)
+    translated = re.sub(r"\bnew\s+List<[\w.]+>\(", "_new_list(", translated)
     translated = re.sub(r"\.Value<(int|long|double|decimal|float|string|bool)>\(\)", r'.ValueAs("\1")', translated)
     translated = translated.replace(
         "context.Subscription?.Id", "(context.Subscription.Id if context.Subscription else None)"
@@ -978,7 +1053,7 @@ def _translate_nested_groups(expression: str) -> str:
             quote = char
         elif char in {"(", "["}:
             end = _balanced_end(expression, position, char, ")" if char == "(" else "]")
-            pieces = _split_top_level_commas(expression[position + 1 : end])
+            pieces = _split_top_level(expression[position + 1 : end])
             out.append(char + ", ".join(_translate_ternary(piece).strip() for piece in pieces) + expression[end])
             position = end + 1
             continue
@@ -987,11 +1062,11 @@ def _translate_nested_groups(expression: str) -> str:
     return "".join(out)
 
 
-def _split_top_level_commas(text: str) -> list[str]:
+def _split_top_level(text: str, separator: str = ",") -> list[str]:
     pieces: list[str] = []
     start = 0
     for position, token in _top_level_tokens(text):
-        if token == ",":
+        if token == separator:
             pieces.append(text[start:position])
             start = position + 1
     pieces.append(text[start:])
@@ -1075,7 +1150,7 @@ def _csharp_length(value: Any) -> int:
 def _csharp_tostring(value: Any, format_string: str | None = None) -> str:
     if isinstance(value, datetime.datetime) and format_string is not None:
         return _format_csharp_datetime(value, format_string)
-    if isinstance(value, _JsonObject):
+    if isinstance(value, (_JsonObject, _JObjectView)):
         return json.dumps(value, ensure_ascii=False)
     return str(value)
 
@@ -1168,6 +1243,7 @@ class _CSharpAstTransformer(ast.NodeTransformer):
         "Substring": "_csharp_substring",
         "Any": "_linq_any",
         "All": "_linq_all",
+        "Add": "_collection_add",
     }
     _aliases = {
         "StartsWith": "startswith",
@@ -1188,6 +1264,10 @@ class _CSharpAstTransformer(ast.NodeTransformer):
                     keywords=[],
                 ),
                 node,
+            )
+        if node.attr == "Type":
+            return ast.copy_location(
+                ast.Call(func=ast.Name(id="_jtoken_type", ctx=ast.Load()), args=[node.value], keywords=[]), node
             )
         if node.attr not in {"Length", "Count"}:
             return node
@@ -1298,6 +1378,21 @@ class _CSharpIf:
 
 
 @dataclass(frozen=True)
+class _CSharpForeach:
+    variable: str
+    iterable: str
+    body: _CSharpBlock
+
+
+@dataclass(frozen=True)
+class _CSharpFor:
+    initializer: _CSharpSimple | None
+    condition: str
+    update: _CSharpSimple | None
+    body: _CSharpBlock
+
+
+@dataclass(frozen=True)
 class _CSharpReturn:
     value: Any
 
@@ -1329,8 +1424,51 @@ def _balanced_end(text: str, start: int, opening: str, closing: str) -> int:
     raise SyntaxError(f"Unclosed '{opening}' in multi-statement expression")
 
 
+def _keyword_at(text: str, position: int, keyword: str) -> bool:
+    end = position + len(keyword)
+    return text.startswith(keyword, position) and (end == len(text) or not (text[end].isalnum() or text[end] == "_"))
+
+
+_FOREACH_HEADER = re.compile(r"^\s*(?:var|[A-Za-z_][\w<>\[\],.]*)\s+([A-Za-z_]\w*)\s+in\s+(.*)$", re.DOTALL)
+
+
+def _as_block(statement: Any) -> _CSharpBlock:
+    return statement if isinstance(statement, _CSharpBlock) else _CSharpBlock((statement,))
+
+
+def _parse_loop(text: str, position: int) -> tuple[Any, int]:
+    """foreach (var x in items) statement, or for (init; condition; update) statement."""
+    is_foreach = _keyword_at(text, position, "foreach")
+    header_start = _skip_space(text, position + (7 if is_foreach else 3))
+    if header_start >= len(text) or text[header_start] != "(":
+        raise SyntaxError("loop requires a header in parentheses")
+    header_end = _balanced_end(text, header_start, "(", ")")
+    header = text[header_start + 1 : header_end]
+    body, position = _parse_statement(text, header_end + 1)
+    if is_foreach:
+        match = _FOREACH_HEADER.match(header)
+        if match is None:
+            raise SyntaxError(f"Unsupported foreach header: {header.strip()}")
+        return _CSharpForeach(match.group(1), match.group(2).strip(), _as_block(body)), position
+    parts = _split_top_level(header, ";")
+    if len(parts) != 3:
+        raise SyntaxError("for loop requires an initializer, a condition and an update")
+    initializer, condition, update = (part.strip() for part in parts)
+    return (
+        _CSharpFor(
+            _CSharpSimple(initializer) if initializer else None,
+            condition or "true",
+            _CSharpSimple(update) if update else None,
+            _as_block(body),
+        ),
+        position,
+    )
+
+
 def _parse_statement(text: str, position: int) -> tuple[Any, int]:
     position = _skip_space(text, position)
+    if _keyword_at(text, position, "foreach") or _keyword_at(text, position, "for"):
+        return _parse_loop(text, position)
     if text.startswith("if", position) and (position + 2 == len(text) or not text[position + 2].isalnum()):
         condition_start = _skip_space(text, position + 2)
         if condition_start >= len(text) or text[condition_start] != "(":
@@ -1456,6 +1594,10 @@ def _evaluate_expression(expression: str, context: ExpressionContext, locals_: d
         "_csharp_substring": _csharp_substring,
         "_linq_any": _linq_any,
         "_linq_all": _linq_all,
+        "_new_list": _new_list,
+        "_collection_add": _collection_add,
+        "_jtoken_type": _jtoken_type,
+        "JTokenType": _JTokenTypeNamespace(),
         "_try_parse_int32": try_parse(_INT32_RANGE),
         "_try_parse_int64": try_parse(_INT64_RANGE),
         "Convert": _ConvertNamespace(),
@@ -1490,11 +1632,142 @@ def _execute_simple(
             _evaluate_expression(declaration.group(2), context, locals_) if declaration.group(2) else None
         )
         return None
-    assignment = re.match(r"^([A-Za-z_]\w*)\s*=\s*(.*)$", text, re.DOTALL)
-    if assignment and assignment.group(1) in locals_:
-        locals_[assignment.group(1)] = _evaluate_expression(assignment.group(2), context, locals_)
-        return None
+    _execute_effect(text, context, locals_)
+    return None
+
+
+_STEP = re.compile(r"^([A-Za-z_]\w*)\s*(\+\+|--)$")
+_COMPOUND = re.compile(r"^([A-Za-z_]\w*)\s*([-+*])=\s*(.*)$", re.DOTALL)
+_MEMBER = re.compile(r"^(.+)\.([A-Za-z]\w*)$", re.DOTALL)
+
+
+def _assignment_split(text: str) -> tuple[str, str] | None:
+    """Split `target = value` at the first top-level single `=` (not ==, !=, <=, >= or =>)."""
+    levels = {"(": 0, "[": 0, "{": 0}
+    quote = ""
+    position = 0
+    while position < len(text):
+        char = text[position]
+        if quote:
+            position, quote = _advance_quoted(text, position, quote)
+            continue
+        if char in {'"', "'"}:
+            quote = char
+        elif not _update_levels(char, levels) and char == "=" and not any(levels.values()):
+            before = text[position - 1] if position else ""
+            after = text[position + 1] if position + 1 < len(text) else ""
+            if before not in "=!<>" and after not in "=>":
+                return text[:position].strip(), text[position + 1 :].strip()
+        position += 1
+    return None
+
+
+def _last_index_start(target: str) -> int:
+    """Position of the final top-level `[` of an indexer chain such as a["x"][0], or -1."""
+    levels = {"(": 0, "[": 0, "{": 0}
+    quote = ""
+    last = -1
+    position = 0
+    while position < len(target):
+        char = target[position]
+        if quote:
+            position, quote = _advance_quoted(target, position, quote)
+            continue
+        if char in {'"', "'"}:
+            quote = char
+        elif char == "[" and not any(levels.values()):
+            last = position
+        _update_levels(char, levels)
+        position += 1
+    return last
+
+
+def _assign(target: str, value: Any, context: ExpressionContext, locals_: dict[str, Any]) -> None:
+    """Assign to a local, an indexer (`a[k] = v` on a JObject or JArray) or `Property.Value`."""
+    if re.fullmatch(r"[A-Za-z_]\w*", target):
+        if target not in locals_:
+            raise SyntaxError(f"Unsupported statement: assignment to undeclared name {target}")
+        locals_[target] = value
+        return
+    if target.endswith("]"):
+        start = _last_index_start(target)
+        owner = _evaluate_expression(target[:start], context, locals_)
+        if isinstance(owner, ExpressionMap) or not isinstance(owner, (dict, list)):
+            raise ValueError(
+                "Indexer assignment is only supported on JObject and JArray; use set-variable for context variables."
+            )
+        owner[_evaluate_expression(target[start + 1 : -1], context, locals_)] = value
+        return
+    member = _MEMBER.match(target)
+    if member is None:
+        raise SyntaxError(f"Unsupported statement: {target} = ...")
+    owner = _evaluate_expression(member.group(1), context, locals_)
+    if member.group(2) != "Value" or not isinstance(owner, _BoundProperty):
+        raise ValueError("Only the Value of a JProperty can be assigned.")
+    owner.Value = value
+
+
+def _execute_effect(text: str, context: ExpressionContext, locals_: dict[str, Any]) -> None:
+    """Assignment, compound assignment, increment, or a call evaluated for its side effect."""
+    step = _STEP.match(text)
+    if step and step.group(1) in locals_:
+        locals_[step.group(1)] = _evaluate_expression(f"{step.group(1)} {step.group(2)[0]} 1", context, locals_)
+        return
+    compound = _COMPOUND.match(text)
+    if compound and compound.group(1) in locals_:
+        name, operator, rhs = compound.groups()
+        locals_[name] = _evaluate_expression(f"{name} {operator} ({rhs})", context, locals_)
+        return
+    split = _assignment_split(text)
+    if split is not None:
+        _assign(split[0], _evaluate_expression(split[1], context, locals_), context, locals_)
+        return
+    if text.endswith(")"):
+        _evaluate_expression(text, context, locals_)
+        return
     raise SyntaxError(f"Unsupported statement: {text}")
+
+
+_MAX_LOOP_ITERATIONS = 100_000
+
+
+def _check_condition(expression: str, context: ExpressionContext, locals_: dict[str, Any]) -> bool:
+    condition = _evaluate_expression(expression, context, locals_)
+    if not isinstance(condition, bool):
+        raise ValueError("C# condition must evaluate to Boolean.")
+    return condition
+
+
+def _execute_foreach(statement: _CSharpForeach, context: ExpressionContext, locals_: dict[str, Any]) -> Any:
+    if statement.variable.startswith("_"):
+        raise ValueError("Loop variables cannot start with an underscore")
+    items = _evaluate_expression(statement.iterable, context, locals_)
+    if items is None:
+        raise ValueError("Cannot iterate over null.")
+    for index, item in enumerate(list(items)):
+        if index >= _MAX_LOOP_ITERATIONS:
+            raise ValueError("Loop exceeded the iteration limit.")
+        locals_[statement.variable] = item
+        result = _execute_statements(statement.body.statements, context, locals_)
+        if result is not None:
+            return result
+    return None
+
+
+def _execute_for(statement: _CSharpFor, context: ExpressionContext, locals_: dict[str, Any]) -> Any:
+    if statement.initializer is not None:
+        _execute_simple(statement.initializer, context, locals_)
+    iterations = 0
+    while _check_condition(statement.condition, context, locals_):
+        iterations += 1
+        if iterations > _MAX_LOOP_ITERATIONS:
+            raise ValueError("Loop exceeded the iteration limit.")
+        result = _execute_statements(statement.body.statements, context, locals_)
+        if result is not None:
+            return result
+        if statement.update is not None:
+            _execute_simple(statement.update, context, locals_)
+    return None
 
 
 def _execute_statements(
@@ -1505,6 +1778,10 @@ def _execute_statements(
             result = _execute_simple(statement, context, locals_)
         elif isinstance(statement, _CSharpBlock):
             result = _execute_statements(statement.statements, context, locals_)
+        elif isinstance(statement, _CSharpForeach):
+            result = _execute_foreach(statement, context, locals_)
+        elif isinstance(statement, _CSharpFor):
+            result = _execute_for(statement, context, locals_)
         else:
             condition = _evaluate_expression(statement.condition, context, locals_)
             if not isinstance(condition, bool):
@@ -1521,6 +1798,8 @@ def _guarantees_return(statement: Any) -> bool:
         return statement.text.startswith("return")
     if isinstance(statement, _CSharpBlock):
         return any(_guarantees_return(item) for item in statement.statements)
+    if isinstance(statement, (_CSharpForeach, _CSharpFor)):
+        return False
     return (
         statement.when_false is not None
         and _guarantees_return(statement.when_true)
