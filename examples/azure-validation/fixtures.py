@@ -8,14 +8,15 @@ from pathlib import Path
 
 CORE_FRAGMENTS = Path(__file__).resolve().parents[1] / "policy-fragments" / "fragments"
 # core-content-safety and core-pii call Azure AI services; this lab has none.
-CORE_FRAGMENT_IDS = ("core-rate-limit", "core-token-budget-check", "core-token-budget-record")
+CORE_FRAGMENT_IDS = ("core-rate-limit", "core-token-limit")
 CORE_NAMED_VALUES = {
     "core-rate-limit-enabled": "true",
     "core-rate-limit-default-calls": "60",
     "core-rate-limit-default-period": "60",
-    "core-token-budget-enabled": "true",
-    "core-token-budget-default-limit": "100000",
-    "core-token-budget-default-period": "day",
+    "core-token-limit-enabled": "true",
+    "core-token-limit-default-quota": "100000",
+    "core-token-limit-default-period": "Daily",
+    "core-token-limit-estimate-prompt-tokens": "false",
 }
 
 
@@ -304,10 +305,11 @@ def _core_fragments(prefix: str) -> tuple[dict[str, str], dict[str, dict]]:
 def _add_core_fragment_cases(prefix: str, run: str, config: dict, cases: list[dict]) -> None:
     """Replay examples/policy-fragments against both gateways.
 
-    Counters and budgets key on the X-Parity-Run header, so each run starts from
-    empty counters on both gateways. The token-budget record fragment needs a
-    model response in outbound, which this backend-free lab cannot produce;
-    its C# expressions are replayed against the request body instead.
+    Counters key on the X-Parity-Run header, so each run starts from empty
+    counters on both gateways. llm-token-limit counts the tokens a model
+    response reports, and this backend-free lab has no model response, so it can
+    replay only that the fragment publishes and a fresh quota admits calls.
+    Quota exhaustion needs real usage and is covered by the simulator tests.
     """
     fragments, named_values = _core_fragments(prefix)
     config["policy_fragments"].update(fragments)
@@ -329,9 +331,10 @@ def _add_core_fragment_cases(prefix: str, run: str, config: dict, cases: list[di
             {"name": name, "method": method, "path": f"/{prefix}/{operation_name}", "headers": headers, **fields}
         )
 
-    budget = (
-        '<set-variable name="core-token-budget-limit" value="@(100)" />'
-        f'<set-variable name="core-token-budget-key" value="{key.format(scope="budget")}" />'
+    token_limit = (
+        '<set-variable name="core-token-limit-quota" value="@(100)" />'
+        '<set-variable name="core-token-limit-period" value="Hourly" />'
+        f'<set-variable name="core-token-limit-key" value="{key.format(scope="tokens")}" />'
     )
     operation(
         "core-rate-limit",
@@ -350,28 +353,21 @@ def _add_core_fragment_cases(prefix: str, run: str, config: dict, cases: list[di
         + include("core-rate-limit")
         + response("allowed"),
     )
+    operation("core-token-limit", "POST", token_limit + include("core-token-limit") + response("allowed"))
     operation(
-        "core-token-budget",
+        "core-token-limit-two-quotas",
         "POST",
-        budget
-        + include("core-token-budget-check")
-        + response('@("used:" + Convert.ToString(context.Variables["core-token-budget-used"]))'),
+        token_limit + include("core-token-limit") + '<set-variable name="core-token-limit-quota" value="@(1000)" />'
+        '<set-variable name="core-token-limit-period" value="Monthly" />'
+        + include("core-token-limit")
+        + response("allowed"),
     )
     operation(
-        "core-token-budget-seed",
+        "core-token-limit-off",
         "POST",
-        budget
-        + include("core-token-budget-check")
-        + '<cache-store-value key="@((string)context.Variables[&quot;core-token-budget-cache-key&quot;])" '
-        'value="@(100)" duration="@((int)context.Variables[&quot;core-token-budget-ttl&quot;])" />'
-        + response("seeded"),
-    )
-    operation(
-        "core-token-budget-off",
-        "POST",
-        '<set-variable name="core-token-budget-enabled" value="false" />'
-        + budget
-        + include("core-token-budget-check")
+        '<set-variable name="core-token-limit-enabled" value="false" />'
+        + token_limit
+        + include("core-token-limit")
         + response("skipped"),
     )
 
@@ -393,36 +389,15 @@ def _add_core_fragment_cases(prefix: str, run: str, config: dict, cases: list[di
         expected_body="allowed",
         expected_headers={remaining: ""},
     )
-    case("core-token-budget-unspent", "core-token-budget", expected_status=200, expected_body="used:0", body_text="")
-    case("core-token-budget-seed", "core-token-budget-seed", expected_status=200, expected_body="seeded", body_text="")
+    case("core-token-limit-fresh", "core-token-limit", expected_status=200, expected_body="allowed", body_text="")
     case(
-        "core-token-budget-exhausted",
-        "core-token-budget",
-        expected_status=403,
-        expected_body={"statusCode": 403, "message": "Token budget exhausted for this period."},
-        expected_headers={"x-token-budget-remaining": "0"},
+        "core-token-limit-two-quotas",
+        "core-token-limit-two-quotas",
+        expected_status=200,
+        expected_body="allowed",
         body_text="",
     )
-    case("core-token-budget-off", "core-token-budget-off", expected_status=200, expected_body="skipped", body_text="")
-
-    usage = escape(
-        '@{ var usage = context.Request.Body.As<JObject>(preserveContent: true)["usage"];'
-        ' if (usage["total_tokens"] != null) { return usage["total_tokens"].Value<int>().ToString(); }'
-        ' return ((usage["input_tokens"]?.Value<int>() ?? 0) + (usage["output_tokens"]?.Value<int>() ?? 0)).ToString(); }',
-        quote=True,
-    )
-    operation(
-        "core-usage",
-        "POST",
-        f'<set-variable name="value" value="{usage}" />' + response('@((string)context.Variables["value"])'),
-    )
-    json_headers = {"Content-Type": "application/json"}
-    for name, body, expected in [
-        ("core-usage-total", '{"usage":{"total_tokens":60}}', "60"),
-        ("core-usage-input-output", '{"usage":{"input_tokens":30,"output_tokens":25}}', "55"),
-        ("core-usage-missing-output", '{"usage":{"input_tokens":30}}', "30"),
-    ]:
-        case(name, "core-usage", expected_status=200, expected_body=expected, body_text=body, headers=json_headers)
+    case("core-token-limit-off", "core-token-limit-off", expected_status=200, expected_body="skipped", body_text="")
 
     for name, expression, expected in [
         ("core-subscription-coalesce", '@(context.Subscription?.Id ?? "none")', prefix),
@@ -431,8 +406,8 @@ def _add_core_fragment_cases(prefix: str, run: str, config: dict, cases: list[di
             "core-variable-default-value",
             '@(Convert.ToString(context.Variables.GetValueOrDefault("absent", "{{'
             + prefix
-            + '-core-token-budget-default-period}}")))',
-            "day",
+            + '-core-token-limit-default-period}}")))',
+            "Daily",
         ),
         (
             "core-convert-math",

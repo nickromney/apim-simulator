@@ -11,7 +11,10 @@ The chain under test is
     client -> gateway -> core-rate-limit, core-pii, core-content-safety
            -> Foundry model deployment -> core-content-safety (completion)
 
-and each check prints one PASS or FAIL line. The Foundry simulator's `gpt-nofilter`
+and, on the `cached-assistant` API, core-semantic-cache-lookup after the inbound
+screens and core-semantic-cache-store after the outbound screen.
+
+Each check prints one PASS or FAIL line. The Foundry simulator's `gpt-nofilter`
 deployment has no integrated content filter, so a 403 can only come from the
 gateway's own fragments, and its deterministic echo shows exactly what the model
 received. Exits non-zero if any check fails.
@@ -22,6 +25,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+import uuid
 from collections.abc import Callable
 from typing import Any
 
@@ -218,6 +222,56 @@ def check_rate_limit_headers(gateway: Gateway) -> str:
     return f"x-ratelimit-remaining {remaining[0]} then {remaining[1]} (global core-rate-limit ran)"
 
 
+def step_names(steps: list[dict[str, Any]]) -> list[str]:
+    return [str(s.get("step")) for s in steps]
+
+
+def check_semantic_cache(gateway: Gateway) -> str:
+    # The deployment has no service-side cache, so a hit can only come from the gateway.
+    # A fresh word per run keeps a cache entry from an earlier run from answering the first call.
+    prompt = f"What is the time off policy for {uuid.uuid4().hex}?"
+    first = gateway.chat("cached-assistant", prompt)
+    require(first.status_code == 200, f"first call: expected 200, got {first.status_code}: {first.text}")
+    require("x-apim-semantic-cache" not in first.headers, "the first call was already a cache hit")
+    first_steps = gateway.steps(first)
+    require("forward-request" in step_names(first_steps), "the first call did not reach the model")
+    lookup = [s for s in first_steps if s.get("step") == "llm-semantic-cache-lookup"]
+    store = [s for s in first_steps if s.get("step") == "llm-semantic-cache-store"]
+    require(bool(lookup) and lookup[0].get("status") == "miss", f"first call lookup step is not a miss: {lookup}")
+    require(bool(store) and store[0].get("status") == "stored", f"first call was not stored: {store}")
+
+    second = gateway.chat("cached-assistant", prompt)
+    require(second.status_code == 200, f"second call: expected 200, got {second.status_code}: {second.text}")
+    require(second.headers.get("x-apim-semantic-cache") == "hit", f"no hit header: {dict(second.headers)}")
+    # Each Foundry model call mints a new completion id, so the same id means no second model call.
+    require(second.json()["id"] == first.json()["id"], "the second answer has a different completion id")
+    require(completion_text(second) == completion_text(first), "the cached answer differs")
+    second_steps = gateway.steps(second)
+    require("forward-request" not in step_names(second_steps), "the second call reached the model")
+    hit = [s for s in second_steps if s.get("step") == "llm-semantic-cache-lookup"]
+    require(bool(hit) and hit[0].get("status") == "hit", f"second call lookup step is not a hit: {hit}")
+
+    other = gateway.chat("cached-assistant", prompt, key="team-beta-key")
+    require(other.status_code == 200, f"other subscription: expected 200, got {other.status_code}: {other.text}")
+    require("x-apim-semantic-cache" not in other.headers, "another subscription was served from the cache")
+    require(other.json()["id"] != first.json()["id"], "another subscription got the first caller's completion")
+    require("forward-request" in step_names(gateway.steps(other)), "another subscription did not reach the model")
+
+    refused = gateway.chat("cached-assistant", f"{prompt} [simulate:violence=6]")
+    require(refused.status_code == 403, f"harmful prompt: expected 403, got {refused.status_code}: {refused.text}")
+    refused_steps = gateway.steps(refused)
+    require(blocked_step(refused_steps, "inbound").get("blocked") is True, "the harmful prompt was not blocked inbound")
+    require(
+        "llm-semantic-cache-lookup" not in step_names(refused_steps),
+        "the cache lookup (and its embeddings call) ran for a refused prompt",
+    )
+    require("forward-request" not in step_names(refused_steps), "the refused prompt reached the model")
+    return (
+        f"miss then hit (score {hit[0].get('score')}, same completion id, no forward-request on the hit); "
+        "team-beta missed; harmful prompt 403 with no lookup step"
+    )
+
+
 CHECKS: list[tuple[str, str, Callable[[Gateway], str]]] = [
     ("a", "clean prompt completes on Foundry", check_clean_prompt),
     ("b", "email address is redacted before the model", check_pii_redacted),
@@ -226,6 +280,11 @@ CHECKS: list[tuple[str, str, Callable[[Gateway], str]]] = [
     ("e", "harmful completion is refused by the outbound pass", check_harmful_completion),
     ("f", "gateway fails closed when Language or Content Safety fails", check_fail_closed),
     ("g", "rate-limit headers prove the global fragment ran", check_rate_limit_headers),
+    (
+        "h",
+        "semantic cache answers a repeat without the model, per subscription, after the screens",
+        check_semantic_cache,
+    ),
 ]
 
 

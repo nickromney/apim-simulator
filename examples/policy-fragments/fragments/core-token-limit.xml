@@ -1,0 +1,35 @@
+<fragment>
+  <!--
+    core-token-limit: a token quota for model calls, through llm-token-limit.
+
+    Include it in an inbound section. Set any of these context variables before
+    the include to override the platform defaults held in named values:
+
+      core-token-limit-enabled  "true" or "false"                          default {{core-token-limit-enabled}}
+      core-token-limit-quota    tokens per period                          default {{core-token-limit-default-quota}}
+      core-token-limit-period   Hourly, Daily, Weekly, Monthly or Yearly   default {{core-token-limit-default-period}}
+      core-token-limit-key      counter key                                default <subscription id or caller IP>:<API id>
+
+    The period is always appended to the counter key, so including the fragment
+    twice on one API with different periods gives two separate counters.
+
+    One platform setting is a named value only, because llm-token-limit does not
+    accept an expression for it: core-token-limit-estimate-prompt-tokens, "true"
+    or "false" (currently {{core-token-limit-estimate-prompt-tokens}}).
+
+    Over the quota the gateway answers 403 with Retry-After. Allowed calls carry
+    x-token-quota-remaining and x-tokens-consumed. With several includes on one
+    API, each writes the same two headers.
+  -->
+  <choose>
+    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault(&quot;core-token-limit-enabled&quot;, &quot;{{core-token-limit-enabled}}&quot;)))">
+      <llm-token-limit
+        counter-key="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-token-limit-key&quot;, (context.Subscription?.Id ?? context.Request.IpAddress) + &quot;:&quot; + context.Api.Id)) + &quot;:&quot; + Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-token-limit-period&quot;, &quot;{{core-token-limit-default-period}}&quot;)).ToLower())"
+        token-quota="@(Convert.ToInt32(context.Variables.GetValueOrDefault(&quot;core-token-limit-quota&quot;, &quot;{{core-token-limit-default-quota}}&quot;)))"
+        token-quota-period="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-token-limit-period&quot;, &quot;{{core-token-limit-default-period}}&quot;)))"
+        estimate-prompt-tokens="{{core-token-limit-estimate-prompt-tokens}}"
+        remaining-quota-tokens-header-name="x-token-quota-remaining"
+        tokens-consumed-header-name="x-tokens-consumed" />
+    </when>
+  </choose>
+</fragment>
