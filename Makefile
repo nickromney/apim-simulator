@@ -437,6 +437,7 @@ compose-config-ci:
 	@$(MAKE) --no-print-directory -C examples/regional-gateways compose-config
 	@$(MAKE) --no-print-directory -C examples/new-instance compose-config
 	@$(MAKE) --no-print-directory -C examples/ai-gateway compose-config-foundry-keyless
+	@$(MAKE) --no-print-directory -C examples/policy-fragments compose-config-foundry
 
 fmt:
 	uv run --extra dev ruff format .
@@ -653,6 +654,7 @@ examples:
 	@echo ""
 	@printf "  %-18s %-34s %s\n" "Scalar portal" "make -C examples/portal help" "Offline API reference and request client"
 	@printf "  %-18s %-34s %s\n" "AI gateway" "make up-ai" "Token limits and metrics with a mock LLM"
+	@printf "  %-18s %-34s %s\n" "Core fragments" "make -C examples/policy-fragments help" "PII redaction and content safety in front of AI Foundry"
 	@printf "  %-18s %-34s %s\n" "AWS comparison" "make up-aws" "LocalStack API Gateway beside APIM"
 	@printf "  %-18s %-34s %s\n" "APIM tutorials" "make -C examples/apim-tutorials help" "Eleven workflows and Bruno CLI"
 	@printf "  %-18s %-34s %s\n" "BFF" "make -C examples/bff help" "Web/mobile backends and gateways in series"

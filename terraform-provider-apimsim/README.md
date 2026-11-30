@@ -1,7 +1,8 @@
 # Terraform provider for the APIM simulator (prototype)
 
 Manage a running simulator with Terraform or OpenTofu: its APIs and what
-surrounds them, from products and subscriptions to loggers and workspaces.
+surrounds them, from products and subscriptions to backends (single or pool, with
+credentials), policies at every scope, loggers and workspaces.
 Plans show drift when someone changes the simulator through the console or
 the management API, and `terraform destroy` removes what the configuration
 created.
@@ -34,7 +35,7 @@ make example-plan
 `example-plan` writes `bin/dev.tfrc`, a CLI config with a `dev_overrides`
 entry for this build, and runs `terraform plan` on
 [examples/main.tf](examples/main.tf). Expected result: a warning that provider
-development overrides are in effect, then `Plan: 5 to add`. The plan needs no
+development overrides are in effect, then `Plan: 6 to add`. The plan needs no
 running simulator; an apply does.
 
 To apply, start a simulator on port 8000 and use the same CLI config:
@@ -60,6 +61,7 @@ OpenTofu reads the same file: replace `terraform` with `tofu`.
 | `apimsim_api` | `{api_id}` |
 | `apimsim_api_operation` | `{api_id}/{operation_id}` |
 | `apimsim_api_policy` | `{api_id}` |
+| `apimsim_policy` | `{scope_type}/{scope_name}` |
 | `apimsim_backend` | `{backend_id}` |
 | `apimsim_named_value` | `{named_value_id}` |
 | `apimsim_tag` | `{tag_id}` |
@@ -79,9 +81,13 @@ OpenTofu reads the same file: replace `terraform` with `tofu`.
 terraform import apimsim_api_operation.get_item echo/get-item
 ```
 
-Secrets (`apimsim_backend.basic_password`, `apimsim_named_value.value` when
-`secret = true`) come back masked. Terraform keeps the configured value, so it
-cannot see a secret changed outside Terraform, and an import leaves it empty.
+Secrets (`apimsim_backend.basic_password`, `authorization_parameter` and the
+values of `header_credentials` and `query_credentials`;
+`apimsim_named_value.value` when `secret = true`) come back masked. Terraform
+keeps the configured value, so it cannot see a secret changed outside
+Terraform, and an import leaves it empty (a credentials map keeps its names,
+with empty values). The names in `header_credentials` and `query_credentials`
+are not secret, so a name added or removed outside Terraform shows in the plan.
 
 Subscription keys are different: the simulator returns them, so
 `primary_key` and `secondary_key` are sensitive values it generates when you
@@ -98,6 +104,47 @@ attribute, removing one from configuration keeps its last value rather than
 resetting it. `host_names` cannot be empty, because the simulator would
 replace `[]` with a derived host name.
 
+## Backends and policies for AI workloads
+
+Declare a backend only when a variable asks for it. With `count`, a project
+that leaves `content_safety` null gets no backend, and one that sets it gets
+one; remove the value and the next apply deletes the backend.
+
+```hcl
+variable "content_safety" {
+  type    = object({ url = string, key = string })
+  default = null
+}
+
+resource "apimsim_backend" "content_safety" {
+  count      = var.content_safety == null ? 0 : 1
+  backend_id = "content-safety"
+  url        = var.content_safety.url
+  header_credentials = {
+    "ocp-apim-subscription-key" = var.content_safety.key
+  }
+}
+
+resource "apimsim_policy" "gateway" {
+  scope_type = "gateway"
+  scope_name = "global"
+  xml        = file("${path.module}/global-policy.xml")
+}
+```
+
+`apimsim_backend` also takes `query_credentials`, `authorization_scheme` with
+`authorization_parameter`, `managed_identity_resource` (with
+`auth_type = "managed_identity"`), and for `type = "pool"` a `pool` list of
+`{ backend_id, weight, priority }` plus an optional `circuit_breaker` object.
+
+`apimsim_policy` sets the policy document at `gateway`, `product`,
+`operation` (`scope_name = "{api_id}:{operation_id}"`), `api` or `workspace`
+scope. At `gateway` scope any non-empty `scope_name` works; use `global`.
+Destroying a policy removes it, so its scope only inherits. For the gateway
+that means the simulator serves its built-in default global policy again.
+`apimsim_api_policy` still manages API scope; use one of the two for an API,
+not both.
+
 ## Known gaps
 
 - **Loggers and diagnostics are partly managed.** `apimsim_logger` leaves out
@@ -107,6 +154,8 @@ replace `[]` with a derived host name.
   not map yet.
 - **Workspace policy fragments are not managed.** A workspace GET does not
   return `policy_fragments`, so the provider could not detect drift in them.
+- **A backend's `session_affinity` is not exposed.** A PUT from this provider
+  resets it, so do not manage a pool backend with session affinity here.
 - **A simulator started without `APIM_CONFIG_PATH` refuses API changes.** It
   routes `/api` with a legacy route built from environment variables. Start
   it from a config file, as `make testacc` does.

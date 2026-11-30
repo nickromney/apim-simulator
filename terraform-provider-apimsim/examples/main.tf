@@ -58,3 +58,35 @@ resource "apimsim_api_policy" "echo" {
   # The simulator rejects a policy that names an unknown {{named value}}.
   depends_on = [apimsim_named_value.greeting]
 }
+
+# A backend that exists only when a variable asks for it.
+variable "content_safety" {
+  type = object({
+    url = string
+    key = string
+  })
+  default = null
+}
+
+resource "apimsim_backend" "content_safety" {
+  count      = var.content_safety == null ? 0 : 1
+  backend_id = "content-safety"
+  url        = var.content_safety.url
+  header_credentials = {
+    "ocp-apim-subscription-key" = var.content_safety.key
+  }
+}
+
+# The global policy. Destroying it restores the simulator's default.
+resource "apimsim_policy" "gateway" {
+  scope_type = "gateway"
+  scope_name = "global"
+  xml        = <<-XML
+    <policies>
+      <inbound><base /></inbound>
+      <backend><forward-request /></backend>
+      <outbound><base /></outbound>
+      <on-error><base /></on-error>
+    </policies>
+  XML
+}

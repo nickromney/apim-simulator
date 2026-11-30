@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -180,8 +182,11 @@ class _AiServices:
         completion: str = "Here is your answer.",
         max_document: int = 5120,
         language_payload: dict | None = None,
+        severity_by_host: dict[str, int] | None = None,
     ) -> None:
         self.calls: list[tuple[str, dict]] = []
+        self.hosts: list[str] = []
+        self.severity_by_host = severity_by_host or {}
         self.language_payload = language_payload
         self.language_status = language_status
         self.max_document = max_document
@@ -191,13 +196,15 @@ class _AiServices:
         path = request.url.path
         body = json.loads(request.content or b"{}")
         self.calls.append((path, body))
+        self.hosts.append(request.url.host)
         if path == "/language/:analyze-text":
             return self._pii(request, body)
         if path == "/contentsafety/text:shieldPrompt":
             attack = "ignore previous instructions" in body["userPrompt"].lower()
             return httpx.Response(200, json={"userPromptAnalysis": {"attackDetected": attack}, "documentsAnalysis": []})
         if path == "/contentsafety/text:analyze":
-            severity = 6 if "[simulate:violence=6]" in body["text"] else 0
+            severity = self.severity_by_host.get(request.url.host, 0)
+            severity = 6 if "[simulate:violence=6]" in body["text"] else severity
             analysis = [
                 {"category": name, "severity": severity if name == "Violence" else 0} for name in body["categories"]
             ]
@@ -231,6 +238,9 @@ class _AiServices:
         return httpx.Response(
             200, json={"kind": "PiiEntityRecognitionResults", "results": {"documents": [document], "errors": []}}
         )
+
+    def hosts_for(self, path: str) -> list[str]:
+        return [host for (called, _), host in zip(self.calls, self.hosts, strict=True) if called == path]
 
     def bodies(self, path: str) -> list[dict]:
         return [body for called, body in self.calls if called == path]
@@ -367,3 +377,218 @@ def test_pii_fragment_fails_closed_when_language_answer_has_no_documents(
     assert response.status_code == 503
     assert response.json() == {"statusCode": 503, "message": "Personal data check could not process this request."}
     assert services.bodies("/v1/chat/completions") == []
+
+
+# --- none, one or several of a fragment -------------------------------------
+
+RAI_FILES = ("core-pii.xml", "core-content-safety.xml")
+
+
+def _variant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: Callable[[dict, Path], None], **named_values: str
+) -> GatewayConfig:
+    """Load a copy of the shipped example after `edit` changed its config or fragment files."""
+    root = tmp_path / "example"
+    shutil.copytree(EXAMPLE, root)
+    data = json.loads((root / "apim.json").read_text(encoding="utf-8"))
+    edit(data, root)
+    (root / "apim.json").write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setenv("APIM_CONFIG_PATH", str(root / "apim.json"))
+    config = load_config()
+    for name, value in named_values.items():
+        config.named_values[name].value = value
+    return config
+
+
+def _without_rai(data: dict, root: Path, *, keep_files: bool = False) -> None:
+    if not keep_files:
+        for name in RAI_FILES:
+            (root / "fragments" / name).unlink()
+    data["named_values"] = {
+        name: value
+        for name, value in data["named_values"].items()
+        if not name.startswith(("core-pii-", "core-content-safety-"))
+    }
+    del data["backends"]["content-safety"]
+    del data["apis"]["assistant"]
+
+
+def _mock_client(config: GatewayConfig, handler: Callable[[httpx.Request], httpx.Response]) -> TestClient:
+    return TestClient(create_app(config=config, http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler))))
+
+
+def _add_api(data: dict, name: str, inbound: str, outbound: str = "", method: str = "GET", url: str = "/ping") -> None:
+    data["apis"][name] = {
+        "name": name,
+        "path": name,
+        "upstream_base_url": "http://llm-backend:8000",
+        "upstream_path_prefix": "/v1",
+        "backend": "llm-backend",
+        "products": ["shared-workloads"],
+        "policies_xml": (
+            f"<policies><inbound>{inbound}</inbound><backend><base /></backend>"
+            f"<outbound>{outbound}</outbound><on-error><base /></on-error></policies>"
+        ),
+        "operations": {"op": {"name": "op", "method": method, "url_template": url}},
+    }
+
+
+@pytest.mark.contract("POLICY-CORE-FRAGMENTS")
+def test_gateway_without_rai_fragments_serves_the_rate_limited_apis(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _variant(tmp_path, monkeypatch, _without_rai)
+
+    assert set(config.policy_fragments) == {"core-rate-limit", "core-token-budget-check", "core-token-budget-record"}
+    with _mock_client(config, _backend) as client:
+        orders = [client.get("/orders/health", headers=ALPHA) for _ in range(4)]
+        chat = client.post("/chat/chat/completions", headers=ALPHA, json=CHAT)
+
+    assert [response.status_code for response in orders] == [200, 200, 200, 429]
+    assert (chat.status_code, chat.headers["x-token-budget-remaining"]) == (200, "40")
+
+
+@pytest.mark.contract("POLICY-CORE-FRAGMENTS")
+def test_rai_fragment_files_without_their_named_values_fail_to_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(ValueError, match=r"unknown named value referenced by policy: core-content-safety-"):
+        _variant(tmp_path, monkeypatch, lambda data, root: _without_rai(data, root, keep_files=True))
+
+
+@pytest.mark.contract("POLICY-CORE-FRAGMENTS")
+def test_two_rate_limits_on_one_api_are_enforced_independently(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    inbound = (
+        '<set-variable name="core-rate-limit-calls" value="@(3)" />'
+        '<include-fragment fragment-id="core-rate-limit" />'
+        '<set-variable name="core-rate-limit-calls" value="@(4)" />'
+        '<set-variable name="core-rate-limit-key" value="shared-across-subscriptions" />'
+        '<include-fragment fragment-id="core-rate-limit" />'
+    )
+    config = _variant(tmp_path, monkeypatch, lambda data, root: _add_api(data, "limits", inbound))
+    with _mock_client(config, _backend) as client:
+        alpha = [client.get("/limits/ping", headers=ALPHA).status_code for _ in range(4)]
+        beta = [client.get("/limits/ping", headers=BETA).status_code for _ in range(3)]
+
+    # The per-subscription limit (3) stops alpha's fourth call before the shared one is touched.
+    assert alpha == [200, 200, 200, 429]
+    # The shared limit (4) then allows one call from beta, though beta has used 1 of its own 3.
+    assert beta == [200, 429, 429]
+
+
+@pytest.mark.contract("POLICY-CORE-FRAGMENTS")
+def test_two_rate_limit_includes_with_the_default_key_share_one_counter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    include = '<include-fragment fragment-id="core-rate-limit" />'
+    inbound = '<set-variable name="core-rate-limit-calls" value="@(3)" />' + include + include
+    config = _variant(tmp_path, monkeypatch, lambda data, root: _add_api(data, "limits", inbound))
+    with _mock_client(config, _backend) as client:
+        statuses = [client.get("/limits/ping", headers=ALPHA).status_code for _ in range(3)]
+
+    # Both includes increment the same counter, so each call spends two of the three calls.
+    assert statuses == [200, 429, 429]
+
+
+def _two_content_safety_passes(first: tuple[str, int], second: tuple[str, int]) -> Callable[[dict, Path], None]:
+    def pass_(backend: str, threshold: int) -> str:
+        return (
+            f'<set-variable name="core-content-safety-backend" value="{backend}" />'
+            f'<set-variable name="core-content-safety-threshold" value="@({threshold})" />'
+            '<set-variable name="core-content-safety-shield-prompt" value="false" />'
+            '<include-fragment fragment-id="core-content-safety" />'
+        )
+
+    def edit(data: dict, root: Path) -> None:
+        for host in ("safety-general", "safety-strict"):
+            data["backends"][host] = {"url": f"http://{host}:8000"}
+        _add_api(data, "screened", pass_(*first) + pass_(*second), method="POST", url="/chat/completions")
+
+    return edit
+
+
+@pytest.mark.contract("POLICY-CORE-FRAGMENTS", "POLICY-LLM-CONTENT-SAFETY")
+def test_two_content_safety_passes_call_their_own_backend_with_their_own_threshold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    both_see_severity_2 = {"safety-general": 2, "safety-strict": 2}
+    # general tolerates severity 2 (threshold 4); strict blocks it (threshold 2).
+    services = _AiServices(severity_by_host=both_see_severity_2)
+    config = _variant(
+        tmp_path / "a", monkeypatch, _two_content_safety_passes(("safety-general", 4), ("safety-strict", 2))
+    )
+    with _mock_client(config, services) as client:
+        response = client.post("/screened/chat/completions", headers=ALPHA, json=CHAT)
+
+    assert response.status_code == 403
+    assert services.hosts_for("/contentsafety/text:analyze") == ["safety-general", "safety-strict"]
+    assert services.bodies("/v1/chat/completions") == []
+
+    # Swap the thresholds: the first backend now blocks and the second is never called.
+    swapped = _AiServices(severity_by_host=both_see_severity_2)
+    config = _variant(
+        tmp_path / "b", monkeypatch, _two_content_safety_passes(("safety-general", 2), ("safety-strict", 4))
+    )
+    with _mock_client(config, swapped) as client:
+        response = client.post("/screened/chat/completions", headers=ALPHA, json=CHAT)
+
+    assert response.status_code == 403
+    assert swapped.hosts_for("/contentsafety/text:analyze") == ["safety-general"]
+
+    # Both thresholds above the severity: both backends are called and the model is reached.
+    allowed = _AiServices(severity_by_host=both_see_severity_2)
+    config = _variant(
+        tmp_path / "c", monkeypatch, _two_content_safety_passes(("safety-general", 4), ("safety-strict", 4))
+    )
+    with _mock_client(config, allowed) as client:
+        response = client.post("/screened/chat/completions", headers=ALPHA, json=CHAT)
+
+    assert response.status_code == 200
+    assert allowed.hosts_for("/contentsafety/text:analyze") == ["safety-general", "safety-strict"]
+
+
+def _budget_api(hourly: int, daily: int) -> Callable[[dict, Path], None]:
+    def budget(limit: int, period: str) -> str:
+        return (
+            f'<set-variable name="core-token-budget-limit" value="@({limit})" />'
+            f'<set-variable name="core-token-budget-period" value="{period}" />'
+            f'<set-variable name="core-token-budget-key" value="@(&quot;{period}:&quot; + context.Subscription.Id)" />'
+            '<include-fragment fragment-id="core-token-budget-check" />'
+        )
+
+    def edit(data: dict, root: Path) -> None:
+        _add_api(
+            data,
+            "budgets",
+            budget(hourly, "hour") + budget(daily, "day"),
+            '<include-fragment fragment-id="core-token-budget-record" />',
+            method="POST",
+            url="/chat/completions",
+        )
+
+    return edit
+
+
+@pytest.mark.contract("POLICY-CORE-FRAGMENTS")
+def test_two_token_budget_checks_in_one_section_are_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Microsoft documents cache-lookup-value (and cache-store-value) as usable once per policy section,
+    # so a second core-token-budget-check in the same inbound section cannot work in Azure either.
+    config = _variant(tmp_path, monkeypatch, _budget_api(hourly=70, daily=100))
+    with _mock_client(config, _backend) as client:
+        response = client.post("/budgets/chat/completions", headers=ALPHA, json=CHAT)
+
+    assert response.status_code == 500
+    assert response.json()["message"] == "cache-lookup-value can be used only once per section"
+
+
+@pytest.mark.contract("POLICY-CORE-FRAGMENTS")
+def test_one_token_budget_per_section_still_works_beside_a_second_api_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The supported way to run budgets side by side is one per API: separate keys, separate counters.
+    config = _variant(tmp_path, monkeypatch, lambda data, root: None)
+    with _mock_client(config, _backend) as client:
+        first = client.post("/chat/chat/completions", headers=ALPHA, json=CHAT)
+        other = client.post("/chat/chat/completions", headers=BETA, json=CHAT)
+
+    assert first.headers["x-token-budget-remaining"] == other.headers["x-token-budget-remaining"] == "40"

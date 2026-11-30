@@ -6,7 +6,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/float64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -137,4 +140,52 @@ var resourceID = schema.StringAttribute{
 	Computed:      true,
 	Description:   "Azure-style resource ID reported by the simulator.",
 	PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+}
+
+// secretMap is a map whose values are secrets, such as a backend's header
+// credentials. The server returns the keys and masks the values, so Terraform
+// keeps the configured values and sees a changed key set, not a changed value.
+// It defaults to empty because the server's request model does not take null.
+func secretMap(doc string) schema.MapAttribute {
+	return schema.MapAttribute{
+		Optional:    true,
+		Computed:    true,
+		Sensitive:   true,
+		ElementType: types.StringType,
+		Default:     mapdefault.StaticValue(types.MapValueMust(types.StringType, map[string]attr.Value{})),
+		Description: doc,
+	}
+}
+
+func defaultedInt(doc string, value int64) schema.Int64Attribute {
+	return schema.Int64Attribute{Optional: true, Computed: true, Default: int64default.StaticInt64(value), Description: doc}
+}
+
+func defaultedFloat(doc string, value float64) schema.Float64Attribute {
+	return schema.Float64Attribute{Optional: true, Computed: true, Default: float64default.StaticFloat64(value), Description: doc}
+}
+
+func defaultedIntList(doc string, values ...int64) schema.ListAttribute {
+	elements := make([]attr.Value, len(values))
+	for i, v := range values {
+		elements[i] = types.Int64Value(v)
+	}
+	return schema.ListAttribute{
+		Optional:    true,
+		Computed:    true,
+		ElementType: types.Int64Type,
+		Default:     listdefault.StaticValue(types.ListValueMust(types.Int64Type, elements)),
+		Description: doc,
+	}
+}
+
+// emptyNestedList is a list of objects that defaults to empty.
+func emptyNestedList(doc string, object schema.NestedAttributeObject) schema.ListNestedAttribute {
+	return schema.ListNestedAttribute{
+		Optional:     true,
+		Computed:     true,
+		NestedObject: object,
+		Default:      listdefault.StaticValue(types.ListValueMust(object.Type(), nil)),
+		Description:  doc,
+	}
 }

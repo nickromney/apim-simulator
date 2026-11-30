@@ -92,8 +92,8 @@ def test_unknown_backend_and_enforce_on_completions_are_errors() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"categoriesAnalysis": []})
 
-    with _gateway('<llm-content-safety backend-id="missing" />', handler) as client:
-        assert client.post("/chat/c", json=PROMPT).status_code == 500
+    with pytest.raises(ValueError, match="unknown backend referenced by policy: missing"):
+        _gateway('<llm-content-safety backend-id="missing" />', handler)
     enforce = '<llm-content-safety backend-id="safety" enforce-on-completions="true" />'
     with _gateway(enforce, handler) as client:
         assert client.post("/chat/c", json=PROMPT).status_code == 500
