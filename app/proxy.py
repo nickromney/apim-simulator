@@ -169,7 +169,7 @@ def _request_scheme(request: Request) -> str:
     return (forwarded.split(",", 1)[0].strip() or request.url.scheme).casefold()
 
 
-def _route_protocol_allowed(route: RouteConfig, request: Request) -> bool:
+def _route_protocol_allowed(route: RouteConfig, request_scheme: str) -> bool:
     """Check an API's HTTP protocol restriction.
 
     The API resource reference documents the protocols field but not the
@@ -180,7 +180,7 @@ def _route_protocol_allowed(route: RouteConfig, request: Request) -> bool:
     """
     if route.api_protocols is None:
         return True
-    return _request_scheme(request) in {protocol.casefold() for protocol in route.api_protocols}
+    return request_scheme in {protocol.casefold() for protocol in route.api_protocols}
 
 
 def _read_version(request: Request, *, config: GatewayConfig, route: RouteConfig, path: str) -> tuple[str | None, str]:
@@ -234,6 +234,7 @@ def _match_versioned_candidate(
     path: str,
     upstream_path: str,
     request: Request,
+    request_scheme: str,
     request_hosts: list[str],
     gateway_id: str = MANAGED_GATEWAY_ID,
 ) -> RouteMatch | None:
@@ -247,7 +248,7 @@ def _match_versioned_candidate(
         return None
     if not _route_on_gateway(config, candidate, gateway_id):
         return None
-    if not _route_protocol_allowed(candidate, request):
+    if not _route_protocol_allowed(candidate, request_scheme):
         return None
     api = config.apis.get(candidate.api_id or "")
     if api is not None and api.is_online is False:
@@ -261,6 +262,7 @@ def _resolve_versioned_route(
     *,
     route: RouteConfig,
     path: str,
+    request_scheme: str,
     request_hosts: list[str],
     gateway_id: str = MANAGED_GATEWAY_ID,
 ) -> ResolvedRoute | None:
@@ -287,6 +289,7 @@ def _resolve_versioned_route(
             path=path,
             upstream_path=upstream_path,
             request=request,
+            request_scheme=request_scheme,
             request_hosts=request_hosts,
             gateway_id=gateway_id,
         )
@@ -314,11 +317,18 @@ def _resolve_versioned_candidate(
     *,
     route: RouteConfig,
     path: str,
+    request_scheme: str,
     request_hosts: list[str],
     gateway_id: str = MANAGED_GATEWAY_ID,
 ) -> tuple[RouteMatch, ResolvedRoute] | None:
     resolved = _resolve_versioned_route(
-        config, request, route=route, path=path, request_hosts=request_hosts, gateway_id=gateway_id
+        config,
+        request,
+        route=route,
+        path=path,
+        request_scheme=request_scheme,
+        request_hosts=request_hosts,
+        gateway_id=gateway_id,
     )
     if resolved is None:
         return None
@@ -332,11 +342,12 @@ def _resolve_route_candidate(
     *,
     route: RouteConfig,
     path: str,
+    request_scheme: str,
     request_hosts: list[str],
     version_cache: dict[tuple[str, str], tuple[RouteMatch, ResolvedRoute] | None],
     gateway_id: str = MANAGED_GATEWAY_ID,
 ) -> tuple[RouteMatch, ResolvedRoute] | None:
-    if not _route_matches_host(route, request_hosts) or not _route_protocol_allowed(route, request):
+    if not _route_matches_host(route, request_hosts) or not _route_protocol_allowed(route, request_scheme):
         return None
     if not _route_on_gateway(config, route, gateway_id):
         return None
@@ -366,6 +377,7 @@ def _resolve_route_candidate(
             request,
             route=route,
             path=path,
+            request_scheme=request_scheme,
             request_hosts=request_hosts,
             gateway_id=gateway_id,
         )
@@ -435,6 +447,7 @@ def resolve_route(config: GatewayConfig, request: Request) -> ResolvedRoute | No
         return None
     config, path = selected
     request_host_groups = _request_host_candidate_groups(request)
+    request_scheme = _request_scheme(request)
     if not request_host_groups:
         request_host_groups = [[]]
 
@@ -458,6 +471,7 @@ def resolve_route(config: GatewayConfig, request: Request) -> ResolvedRoute | No
                 request,
                 route=route,
                 path=path,
+                request_scheme=request_scheme,
                 request_hosts=request_hosts,
                 version_cache=version_cache,
                 gateway_id=gateway_id,
