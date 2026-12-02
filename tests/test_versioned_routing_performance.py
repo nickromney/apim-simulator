@@ -87,6 +87,26 @@ def test_version_selection_cache_does_not_cross_forwarded_host_groups():
     assert result is not None and result.route.name == "direct-v2"
 
 
+def test_request_scheme_is_read_once_and_filters_each_version_candidate(monkeypatch):
+    secure, plain = [_route(name, "v2") for name in ("secure", "plain")]
+    secure.api_protocols = ["HTTPS"]
+    plain.api_protocols = ["http"]
+    cfg = _config(ApiVersioningScheme.Header, [secure, plain])
+    reads = []
+    original = proxy._request_scheme
+
+    def tracked(request):
+        scheme = original(request)
+        reads.append(scheme)
+        return scheme
+
+    monkeypatch.setattr(proxy, "_request_scheme", tracked)
+    for headers, expected in [({}, plain), ({"x-forwarded-proto": "HTTPS,http"}, secure)]:
+        result = proxy.resolve_route(cfg, _request(**headers))
+        assert result is not None and result.route is expected
+    assert reads == ["http", "https"]
+
+
 def test_selected_operation_match_is_reused_with_version_selection(monkeypatch):
     routes = [_route(f"{v}-{index}", v) for v in ("v1", "v2") for index in range(20)]
     cfg = _config(ApiVersioningScheme.Header, routes)
