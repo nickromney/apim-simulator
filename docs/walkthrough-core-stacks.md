@@ -135,9 +135,9 @@ jq -n \
       counts: $status.counts
     },
     echo: {
+      method: $echo_payload.method,
       path: $echo_payload.path,
-      auth_method: $echo_payload.headers["x-apim-auth-method"],
-      user_email: $echo_payload.headers["x-apim-user-email"]
+      backend_host: $echo_payload.headers["Host"]
     }
   }'
 
@@ -178,9 +178,9 @@ jq -n \
     }
   },
   "echo": {
+    "method": "GET",
     "path": "/api/echo",
-    "auth_method": null,
-    "user_email": null
+    "backend_host": "mock-backend:8080"
   }
 }
 ```
