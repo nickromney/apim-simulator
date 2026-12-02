@@ -32,47 +32,43 @@ rm -f "$log"
 [
   {
     "Command": "\"/app/.venv/bin/pyth…\"",
-    "CreatedAt": "2026-04-15 18:50:51 +0100 BST",
+    "CreatedAt": "2026-12-02 14:05:51 +0000 GMT",
+    "Engine": "",
     "ExitCode": 0,
-    "Health": "",
-    "ID": "1280a3b819e6",
+    "Health": "healthy",
+    "ID": "77e6f4378788",
     "Image": "apim-simulator:latest",
-    "Labels": "com.docker.compose.project.working_dir=.,com.docker.dhi.created=2026-04-11T22:45:39Z,com.docker.dhi.name=dhi/python,com.docker.dhi.package-manager=,com.docker.dhi.shell=,com.docker.dhi.title=Python 3.13.x,com.docker.dhi.variant=runtime,com.docker.compose.depends_on=mock-backend:service_started:false,com.docker.compose.project.config_files=./compose.yml,./compose.public.yml,./compose.ui.yml,com.docker.dhi.definition=image/python/debian-13/3.13,com.docker.dhi.flavor=,com.docker.dhi.url=https://dhi.io/catalog/python,desktop.docker.io/ports/8000/tcp=:8000,com.docker.compose.config-hash=fc84d85a61e7fa831fc9d291714e609bd24f49a8843adc65ce9964da0a37f3f3,com.docker.compose.oneoff=False,com.docker.compose.service=apim-simulator,com.docker.compose.version=5.1.1,com.docker.dhi.version=3.13.13-debian13,desktop.docker.io/ports.scheme=v2,com.docker.compose.container-number=1,com.docker.compose.project=apim-simulator,com.docker.dhi.chain-id=sha256:b9e7c6e6bf9a389eaa805f1244eea298c7ecd133127518ede00ede39add3df83,com.docker.dhi.compliance=cis,com.docker.dhi.date.end-of-life=2029-10-31,com.docker.dhi.date.release=2024-10-07,com.docker.dhi.distro=debian-13,com.docker.dhi.entitlement=public,com.docker.compose.image=sha256:f65ba8be51f0e631503f526d607f5c5ff3e30cea709178f13a87f0f74f1bb6cf",
+    "Labels": "com.docker.compose.project.working_dir=.,com.docker.compose.service=apim-simulator,com.docker.dhi.definition=image/python/debian-13/3.13,com.docker.dhi.title=Python 3.13.x,com.docker.dhi.url=https://dhi.io/catalog/python,com.docker.dhi.variant=runtime,com.docker.dhi.version=3.13.18-debian13,desktop.docker.io/ports.scheme=v2,com.docker.compose.oneoff=False,com.docker.compose.project=apim-simulator,com.docker.compose.project.config_files=./compose.yml,./compose.public.yml,./compose.ui.yml,com.docker.dhi.chain-id=sha256:398994fa662f55d932e52054134517cd12dd5ce16d2990451128c033193bd6e0,com.docker.dhi.date.release=2024-10-07,com.docker.dhi.distro=debian-13,com.docker.dhi.name=dhi/python,com.docker.dhi.shell=,com.docker.compose.container-number=1,com.docker.compose.image=sha256:01a04a23ebe32e4ea658b460725ec230413463aa32d60f1fde7902213c98cf9f,com.docker.dhi.created=2026-11-21T01:54:14Z,desktop.docker.io/ports/8000/tcp=127.0.0.1:8000,com.docker.compose.config-hash=becb37b5d69382d071bdf311f0298c6d51e149d7666b65ff437d6799d698a516,com.docker.compose.depends_on=mock-backend:service_started:false,com.docker.compose.version=5.7.1,com.docker.dhi.compliance=cis,com.docker.dhi.date.end-of-life=2029-10-31,com.docker.dhi.entitlement=public,com.docker.dhi.flavor=,com.docker.dhi.package-manager=",
     "LocalVolumes": "0",
     "Mounts": "",
     "Name": "apim-simulator-apim-simulator-1",
     "Names": "apim-simulator-apim-simulator-1",
     "Networks": "apim-simulator_apim",
-    "Ports": "0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp",
+    "Ports": "127.0.0.1:8000->8000/tcp",
     "Project": "apim-simulator",
     "Publishers": [
       {
         "Protocol": "tcp",
         "PublishedPort": 8000,
         "TargetPort": 8000,
-        "URL": "0.0.0.0"
-      },
-      {
-        "Protocol": "tcp",
-        "PublishedPort": 8000,
-        "TargetPort": 8000,
-        "URL": "::"
+        "URL": "127.0.0.1"
       }
     ],
-    "RunningFor": "4 seconds ago",
+    "RunningFor": "1 second ago",
     "Service": "apim-simulator",
     "Size": "0B",
     "State": "running",
-    "Status": "Up 2 seconds"
+    "Status": "Up 1 second (healthy)"
   },
   {
     "Command": "\"python server.py\"",
-    "CreatedAt": "2026-04-15 18:50:51 +0100 BST",
+    "CreatedAt": "2026-12-02 14:05:51 +0000 GMT",
+    "Engine": "",
     "ExitCode": 0,
     "Health": "",
-    "ID": "ca77955d09b0",
+    "ID": "e4d76ca4e489",
     "Image": "apim-simulator-mock-backend:latest",
-    "Labels": "com.docker.compose.version=5.1.1,com.docker.dhi.created=2026-04-08T03:14:50Z,com.docker.dhi.date.release=2024-10-07,desktop.docker.io/ports.scheme=v2,com.docker.compose.config-hash=815e10da41b3af6176108902ed23ffc47edfaf9c27a33e160094fa0330e92164,com.docker.compose.project.config_files=./compose.yml,./compose.public.yml,./compose.ui.yml,com.docker.dhi.name=dhi/python,com.docker.dhi.shell=,com.docker.compose.image=sha256:b308e4f7a9c37bd58e039daecd8cdf5f6fedcc2c271ba807dc863127f197b8cf,com.docker.compose.project=apim-simulator,com.docker.dhi.chain-id=sha256:e68172a1b009e121980466426bb3c0b7a6184cc9d5a4200b57ee2dc4292779da,com.docker.dhi.compliance=cis,com.docker.dhi.definition=image/python/debian-13/3.13,com.docker.dhi.flavor=,com.docker.dhi.package-manager=,com.docker.dhi.url=https://dhi.io/catalog/python,com.docker.compose.container-number=1,com.docker.compose.oneoff=False,com.docker.compose.project.working_dir=.,com.docker.dhi.distro=debian-13,com.docker.dhi.entitlement=public,com.docker.dhi.title=Python 3.13.x,com.docker.dhi.variant=runtime,com.docker.dhi.version=3.13.12-debian13,com.docker.dhi.date.end-of-life=2029-10-31,com.docker.compose.depends_on=,com.docker.compose.service=mock-backend",
+    "Labels": "com.docker.compose.oneoff=False,com.docker.compose.project.config_files=./compose.yml,./compose.public.yml,./compose.ui.yml,com.docker.dhi.compliance=cis,com.docker.dhi.date.end-of-life=2029-10-31,com.docker.dhi.name=dhi/python,com.docker.dhi.shell=,com.docker.compose.project=apim-simulator,com.docker.compose.project.working_dir=.,com.docker.compose.version=5.7.1,com.docker.dhi.created=2026-11-21T01:54:14Z,com.docker.dhi.date.release=2024-10-07,com.docker.dhi.definition=image/python/debian-13/3.13,com.docker.dhi.distro=debian-13,com.docker.dhi.entitlement=public,com.docker.compose.depends_on=,com.docker.compose.service=mock-backend,com.docker.dhi.chain-id=sha256:398994fa662f55d932e52054134517cd12dd5ce16d2990451128c033193bd6e0,com.docker.dhi.flavor=,com.docker.dhi.title=Python 3.13.x,com.docker.dhi.url=https://dhi.io/catalog/python,com.docker.compose.config-hash=815e10da41b3af6176108902ed23ffc47edfaf9c27a33e160094fa0330e92164,com.docker.compose.container-number=1,com.docker.dhi.package-manager=,com.docker.dhi.variant=runtime,com.docker.dhi.version=3.13.18-debian13,desktop.docker.io/ports.scheme=v2,com.docker.compose.image=sha256:19d0ce5a8906530717db30f57d885224b17d438d16b4af1d44d160fe521bfccc",
     "LocalVolumes": "0",
     "Mounts": "",
     "Name": "apim-simulator-mock-backend-1",
@@ -88,46 +84,41 @@ rm -f "$log"
         "URL": ""
       }
     ],
-    "RunningFor": "4 seconds ago",
+    "RunningFor": "1 second ago",
     "Service": "mock-backend",
     "Size": "0B",
     "State": "running",
-    "Status": "Up 3 seconds"
+    "Status": "Up 1 second"
   },
   {
     "Command": "\"nginx -g 'daemon of…\"",
-    "CreatedAt": "2026-04-15 18:50:52 +0100 BST",
+    "CreatedAt": "2026-12-02 14:05:51 +0000 GMT",
+    "Engine": "",
     "ExitCode": 0,
     "Health": "",
-    "ID": "716ec0d5d1dc",
+    "ID": "602423f05f74",
     "Image": "apim-simulator-ui:latest",
-    "Labels": "com.docker.compose.config-hash=9185a0c60a1b363b2fe8eaaf4805b0cd9ac3603d36bd3beb210ac23d3b6e871b,com.docker.compose.container-number=1,com.docker.compose.image=sha256:6cd11070c5da8ef6cb33bcaaa317f04d8eb42f791d27f38472eb2eb5be55619b,com.docker.compose.project=apim-simulator,com.docker.compose.project.working_dir=.,com.docker.dhi.shell=,com.docker.dhi.title=Nginx mainline,com.docker.dhi.url=https://dhi.io/catalog/nginx,com.docker.compose.depends_on=apim-simulator:service_started:false,com.docker.compose.project.config_files=./compose.yml,./compose.public.yml,./compose.ui.yml,com.docker.compose.service=ui,com.docker.dhi.flavor=,com.docker.dhi.package-manager=,com.docker.dhi.variant=runtime,com.docker.dhi.version=1.29.5-debian13,desktop.docker.io/ports.scheme=v2,com.docker.dhi.compliance=cis,com.docker.dhi.created=2026-02-05T05:17:44Z,com.docker.compose.oneoff=False,com.docker.compose.version=5.1.1,com.docker.dhi.chain-id=sha256:12d6f6bfdcac60cd53148007d8b5ee2c5a827f82ad0a8568232264eb95b6f5e2,com.docker.dhi.distro=debian-13,desktop.docker.io/ports/8080/tcp=:3007,com.docker.dhi.date.release=2025-06-24,com.docker.dhi.definition=image/nginx/debian-13/mainline,com.docker.dhi.name=dhi/nginx",
+    "Labels": "com.docker.compose.service=ui,com.docker.dhi.title=Nginx mainline,com.docker.dhi.url=https://dhi.io/catalog/nginx,com.docker.dhi.variant=runtime,desktop.docker.io/ports.scheme=v2,com.docker.compose.version=5.7.1,com.docker.dhi.compliance=cis,com.docker.dhi.distro=debian-13,com.docker.dhi.flavor=,com.docker.dhi.shell=,com.docker.dhi.version=1.29.5-debian13,com.docker.compose.depends_on=apim-simulator:service_started:false,com.docker.compose.oneoff=False,com.docker.dhi.chain-id=sha256:12d6f6bfdcac60cd53148007d8b5ee2c5a827f82ad0a8568232264eb95b6f5e2,com.docker.dhi.created=2026-02-05T05:17:44Z,com.docker.dhi.definition=image/nginx/debian-13/mainline,com.docker.dhi.name=dhi/nginx,com.docker.dhi.package-manager=,desktop.docker.io/ports/8080/tcp=127.0.0.1:3007,com.docker.compose.config-hash=12581ad5d92ee3a0d22432454cf13587d52cc8918eb41f7ac9e3b2560a9da045,com.docker.compose.container-number=1,com.docker.compose.image=sha256:f129c34dab4105fb86d8228ed38de63016a2adee3f1bca5c14e9fc013f42186b,com.docker.compose.project.working_dir=.,com.docker.dhi.date.release=2025-06-24,com.docker.compose.project=apim-simulator,com.docker.compose.project.config_files=./compose.yml,./compose.public.yml,./compose.ui.yml",
     "LocalVolumes": "0",
     "Mounts": "",
     "Name": "apim-simulator-ui-1",
     "Names": "apim-simulator-ui-1",
     "Networks": "apim-simulator_default",
-    "Ports": "0.0.0.0:3007->8080/tcp, [::]:3007->8080/tcp",
+    "Ports": "127.0.0.1:3007->8080/tcp",
     "Project": "apim-simulator",
     "Publishers": [
       {
         "Protocol": "tcp",
         "PublishedPort": 3007,
         "TargetPort": 8080,
-        "URL": "0.0.0.0"
-      },
-      {
-        "Protocol": "tcp",
-        "PublishedPort": 3007,
-        "TargetPort": 8080,
-        "URL": "::"
+        "URL": "127.0.0.1"
       }
     ],
-    "RunningFor": "3 seconds ago",
+    "RunningFor": "1 second ago",
     "Service": "ui",
     "Size": "0B",
     "State": "running",
-    "Status": "Up 2 seconds"
+    "Status": "Up 1 second"
   }
 ]
 ```
@@ -163,12 +154,12 @@ jq -n \
       "display_name": "Local APIM Simulator"
     },
     "counts": {
-      "routes": 2,
-      "apis": 1,
-      "operations": 2,
+      "routes": 3,
+      "apis": 2,
+      "operations": 3,
       "api_revisions": 0,
       "api_releases": 0,
-      "products": 1,
+      "products": 2,
       "subscriptions": 0,
       "backends": 0,
       "named_values": 0,
@@ -176,8 +167,8 @@ jq -n \
       "diagnostics": 0,
       "api_version_sets": 0,
       "policy_fragments": 0,
-      "users": 0,
-      "groups": 0,
+      "users": 1,
+      "groups": 1,
       "tags": 0,
       "recent_traces": 0
     }
@@ -199,4 +190,4 @@ rodney screenshot walkthrough-core-operator-console.png
 
 ```
 
-![cbc2ccf4-2026-04-15](cbc2ccf4-2026-04-15.png)
+![9f7d19c3-2026-12-02](9f7d19c3-2026-12-02.png)
