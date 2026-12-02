@@ -72,7 +72,7 @@ rows retain the older labels so the matrix remains easy to scan.
 | OpenAPI import | Partial | `azurerm_api_management_api` (import block) | Bounded projection implements the documented OpenAPI 2/3.0.x projection, first HTTPS server selection, required-query translation, operation ID normalization, and GET/HEAD/OPTIONS body omission. Unsupported constructs are rejected; see [fidelity contract](FIDELITY-CONTRACTS.md#openapi-import--verified-subset) |
 | GraphQL | No | `azurerm_api_management_api` | Not implemented |
 | WebSocket | No | `azurerm_api_management_api` | Not implemented |
-| MCP pass-through APIs | Adapted | `azapi_resource` (`Microsoft.ApiManagement/service/apis`, `type: mcp`) | Imported as a streaming HTTP API with POST, GET and DELETE on each MCP endpoint `uriTemplate`, routed to `backendId` or `serviceUrl`; API policies attached with `azurerm_api_management_api_policy` apply. APIM's REST-to-MCP tool generation is not emulated |
+| MCP pass-through APIs | Adapted | `azapi_resource` (`Microsoft.ApiManagement/service/apis`, `type: mcp`) | Imported as a streaming HTTP API with POST, GET and DELETE on each MCP endpoint `uriTemplate`, routed to `backendId` or `serviceUrl`; API policies attached with `azurerm_api_management_api_policy` apply. Per-tool access is a policy pattern, as in Azure: see [examples/mcp](../examples/mcp/README.md). APIM's REST-to-MCP tool generation is not emulated |
 
 ## Products and Subscriptions
 

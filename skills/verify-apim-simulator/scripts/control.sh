@@ -13,10 +13,10 @@ VK_DEFAULT_BASE_DIR="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)/.run/
 
 vk_commands_help() {
   cat <<'HELP'
-  launch [stack]         stack: hello-subscription (default) | hello | gateway
+  launch [stack]         stack: hello-subscription (default) | hello | gateway | mcp
   doctor                 read-only: our compose project is up, the port is ours, /apim/health answers
-  request <METHOD> <path> [Header:Value ...]   record one HTTP exchange through the gateway
-  smoke                  run scripts/smoke_hello.py for the stack against our port
+  request <METHOD> <path> [Header:Value ...] [--data=<body>]   record one HTTP exchange through the gateway
+  smoke                  run the stack's repo smoke script (smoke_hello.py or smoke_mcp.py) against our port
   cli <apimsim args>     management CLI (gateway stack only; tenant key from examples/basic.json)
   cleanup                compose down for our project only; evidence is kept
 HELP
@@ -51,7 +51,7 @@ vk_paths() {
 
 vk_set_stack() {
   case "$1" in
-    hello|hello-subscription|gateway) STACK="$1" ;;
+    hello|hello-subscription|gateway|mcp) STACK="$1" ;;
     *) vk_err "unknown stack $1"; return 2 ;;
   esac
   PORT=$((8000 + SLOT * 100))
@@ -64,6 +64,7 @@ project() {
   case "$STACK" in
     hello|hello-subscription) echo "apim-simulator-hello-s$SLOT" ;;
     gateway) echo "apim-simulator-core-s$SLOT" ;;
+    mcp) echo "apim-simulator-mcp-s$SLOT" ;;
   esac
 }
 running() { docker compose -p "$(project)" ps --status running --services 2>/dev/null; }
@@ -87,7 +88,7 @@ vk_plan() {
       vk_plan_line "record $* through $URL into $EVIDENCE" ;;
     smoke)
       vk_no_args "$@"
-      vk_plan_line "run scripts/smoke_hello.py for stack $STACK against $URL; evidence in $EVIDENCE" ;;
+      vk_plan_line "run the repo smoke script for stack $STACK against $URL; evidence in $EVIDENCE" ;;
     cli)
       vk_plan_line "run apimsim $* against $URL (gateway stack only); evidence in $EVIDENCE" ;;
     cleanup)
@@ -154,7 +155,7 @@ cmd_doctor() {
   vk_say "OK services=$(tr '\n' ',' <<<"$services") health=$body"
 }
 
-# record_request METHOD PATH [Header:Value ...]: one exchange through the gateway, kept as evidence.
+# record_request METHOD PATH [Header:Value ...] [--data=<body>]: one exchange through the gateway, kept as evidence.
 # Sets REQ_STATUS and REQ_OUT (the evidence directory).
 record_request() {
   local method="$1" path="$2" out h
@@ -162,7 +163,12 @@ record_request() {
   shift 2
   out="$EVIDENCE/$(vk_stamp)-request"; mkdir -p "$out"
   args=(-sS -X "$method" -D "$out/response-headers.txt" -o "$out/response-body.txt" -w '%{http_code}')
-  for h in ${@+"$@"}; do args+=(-H "$h"); done
+  for h in ${@+"$@"}; do
+    case "$h" in
+      --data=*) args+=(--data "${h#--data=}") ;;
+      *) args+=(-H "$h") ;;
+    esac
+  done
   printf '%s %s\n' "$method" "$URL$path" > "$out/request.txt"
   printf '%s\n' ${@+"$@"} >> "$out/request.txt"
   REQ_STATUS="$(curl "${args[@]}" "$URL$path")" || { vk_fail "request failed: $method $URL$path"; return 1; }
@@ -182,12 +188,18 @@ run_smoke() {
   case "$STACK" in
     hello) mode=anonymous ;;
     hello-subscription) mode=subscription ;;
+    mcp) mode=mcp ;;
     *) vk_err "no repo smoke for stack $STACK; use request/cli"; return 2 ;;
   esac
   SMOKE_OUT="$EVIDENCE/$(vk_stamp)-smoke"; mkdir -p "$SMOKE_OUT"
   set +e
-  SMOKE_HELLO_MODE="$mode" SMOKE_HELLO_BASE_URL="$URL" uv run --extra dev python scripts/smoke_hello.py \
-    > "$SMOKE_OUT/stdout.txt" 2> "$SMOKE_OUT/stderr.txt"
+  if [ "$mode" = mcp ]; then
+    SMOKE_MCP_URL="$URL/mcp" uv run --extra mcp python scripts/smoke_mcp.py \
+      > "$SMOKE_OUT/stdout.txt" 2> "$SMOKE_OUT/stderr.txt"
+  else
+    SMOKE_HELLO_MODE="$mode" SMOKE_HELLO_BASE_URL="$URL" uv run --extra dev python scripts/smoke_hello.py \
+      > "$SMOKE_OUT/stdout.txt" 2> "$SMOKE_OUT/stderr.txt"
+  fi
   rc=$?
   set -e
   echo "$rc" > "$SMOKE_OUT/exit-code.txt"

@@ -627,6 +627,7 @@ ALLOWED_FUNCTIONS = {
     "len",
     "_csharp_contains",
     "_csharp_equals",
+    "_csharp_null_index",
     "_csharp_length",
     "_csharp_tostring",
     "_csharp_divide",
@@ -869,6 +870,7 @@ def _replace_generic_call(match: re.Match[str]) -> str:
 
 
 _NULL_CONDITIONAL_PREFIX = "NullConditional_"
+_NULL_CONDITIONAL_INDEX = "NullConditionalIndex_"
 _NON_NULL_CONTEXT_MEMBER = r"\bcontext\.(Request|Response|Deployment|Api|Operation|Variables|LastError)\?\."
 
 
@@ -890,9 +892,12 @@ def _translate_code_fragment(fragment: str) -> str:
     # access and the member renames below still apply.
     translated = re.sub(_NON_NULL_CONTEXT_MEMBER, r"context.\1.", translated)
     # Any other a?.b is null-safe: the AST transformer turns the marked member
-    # into a helper call that yields null for a null receiver. ?[ stays plain.
+    # into a helper call that yields null for a null receiver, and a?[k] into a
+    # marked subscript that does the same.
     translated = re.sub(r"\?\.([A-Za-z]\w*)", rf".{_NULL_CONDITIONAL_PREFIX}\1", translated)
-    translated = translated.replace("?[", "[")
+    translated = translated.replace("?[", f".{_NULL_CONDITIONAL_INDEX}[")
+    # Static string.Equals(a, b[, comparison]) compares like the instance form.
+    translated = re.sub(r"\b(?:System\.)?[Ss]tring\.Equals\(", "_csharp_equals(", translated)
     translated = re.sub(r"\bnew\s+(?=JObject\b|JProperty\b|JArray\b)", "", translated)
     translated = re.sub(r"(?<![\w.)])(-?\d+)\.ToString\(\)", r"str(\1)", translated)
     translated = re.sub(
@@ -1137,6 +1142,13 @@ def _csharp_contains(value: Any, needle: Any) -> bool:
     return needle in value
 
 
+def _csharp_null_index(value: Any, key: Any) -> Any:
+    """C# value?[key]: null for a null receiver, else the indexer."""
+    if value is None:
+        return None
+    return value[key]
+
+
 def _csharp_equals(value: Any, other: Any, comparison: str | None = None) -> bool:
     if comparison and comparison.endswith("IgnoreCase") and isinstance(value, str) and isinstance(other, str):
         return value.casefold() == other.casefold()
@@ -1251,6 +1263,7 @@ class _CSharpAstTransformer(ast.NodeTransformer):
         "ToUpper": "upper",
         "ToLower": "lower",
         "Trim": "strip",
+        "Replace": "replace",
     }
 
     def visit_Attribute(self, node: ast.Attribute) -> ast.AST:
@@ -1276,6 +1289,20 @@ class _CSharpAstTransformer(ast.NodeTransformer):
             node,
         )
 
+    def visit_Subscript(self, node: ast.Subscript) -> ast.AST:
+        node = self.generic_visit(node)
+        receiver = node.value
+        if isinstance(receiver, ast.Attribute) and receiver.attr == _NULL_CONDITIONAL_INDEX:
+            return ast.copy_location(
+                ast.Call(
+                    func=ast.Name(id="_csharp_null_index", ctx=ast.Load()),
+                    args=[receiver.value, node.slice],
+                    keywords=[],
+                ),
+                node,
+            )
+        return node
+
     def visit_Call(self, node: ast.Call) -> ast.AST:
         func = node.func
         if isinstance(func, ast.Attribute) and func.attr.startswith(_NULL_CONDITIONAL_PREFIX):
@@ -1294,7 +1321,7 @@ class _CSharpAstTransformer(ast.NodeTransformer):
             return node
         # Static members such as Convert.ToString(x) are real methods on the
         # namespace object, not instance calls on a value.
-        if isinstance(node.func.value, ast.Name) and node.func.value.id in {"Convert", "Math", "DateTime"}:
+        if isinstance(node.func.value, ast.Name) and node.func.value.id in {"Convert", "Math", "DateTime", "Regex"}:
             return node
         helper = self._methods.get(node.func.attr)
         if helper is not None:
@@ -1571,6 +1598,7 @@ def _evaluate_expression(expression: str, context: ExpressionContext, locals_: d
         "len": len,
         "_csharp_contains": _csharp_contains,
         "_csharp_equals": _csharp_equals,
+        "_csharp_null_index": _csharp_null_index,
         "_csharp_length": _csharp_length,
         "_csharp_tostring": _csharp_tostring,
         "_csharp_divide": _csharp_divide,

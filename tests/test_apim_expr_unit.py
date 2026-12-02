@@ -976,3 +976,25 @@ def test_a_property_serialises_as_json_for_the_policy_trace() -> None:
     }"""
     slots = _evaluate(expression, body=_JSON_BODY)
     assert json.dumps(slots) == '[{"model": "changed"}]'
+
+
+def test_static_string_equals_compares_like_the_instance_form() -> None:
+    assert _evaluate('@(string.Equals("Tools/List", "tools/list", StringComparison.OrdinalIgnoreCase))') is True
+    assert _evaluate('@(String.Equals("Tools/List", "tools/list"))') is False
+    assert _evaluate('@(string.Equals("a", "a"))') is True
+
+
+def test_null_conditional_indexer_yields_null_for_a_null_receiver() -> None:
+    read_name = '@((string)context.Request.Body.As<JObject>(preserveContent: true)["params"]?["name"] ?? "none")'
+    assert _evaluate(read_name, body=b'{"method": "tools/list"}') == "none"
+    assert _evaluate(read_name, body=b'{"method": "tools/call", "params": {"name": "uppercase"}}') == "uppercase"
+    assert _evaluate(read_name, body=b'{"method": "tools/call", "params": {}}') == "none"
+
+
+def test_string_replace_substitutes_every_occurrence() -> None:
+    assert _evaluate('@("a, b, c".Replace(" ", "").Split(\',\').Length)') == 3
+    assert _evaluate('@("a, b".Replace(", ", "-"))') == "a-b"
+
+
+def test_regex_replace_is_not_mistaken_for_string_replace() -> None:
+    assert _evaluate('@(Regex.Replace("a1b22", "[0-9]+", "#"))') == "a#b#"

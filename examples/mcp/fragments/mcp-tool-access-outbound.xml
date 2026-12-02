@@ -1,0 +1,46 @@
+<fragment>
+  <!--
+    mcp-tool-access-outbound: hide MCP tools the caller is not allowed from tools/list.
+
+    Include it in an outbound section after mcp-tool-access-inbound has run in
+    inbound; it reads the mcp-method and mcp-allowed-tools variables set there.
+
+    The MCP server still answers tools/list, so tool descriptions and schemas
+    stay its own. A tools/list answer that is not a JSON body (an error status,
+    or a text/event-stream reply) cannot be filtered, so it is replaced with
+    JSON-RPC error -32603 instead of passing through unfiltered.
+  -->
+  <choose>
+    <when condition="@(context.Variables.GetValueOrDefault&lt;string&gt;(&quot;mcp-method&quot;, &quot;&quot;) == &quot;tools/list&quot; &amp;&amp; context.Response.StatusCode == 200 &amp;&amp; context.Response.Headers.GetValueOrDefault(&quot;Content-Type&quot;, &quot;&quot;).Contains(&quot;application/json&quot;))">
+      <set-body>@{
+          var allowed = context.Variables.GetValueOrDefault&lt;string&gt;("mcp-allowed-tools", "").Replace(" ", "").Split(',');
+          var reply = context.Response.Body.As&lt;JObject&gt;(preserveContent: true);
+          var kept = new JArray();
+          foreach (var tool in reply["result"]["tools"]) {
+            if (allowed.Contains((string)tool["name"])) { kept.Add(tool); }
+          }
+          reply["result"]["tools"] = kept;
+          return reply.ToString();
+        }</set-body>
+    </when>
+    <when condition="@(context.Variables.GetValueOrDefault&lt;string&gt;(&quot;mcp-method&quot;, &quot;&quot;) == &quot;tools/list&quot;)">
+      <return-response>
+        <set-status code="200" reason="OK" />
+        <set-header name="Content-Type" exists-action="override">
+          <value>application/json</value>
+        </set-header>
+        <set-body>@{
+            var rpc = context.Request.Body.As&lt;JObject&gt;(preserveContent: true);
+            var error = new JObject();
+            error["code"] = -32603;
+            error["message"] = "Tool list could not be filtered by API Management policy";
+            var reply = new JObject();
+            reply["jsonrpc"] = "2.0";
+            reply["id"] = rpc["id"];
+            reply["error"] = error;
+            return reply.ToString();
+          }</set-body>
+      </return-response>
+    </when>
+  </choose>
+</fragment>

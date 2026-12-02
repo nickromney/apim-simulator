@@ -1,0 +1,46 @@
+<fragment>
+  <!--
+    mcp-tool-access-inbound: let a caller invoke only the MCP tools it is allowed.
+
+    Set this context variable before the include:
+
+      mcp-allowed-tools  comma-separated tool names, for example "add_numbers,uppercase"
+
+    A tools/call for any other tool is answered here with JSON-RPC error -32601
+    and never reaches the MCP server. Every other message passes through.
+    Pair it with mcp-tool-access-outbound, which hides the same tools from
+    tools/list: blocking the call alone leaves the tool advertised, and hiding
+    it alone only stops clients that do not guess or cache the name.
+  -->
+  <set-variable name="mcp-method" value="@{
+      if (context.Request.Method != &quot;POST&quot;) { return &quot;&quot;; }
+      var rpc = context.Request.Body.As&lt;JObject&gt;(preserveContent: true);
+      return (string)rpc[&quot;method&quot;] ?? &quot;&quot;;
+    }" />
+  <set-variable name="mcp-tool" value="@{
+      if (context.Request.Method != &quot;POST&quot;) { return &quot;&quot;; }
+      var rpc = context.Request.Body.As&lt;JObject&gt;(preserveContent: true);
+      return (string)rpc[&quot;params&quot;]?[&quot;name&quot;] ?? &quot;&quot;;
+    }" />
+  <choose>
+    <when condition="@(context.Variables.GetValueOrDefault&lt;string&gt;(&quot;mcp-method&quot;, &quot;&quot;) == &quot;tools/call&quot; &amp;&amp; !context.Variables.GetValueOrDefault&lt;string&gt;(&quot;mcp-allowed-tools&quot;, &quot;&quot;).Replace(&quot; &quot;, &quot;&quot;).Split(',').Contains(context.Variables.GetValueOrDefault&lt;string&gt;(&quot;mcp-tool&quot;, &quot;&quot;)))">
+      <return-response>
+        <set-status code="200" reason="OK" />
+        <set-header name="Content-Type" exists-action="override">
+          <value>application/json</value>
+        </set-header>
+        <set-body>@{
+            var rpc = context.Request.Body.As&lt;JObject&gt;(preserveContent: true);
+            var error = new JObject();
+            error["code"] = -32601;
+            error["message"] = "Tool disabled by API Management policy: " + context.Variables.GetValueOrDefault&lt;string&gt;("mcp-tool", "");
+            var reply = new JObject();
+            reply["jsonrpc"] = "2.0";
+            reply["id"] = rpc["id"];
+            reply["error"] = error;
+            return reply.ToString();
+          }</set-body>
+      </return-response>
+    </when>
+  </choose>
+</fragment>

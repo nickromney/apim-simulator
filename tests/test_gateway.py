@@ -58,6 +58,7 @@ from app.config import (
     TenantAccessConfig,
     TrustedClientCertificateConfig,
     UserConfig,
+    load_config,
 )
 from app.main import _cached_gateway_response, create_app
 from app.policy import PolicyRequest, PolicyRuntime
@@ -2061,7 +2062,7 @@ def test_management_plane_requires_tenant_key() -> None:
         assert ok.status_code == 200
 
 
-def test_shipped_example_configs_enable_management_plane() -> None:
+def test_shipped_example_configs_enable_management_plane(monkeypatch: pytest.MonkeyPatch) -> None:
     root = Path(__file__).resolve().parents[1]
     example_paths = [
         root / "examples" / "basic.json",
@@ -2070,7 +2071,9 @@ def test_shipped_example_configs_enable_management_plane() -> None:
     ]
 
     for path in example_paths:
-        cfg = GatewayConfig.model_validate(json.loads(path.read_text(encoding="utf-8")))
+        # load_config reads the fragment files an example keeps beside its config.
+        monkeypatch.setenv("APIM_CONFIG_PATH", str(path))
+        cfg = load_config()
         app = create_app(config=cfg)
         with TestClient(app) as client:
             resp = client.get("/apim/management/status", headers={"X-Apim-Tenant-Key": "local-dev-tenant-key"})

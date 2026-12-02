@@ -328,9 +328,9 @@ jq -n \
       counts: $status.counts
     },
     echo: {
+      method: $echo_payload.method,
       path: $echo_payload.path,
-      auth_method: $echo_payload.headers["x-apim-auth-method"],
-      user_email: $echo_payload.headers["x-apim-user-email"]
+      backend_host: $echo_payload.headers["Host"]
     }
   }'
 EOF
@@ -458,6 +458,25 @@ jq -n \
     smoke_output: ($smoke_log | split("\n") | map(select(length > 0)))
   }'
 rm -f "$smoke_log"
+EOF
+
+  sb_note "$DOC_CORE" <<'EOF'
+The subscription key decides which tools a caller sees. `mcp-math-demo-key` belongs to a product limited to `add_numbers`, so the tool list is filtered and a call to `uppercase` is refused at the gateway.
+EOF
+
+  sb_exec "$DOC_CORE" <<'EOF'
+set -euo pipefail
+rpc() {
+  curl -fsS http://localhost:8000/mcp \
+    -H 'Ocp-Apim-Subscription-Key: mcp-math-demo-key' \
+    -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' \
+    -d "$1"
+}
+listed="$(rpc '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')"
+refused="$(rpc '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"uppercase","arguments":{"text":"hi"}}}')"
+jq -n --argjson listed "$listed" --argjson refused "$refused" \
+  '{listed_tools: [$listed.result.tools[].name], uppercase_call: $refused}'
 EOF
 
   sb_note "$DOC_CORE" <<'EOF'
