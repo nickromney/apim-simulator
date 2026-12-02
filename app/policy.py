@@ -658,7 +658,9 @@ class ReturnResponse(PolicyNode):
             query=dict(req.query),
             headers=out_headers,
             variables=req.variables,
-            body=response_body,
+            # Expressions in the response still read the original request body,
+            # for example to copy a JSON-RPC id into the reply.
+            body=req.body,
             response_status_code=status_code,
             response_headers=out_headers,
             response_body=response_body,

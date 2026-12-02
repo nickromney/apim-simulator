@@ -12,22 +12,49 @@
     "primary_key": "local-dev-tenant-key",
     "secondary_key": "local-dev-tenant-key-secondary"
   },
+  "policy_fragments_directory": "fragments",
   "products": {
     "mcp": {
       "name": "MCP",
       "description": "Subscription-protected MCP example product",
       "require_subscription": true
+    },
+    "mcp-math": {
+      "name": "MCP maths",
+      "description": "MCP example product limited to the add_numbers tool",
+      "require_subscription": true,
+      "policies_xml": "<policies><inbound><base /><set-variable name=\"mcp-allowed-tools\" value=\"add_numbers\" /><include-fragment fragment-id=\"mcp-tool-access-inbound\" /></inbound><backend><base /></backend><outbound><base /><include-fragment fragment-id=\"mcp-tool-access-outbound\" /></outbound><on-error><base /></on-error></policies>"
     }
   },
   "subscription": {
     "required": true,
-    "header_names": ["Ocp-Apim-Subscription-Key", "X-Ocp-Apim-Subscription-Key"],
+    "header_names": [
+      "Ocp-Apim-Subscription-Key",
+      "X-Ocp-Apim-Subscription-Key"
+    ],
     "subscriptions": {
       "mcp-demo": {
         "id": "sub-mcp-demo",
         "name": "mcp-demo",
-        "keys": {"primary": "mcp-demo-key", "secondary": "mcp-demo-key-secondary"},
-        "products": ["mcp"],
+        "keys": {
+          "primary": "mcp-demo-key",
+          "secondary": "mcp-demo-key-secondary"
+        },
+        "products": [
+          "mcp"
+        ],
+        "created_by": "publisher"
+      },
+      "mcp-math-demo": {
+        "id": "sub-mcp-math-demo",
+        "name": "mcp-math-demo",
+        "keys": {
+          "primary": "mcp-math-demo-key",
+          "secondary": "mcp-math-demo-key-secondary"
+        },
+        "products": [
+          "mcp-math"
+        ],
         "created_by": "publisher"
       }
     }
@@ -45,7 +72,10 @@
       "path_prefix": "/",
       "upstream_base_url": "http://mcp-server:8080",
       "upstream_path_prefix": "",
-      "product": "mcp"
+      "products": [
+        "mcp",
+        "mcp-math"
+      ]
     }
   ]
 }

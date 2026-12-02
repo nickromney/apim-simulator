@@ -8,7 +8,7 @@ import traceback
 from pathlib import Path
 
 import httpx
-from mcp import ClientSession
+from mcp import ClientSession, McpError
 from mcp.client.streamable_http import streamable_http_client
 from tls_verify import resolve_tls_verify
 
@@ -64,6 +64,38 @@ async def run(url: str, subscription_key: str, *, verify: bool | str = True) -> 
                 print(f"- add_numbers: {' | '.join(text_values)}")
 
 
+async def run_restricted(url: str, subscription_key: str, *, verify: bool | str = True) -> None:
+    """A key for the mcp-math product sees and can call add_numbers only."""
+    async with make_async_client(
+        headers={"Ocp-Apim-Subscription-Key": subscription_key},
+        timeout=httpx.Timeout(30.0, read=300.0),
+        verify=verify,
+    ) as client:
+        async with streamable_http_client(
+            url,
+            http_client=client,
+        ) as (read_stream, write_stream, _):
+            async with ClientSession(read_stream, write_stream) as session:
+                await session.initialize()
+                names = [tool.name for tool in (await session.list_tools()).tools]
+                if names != ["add_numbers"]:
+                    raise RuntimeError(f"restricted key should list only add_numbers, got {names}")
+
+                allowed = await session.call_tool("add_numbers", {"a": 2, "b": 3})
+                if allowed.isError:
+                    raise RuntimeError(f"restricted key could not call add_numbers: {allowed}")
+
+                try:
+                    hidden = await session.call_tool("uppercase", {"text": "hidden"})
+                except McpError as exc:
+                    if exc.error.code != -32601:
+                        raise RuntimeError(f"unexpected error for a hidden tool: {exc.error}") from exc
+                    print(f"- restricted tools: {', '.join(names)}")
+                    print(f"- restricted uppercase: {exc.error.code} {exc.error.message}")
+                    return
+                raise RuntimeError(f"restricted key called the hidden uppercase tool: {hidden}")
+
+
 async def run_with_retry(
     url: str,
     subscription_key: str,
@@ -96,8 +128,10 @@ def main() -> int:
         verify_env="SMOKE_MCP_VERIFY_TLS",
         insecure_env="SMOKE_MCP_INSECURE_SKIP_VERIFY",
     )
+    restricted_key = os.getenv("SMOKE_MCP_RESTRICTED_SUBSCRIPTION_KEY", "mcp-math-demo-key")
     try:
         asyncio.run(run_with_retry(url=url, subscription_key=subscription_key, verify=verify))
+        asyncio.run(run_restricted(url=url, subscription_key=restricted_key, verify=verify))
         return 0
     except Exception as exc:
         sys.stderr.write(f"MCP smoke failed: {exc}\n")

@@ -700,6 +700,11 @@ make up-mcp
 make smoke-mcp
 ```
 
+The example also limits which tools a caller can use. The `mcp-demo-key`
+subscription lists and calls both tools; `mcp-math-demo-key` lists only
+`add_numbers`, and a call to `uppercase` returns a JSON-RPC error. See
+[examples/mcp/README.md](examples/mcp/README.md).
+
 ## Import and Compatibility
 
 Import a local or remote OpenAPI document directly into a running simulator:
