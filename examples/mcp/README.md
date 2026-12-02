@@ -72,9 +72,18 @@ Use both. Hiding a tool without blocking the call only stops clients that do
 not guess or cache its name.
 
 To give another group of callers a different set, add a product with its own
-`mcp-allowed-tools` value and add it to the route's `products`. To decide by
-token instead of by product, set `mcp-allowed-tools` from a claim after
-`validate-jwt`.
+`mcp-allowed-tools` value and add it to the route's `products`.
+
+To decide by token instead of by product, validate the token and take the list
+from a claim. A multi-valued claim reads as a comma-separated string:
+
+```xml
+<validate-jwt header-name="Authorization" require-scheme="Bearer" output-token-variable-name="jwt">
+  <openid-config url="https://login.example.com/.well-known/openid-configuration" />
+</validate-jwt>
+<set-variable name="mcp-allowed-tools" value="@(((Jwt)context.Variables[&quot;jwt&quot;]).Claims.GetValueOrDefault(&quot;tools&quot;, &quot;&quot;))" />
+<include-fragment fragment-id="mcp-tool-access-inbound" />
+```
 
 ## Limits
 

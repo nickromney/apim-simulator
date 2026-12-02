@@ -176,6 +176,7 @@ STUB
   cat > "$live/curl" <<'STUB'
 #!/bin/bash
 [ -n "${FAKE_CURL_EXIT-}" ] && exit "$FAKE_CURL_EXIT"
+printf '%s\n' "$@" > "$BATS_TEST_TMPDIR/curl.args"
 prev=""
 for a in "$@"; do
   case "$prev" in
@@ -253,6 +254,19 @@ STUB
   [ -f "$out/response-headers.txt" ]
 }
 
+@test "request sends a --data argument as the body and other arguments as headers" {
+  write_live_stubs
+  run "$BASH32" "$SCRIPT" --execute request POST /mcp 'Content-Type: application/json' '--data={"method":"tools/list"}'
+  [ "$status" -eq 0 ]
+  grep -qx -- '--data' "$BATS_TEST_TMPDIR/curl.args"
+  grep -qx -- '{"method":"tools/list"}' "$BATS_TEST_TMPDIR/curl.args"
+  grep -qx -- 'Content-Type: application/json' "$BATS_TEST_TMPDIR/curl.args"
+  [ "$(grep -cx -- '-H' "$BATS_TEST_TMPDIR/curl.args")" -eq 1 ]
+  local out
+  out="$(ls -d "$VERIFY_EVIDENCE_ROOT"/app-run/evidence/*-request)"
+  grep -qx -- '--data={"method":"tools/list"}' "$out/request.txt"
+}
+
 @test "request with a method but no path is rejected with exit 2 and records nothing" {
   write_live_stubs
   run "$BASH32" "$SCRIPT" --execute request GET
@@ -317,6 +331,21 @@ STUB
   run "$BASH32" "$SCRIPT" --dry-run cleanup
   [ "$status" -eq 0 ]
   [[ "$output" == *"docker compose -p apim-simulator-core-s4 logs"* ]]
+  write_state mcp 4
+  run "$BASH32" "$SCRIPT" --dry-run cleanup
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"docker compose -p apim-simulator-mcp-s4 logs"* ]]
+}
+
+@test "smoke on the mcp stack runs the MCP smoke script against the stack's /mcp endpoint" {
+  write_state mcp
+  cat > "$STUB_BIN/uv" <<'STUB'
+#!/bin/sh
+printf '%s %s\n' "$SMOKE_MCP_URL" "$*"
+STUB
+  run "$BASH32" "$SCRIPT" --execute smoke
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"http://127.0.0.1:8700/mcp run --extra mcp python scripts/smoke_mcp.py"* ]]
 }
 
 @test "smoke and cleanup reject extra arguments with exit 2" {

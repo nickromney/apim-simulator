@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import httpx
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 
@@ -135,3 +136,54 @@ def test_restricted_product_refuses_a_tool_list_it_cannot_filter(monkeypatch: py
         "error": {"code": -32603, "message": "Tool list could not be filtered by API Management policy"},
     }
     assert "uppercase" not in listed.text
+
+
+TOOLS_FROM_TOKEN = """
+<policies>
+  <inbound>
+    <base />
+    <validate-jwt header-name="Authorization" require-scheme="Bearer" require-expiration-time="false" output-token-variable-name="jwt">
+      <issuer-signing-keys><key>c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldA==</key></issuer-signing-keys>
+    </validate-jwt>
+    <set-variable name="mcp-allowed-tools" value="@(((Jwt)context.Variables[&quot;jwt&quot;]).Claims.GetValueOrDefault(&quot;tools&quot;, &quot;&quot;))" />
+    <include-fragment fragment-id="mcp-tool-access-inbound" />
+  </inbound>
+  <backend><base /></backend>
+  <outbound>
+    <base />
+    <include-fragment fragment-id="mcp-tool-access-outbound" />
+  </outbound>
+  <on-error><base /></on-error>
+</policies>
+"""
+
+
+def _bearer(**claims: object) -> dict[str, str]:
+    token = jwt.encode(claims, b"secret-secret-secret-secret-secret", algorithm="HS256")
+    return {**ALL_TOOLS, "Authorization": f"Bearer {token}"}
+
+
+def test_allowed_tools_can_come_from_a_token_claim(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The same fragments decide by caller identity when a claim supplies the list."""
+    monkeypatch.setenv("APIM_CONFIG_PATH", str(EXAMPLE / "http.json"))
+    config = load_config()
+    config.products["mcp"].policies_xml = TOOLS_FROM_TOKEN
+    server = _McpServer()
+    app = create_app(config=config, http_client=httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    one_tool = _bearer(sub="analyst", tools=["add_numbers"])
+    both_tools = _bearer(sub="admin", tools=["add_numbers", "uppercase"])
+    call_uppercase = _rpc("tools/call", 5, name="uppercase", arguments={})
+
+    with TestClient(app) as client:
+        no_token = client.post("/mcp", headers=ALL_TOOLS, json=_rpc("tools/list"))
+        analyst_list = client.post("/mcp", headers=one_tool, json=_rpc("tools/list"))
+        analyst_call = client.post("/mcp", headers=one_tool, json=call_uppercase)
+        admin_list = client.post("/mcp", headers=both_tools, json=_rpc("tools/list"))
+        admin_call = client.post("/mcp", headers=both_tools, json=call_uppercase)
+
+    assert no_token.status_code == 401
+    assert [tool["name"] for tool in analyst_list.json()["result"]["tools"]] == ["add_numbers"]
+    assert analyst_call.json()["error"]["code"] == -32601
+    assert [tool["name"] for tool in admin_list.json()["result"]["tools"]] == ["add_numbers", "uppercase"]
+    assert admin_call.json()["result"]["content"][0]["text"] == "called uppercase"
+    assert server.seen == ["tools/list", "tools/list", "tools/call"]

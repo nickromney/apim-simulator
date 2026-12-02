@@ -47,10 +47,11 @@ C() { skills/verify-apim-simulator/scripts/control.sh --execute "$@"; }   # bash
 C launch                      # hello-subscription: gateway + hello-api, subscription required
 C launch hello                # anonymous hello API
 C launch gateway              # core gateway + mock backend, examples/basic.json, management API on
+C launch mcp                  # gateway + example MCP server, examples/mcp/http.json
 ```
 
 `launch` runs `STACK_SLOT=7 make up-<stack>`. That gives the compose project
-`apim-simulator-<hello|core>-s7` and the gateway at `http://127.0.0.1:8700`.
+`apim-simulator-<hello|core|mcp>-s7` and the gateway at `http://127.0.0.1:8700`.
 Change it with `VERIFY_SLOT=N`, which uses port 8000+100·N. Slot 0, the
 user's `make up`, is refused. It's ready when `/apim/health` returns
 `{"status":"healthy"}`. That took about 25 s with a warm Docker cache, and
@@ -72,7 +73,8 @@ current HEAD.
 ```bash
 C request GET /api/health                                             # expect 401 on hello-subscription
 C request GET '/api/hello?name=verify' 'Ocp-Apim-Subscription-Key: hello-demo-key'
-C smoke                                                               # scripts/smoke_hello.py in the stack's mode
+C smoke                                                               # smoke_hello.py in the stack's mode, or smoke_mcp.py on mcp
+C request POST /mcp 'Ocp-Apim-Subscription-Key: mcp-demo-key' 'Content-Type: application/json' 'Accept: application/json, text/event-stream' '--data={"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 C cli status                                                          # gateway stack only
 C cli apis
 ```
@@ -83,6 +85,9 @@ Stable handles come from the stack configs:
   keys are `hello-demo-key` and `hello-demo-key-secondary`, from
   `examples/hello-api/apim.subscription.json`. Its outbound policy sets
   `x-hello-policy: applied`.
+- On the mcp stack, the MCP endpoint is `/mcp`. `mcp-demo-key` sees every
+  tool and `mcp-math-demo-key` only `add_numbers`, from
+  `examples/mcp/http.json`.
 - On the gateway stack, the management API uses tenant key
   `local-dev-tenant-key` from `examples/basic.json`. `cli commands` describes
   every apimsim command's effect without contacting the gateway.
