@@ -1,6 +1,6 @@
 """Compare three bounded pure-helper caches using the same in-memory gateway.
 
-This is measurement-only instrumentation. Uncached mode bypasses compilation,
+This is measurement-only instrumentation. Uncached mode bypasses expression translation and compilation,
 path-segment and API-prefix LRU wrappers, while request-local routing reuse stays
 unchanged. No Azure or remote backend requests are made.
 """
@@ -25,6 +25,9 @@ def cache_mode(mode):
     import app.config as config
 
     helpers = [(expressions, "_compile_expression"), (config, "_path_segments"), (config, "_matches_api_path")]
+    if hasattr(expressions, "translate"):
+        # Sources from before the translate/run split have no program cache.
+        helpers.append((expressions, "translate"))
     originals = [getattr(module, name) for module, name in helpers]
     if mode not in {"cached", "uncached"}:
         raise ValueError(f"unknown cache mode: {mode}")

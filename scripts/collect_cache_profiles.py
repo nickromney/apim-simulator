@@ -65,6 +65,8 @@ def fingerprint():
         "scripts/benchmark_gateway.py",
         "app/config.py",
         "app/apim_expr.py",
+        "app/apim_expr_runtime.py",
+        "app/apim_expr_translate.py",
         "app/proxy.py",
         "uv.lock",
     ]

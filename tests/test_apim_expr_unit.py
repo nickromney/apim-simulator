@@ -1007,3 +1007,242 @@ def test_expression_map_get_matches_keys_case_insensitively_and_by_text() -> Non
     assert values.get(1) == "one"
     assert values.get("missing", "fallback") == "fallback"
     assert values.get(None) is None
+
+
+# --- Characterisation: values and errors pinned across the translate/run split
+
+
+@pytest.mark.parametrize(
+    ("expression", "variables", "expected"),
+    [
+        ('@(1 > 2 ? "a" : 2 > 1 ? "b" : "c")', {}, "b"),
+        ('@(string.Equals(true ? "x" : "y", "X", StringComparison.OrdinalIgnoreCase))', {}, True),
+        ('@(string.Equals("x", "X"))', {}, False),
+        ('@(context.Variables.GetValueOrDefault("missing")?["k"] ?? "none")', {}, "none"),
+        ('@(context.Variables.GetValueOrDefault("o")?["k"] ?? "none")', {"o": {"k": "v"}}, "v"),
+        ('@(context.Variables.GetValueOrDefault("a") ?? context.Variables.GetValueOrDefault("b") ?? "z")', {}, "z"),
+        (
+            '@(context.Variables.GetValueOrDefault("a") ?? context.Variables.GetValueOrDefault("b") ?? "z")',
+            {"b": "second"},
+            "second",
+        ),
+        ('@(context.Variables["o"]["k"].Type == JTokenType.String)', {"o": {"k": "v"}}, True),
+        ('@(context.Variables["o"]["k"].Type)', {"o": {"k": [1]}}, "Array"),
+        ('@(context.Request.Headers.Keys.Any(k => k == "x-key"))', {}, True),
+        ("@(context.Request.Headers.Keys.All(k => k.Length > 5))", {}, False),
+        ("@(context.Request.Headers.Keys.Any())", {}, True),
+        ("@{ context.Request.Method }", {}, "GET"),
+        ("@{ return 5 }", {}, 5),
+        ("@{ return(1 + 2); }", {}, 3),
+        ('@{ var n = 2; return $"n={n + 1} {{ok}}"; }', {}, "n=3 {ok}"),
+        ('@{ if (context.Request.Method == "GET") { return "early"; } return "late"; }', {}, "early"),
+        (
+            '@{ var m = context.Request.Method; if (m == "PUT") return 1; else if (m == "GET") return 2; else return 3; }',
+            {},
+            2,
+        ),
+        ("@{ if (true) { var a = 1; } return a; }", {}, 1),
+        ("@{ var t = 0; for (var i = 0; i < 4; i++) { t += i; } t *= 2; t -= 1; return t; }", {}, 11),
+        ("@{ var i = 5; i--; return i; }", {}, 4),
+        (
+            "@{ var xs = new List<string>(); foreach (var h in context.Request.Headers.Keys) { xs.Add(h.ToUpper()); }"
+            ' return xs.Count + ":" + xs[0]; }',
+            {},
+            "1:X-KEY",
+        ),
+        (
+            '@{ var o = new JObject(); o["a"] = 1; var arr = new JArray(1, 2); arr[0] = 5; o["b"] = arr;'
+            " return o.ToString(); }",
+            {},
+            '{"a": 1, "b": [5, 2]}',
+        ),
+        ('@{ long n; return long.TryParse("12", out n) && n > 10; }', {}, True),
+        ("@{ var forward = 1; var foreachItem = 2; forward = forward + foreachItem; return forward; }", {}, 3),
+    ],
+)
+def test_expression_values_are_pinned(expression: str, variables: dict[str, object], expected: object) -> None:
+    assert _evaluate(expression, variables=variables) == expected
+
+
+@pytest.mark.parametrize(
+    ("expression", "error", "message"),
+    [
+        ("@{ if (false) { var a = 1; } return a; }", ValueError, "Unsupported expression name: a"),
+        ("@{ x++; return 1; }", SyntaxError, r"Unsupported statement: x\+\+"),
+        ("@{ x += 1; return 1; }", SyntaxError, r"Unsupported statement: x \+ = \.\.\."),
+        ("@{ x = 1; return 1; }", SyntaxError, "Unsupported statement: assignment to undeclared name x"),
+        ("@{ var a = 1; a.b = 2; return a; }", ValueError, "Only the Value of a JProperty can be assigned."),
+        ("@{ var a = 1; }", ValueError, "Multi-statement expression must return on all code paths."),
+        ("@{ if (true) { return 1; } }", ValueError, "Multi-statement expression must return on all code paths."),
+        ("@{ if (1) { return 1; } return 2; }", ValueError, "C# condition must evaluate to Boolean."),
+        ("@{ for (var i = 0; i < 2) { } return 1; }", SyntaxError, "for loop requires an initializer"),
+        ("@{ foreach (x) { } return 1; }", SyntaxError, "Unsupported foreach header: x"),
+        ("@{ if true return 1; return 2; }", SyntaxError, "if statement requires a condition"),
+        ("@{ { return 1; }", SyntaxError, "Unclosed '}' in multi-statement expression"),
+        ("@(1 ? 2)", SyntaxError, "Conditional operator is missing ':'"),
+        ("@(context.Request.Headers.Keys.Where(k => k.Length > 1))", AttributeError, "Where"),
+        ("@(context.Request.Headers.Keys.Select(k => k.Length))", AttributeError, "Select"),
+        ("@((a, b) => a)", SyntaxError, "invalid syntax"),
+        ("@(__import__)", ValueError, "Unsupported expression name: __import__"),
+        ("@(_csharp_try_parse)", ValueError, "Unsupported expression name: _csharp_try_parse"),
+    ],
+)
+def test_expression_errors_are_pinned(expression: str, error: type[Exception], message: str) -> None:
+    with pytest.raises(error, match=message):
+        _evaluate(expression)
+
+
+def test_an_assignment_evaluates_its_value_before_it_refuses_the_target() -> None:
+    request = _request(body=b"payload")
+    with pytest.raises(SyntaxError, match="assignment to undeclared name x"):
+        evaluate_apim_expression(
+            "@{ x = context.Request.Body.As<string>(); return 1; }", build_expression_context(request)
+        )
+    assert request.body == b""
+
+
+def test_an_interpolation_evaluates_earlier_holes_before_an_unclosed_one_fails() -> None:
+    request = _request(body=b"payload")
+    with pytest.raises(ValueError, match="Unclosed interpolation expression"):
+        evaluate_apim_expression(
+            '@($"{context.Request.Body.As<string>()} {context.Request.Method")', build_expression_context(request)
+        )
+    assert request.body == b""
+
+
+def test_a_static_error_in_a_block_is_raised_before_any_statement_runs() -> None:
+    request = _request(body=b"payload")
+    with pytest.raises(ValueError, match="must return on all code paths"):
+        evaluate_apim_expression("@{ var b = context.Request.Body.As<string>(); }", build_expression_context(request))
+    assert request.body == b"payload"
+
+
+def test_the_same_block_evaluates_afresh_for_each_request() -> None:
+    expression = '@{ var key = context.Request.Headers.GetValueOrDefault("x-key", "none"); return key + "!"; }'
+    assert _evaluate(expression, headers={"x-key": "first"}) == "first!"
+    assert _evaluate(expression, headers={"x-key": "second"}) == "second!"
+    assert _evaluate(expression, headers={}) == "none!"
+
+
+# --- Statement keywords are whole words -------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ('@{ var returned = "a"; returned = returned + "b"; return returned; }', "ab"),
+        ("@{ var returnValue = 1; returnValue += 2; return returnValue; }", 3),
+        ("@{ var if_x = 1; if_x = 2; return if_x; }", 2),
+        ("@{ var elsewhere = 1; if (false) return 0; elsewhere = 2; return elsewhere; }", 2),
+    ],
+)
+def test_a_local_whose_name_starts_with_a_statement_keyword_is_a_local(expression: str, expected: object) -> None:
+    assert _evaluate(expression) == expected
+
+
+def test_a_statement_that_only_starts_with_return_does_not_satisfy_the_return_rule() -> None:
+    with pytest.raises(ValueError, match="must return on all code paths"):
+        _evaluate("@{ var returned = 1; returned = 2; }")
+
+
+# --- Helpers are declared once ----------------------------------------------
+
+
+def test_allowed_names_and_the_evaluation_environment_are_the_same_set() -> None:
+    from app.apim_expr import ALLOWED_FUNCTIONS
+
+    seen: dict[str, object] = {}
+    real_eval = eval
+
+    def spy(code: object, environment: dict[str, object]) -> object:
+        seen.update(environment)
+        return real_eval(code, environment)  # type: ignore[arg-type]
+
+    with patch("builtins.eval", spy):
+        assert _evaluate("@(1)") == 1
+    assert set(seen) - {"context", "__builtins__"} == set(ALLOWED_FUNCTIONS)
+
+
+def test_every_allowed_name_resolves_when_an_expression_names_it() -> None:
+    from app.apim_expr import ALLOWED_FUNCTIONS
+
+    for name in sorted(ALLOWED_FUNCTIONS):
+        _evaluate(f"@({name})")
+
+
+# --- The seam between translating and running --------------------------------
+
+
+def test_translation_needs_no_request_and_its_result_can_be_read() -> None:
+    from app.apim_expr_translate import (
+        Assignment,
+        Declare,
+        Effect,
+        Program,
+        Return,
+        UnsupportedTarget,
+        Update,
+        translate,
+    )
+
+    assert translate('@(context.Request.Method == "GET")') == Program(expression='context.Request.Method == "GET"')
+    assert translate("@{ context.Request.Method }") == Program(expression="context.Request.Method")
+    # `total += 2` keeps both readings; the run side picks the update because total is a local by then.
+    assert translate("@{ var total = 1; total += 2; return total; }") == Program(
+        statements=(
+            Declare("total", "1"),
+            Effect(
+                text="total += 2",
+                update=Update("total", "total + (2)"),
+                assignment=Assignment(UnsupportedTarget("total +"), "2"),
+                is_call=False,
+            ),
+            Return("total"),
+        )
+    )
+
+
+def test_a_translated_program_is_reused_and_runs_against_each_context() -> None:
+    from app.apim_expr import run_program
+    from app.apim_expr_translate import translate
+
+    source = '@{ var key = context.Request.Headers.GetValueOrDefault("x-key", "none"); return key; }'
+    program = translate(source)
+    assert translate(source) is program
+    assert run_program(program, _context(headers={"x-key": "first"})) == "first"
+    assert run_program(program, _context(headers={"x-key": "second"})) == "second"
+
+
+def test_a_malformed_block_fails_in_translation_before_anything_runs() -> None:
+    from app.apim_expr_translate import translate
+
+    with pytest.raises(ValueError, match="must return on all code paths"):
+        translate("@{ var a = 1; }")
+    with pytest.raises(SyntaxError, match="Unclosed"):
+        translate("@{ if (true) { return 1; }")
+
+
+def test_compiling_an_expression_checks_names_without_a_request() -> None:
+    from app.apim_expr_translate import compile_expression
+
+    with pytest.raises(ValueError, match="Unsupported expression name: total"):
+        compile_expression("total + 1", frozenset())
+    code = compile_expression("total + 1", frozenset({"total"}))
+    assert set(code.co_names) == {"_csharp_add", "total"}
+
+
+def test_every_helper_the_translator_emits_is_declared() -> None:
+    from app.apim_expr import ALLOWED_FUNCTIONS
+    from app.apim_expr_translate import _CSharpAstTransformer
+
+    assert set(_CSharpAstTransformer._methods.values()) <= set(ALLOWED_FUNCTIONS)
+
+
+def test_allowed_names_are_exactly_the_declared_helpers() -> None:
+    from app.apim_expr_runtime import _BOUND_HELPERS, _SHARED_HELPERS, ALLOWED_FUNCTIONS, build_environment
+
+    assert set(_SHARED_HELPERS).isdisjoint(_BOUND_HELPERS)
+    assert ALLOWED_FUNCTIONS == set(_SHARED_HELPERS) | set(_BOUND_HELPERS)
+    environment = build_environment(_context(), {})
+    assert set(environment) == ALLOWED_FUNCTIONS | {"context", "__builtins__"}
+    assert environment["__builtins__"] == {}

@@ -18,6 +18,8 @@ DEFAULT_MODULES=(
   app.named_values
   app.backend_pool
   app.apim_expr
+  app.apim_expr_translate
+  app.apim_expr_runtime
 )
 
 MODULES=()

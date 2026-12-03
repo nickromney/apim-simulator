@@ -9,16 +9,26 @@ the general workflow. Measurements and historical proofs live in
 
 ## Expression validation is part of the cache key
 
-In `app/apim_expr.py`, identical expression text can be valid inside a
-multi-statement scope and invalid outside it. `_validate_ast` depends on the
-available local **names**, so `_compile_expression` keys compilation by
+Identical expression text can be valid inside a multi-statement scope and
+invalid outside it. `_validate_ast` depends on the available local **names**,
+so `compile_expression` in `app/apim_expr_translate.py` keys compilation by
 `(stripped_expression, frozenset(local_names))`. A text-only key can reuse code
 that should have failed unknown-name validation.
 
+`translate` in the same module has a second cache, keyed by the text alone.
+That is safe only because a `Program` holds statement structure and expression
+text and nothing in it has been checked against local names: every expression
+inside it still goes through `compile_expression` when it runs, with the names
+in scope at that moment. Do not move name validation, or anything else that
+depends on scope, into `translate` without extending its key.
+
 Cache the compiled code, then construct the evaluation environment and
-`TryGetValue` closure for every evaluation. Those closures reference the current
-local dictionary; GUIDs, clock reads, and consuming body reads remain runtime
-effects. Interpolation continues through its existing evaluation path.
+`TryGetValue` closure for every evaluation (`build_environment` in
+`app/apim_expr_runtime.py`). Those closures reference the current local
+dictionary; GUIDs, clock reads, and consuming body reads remain runtime
+effects. Namespace objects such as `DateTime` are shared across evaluations, so
+they must stay stateless. Interpolation is split lazily and evaluated hole by
+hole, so earlier holes run before a later one fails.
 
 Transfer check: execute the same text with different local-name sets, then with
 the same names and different values. Verify both rejection behavior and fresh
