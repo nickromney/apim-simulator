@@ -22,23 +22,10 @@ from typing import Any
 import httpx
 from fastapi import HTTPException
 
+from app.policy_catalogue import CATALOGUE
+
 # Policies whose deliberate refusal responses the docs list as predefined errors.
-ERROR_RESPONSE_POLICIES = frozenset(
-    {
-        "rate-limit",
-        "rate-limit-by-key",
-        "quota",
-        "quota-by-key",
-        "ip-filter",
-        "check-header",
-        "validate-jwt",
-        "validate-content",
-        "validate-parameters",
-        "validate-headers",
-        "validate-status-code",
-        "llm-token-limit",
-    }
-)
+ERROR_RESPONSE_POLICIES = frozenset(element.name for element in CATALOGUE if element.refusal_is_error)
 
 _KEBAB = re.compile(r"(?<!^)(?=[A-Z])")
 

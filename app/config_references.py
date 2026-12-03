@@ -29,17 +29,8 @@ from app.named_values import (
     named_value_env_var,
     resolve_named_values_in_text,
 )
+from app.policy_catalogue import backend_attribute
 from app.policy_rawxml import parse_policy_xml
-
-# (element tag, attribute naming a backend by ID). The azure-openai-* tags are
-# aliases of the llm-* policies.
-BACKEND_ID_ATTRIBUTES: tuple[tuple[str, str], ...] = (
-    ("set-backend-service", "backend-id"),
-    ("llm-content-safety", "backend-id"),
-    ("llm-semantic-cache-lookup", "embeddings-backend-id"),
-    ("azure-openai-semantic-cache-lookup", "embeddings-backend-id"),
-)
-_BACKEND_ATTRIBUTE_BY_TAG = dict(BACKEND_ID_ATTRIBUTES)
 
 # Kinds whose missing target stops a config from loading. The others (product,
 # tag, group, user, api, api_version_set) are tolerated at load, as before, and
@@ -89,7 +80,7 @@ def policy_references(xml: str, cfg: GatewayConfig, *, fragment: bool = False) -
         if element.tag == "include-fragment":
             found.append(("policy_fragment", resolve_named_values_in_text(element.get("fragment-id", ""), cfg)))
             continue
-        attribute = _BACKEND_ATTRIBUTE_BY_TAG.get(element.tag)
+        attribute = backend_attribute(element.tag)
         if attribute is None:
             continue
         backend_id = _literal_backend_id(element.attrib.get(attribute, ""), cfg)
