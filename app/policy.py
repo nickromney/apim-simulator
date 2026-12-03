@@ -160,7 +160,7 @@ class PolicyRequest:
     variables: dict[str, Any]
     body: bytes = b""
     response_status_code: int | None = None
-    response_headers: dict[str, str] | MultiValueMap | None = None
+    response_headers: MutableMapping[str, str] | None = None
     response_body: bytes = b""
     response_media_type: str | None = None
     # Which policy section is executing. Policies that act on "the message"
@@ -176,7 +176,7 @@ class PolicyRequest:
         variables: dict[str, Any],
         body: bytes = b"",
         response_status_code: int | None = None,
-        response_headers: dict[str, str] | MultiValueMap | None = None,
+        response_headers: MutableMapping[str, str] | None = None,
         response_body: bytes = b"",
         response_media_type: str | None = None,
         section: str = "inbound",
@@ -1411,7 +1411,7 @@ def _request_query(req: PolicyRequest) -> MultiValueMap:
     return req.query
 
 
-def _response_header_target(req: PolicyRequest) -> dict[str, str] | MultiValueMap:
+def _response_header_target(req: PolicyRequest) -> MutableMapping[str, str]:
     if req.response_headers is not None:
         return req.response_headers
     return req.headers
