@@ -140,13 +140,17 @@ class _ContentSafetyClient:
     def for_backend(cls, backend_id: str, req: PolicyRequest, runtime: PolicyRuntime) -> _ContentSafetyClient:
         from app.backend_pool import apply_backend_credentials
 
-        backend = runtime.gateway_config.backends.get(backend_id) if runtime.gateway_config else None
+        config = runtime.gateway_config
+        client = runtime.http_client
+        if config is None or client is None:
+            raise HTTPException(status_code=500, detail="llm-content-safety requires a gateway runtime")
+        backend = config.backends.get(backend_id)
         if backend is None or not backend.url:
             raise HTTPException(status_code=500, detail=f"llm-content-safety unknown backend: {backend_id}")
         callout = PolicyRequest(method="POST", path="/", query={}, headers={}, variables=dict(req.variables))
-        auth = apply_backend_credentials(backend, callout, runtime.gateway_config)
+        auth = apply_backend_credentials(backend, callout, config)
         return cls(
-            client=runtime.http_client,
+            client=client,
             base_url=backend.url.rstrip("/"),
             headers=list(callout.headers.as_header_pairs()),
             query={**callout.query, "api-version": CONTENT_SAFETY_API_VERSION},

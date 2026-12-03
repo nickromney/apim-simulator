@@ -94,7 +94,7 @@ def _portal_operation_request(cfg: GatewayConfig, api: ApiConfig, operation: Ope
     if version and version_set and version_set.versioning_scheme == "Header":
         headers[version_set.version_header_name] = version
     if version and version_set and version_set.versioning_scheme == "Query":
-        path += ("&" if "?" in path else "?") + urlencode({version_set.version_query_name: version})
+        path += ("&" if "?" in path else "?") + urlencode({version_set.version_query_name or "": version})
     return {"request_url": path, "request_headers": headers}
 
 

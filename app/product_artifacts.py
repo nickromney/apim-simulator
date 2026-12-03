@@ -6,7 +6,8 @@ import difflib
 import hashlib
 import json
 import re
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, Protocol
 
 from defusedxml import ElementTree
 from fastapi import HTTPException
@@ -51,6 +52,19 @@ class ProductArtifactRequest(BaseModel):
     overrides: ProductOverrides = Field(default_factory=ProductOverrides)
 
 
+class _DependencyBundle(Protocol):
+    """What dependency staging reads from a product or service artifact."""
+
+    @property
+    def apis(self) -> Mapping[str, ProductApiArtifact]: ...
+
+    @property
+    def backends(self) -> list[str]: ...
+
+    @property
+    def named_values(self) -> Mapping[str, NamedValueMetadata]: ...
+
+
 def product_etag(cfg: GatewayConfig, product_id: str) -> str:
     value = cfg.model_dump(mode="json", exclude={"routes"})
     raw = json.dumps([product_id, value], sort_keys=False, separators=(",", ":"))
@@ -92,7 +106,7 @@ def export_product_artifact(cfg: GatewayConfig, product_id: str) -> dict[str, An
     product = cfg.products.get(product_id)
     if product is None:
         raise HTTPException(404, "Product not found")
-    apis = {}
+    apis: dict[str, dict[str, Any]] = {}
     policies = [product.policies_xml]
     for api_id, api in cfg.apis.items():
         if any(product_id in (op.products or []) for op in api.operations.values()):
@@ -129,7 +143,7 @@ def export_product_artifact(cfg: GatewayConfig, product_id: str) -> dict[str, An
     return result
 
 
-def _stage_dependencies(cfg: GatewayConfig, artifact: ProductArtifact, overrides: ProductOverrides) -> None:  # noqa: C901 - validates each dependency type
+def _stage_dependencies(cfg: GatewayConfig, artifact: _DependencyBundle, overrides: ProductOverrides) -> None:  # noqa: C901 - validates each dependency type
     if (
         set(overrides.api_upstreams) - set(artifact.apis)
         or set(overrides.backends) - set(artifact.backends)

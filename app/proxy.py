@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import MutableMapping
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from typing import Any
@@ -273,8 +274,8 @@ def _resolve_versioned_route(
     rather than a fall-through to another version.
     """
     version_set_id = route.api_version_set
-    version_set = config.api_version_sets.get(version_set_id)
-    if version_set is None:
+    version_set = config.api_version_sets.get(version_set_id) if version_set_id is not None else None
+    if version_set_id is None or version_set is None:
         return None
 
     requested_version, upstream_path = _read_version(request, config=config, route=route, path=path)
@@ -488,7 +489,7 @@ def resolve_route(config: GatewayConfig, request: Request) -> ResolvedRoute | No
     return None
 
 
-def apply_claim_headers(headers: dict[str, str], claims: dict[str, Any]) -> None:
+def apply_claim_headers(headers: MutableMapping[str, str], claims: dict[str, Any]) -> None:
     headers["x-apim-user-object-id"] = str(claims.get("sub", ""))
     headers["x-apim-user-email"] = str(claims.get("email", ""))
     headers["x-apim-user-name"] = str(claims.get("name") or claims.get("preferred_username") or "")

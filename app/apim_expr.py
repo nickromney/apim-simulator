@@ -35,7 +35,7 @@ class ExpressionMap(dict[str, Any]):
                 return value
         raise KeyError(key)
 
-    def get(self, key: str, default: Any = None) -> Any:
+    def get(self, key: Any, default: Any = None) -> Any:
         try:
             return self[key]
         except KeyError:
@@ -302,8 +302,8 @@ class _BoundProperty(dict):
 
 
 class _JObjectMembers:
-    def Property(self, name: str) -> _BoundProperty | None:
-        return _BoundProperty(self, name) if name in self else None  # type: ignore[arg-type]
+    def Property(self: _JsonObject | _JObjectView, name: str) -> _BoundProperty | None:
+        return _BoundProperty(self, name) if name in self else None
 
 
 class _JsonObject(_JObjectMembers, dict):
@@ -1267,7 +1267,7 @@ class _CSharpAstTransformer(ast.NodeTransformer):
     }
 
     def visit_Attribute(self, node: ast.Attribute) -> ast.AST:
-        node = self.generic_visit(node)
+        self.generic_visit(node)  # NodeTransformer.generic_visit mutates and returns the same node
         if node.attr.startswith(_NULL_CONDITIONAL_PREFIX):
             member = node.attr.removeprefix(_NULL_CONDITIONAL_PREFIX)
             return ast.copy_location(
@@ -1290,7 +1290,7 @@ class _CSharpAstTransformer(ast.NodeTransformer):
         )
 
     def visit_Subscript(self, node: ast.Subscript) -> ast.AST:
-        node = self.generic_visit(node)
+        self.generic_visit(node)  # NodeTransformer.generic_visit mutates and returns the same node
         receiver = node.value
         if isinstance(receiver, ast.Attribute) and receiver.attr == _NULL_CONDITIONAL_INDEX:
             return ast.copy_location(
@@ -1316,7 +1316,7 @@ class _CSharpAstTransformer(ast.NodeTransformer):
                 ),
                 node,
             )
-        node = self.generic_visit(node)
+        self.generic_visit(node)  # NodeTransformer.generic_visit mutates and returns the same node
         if not isinstance(node.func, ast.Attribute):
             return node
         # Static members such as Convert.ToString(x) are real methods on the
@@ -1336,7 +1336,7 @@ class _CSharpAstTransformer(ast.NodeTransformer):
         return node
 
     def visit_BinOp(self, node: ast.BinOp) -> ast.AST:
-        node = self.generic_visit(node)
+        self.generic_visit(node)  # NodeTransformer.generic_visit mutates and returns the same node
         helper = {ast.Div: "_csharp_divide", ast.Add: "_csharp_add"}.get(type(node.op))
         if helper is None:
             return node

@@ -13,8 +13,9 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, overload
 from urllib.parse import parse_qsl, urlsplit
+from xml.etree.ElementTree import Element
 
 import httpx
 import jwt
@@ -99,6 +100,15 @@ class MultiValueMap(MutableMapping[str, str]):
     def __len__(self) -> int:
         return len(self._values)
 
+    @overload
+    def get_list(self, key: str) -> list[str] | None: ...
+
+    @overload
+    def get_list(self, key: str, default: list[str]) -> list[str]: ...
+
+    @overload
+    def get_list(self, key: str, default: None) -> list[str] | None: ...
+
     def get_list(self, key: str, default: list[str] | None = None) -> list[str] | None:
         stored = self._stored_key(key)
         if stored is None:
@@ -141,27 +151,48 @@ class MultiValueMap(MutableMapping[str, str]):
         return MultiValueMap(self.as_dict_lists())
 
 
-@dataclass
+@dataclass(init=False)
 class PolicyRequest:
     method: str
     path: str
-    query: dict[str, str]
-    headers: dict[str, str]
+    query: MultiValueMap
+    headers: MultiValueMap
     variables: dict[str, Any]
     body: bytes = b""
     response_status_code: int | None = None
-    response_headers: dict[str, str] | None = None
+    response_headers: MutableMapping[str, str] | None = None
     response_body: bytes = b""
     response_media_type: str | None = None
     # Which policy section is executing. Policies that act on "the message"
     # (set-body, validate-content) act on the response in outbound.
     section: str = "inbound"
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.query, MultiValueMap):
-            self.query = MultiValueMap(self.query)
-        if not isinstance(self.headers, MultiValueMap):
-            self.headers = MultiValueMap(self.headers)
+    def __init__(
+        self,
+        method: str,
+        path: str,
+        query: MutableMapping[str, Any],
+        headers: MutableMapping[str, Any],
+        variables: dict[str, Any],
+        body: bytes = b"",
+        response_status_code: int | None = None,
+        response_headers: MutableMapping[str, str] | None = None,
+        response_body: bytes = b"",
+        response_media_type: str | None = None,
+        section: str = "inbound",
+    ) -> None:
+        self.method = method
+        self.path = path
+        # Callers may pass plain dicts; the request always holds multi-value maps.
+        self.query = query if isinstance(query, MultiValueMap) else MultiValueMap(query)
+        self.headers = headers if isinstance(headers, MultiValueMap) else MultiValueMap(headers)
+        self.variables = variables
+        self.body = body
+        self.response_status_code = response_status_code
+        self.response_headers = response_headers
+        self.response_body = response_body
+        self.response_media_type = response_media_type
+        self.section = section
 
     @property
     def in_outbound(self) -> bool:
@@ -1146,7 +1177,7 @@ def _cors_origin_key(value: str) -> str:
     return f"{parts.scheme}://{parts.hostname}:{port or _CORS_DEFAULT_PORTS.get(parts.scheme, 0)}"
 
 
-def _header_ci(headers: dict[str, str], name: str) -> str | None:
+def _header_ci(headers: Mapping[str, str], name: str) -> str | None:
     for key, value in headers.items():
         if key.lower() == name:
             return value
@@ -1285,14 +1316,16 @@ class RateLimit(PolicyNode):
         buckets: list[tuple[ThrottleRule, list[float] | TokenBucket, str]] = []
         for rule in rules:
             rule_key = _throttle_rule_key(key, rule)
-            bucket = _configured_rate_limit_bucket(store, rule_key, runtime, now, rule.calls, rule.renewal_period)
+            # rate-limit rules always carry a call count; only quota rules may omit it.
+            rule_calls = rule.calls or 0
+            bucket = _configured_rate_limit_bucket(store, rule_key, runtime, now, rule_calls, rule.renewal_period)
             _prune_rate_limit_bucket(bucket, now, rule.renewal_period)
-            if len(bucket) >= rule.calls:
-                remaining = max(0, rule.calls - len(bucket))
+            if len(bucket) >= rule_calls:
+                remaining = max(0, rule_calls - len(bucket))
                 return _rate_limit_response(
                     req,
                     runtime,
-                    calls=rule.calls,
+                    calls=rule_calls,
                     retry_after=_rate_limit_retry_after(bucket, now, rule.renewal_period),
                     remaining=remaining,
                     retry_after_header_name=self.retry_after_header_name,
@@ -1370,15 +1403,15 @@ class Quota(PolicyNode):
         return (root, *(rule for rule in self.rules if _throttle_rule_matches(rule, req)))
 
 
-def _request_headers(req: PolicyRequest) -> dict[str, str]:
+def _request_headers(req: PolicyRequest) -> MultiValueMap:
     return req.headers
 
 
-def _request_query(req: PolicyRequest) -> dict[str, str]:
+def _request_query(req: PolicyRequest) -> MultiValueMap:
     return req.query
 
 
-def _response_header_target(req: PolicyRequest) -> dict[str, str]:
+def _response_header_target(req: PolicyRequest) -> MutableMapping[str, str]:
     if req.response_headers is not None:
         return req.response_headers
     return req.headers
@@ -1397,7 +1430,7 @@ def _queue_response_header(req: PolicyRequest, name: str, value: Any) -> None:
     _pending_response_headers(req)[name.lower()] = _stringify_policy_value(value)
 
 
-def apply_pending_response_headers(req: PolicyRequest, headers: dict[str, str]) -> None:
+def apply_pending_response_headers(req: PolicyRequest, headers: MutableMapping[str, str]) -> None:
     pending = req.variables.get("_pending_response_headers")
     if not isinstance(pending, dict):
         return
@@ -2492,7 +2525,7 @@ class LlmTokenLimitDeferred(DeferredPolicyAction):
         self,
         req: PolicyRequest,
         runtime: PolicyRuntime | None,
-        headers: dict[str, str],
+        headers: MutableMapping[str, str],
         *,
         value: int | None,
         header_name: str | None,
@@ -3254,7 +3287,7 @@ def _json_object_member(text: str, index: int, key: str, case_insensitive: bool)
     """Index of the value for `key` in the object starting at `index`, if present."""
     index = _skip_json_whitespace(text, index + 1)
     while index < len(text) and text[index] == '"':
-        name, index = json.decoder.scanstring(text, index + 1)
+        name, index = json.decoder.scanstring(text, index + 1)  # ty: ignore[missing-attribute]  # typeshed omits json.decoder.scanstring
         index = _skip_json_whitespace(text, _skip_json_whitespace(text, index) + 1)
         matches = name.casefold() == str(key).casefold() if case_insensitive else name == key
         if matches:
@@ -3332,6 +3365,13 @@ def _parameter_schema(
     return {"type": getattr(parameter, "type", "string")}, None
 
 
+def _single_parameter_value(value: str | list[str]) -> str:
+    """A scalar parameter cannot take repeated values."""
+    if isinstance(value, list):
+        raise ValueError("Scalar parameters cannot take repeated values")
+    return value
+
+
 def _coerce_parameter_value(value: str | list[str], schema: dict[str, Any]) -> Any:
     value_type = schema.get("type")
     if isinstance(value_type, list):
@@ -3341,11 +3381,11 @@ def _coerce_parameter_value(value: str | list[str], schema: dict[str, Any]) -> A
             raise ValueError("Array parameters require repeated query values")
         return [_coerce_parameter_value(item, schema.get("items", {})) for item in value]
     if value_type == "integer":
-        return int(value)
+        return int(_single_parameter_value(value))
     if value_type == "number":
-        return float(value)
+        return float(_single_parameter_value(value))
     if value_type == "boolean":
-        lowered = value.casefold()
+        lowered = _single_parameter_value(value).casefold()
         if lowered not in {"true", "false"}:
             raise ValueError(f"'{value}' is not a valid boolean")
         return lowered == "true"
@@ -3551,7 +3591,7 @@ class ValidateContent(PolicyNode):
         for source, target, condition in mapping.types:
             if source is not None and source.casefold() == incoming.casefold():
                 return target
-            if condition and bool(evaluate_apim_expression(condition, req, runtime)):
+            if condition and bool(evaluate_policy_value(condition, req, runtime)):
                 return target
         if mapping.any_content_type_value:
             return mapping.any_content_type_value
@@ -3652,7 +3692,7 @@ class ValidateContent(PolicyNode):
         )
 
 
-def _header_value(headers: dict[str, str], name: str) -> str:
+def _header_value(headers: Mapping[str, str], name: str) -> str:
     wanted = name.casefold()
     return next((value for key, value in headers.items() if key.casefold() == wanted), "")
 
@@ -5115,13 +5155,13 @@ def render_policy_value(template: str, req: PolicyRequest, runtime: PolicyRuntim
     return _stringify_policy_value(evaluate_policy_value(template, req, runtime))
 
 
-def _text_or_empty(el: ElementTree.Element | None) -> str:
+def _text_or_empty(el: Element | None) -> str:
     if el is None or el.text is None:
         return ""
     return el.text.strip()
 
 
-def _policy_value_or_empty(el: ElementTree.Element) -> str:
+def _policy_value_or_empty(el: Element) -> str:
     attr_value = el.attrib.get("value")
     if attr_value is not None:
         return attr_value.strip()
@@ -5131,12 +5171,12 @@ def _policy_value_or_empty(el: ElementTree.Element) -> str:
     return _text_or_empty(el)
 
 
-def _policy_values(el: ElementTree.Element) -> tuple[str, ...]:
+def _policy_values(el: Element) -> tuple[str, ...]:
     values = tuple(_text_or_empty(item) for item in el.findall("value"))
     return values or (_policy_value_or_empty(el),)
 
 
-def _parse_exists_action(el: ElementTree.Element, policy_name: str) -> str:
+def _parse_exists_action(el: Element, policy_name: str) -> str:
     action = el.attrib.get("exists-action", "override").strip()
     if not is_apim_expression(action) and action.lower() not in _SET_HEADER_ACTIONS:
         # Learn lists the allowed values but not the configuration-error
@@ -5145,7 +5185,7 @@ def _parse_exists_action(el: ElementTree.Element, policy_name: str) -> str:
     return action
 
 
-def _parse_set_header(el: ElementTree.Element) -> SetHeader:
+def _parse_set_header(el: Element) -> SetHeader:
     name = el.attrib.get("name")
     if not name:
         raise HTTPException(status_code=500, detail="set-header missing name")
@@ -5154,7 +5194,7 @@ def _parse_set_header(el: ElementTree.Element) -> SetHeader:
     return SetHeader(name=name.strip(), value=values[0], exists_action=exists_action, values=values)
 
 
-def _parse_set_variable(el: ElementTree.Element) -> SetVariable:
+def _parse_set_variable(el: Element) -> SetVariable:
     name = (el.attrib.get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=500, detail="set-variable missing name")
@@ -5163,7 +5203,7 @@ def _parse_set_variable(el: ElementTree.Element) -> SetVariable:
     return SetVariable(name=name, value=_policy_value_or_empty(el))
 
 
-def _parse_set_query_parameter(el: ElementTree.Element) -> SetQueryParameter:
+def _parse_set_query_parameter(el: Element) -> SetQueryParameter:
     name = (el.attrib.get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=500, detail="set-query-parameter missing name")
@@ -5172,7 +5212,7 @@ def _parse_set_query_parameter(el: ElementTree.Element) -> SetQueryParameter:
     return SetQueryParameter(name=name, value=values[0], exists_action=exists_action, values=values)
 
 
-def _parse_set_body(el: ElementTree.Element) -> SetBody:
+def _parse_set_body(el: Element) -> SetBody:
     template = el.attrib.get("template")
     if template:
         raise HTTPException(status_code=500, detail=f"set-body template {template} is unsupported")
@@ -5182,7 +5222,7 @@ def _parse_set_body(el: ElementTree.Element) -> SetBody:
     return SetBody(value=_policy_value_or_empty(el))
 
 
-def _parse_rewrite_uri(el: ElementTree.Element) -> RewriteUri:
+def _parse_rewrite_uri(el: Element) -> RewriteUri:
     _reject_unknown_attributes(el, {"id", "template", "copy-unmatched-params"}, "rewrite-uri")
     template = el.attrib.get("template")
     if not template:
@@ -5201,14 +5241,14 @@ def _parse_rewrite_uri(el: ElementTree.Element) -> RewriteUri:
     return RewriteUri(template=template, copy_unmatched_params=copy_unmatched_params)
 
 
-def _parse_authentication_basic(el: ElementTree.Element) -> AuthenticationBasic:
+def _parse_authentication_basic(el: Element) -> AuthenticationBasic:
     return AuthenticationBasic(
         username=_required_attr(el, "username", "authentication-basic"),
         password=_required_attr(el, "password", "authentication-basic"),
     )
 
 
-def _parse_authentication_managed_identity(el: ElementTree.Element) -> AuthenticationManagedIdentity:
+def _parse_authentication_managed_identity(el: Element) -> AuthenticationManagedIdentity:
     resource = _required_attr(el, "resource", "authentication-managed-identity")
     client_id = _static_policy_name(el, "client-id", "authentication-managed-identity")
     output_name = _static_policy_name(el, "output-token-variable-name", "authentication-managed-identity")
@@ -5225,7 +5265,7 @@ def _parse_authentication_managed_identity(el: ElementTree.Element) -> Authentic
     )
 
 
-def _parse_authentication_certificate(el: ElementTree.Element) -> AuthenticationCertificate:
+def _parse_authentication_certificate(el: Element) -> AuthenticationCertificate:
     thumbprint = el.attrib.get("thumbprint")
     certificate_id = el.attrib.get("certificate-id")
     body = el.attrib.get("body")
@@ -5242,7 +5282,7 @@ def _parse_authentication_certificate(el: ElementTree.Element) -> Authentication
     )
 
 
-def _parse_return_response(el: ElementTree.Element) -> ReturnResponse:
+def _parse_return_response(el: Element) -> ReturnResponse:
     response_variable_name = _static_policy_name(el, "response-variable-name", "return-response")
     actions: list[SetHeader | SetBody | _ReturnResponseStatus] = []
     for child in el:
@@ -5263,20 +5303,20 @@ def _parse_return_response(el: ElementTree.Element) -> ReturnResponse:
     return ReturnResponse(response_variable_name=response_variable_name, actions=tuple(actions))
 
 
-def _parse_mock_response(el: ElementTree.Element) -> MockResponse:
+def _parse_mock_response(el: Element) -> MockResponse:
     status_code = int(el.attrib.get("status-code") or "200")
     content_type = el.attrib.get("content-type")
     return MockResponse(status_code=status_code, content_type=content_type)
 
 
-def _required_attr(el: ElementTree.Element, name: str, policy_name: str) -> str:
+def _required_attr(el: Element, name: str, policy_name: str) -> str:
     value = el.attrib.get(name)
     if value is None or not value.strip():
         raise HTTPException(status_code=500, detail=f"{policy_name} requires {name}")
     return value
 
 
-def _parse_check_header(el: ElementTree.Element) -> CheckHeader:
+def _parse_check_header(el: Element) -> CheckHeader:
     _reject_unknown_attributes(
         el, {"id", "name", "failed-check-httpcode", "failed-check-error-message", "ignore-case"}, "check-header"
     )
@@ -5294,7 +5334,7 @@ def _parse_check_header(el: ElementTree.Element) -> CheckHeader:
     return CheckHeader(name=name, status_code=status_code, message=message, ignore_case=ignore_case, values=values)
 
 
-def _parse_ip_range(el: ElementTree.Element) -> tuple[IpAddress, IpAddress]:
+def _parse_ip_range(el: Element) -> tuple[IpAddress, IpAddress]:
     try:
         low = ipaddress.ip_address((el.attrib.get("from") or "").strip())
         high = ipaddress.ip_address((el.attrib.get("to") or "").strip())
@@ -5305,7 +5345,7 @@ def _parse_ip_range(el: ElementTree.Element) -> tuple[IpAddress, IpAddress]:
     return low, high
 
 
-def _parse_ip_address(el: ElementTree.Element) -> tuple[IpAddress, IpAddress]:
+def _parse_ip_address(el: Element) -> tuple[IpAddress, IpAddress]:
     try:
         ip = ipaddress.ip_address(_text_or_empty(el))
     except ValueError as exc:
@@ -5313,14 +5353,14 @@ def _parse_ip_address(el: ElementTree.Element) -> tuple[IpAddress, IpAddress]:
     return ip, ip
 
 
-def _cors_values(el: ElementTree.Element, section: str, child: str) -> tuple[str, ...]:
+def _cors_values(el: Element, section: str, child: str) -> tuple[str, ...]:
     parent = el.find(section)
     if parent is None:
         return ()
     return tuple(value for item in parent.findall(child) if (value := _text_or_empty(item)))
 
 
-def _parse_cors(el: ElementTree.Element) -> Cors:
+def _parse_cors(el: Element) -> Cors:
     methods_el = el.find("allowed-methods")
     methods = _cors_values(el, "allowed-methods", "method") or ("GET", "POST")
     return Cors(
@@ -5334,7 +5374,7 @@ def _parse_cors(el: ElementTree.Element) -> Cors:
     )
 
 
-def _parse_ip_filter(el: ElementTree.Element) -> IpFilter:
+def _parse_ip_filter(el: Element) -> IpFilter:
     _reject_unknown_attributes(el, {"id", "action"}, "ip-filter")
     action = _required_attr(el, "action", "ip-filter").strip()
     if not is_apim_expression(action) and action.lower() not in {"allow", "forbid"}:
@@ -5350,13 +5390,13 @@ def _parse_ip_filter(el: ElementTree.Element) -> IpFilter:
     return IpFilter(action=action, ranges=ranges)
 
 
-def _reject_unknown_attributes(el: ElementTree.Element, allowed: set[str], policy_name: str) -> None:
+def _reject_unknown_attributes(el: Element, allowed: set[str], policy_name: str) -> None:
     unknown = sorted(set(el.attrib) - allowed)
     if unknown:
         raise HTTPException(status_code=500, detail=f"{policy_name} unsupported attribute: {unknown[0]}")
 
 
-def _static_policy_name(el: ElementTree.Element, name: str, policy_name: str) -> str | None:
+def _static_policy_name(el: Element, name: str, policy_name: str) -> str | None:
     value = el.attrib.get(name)
     if value is not None and is_apim_expression(value):
         raise HTTPException(status_code=500, detail=f"{policy_name} {name} does not allow policy expressions")
@@ -5364,7 +5404,7 @@ def _static_policy_name(el: ElementTree.Element, name: str, policy_name: str) ->
 
 
 def _static_positive_int(
-    el: ElementTree.Element,
+    el: Element,
     name: str,
     policy_name: str,
     *,
@@ -5390,7 +5430,7 @@ def _static_positive_int(
 
 
 def _static_period(
-    el: ElementTree.Element,
+    el: Element,
     policy_name: str,
     *,
     minimum: int = 1,
@@ -5417,7 +5457,7 @@ def _static_period(
 
 
 def _throttle_target(
-    el: ElementTree.Element,
+    el: Element,
     kind: str,
     policy_name: str,
     *,
@@ -5438,7 +5478,7 @@ def _throttle_target(
     return target_name, target_id
 
 
-def _rate_limit_nested_rules(el: ElementTree.Element) -> tuple[ThrottleRule, ...]:
+def _rate_limit_nested_rules(el: Element) -> tuple[ThrottleRule, ...]:
     rules: list[ThrottleRule] = []
     for api in el:
         if api.tag != "api":
@@ -5459,7 +5499,7 @@ def _rate_limit_nested_rules(el: ElementTree.Element) -> tuple[ThrottleRule, ...
     return tuple(rules)
 
 
-def _parse_rate_limit(el: ElementTree.Element) -> RateLimit:
+def _parse_rate_limit(el: Element) -> RateLimit:
     _reject_unknown_attributes(
         el,
         {
@@ -5498,7 +5538,7 @@ def _parse_rate_limit(el: ElementTree.Element) -> RateLimit:
     )
 
 
-def _quota_nested_rules(el: ElementTree.Element) -> tuple[ThrottleRule, ...]:
+def _quota_nested_rules(el: Element) -> tuple[ThrottleRule, ...]:
     rules: list[ThrottleRule] = []
     for api in el:
         if api.tag != "api":
@@ -5527,7 +5567,7 @@ def _quota_nested_rules(el: ElementTree.Element) -> tuple[ThrottleRule, ...]:
     return tuple(rules)
 
 
-def _parse_quota(el: ElementTree.Element) -> Quota:
+def _parse_quota(el: Element) -> Quota:
     _reject_unknown_attributes(el, {"id", "calls", "bandwidth", "renewal-period"}, "quota")
     calls = _static_positive_int(el, "calls", "quota", required=False)
     bandwidth = _static_positive_int(el, "bandwidth", "quota", required=False)
@@ -5537,7 +5577,7 @@ def _parse_quota(el: ElementTree.Element) -> Quota:
     return Quota(calls=calls, bandwidth=bandwidth, renewal_period=renewal, rules=_quota_nested_rules(el))
 
 
-def _parse_rate_limit_by_key(el: ElementTree.Element) -> RateLimitByKey:
+def _parse_rate_limit_by_key(el: Element) -> RateLimitByKey:
     _reject_unknown_attributes(
         el,
         {
@@ -5592,7 +5632,7 @@ def _parse_rate_limit_by_key(el: ElementTree.Element) -> RateLimitByKey:
     )
 
 
-def _parse_quota_by_key(el: ElementTree.Element) -> QuotaByKey:
+def _parse_quota_by_key(el: Element) -> QuotaByKey:
     _reject_unknown_attributes(
         el,
         {
@@ -5637,7 +5677,7 @@ def _parse_quota_by_key(el: ElementTree.Element) -> QuotaByKey:
     )
 
 
-def _parse_llm_token_limit(el: ElementTree.Element) -> LlmTokenLimit:
+def _parse_llm_token_limit(el: Element) -> LlmTokenLimit:
     counter_key = el.attrib.get("counter-key")
     if not counter_key:
         raise HTTPException(status_code=500, detail="llm-token-limit missing counter-key")
@@ -5671,7 +5711,7 @@ def _parse_llm_token_limit(el: ElementTree.Element) -> LlmTokenLimit:
     )
 
 
-def _parse_llm_emit_token_metric(el: ElementTree.Element) -> LlmEmitTokenMetric:
+def _parse_llm_emit_token_metric(el: Element) -> LlmEmitTokenMetric:
     dimensions: list[tuple[str, str | None]] = []
     for child in el.findall("dimension"):
         name = (child.attrib.get("name") or "").strip()
@@ -5697,7 +5737,7 @@ def _parse_llm_emit_token_metric(el: ElementTree.Element) -> LlmEmitTokenMetric:
     )
 
 
-def _parse_emit_metric(el: ElementTree.Element) -> EmitMetric:
+def _parse_emit_metric(el: Element) -> EmitMetric:
     name = (el.attrib.get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=500, detail="emit-metric missing name")
@@ -5730,7 +5770,7 @@ def _parse_emit_metric(el: ElementTree.Element) -> EmitMetric:
     )
 
 
-def _parse_validate_content(el: ElementTree.Element) -> ValidateContent:
+def _parse_validate_content(el: Element) -> ValidateContent:
     _reject_unknown_attributes(
         el,
         {"id", "unspecified-content-type-action", "max-size", "size-exceeded-action", "errors-variable-name"},
@@ -5805,7 +5845,7 @@ def _parse_validate_content(el: ElementTree.Element) -> ValidateContent:
         unspecified_content_type_action=_validation_action(
             _required_attr(el, "unspecified-content-type-action", "validate-content"), default="ignore"
         ),
-        max_size=int(max_size_raw) if max_size_raw else None,
+        max_size=int(max_size_raw),
         size_exceeded_action=_validation_action(
             _required_attr(el, "size-exceeded-action", "validate-content"), default="ignore"
         ),
@@ -5815,7 +5855,7 @@ def _parse_validate_content(el: ElementTree.Element) -> ValidateContent:
     )
 
 
-def _parse_validate_parameters(el: ElementTree.Element) -> ValidateParameters:
+def _parse_validate_parameters(el: Element) -> ValidateParameters:
     _reject_unknown_attributes(
         el,
         {"id", "specified-parameter-action", "unspecified-parameter-action", "errors-variable-name"},
@@ -5825,12 +5865,12 @@ def _parse_validate_parameters(el: ElementTree.Element) -> ValidateParameters:
     query_el = el.find("query")
     path_el = el.find("path")
 
-    def _child_action(child: ElementTree.Element | None, attr: str) -> str | None:
+    def _child_action(child: Element | None, attr: str) -> str | None:
         if child is None or child.attrib.get(attr) is None:
             return None
         return _validation_action(child.attrib.get(attr), default="ignore")
 
-    def _overrides(child: ElementTree.Element | None, kind: str) -> list[tuple[str, str, str]]:
+    def _overrides(child: Element | None, kind: str) -> list[tuple[str, str, str]]:
         if child is None:
             return []
         allowed = {"specified-parameter-action", "unspecified-parameter-action"}
@@ -5864,7 +5904,7 @@ def _parse_validate_parameters(el: ElementTree.Element) -> ValidateParameters:
     )
 
 
-def _parse_validate_status_code(el: ElementTree.Element) -> ValidateStatusCode:
+def _parse_validate_status_code(el: Element) -> ValidateStatusCode:
     _reject_unknown_attributes(
         el,
         {"id", "unspecified-status-code-action", "errors-variable-name"},
@@ -5893,7 +5933,7 @@ def _parse_validate_status_code(el: ElementTree.Element) -> ValidateStatusCode:
     )
 
 
-def _parse_validate_headers(el: ElementTree.Element) -> ValidateHeaders:
+def _parse_validate_headers(el: Element) -> ValidateHeaders:
     _reject_unknown_attributes(
         el,
         {"id", "specified-header-action", "unspecified-header-action", "errors-variable-name"},
@@ -5917,7 +5957,7 @@ def _parse_validate_headers(el: ElementTree.Element) -> ValidateHeaders:
     )
 
 
-def _parse_cache_lookup(el: ElementTree.Element) -> CacheLookup:
+def _parse_cache_lookup(el: Element) -> CacheLookup:
     for attribute in ("vary-by-developer", "vary-by-developer-groups"):
         if attribute not in el.attrib:
             # Learn marks both attributes required but does not define the
@@ -5950,14 +5990,14 @@ def _parse_cache_lookup(el: ElementTree.Element) -> CacheLookup:
     )
 
 
-def _parse_cache_store(el: ElementTree.Element) -> CacheStore:
+def _parse_cache_store(el: Element) -> CacheStore:
     duration = (el.attrib.get("duration") or "").strip()
     if not duration:
         raise HTTPException(status_code=500, detail="cache-store requires duration")
     return CacheStore(duration=duration, cache_response=el.attrib.get("cache-response"))
 
 
-def _parse_cache_lookup_value(el: ElementTree.Element) -> CacheLookupValue:
+def _parse_cache_lookup_value(el: Element) -> CacheLookupValue:
     key = (el.attrib.get("key") or "").strip()
     variable_name = (el.attrib.get("variable-name") or "").strip()
     if not key:
@@ -5977,7 +6017,7 @@ def _parse_cache_lookup_value(el: ElementTree.Element) -> CacheLookupValue:
     )
 
 
-def _parse_cache_store_value(el: ElementTree.Element) -> CacheStoreValue:
+def _parse_cache_store_value(el: Element) -> CacheStoreValue:
     key = (el.attrib.get("key") or "").strip()
     value = (el.attrib.get("value") or "").strip()
     duration = (el.attrib.get("duration") or "").strip()
@@ -6000,7 +6040,7 @@ def _parse_cache_store_value(el: ElementTree.Element) -> CacheStoreValue:
     )
 
 
-def _parse_cache_remove_value(el: ElementTree.Element) -> CacheRemoveValue:
+def _parse_cache_remove_value(el: Element) -> CacheRemoveValue:
     key = (el.attrib.get("key") or "").strip()
     if not key:
         raise HTTPException(status_code=500, detail="cache-remove-value requires key")
@@ -6023,7 +6063,7 @@ def _decode_policy_key(value: str) -> bytes:
         raise HTTPException(status_code=500, detail="validate-jwt issuer-signing-keys key must be Base64") from exc
 
 
-def _parse_issuer_signing_keys(el: ElementTree.Element) -> list[IssuerSigningKey]:
+def _parse_issuer_signing_keys(el: Element) -> list[IssuerSigningKey]:
     keys: list[IssuerSigningKey] = []
     for key_el in el.findall("key"):
         if key_el.attrib.get("certificate-id"):
@@ -6042,7 +6082,7 @@ def _parse_issuer_signing_keys(el: ElementTree.Element) -> list[IssuerSigningKey
     return keys
 
 
-def _parse_required_claims(el: ElementTree.Element, policy_name: str) -> list[RequiredClaim]:
+def _parse_required_claims(el: Element, policy_name: str) -> list[RequiredClaim]:
     required_claims: list[RequiredClaim] = []
     required_claims_el = el.find("required-claims")
     if required_claims_el is not None:
@@ -6065,7 +6105,7 @@ def _parse_required_claims(el: ElementTree.Element, policy_name: str) -> list[Re
     return required_claims
 
 
-def _parse_validate_jwt(el: ElementTree.Element) -> ValidateJwt:
+def _parse_validate_jwt(el: Element) -> ValidateJwt:
     source_attributes = ("header-name", "query-parameter-name", "token-value")
     source_count = sum(el.attrib.get(name) is not None for name in source_attributes)
     if source_count != 1:
@@ -6107,11 +6147,11 @@ def _parse_validate_jwt(el: ElementTree.Element) -> ValidateJwt:
     )
 
 
-def _application_ids(el: ElementTree.Element, container: str) -> list[str]:
+def _application_ids(el: Element, container: str) -> list[str]:
     return [_text_or_empty(item) for item in el.findall(f"./{container}/application-id") if _text_or_empty(item)]
 
 
-def _parse_validate_azure_ad_token(el: ElementTree.Element) -> ValidateAzureAdToken:
+def _parse_validate_azure_ad_token(el: Element) -> ValidateAzureAdToken:
     """Microsoft documents the element at
     https://learn.microsoft.com/en-us/azure/api-management/validate-azure-ad-token-policy
     """
@@ -6143,7 +6183,7 @@ def _parse_validate_azure_ad_token(el: ElementTree.Element) -> ValidateAzureAdTo
     )
 
 
-def _parse_set_backend_service(el: ElementTree.Element) -> SetBackendService:
+def _parse_set_backend_service(el: Element) -> SetBackendService:
     service_fabric = sorted(name for name in el.attrib if name.startswith("sf-"))
     if service_fabric:
         raise HTTPException(
@@ -6157,7 +6197,7 @@ def _parse_set_backend_service(el: ElementTree.Element) -> SetBackendService:
     return SetBackendService(base_url=base_url, backend_id=backend_id)
 
 
-def _parse_forward_request(el: ElementTree.Element) -> ForwardRequest:
+def _parse_forward_request(el: Element) -> ForwardRequest:
     timeout = el.attrib.get("timeout")
     timeout_ms = el.attrib.get("timeout-ms")
     if timeout is not None and timeout_ms is not None:
@@ -6173,13 +6213,13 @@ def _parse_forward_request(el: ElementTree.Element) -> ForwardRequest:
     )
 
 
-def _required_send_request_child(el: ElementTree.Element, tag: str) -> None:
+def _required_send_request_child(el: Element, tag: str) -> None:
     child = el.find(tag)
     if child is None or not _text_or_empty(child):
         raise HTTPException(status_code=500, detail="send-request mode=new requires set-url and set-method")
 
 
-def _validate_send_request_shape(el: ElementTree.Element, mode: str) -> None:
+def _validate_send_request_shape(el: Element, mode: str) -> None:
     if not is_apim_expression(mode) and mode.lower() not in {"new", "copy"}:
         raise HTTPException(status_code=500, detail="send-request mode must be new or copy")
     if not is_apim_expression(mode) and mode.lower() == "new":
@@ -6198,7 +6238,7 @@ def _validate_send_request_shape(el: ElementTree.Element, mode: str) -> None:
         raise HTTPException(status_code=500, detail="send-request authentication-managed-identity requires resource")
 
 
-def _parse_send_request(el: ElementTree.Element) -> SendRequest:
+def _parse_send_request(el: Element) -> SendRequest:
     response_variable_name = (el.attrib.get("response-variable-name") or "").strip()
     if not response_variable_name:
         raise HTTPException(status_code=500, detail="send-request missing response-variable-name")
@@ -6214,7 +6254,7 @@ def _parse_send_request(el: ElementTree.Element) -> SendRequest:
         url=_text_or_empty(el.find("set-url")) if el.find("set-url") is not None else None,
         method=_text_or_empty(el.find("set-method")) if el.find("set-method") is not None else None,
         headers=[_parse_set_header(item) for item in el.findall("set-header")],
-        body=(_parse_set_body(el.find("set-body")).value if el.find("set-body") is not None else None),
+        body=(_parse_set_body(body_el).value if (body_el := el.find("set-body")) is not None else None),
         authentication_certificate_thumbprint=(
             str(auth_cert_el.attrib.get("thumbprint"))
             if auth_cert_el is not None and auth_cert_el.attrib.get("thumbprint")
@@ -6250,7 +6290,7 @@ def _rate_limit_key(req: PolicyRequest) -> str | None:
     return _subscription_throttle_key(req, "rate-limit")
 
 
-def _resolve_policy_tree_named_values(root: ElementTree.Element, config: GatewayConfig) -> None:
+def _resolve_policy_tree_named_values(root: Element, config: GatewayConfig) -> None:
     """Apply APIM named values to every policy attribute and text node."""
     for element in root.iter():
         element.attrib.update(
@@ -6263,7 +6303,7 @@ def _resolve_policy_tree_named_values(root: ElementTree.Element, config: Gateway
 
 
 def _parse_choose(
-    el: ElementTree.Element,
+    el: Element,
     *,
     policy_fragments: dict[str, str],
     section_name: str,
@@ -6335,7 +6375,7 @@ def _retry_wraps_forward(steps: list[PolicyNode]) -> bool:
 
 
 def _parse_retry(
-    el: ElementTree.Element,
+    el: Element,
     *,
     policy_fragments: dict[str, str],
     section_name: str,
@@ -6370,7 +6410,7 @@ def _parse_retry(
     )
 
 
-def _fragment_elements(xml: str, *, section_name: str) -> list[ElementTree.Element]:
+def _fragment_elements(xml: str, *, section_name: str) -> list[Element]:
     try:
         root = parse_policy_xml(xml)
     except ElementTree.ParseError:
@@ -6388,10 +6428,8 @@ def _fragment_elements(xml: str, *, section_name: str) -> list[ElementTree.Eleme
     return [root]
 
 
-def _expand_inspection_fragments(
-    parent: ElementTree.Element, fragments: dict[str, str], config: GatewayConfig | None
-) -> None:
-    children: list[ElementTree.Element] = []
+def _expand_inspection_fragments(parent: Element, fragments: dict[str, str], config: GatewayConfig | None) -> None:
+    children: list[Element] = []
     for child in list(parent):
         if child.tag == "include-fragment":
             fragment_id = child.attrib.get("fragment-id", "")
@@ -6419,7 +6457,7 @@ def expand_policy_fragments_xml(xml: str, fragments: dict[str, str], config: Gat
 
 
 def _parse_children(
-    children: list[ElementTree.Element],
+    children: list[Element],
     *,
     policy_fragments: dict[str, str],
     section_name: str,
@@ -6468,7 +6506,7 @@ def _parse_children(
 
 
 def _parse_included_fragment(
-    child: ElementTree.Element,
+    child: Element,
     *,
     policy_fragments: dict[str, str],
     section_name: str,
@@ -6501,7 +6539,7 @@ def _parse_included_fragment(
 # Policy elements whose parser needs nothing but the element itself. Some Azure
 # elements have two spellings (the vendor-neutral `llm-*` and the older
 # `azure-openai-*`); both map to the same parser rather than to two nodes.
-_ELEMENT_PARSERS: dict[str, Callable[[ElementTree.Element], PolicyNode]] = {
+_ELEMENT_PARSERS: dict[str, Callable[[Element], PolicyNode]] = {
     "set-header": _parse_set_header,
     "authentication-basic": _parse_authentication_basic,
     "authentication-managed-identity": _parse_authentication_managed_identity,
@@ -6547,7 +6585,7 @@ _CONSTANT_ELEMENTS: dict[str, Callable[[], PolicyNode]] = {
 
 
 def _parse_node(
-    el: ElementTree.Element,
+    el: Element,
     *,
     policy_fragments: dict[str, str],
     section_name: str,

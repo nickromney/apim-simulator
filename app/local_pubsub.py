@@ -10,6 +10,7 @@ import sqlite3
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 
@@ -110,7 +111,7 @@ class Handler(BaseHTTPRequestHandler):
     sender_key: str
     reader_key: str
 
-    def log_message(self, *args) -> None:
+    def log_message(self, format: str, *args: Any) -> None:
         return
 
     def respond(self, status: int, body: dict) -> None:

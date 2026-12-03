@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -204,7 +204,7 @@ def create_management_gateway_app(
     """A FastAPI app that serves no APIs and routes everything to ``settings.upstream``."""
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         owns_client = http_client is None
         app.state.http_client = http_client or httpx.AsyncClient(
             timeout=httpx.Timeout(60.0, connect=5.0), follow_redirects=False, trust_env=False

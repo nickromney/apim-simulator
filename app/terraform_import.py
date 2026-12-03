@@ -4,7 +4,7 @@ import json
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypedDict
 
 from app.config import (
     ApiConfig,
@@ -695,7 +695,8 @@ def _import_azapi_service(
     values: dict[str, Any], fallback_name: str
 ) -> tuple[ServiceMetadataConfig, ClientCertificateMode | None, list[ImportDiagnostic]]:
     body = azapi_body(values)
-    properties = body.get("properties") if isinstance(body.get("properties"), dict) else {}
+    raw_properties = body.get("properties")
+    properties: dict[str, Any] = raw_properties if isinstance(raw_properties, dict) else {}
     name = str(values.get("name") or fallback_name or "apim-simulator")
     hostnames = _service_hostnames_from_azapi(body)
     diagnostics: list[ImportDiagnostic] = []
@@ -1221,17 +1222,21 @@ def _import_backend(res: TFResource, acc: _ImportAccumulator) -> None:
     )
 
 
-def _backend_tls_settings(values: dict[str, Any]) -> dict[str, bool]:
+class _BackendTlsSettings(TypedDict, total=False):
+    verify_certificate_chain: bool
+    verify_certificate_name: bool
+
+
+def _backend_tls_settings(values: dict[str, Any]) -> _BackendTlsSettings:
     """The backend tls block: whether to verify the upstream certificate chain and name."""
     tls = _first_block(values.get("tls")) or {}
-    settings: dict[str, bool] = {}
-    for source, target in (
-        ("validate_certificate_chain", "verify_certificate_chain"),
-        ("validate_certificate_name", "verify_certificate_name"),
-    ):
-        flag = _coerce_bool(tls.get(source))
-        if flag is not None:
-            settings[target] = flag
+    settings: _BackendTlsSettings = {}
+    chain = _coerce_bool(tls.get("validate_certificate_chain"))
+    if chain is not None:
+        settings["verify_certificate_chain"] = chain
+    name = _coerce_bool(tls.get("validate_certificate_name"))
+    if name is not None:
+        settings["verify_certificate_name"] = name
     return settings
 
 
@@ -1250,14 +1255,13 @@ def _apply_api_import_document(res: TFResource, acc: _ImportAccumulator, candida
             ImportDiagnostic(status="unsupported", scope=f"api:{api_name}", feature="api_import", detail=detail)
         )
 
+    query_mode = str(res.values.get("translate_required_query_parameters") or "template")
     try:
         imported = parse_api_import(
             content_format=str(import_block.get("content_format") or ""),
             content_value=str(import_block.get("content_value") or ""),
             fetcher=acc.fetcher,
-            translate_required_query_parameters=str(
-                res.values.get("translate_required_query_parameters") or "template"
-            ),
+            translate_required_query_parameters=query_mode,
         )
     except ValueError as exc:
         _unsupported(str(exc))
@@ -1269,9 +1273,8 @@ def _apply_api_import_document(res: TFResource, acc: _ImportAccumulator, candida
     # An explicit service_url on the resource outranks the document's own.
     if not res.values.get("service_url"):
         candidate.upstream_base_url = imported.upstream_base_url or ""
-    candidate.translate_required_query_parameters = str(
-        res.values.get("translate_required_query_parameters") or "template"
-    )
+    # parse_api_import has already rejected any value other than these two.
+    candidate.translate_required_query_parameters = "query" if query_mode == "query" else "template"
     candidate.schemas = imported.schemas
     for operation in imported.operations:
         candidate.operations[operation.name] = OperationConfig(
@@ -1710,8 +1713,10 @@ def _import_azapi_mcp_api(res: TFResource, acc: _ImportAccumulator) -> None:
     backend_id = str(properties.get("backendId") or "") or None
     backend = acc.backends.get(backend_id) if backend_id else None
     upstream = str(properties.get("serviceUrl") or (backend.url if backend else "") or http_url("upstream"))
-    mcp = properties.get("mcpProperties") if isinstance(properties.get("mcpProperties"), dict) else {}
-    endpoints = mcp.get("endpoints") if isinstance(mcp.get("endpoints"), dict) else {}
+    raw_mcp = properties.get("mcpProperties")
+    mcp: dict[str, Any] = raw_mcp if isinstance(raw_mcp, dict) else {}
+    raw_endpoints = mcp.get("endpoints")
+    endpoints: dict[str, Any] = raw_endpoints if isinstance(raw_endpoints, dict) else {}
     operations: dict[str, OperationConfig] = {}
     for key, endpoint in endpoints.items():
         template = str(endpoint.get("uriTemplate") or "/mcp") if isinstance(endpoint, dict) else "/mcp"

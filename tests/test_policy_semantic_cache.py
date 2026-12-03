@@ -16,7 +16,8 @@ from fastapi.testclient import TestClient
 
 from app.config import GatewayConfig
 from app.main import create_app
-from app.policy import parse_policies_xml
+from app.policy import PolicyRequest, PolicyRuntime, parse_policies_xml
+from app.policy_semantic_cache import CONTEXT_VARIABLE, LlmSemanticCacheStore, SemanticCacheContext
 
 VOCAB = ("time", "off", "policy", "holiday", "capital", "france", "spain", "brief", "be", "what", "is", "the")
 LOOKUP = (
@@ -210,3 +211,19 @@ def test_cache_response_true_still_stores_a_200_answer() -> None:
         second = client.post("/chat/c", json=_chat("what is the time off policy"))
 
     assert (second.status_code, second.headers["x-apim-semantic-cache"], backends.model_calls) == (200, "hit", 1)
+
+
+def test_store_skips_when_there_is_no_response_status() -> None:
+    """cache-response="true" cannot cache a response that does not exist yet."""
+    req = PolicyRequest(
+        method="POST",
+        path="/chat",
+        query={},
+        headers={},
+        variables={CONTEXT_VARIABLE: SemanticCacheContext(partition="p", vector=(1.0,))},
+        response_body=b"{}",
+    )
+    runtime = PolicyRuntime()
+
+    assert LlmSemanticCacheStore(duration="120", cache_response="true").apply(req, runtime) is None
+    assert runtime.response_cache == {}

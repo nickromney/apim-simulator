@@ -10,6 +10,7 @@ Use this file for durable, concise guidance for coding agents in this repository
 - For expression-cache, route-matching, or gateway-benchmark changes,
   read [the agent notes](docs/GATEWAY-OPTIMIZATION-LEARNINGS.md).
 - Run Python tests and lint with `uv run --extra dev`; do not invoke `.venv/bin/python` directly.
+- `make lint` runs `make typecheck` (ty) and `app/` must stay at zero diagnostics; fix the type, and give any `# ty: ignore[rule]` a reason on the same line.
 - Authorize management API IDs from the decoded ASGI path or matched route parameters. URL parsing can reinterpret characters in an ID.
 - Add a policy element as a row in `app/policy_catalogue.py` plus its parser; sections, aliases, once-per-section, on-error status and the backend attribute are read from the row.
 - Add a field that names another resource to `app/config_references.py`; load validation, workspace isolation of policies and management delete checks read that walk.

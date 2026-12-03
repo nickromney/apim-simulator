@@ -13,7 +13,7 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, MutableMapping
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -206,7 +206,8 @@ def _subscription_required(cfg: GatewayConfig, allowed_products: list[str], bypa
     """
     if bypassed:
         return False
-    return all((cfg.products.get(p).require_subscription if cfg.products.get(p) else True) for p in allowed_products)
+    products = (cfg.products.get(p) for p in allowed_products)
+    return all(product.require_subscription if product else True for product in products)
 
 
 def _reject_key_scoped_elsewhere(
@@ -382,7 +383,7 @@ def _store_trace(trace_store: dict[str, Any], trace_id: str | None, payload: dic
 
 
 def attach_trace(
-    headers: dict[str, str],
+    headers: MutableMapping[str, str],
     *,
     trace_id: str | None,
     trace_store: dict[str, Any],
@@ -405,7 +406,7 @@ def attach_trace(
 
 
 def _response_with_headers(
-    *, content: bytes, status_code: int, headers: dict[str, str] | MultiValueMap, media_type: str | None
+    *, content: bytes, status_code: int, headers: Mapping[str, str], media_type: str | None
 ) -> Response:
     response = Response(content=content, status_code=status_code, media_type=media_type)
     pairs = headers.as_header_pairs() if isinstance(headers, MultiValueMap) else list(headers.items())
@@ -419,7 +420,7 @@ def _response_with_headers(
     return response
 
 
-def _copy_headers(headers: dict[str, str] | MultiValueMap) -> dict[str, str] | MultiValueMap:
+def _copy_headers(headers: Mapping[str, str]) -> dict[str, str] | MultiValueMap:
     return headers.copy() if isinstance(headers, MultiValueMap) else dict(headers)
 
 
@@ -434,7 +435,7 @@ def cached_gateway_response(
     trace_collector: PolicyTraceCollector | None,
     cfg: GatewayConfig,
     gateway_metrics: Any,
-    correlation_id: str,
+    correlation_id: str | None,
     trace_id: str | None,
 ) -> Response | None:
     if cached is None:
@@ -507,7 +508,9 @@ def cached_gateway_response(
     )
 
 
-def _add_simulator_response_headers(headers: dict[str, str], cfg: GatewayConfig, correlation_id: str | None) -> None:
+def _add_simulator_response_headers(
+    headers: MutableMapping[str, str], cfg: GatewayConfig, correlation_id: str | None
+) -> None:
     """Add opt-in headers used by simulator demos, not by APIM itself."""
     if not cfg.emit_simulator_response_headers:
         return
@@ -520,9 +523,9 @@ def _policy_response(
     *,
     body: bytes,
     status_code: int,
-    headers: dict[str, str],
+    headers: MutableMapping[str, str],
     media_type: str | None,
-    correlation_id: str,
+    correlation_id: str | None,
     trace_id: str | None,
     trace_store: dict[str, Any],
     trace_base: dict[str, Any],
@@ -731,7 +734,7 @@ class _OutboundResult:
     """What the outbound stage made of the response."""
 
     status_code: int
-    headers: dict[str, str]
+    headers: dict[str, str] | MultiValueMap
     content: bytes
     media_type: str | None
     replaced: bool = False
@@ -743,7 +746,7 @@ async def _apply_outbound_policies(
     policy_runtime: Any,
     request: Request,
     policy_req: PolicyRequest,
-    response_headers: dict[str, str],
+    response_headers: MutableMapping[str, str],
     content: bytes,
     media_type: str | None,
     upstream_status_code: int,
@@ -1635,7 +1638,7 @@ def _uncached_response(
     upstream_response: httpx.Response,
     streaming: bool,
     status_code: int,
-    response_headers: dict[str, str],
+    response_headers: MutableMapping[str, str],
     media_type: str | None,
     content: bytes,
     attempts_used: int,
@@ -1738,7 +1741,7 @@ def _build_policy_request(
     route: Any,
     auth: AuthContext,
     resolved: Any,
-    headers: dict[str, str],
+    headers: MultiValueMap,
     body: bytes,
     effective_product_id: str,
     correlation_id: str | None,
@@ -1858,7 +1861,7 @@ def _store_and_respond(
     gateway_metrics: Any,
     cache_key: str,
     status_code: int,
-    response_headers: dict[str, str],
+    response_headers: MutableMapping[str, str],
     media_type: str | None,
     content: bytes,
     attempts_used: int,

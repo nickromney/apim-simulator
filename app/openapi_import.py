@@ -568,7 +568,7 @@ def _swagger_server_url(document: dict[str, Any], source_url: str | None) -> str
             if isinstance(url, str) and not urlparse(url).scheme and source_url:
                 url = urljoin(source_url, url)
             parsed = urlparse(url) if isinstance(url, str) else None
-            if parsed and parsed.scheme == "https" and parsed.netloc:
+            if isinstance(url, str) and parsed and parsed.scheme == "https" and parsed.netloc:
                 return url.rstrip("/")
     host = document.get("host")
     if not host:

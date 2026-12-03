@@ -179,6 +179,8 @@ class _CurrentStderrHandler(logging.StreamHandler):
     The same trap applies to any supervisor that reopens the process's streams.
     """
 
+    _apim_stream_handler: bool = False
+
     def __init__(self) -> None:
         super().__init__()
 
@@ -210,7 +212,7 @@ def _configure_named_logger(
 
     if not any(getattr(handler, "_apim_stream_handler", False) for handler in logger.handlers):
         stream_handler = _CurrentStderrHandler()
-        stream_handler._apim_stream_handler = True  # type: ignore[attr-defined]
+        stream_handler._apim_stream_handler = True
         stream_handler.setFormatter(JsonLogFormatter(service_name=service_name))
         logger.addHandler(stream_handler)
 
@@ -218,7 +220,7 @@ def _configure_named_logger(
         getattr(handler, "_apim_otel_handler", False) for handler in logger.handlers
     ):
         otel_handler = LoggingHandler(level=logging.NOTSET, logger_provider=logger_provider)
-        otel_handler._apim_otel_handler = True  # type: ignore[attr-defined]
+        otel_handler._apim_otel_handler = True  # ty: ignore[missing-attribute]  # ad-hoc marker on third-party handler
         logger.addHandler(otel_handler)
 
     return logger
@@ -322,7 +324,7 @@ def instrument_httpx_client(client: httpx.AsyncClient | httpx.Client, telemetry:
         tracer_provider=telemetry.tracer_provider,
         meter_provider=telemetry.meter_provider,
     )
-    client._otel_httpx_instrumented = True  # type: ignore[attr-defined]
+    client._otel_httpx_instrumented = True  # ty: ignore[invalid-assignment]  # ad-hoc marker on httpx client
 
 
 def set_current_span_attributes(**attributes: Any) -> None:

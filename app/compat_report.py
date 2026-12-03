@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from typing import Any
+from xml.etree.ElementTree import Element
 
 from defusedxml import ElementTree
 
@@ -140,7 +141,7 @@ def _analyze_policy_tag(tag: str, scope: str, diagnostics: list[ImportDiagnostic
     )
 
 
-def _analyze_policy_attributes(element: ElementTree.Element, scope: str, diagnostics: list[ImportDiagnostic]) -> None:
+def _analyze_policy_attributes(element: Element, scope: str, diagnostics: list[ImportDiagnostic]) -> None:
     if element.tag == "set-backend-service":
         unsupported_attrs = [key for key in element.attrib if key.startswith("sf-")]
         for attr in unsupported_attrs:

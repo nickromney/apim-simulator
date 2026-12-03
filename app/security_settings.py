@@ -44,13 +44,18 @@ class SecurityObservabilityConfig(BaseModel):
     )
 
 
+WafRule = Literal["sql-injection", "script-injection", "path-traversal"]
+
+
+def _default_waf_rules() -> list[WafRule]:
+    return ["sql-injection", "script-injection", "path-traversal"]
+
+
 class SecurityIngressConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = False
     waf_mode: Literal["disabled", "detect", "block"] = "disabled"
-    waf_rules: list[Literal["sql-injection", "script-injection", "path-traversal"]] = Field(
-        default_factory=lambda: ["sql-injection", "script-injection", "path-traversal"]
-    )
+    waf_rules: list[WafRule] = Field(default_factory=_default_waf_rules)
     max_body_bytes: int = Field(default=1048576, ge=1, le=16777216)
     body_read_timeout_seconds: float = Field(default=10, gt=0, le=300)
     max_query_bytes: int = Field(default=8192, ge=1, le=65536)

@@ -355,7 +355,11 @@ def _api_comparison(value: Any, managed_products: set[str] | None = None) -> Any
     if value is _MISSING:
         return value
     if managed_products is not None:
-        value = {**value, "products": [product for product in value["products"] if product in managed_products]}
+        scoped: dict[str, Any] = {
+            **value,
+            "products": [product for product in value["products"] if product in managed_products],
+        }
+        value = scoped
     paths = value.get("artifact", {}).get("openapi", {}).get("paths", {})
     if not isinstance(paths, dict):
         return value, None
