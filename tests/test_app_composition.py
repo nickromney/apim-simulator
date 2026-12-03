@@ -5,7 +5,11 @@ preserve exactly this method/path surface. If you add or remove an endpoint
 deliberately, update the inventory below in the same change.
 """
 
-from app.main import create_app
+import re
+
+from fastapi import APIRouter
+
+from app.main import _first_segments, create_app
 
 EXPECTED_ROUTES = {
     ("GET", "/apim/portal/apis/{api_id}/openapi"),
@@ -264,3 +268,59 @@ def test_gateway_catch_all_is_registered_last() -> None:
     assert max(specific_positions) < min(catch_all_positions), (
         "the gateway catch-all is registered ahead of /apim/ routes, which shadows them"
     )
+
+
+def _scope(app, method: str, path: str, root_path: str = "") -> dict:
+    return {
+        "type": "http",
+        "method": method,
+        "path": path,
+        "root_path": root_path,
+        "headers": [],
+        "query_string": b"",
+        "app": app,
+        "router": app.router,
+    }
+
+
+def _probe_paths(app) -> list[str]:
+    registered = [re.sub(r"\{[^}]*\}", "x", route.path) for route in _flatten_routes(app.routes)]
+    variants = [variant for path in registered for variant in (path, path + "/", "/" + path, path.upper())]
+    odd = ["", "/", "//", "apim", "/apim", "/apimx/health", "/api/echo", "/APIM/health", "/.well-known", "/docs/x"]
+    return variants + odd
+
+
+def test_first_segment_guard_agrees_with_the_unguarded_scan() -> None:
+    """A guarded router must answer exactly as its own route scan would.
+
+    `_skip_routers_that_cannot_match` replaces `matches` on included routers.
+    Every top-level route is asked about every registered path, with and
+    without a root path, and must give the answer its class gives unguarded.
+    """
+    app = create_app()
+    guarded = [route for route in app.router.routes if "matches" in vars(route)]
+    assert len(guarded) >= 10, "the guard is no longer installed on the management routers"
+    assert "matches" not in vars(app.router.routes[-1]), "the catch-all must never be guarded"
+
+    differences = []
+    for path in _probe_paths(app):
+        for method in ("GET", "POST", "DELETE", "TRACE"):
+            for root_path in ("", "/gw"):
+                for index, route in enumerate(app.router.routes):
+                    actual = route.matches(_scope(app, method, root_path + path, root_path))
+                    expected = type(route).matches(route, _scope(app, method, root_path + path, root_path))
+                    if actual != expected:
+                        differences.append((index, method, root_path, path, actual[0], expected[0]))
+    assert not differences, differences[:10]
+
+
+def test_first_segment_guard_skips_a_router_that_starts_with_a_parameter() -> None:
+    literal = APIRouter()
+    literal.add_api_route("/apim/health", lambda: None)
+    literal.add_api_route("/", lambda: None)
+    assert _first_segments(literal.routes) == {"apim", ""}
+
+    parameter = APIRouter()
+    parameter.add_api_route("/apim/health", lambda: None)
+    parameter.add_api_route("/{tenant}/health", lambda: None)
+    assert _first_segments(parameter.routes) is None
