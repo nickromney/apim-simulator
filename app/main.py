@@ -15,6 +15,9 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from starlette._utils import get_route_path
+from starlette.routing import BaseRoute, Match
+from starlette.types import Scope
 
 from app.config import GatewayConfig, load_config, validate_policy_config
 from app.cors_preflight import answer_preflight
@@ -469,6 +472,57 @@ def _build_catch_all_router() -> APIRouter:  # noqa: C901 - one branch per route
     return router
 
 
+def _first_segments(routes: list[BaseRoute]) -> frozenset[str] | None:
+    """The first path segment of every route below `routes`, or None if any is not a literal."""
+    segments: set[str] = set()
+    for route in routes:
+        included = getattr(route, "original_router", None)
+        if included is not None:
+            nested = _first_segments(included.routes)
+            if nested is None:
+                return None
+            segments |= nested
+            continue
+        path = getattr(route, "path", None)
+        if not isinstance(path, str) or not path.startswith("/"):
+            return None
+        segment = path.split("/", 2)[1]
+        if "{" in segment:
+            return None
+        segments.add(segment)
+    return frozenset(segments)
+
+
+def _guarded_matches(
+    matches: Callable[[Scope], tuple[Match, Scope]], segments: frozenset[str]
+) -> Callable[[Scope], tuple[Match, Scope]]:
+    def guarded(scope: Scope) -> tuple[Match, Scope]:
+        path = get_route_path(scope)
+        if path.startswith("/") and path.split("/", 2)[1] not in segments:
+            return Match.NONE, {}
+        return matches(scope)
+
+    return guarded
+
+
+def _skip_routers_that_cannot_match(app: FastAPI) -> None:
+    """Answer "no match" for an included router from the request's first path segment.
+
+    A gateway request otherwise tries every management route before it reaches
+    the catch-all. A router whose routes all start with a literal segment
+    (`/apim/...`) cannot match a path that starts with a different one, so it
+    reports `Match.NONE` without scanning. Routers with a parameter in first
+    position, the catch-all among them, are left alone. Call this after the
+    last route is registered: the segments are read once.
+    tests/test_app_composition.py compares the result with the unguarded scan.
+    """
+    for route in app.router.routes:
+        included = getattr(route, "original_router", None)
+        segments = _first_segments(included.routes) if included is not None else None
+        if segments is not None:
+            setattr(route, "matches", _guarded_matches(route.matches, segments))  # noqa: B010 - shadows a method on one instance
+
+
 def _add_observability_middleware(app: FastAPI, telemetry: ObservabilityRuntime) -> None:
     """Record a metric and one access log line for every request, success or not."""
 
@@ -769,6 +823,7 @@ def create_app(
 
     app.include_router(build_self_hosted_router())
     app.include_router(_build_catch_all_router())
+    _skip_routers_that_cannot_match(app)
 
     instrument_fastapi_app(app, telemetry)
     return app
