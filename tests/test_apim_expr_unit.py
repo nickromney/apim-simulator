@@ -1246,3 +1246,23 @@ def test_allowed_names_are_exactly_the_declared_helpers() -> None:
     environment = build_environment(_context(), {})
     assert set(environment) == ALLOWED_FUNCTIONS | {"context", "__builtins__"}
     assert environment["__builtins__"] == {}
+
+
+# --- A stray closing brace ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "@{ return 1; } }",
+        "@{ } return 1; }",
+        "@{ var a = 1; } return a; }",
+    ],
+)
+def test_a_stray_closing_brace_is_refused_instead_of_parsing_forever(expression: str) -> None:
+    with pytest.raises(SyntaxError, match="Unexpected '}' in multi-statement expression"):
+        _evaluate(expression)
+
+
+def test_a_closing_brace_inside_a_string_or_a_block_is_not_stray() -> None:
+    assert _evaluate('@{ var text = "}"; if (true) { return text; } return ""; }') == "}"

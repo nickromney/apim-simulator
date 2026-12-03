@@ -736,6 +736,10 @@ def _parse_sequence(text: str, position: int, stop: str | None) -> tuple[list[St
             return statements, position
         if stop is not None and text[position] == stop:
             return statements, position + 1
+        if stop is None and text[position] == "}":
+            # Nothing is open at the top level. A statement never consumes a
+            # closing brace, so without this the loop would not advance.
+            raise SyntaxError("Unexpected '}' in multi-statement expression")
         statement, position = _parse_statement(text, position)
         statements.append(statement)
 
