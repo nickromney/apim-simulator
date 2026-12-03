@@ -5,7 +5,7 @@ from typing import Any
 
 from defusedxml import ElementTree
 
-from app.policy import is_policy_element_implemented
+from app.policy_catalogue import policy_element
 from app.policy_rawxml import parse_policy_xml
 from app.terraform_import import (
     ImportDiagnostic,
@@ -15,49 +15,23 @@ from app.terraform_import import (
     iter_tofu_resources,
 )
 
-SUPPORTED_POLICY_TAGS = {
+# Sections and child elements of implemented policies. The policy elements
+# themselves come from app.policy_catalogue.
+SUPPORTED_CHILD_TAGS = {
     "policies",
     "inbound",
     "backend",
     "outbound",
     "on-error",
-    "base",
-    "set-header",
-    "set-status",
     "value",
     "body",
-    "rewrite-uri",
-    "return-response",
-    "choose",
     "when",
-    "retry",
-    "xml-to-json",
-    "json-to-xml",
-    "trace",
     "otherwise",
-    "check-header",
-    "ip-filter",
     "address",
     "cidr",
     "address-range",
-    "cors",
-    "rate-limit",
-    "rate-limit-by-key",
-    "quota",
-    "quota-by-key",
-    "cache-lookup",
-    "cache-store",
-    "cache-lookup-value",
-    "cache-store-value",
-    "cache-remove-value",
     "vary-by-header",
     "vary-by-query-parameter",
-    "set-variable",
-    "set-query-parameter",
-    "set-body",
-    "mock-response",
-    "include-fragment",
-    "validate-jwt",
     "openid-config",
     "audiences",
     "audience",
@@ -65,14 +39,7 @@ SUPPORTED_POLICY_TAGS = {
     "issuer",
     "required-claims",
     "claim",
-    "set-backend-service",
-    "send-request",
     "set-url",
-    "set-method",
-    "authentication-certificate",
-    "authentication-managed-identity",
-    # Child elements of implemented policies. Top-level policy elements come
-    # from the gateway's own parsers through is_policy_element_implemented.
     "allowed-origins",
     "origin",
     "allowed-methods",
@@ -165,7 +132,7 @@ def _analyze_policy_tag(tag: str, scope: str, diagnostics: list[ImportDiagnostic
             ImportDiagnostic(status="unsupported", scope=scope, feature=tag, detail=UNSUPPORTED_POLICY_TAGS[tag])
         )
         return
-    if tag in SUPPORTED_POLICY_TAGS or is_policy_element_implemented(tag):
+    if tag in SUPPORTED_CHILD_TAGS or policy_element(tag) is not None:
         diagnostics.append(ImportDiagnostic(status="supported", scope=scope, feature=tag, detail="Supported."))
         return
     diagnostics.append(

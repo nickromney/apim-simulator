@@ -24,8 +24,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
-from defusedxml import ElementTree
-
 from app.config import MANAGED_GATEWAY_ID
 
 if TYPE_CHECKING:
@@ -152,25 +150,15 @@ def _policy_documents(cfg: GatewayConfig) -> Iterator[tuple[str, str | None, str
         yield f"policy fragment {fragment_id}", owners.get(fragment_id), f"<fragment>{xml}</fragment>"
 
 
+_POLICY_REFERENCE_LABELS = {"named_value": "named value", "policy_fragment": "policy fragment", "backend": "backend"}
+
+
 def _policy_references(cfg: GatewayConfig, xml: str) -> Iterator[tuple[str, str]]:
     """(resource type, ID) pairs a policy document names literally."""
-    from app.named_values import NAMED_VALUE_PATTERN, _find_named_value, resolve_named_values_in_text
+    from app.config_references import policy_references
 
-    for match in NAMED_VALUE_PATTERN.finditer(xml):
-        identifier, entry = _find_named_value(cfg, match.group(1).strip())
-        if entry is not None:
-            yield "named value", identifier
-    try:
-        root = ElementTree.fromstring(xml)
-    except ElementTree.ParseError:
-        return  # Syntax errors are reported by the policy validator.
-    for element in root.iter("include-fragment"):
-        yield "policy fragment", resolve_named_values_in_text(element.get("fragment-id", ""), cfg)
-    for element in root.iter("set-backend-service"):
-        backend_id = resolve_named_values_in_text(element.get("backend-id", ""), cfg)
-        # A policy expression picks the backend at runtime; the gateway checks it then.
-        if backend_id and not backend_id.lstrip().startswith("@"):
-            yield "backend", backend_id
+    for kind, identifier in policy_references(xml, cfg):
+        yield _POLICY_REFERENCE_LABELS[kind], identifier
 
 
 def _resource_owner(cfg: GatewayConfig, kind: str, identifier: str, fragments: dict[str, str]) -> tuple[bool, Any]:

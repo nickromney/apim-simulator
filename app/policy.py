@@ -9,6 +9,7 @@ import math
 import random
 import re
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -37,6 +38,7 @@ from app.named_values import (
     resolve_named_values_in_text,
     validate_named_value_references,
 )
+from app.policy_catalogue import CATALOGUE, policy_element
 from app.policy_errors import element_name
 from app.policy_rawxml import parse_policy_xml
 from app.throttling_config import TokenBucket, token_bucket
@@ -6543,78 +6545,6 @@ _CONSTANT_ELEMENTS: dict[str, Callable[[], PolicyNode]] = {
     "base": NoOp,
 }
 
-# Allowed sections come from the Usage section of each policy's Learn page, e.g.
-# https://learn.microsoft.com/en-us/azure/api-management/validate-status-code-policy
-_POLICY_ALLOWED_SECTIONS: dict[str, frozenset[str]] = {
-    "choose": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "retry": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "send-service-bus-message": frozenset({"inbound", "outbound", "on-error"}),
-    "log-to-eventhub": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "send-one-way-request": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "find-and-replace": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "xml-to-json": frozenset({"inbound", "outbound", "on-error"}),
-    "trace": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "json-to-xml": frozenset({"inbound", "outbound", "on-error"}),
-    "cross-domain": frozenset({"inbound"}),
-    "include-fragment": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "set-header": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "set-variable": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "set-query-parameter": frozenset({"inbound", "backend"}),
-    "set-body": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "set-status": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "set-method": frozenset({"inbound", "on-error"}),
-    "rewrite-uri": frozenset({"inbound"}),
-    "check-header": frozenset({"inbound"}),
-    "ip-filter": frozenset({"inbound"}),
-    "validate-client-certificate": frozenset({"inbound"}),
-    "cors": frozenset({"inbound"}),
-    "rate-limit": frozenset({"inbound"}),
-    "rate-limit-by-key": frozenset({"inbound"}),
-    "quota": frozenset({"inbound"}),
-    "quota-by-key": frozenset({"inbound"}),
-    "llm-token-limit": frozenset({"inbound"}),
-    "azure-openai-token-limit": frozenset({"inbound"}),
-    "llm-emit-token-metric": frozenset({"inbound"}),
-    "azure-openai-emit-token-metric": frozenset({"inbound"}),
-    "llm-content-safety": frozenset({"inbound", "outbound"}),
-    "llm-semantic-cache-lookup": frozenset({"inbound"}),
-    "azure-openai-semantic-cache-lookup": frozenset({"inbound"}),
-    "llm-semantic-cache-store": frozenset({"outbound"}),
-    "azure-openai-semantic-cache-store": frozenset({"outbound"}),
-    "emit-metric": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "validate-content": frozenset({"inbound", "outbound", "on-error"}),
-    "validate-parameters": frozenset({"inbound"}),
-    "validate-status-code": frozenset({"outbound", "on-error"}),
-    "cache-lookup": frozenset({"inbound"}),
-    "cache-store": frozenset({"outbound"}),
-    "cache-lookup-value": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "cache-store-value": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "cache-remove-value": frozenset({"inbound", "backend", "outbound"}),
-    "return-response": frozenset({"inbound", "backend", "outbound", "on-error"}),
-    "mock-response": frozenset({"inbound", "outbound", "on-error"}),
-    "validate-jwt": frozenset({"inbound"}),
-    "validate-azure-ad-token": frozenset({"inbound"}),
-    "set-backend-service": frozenset({"inbound", "backend"}),
-    "forward-request": frozenset({"backend"}),
-    "send-request": frozenset({"inbound", "backend", "outbound", "on-error"}),
-}
-
-_SINGLETON_POLICIES = frozenset(
-    {
-        "rate-limit",
-        "quota",
-        "cors",
-        "validate-parameters",
-        "validate-status-code",
-        "cache-lookup",
-        "cache-lookup-value",
-        "cache-store-value",
-        # Both tag spellings (llm-* and azure-openai-*) parse to these node names.
-        "llm-semantic-cache-lookup",
-        "llm-semantic-cache-store",
-    }
-)
-
 
 def _parse_node(
     el: ElementTree.Element,
@@ -6632,8 +6562,10 @@ def _parse_node(
     they are the only ones that need the fragment table and the recursion guard.
     """
     tag = el.tag
-    allowed_sections = _POLICY_ALLOWED_SECTIONS.get(tag)
-    if allowed_sections is not None and section_name not in allowed_sections:
+    catalogued = policy_element(tag)
+    if catalogued is None:
+        raise HTTPException(500, f"Unsupported policy element: {tag}")
+    if section_name not in catalogued.sections:
         if tag == "forward-request":
             raise HTTPException(status_code=500, detail="forward-request is only supported in the backend section")
         raise HTTPException(status_code=500, detail=f"{tag} is not allowed in {section_name} section")
@@ -6688,26 +6620,6 @@ def _extension_parsers() -> tuple[Any, ...]:
     )
 
 
-def is_policy_element_implemented(tag: str) -> bool:
-    """Whether the gateway has a parser for this top-level policy element.
-
-    Extension parsers return None for elements they do not own, so probing one
-    with an empty element tells ownership apart: a parser that owns the tag
-    builds a node or rejects the missing attributes.
-    """
-    if tag in _ELEMENT_PARSERS or tag in _CONSTANT_ELEMENTS or tag in {"choose", "retry"}:
-        return True
-    from xml.etree.ElementTree import Element  # noqa: S405 - builds a probe element, parses no input
-
-    for parser in _extension_parsers():
-        try:
-            if parser(Element(tag)) is not None:
-                return True
-        except (ValueError, HTTPException, KeyError, TypeError, AttributeError):
-            return True
-    return False
-
-
 def _parse_extension(el, path):
     try:
         node = None
@@ -6737,10 +6649,10 @@ def _validate_section_structure(name: str, nodes: list[PolicyNode]) -> None:
     non_base = [node for node in nodes if not isinstance(node, NoOp)]
     if name == "backend" and len(non_base) > 1:
         raise HTTPException(status_code=500, detail="backend section allows only one policy element")
-    for policy_name in _SINGLETON_POLICIES:
-        count = sum(element_name(node) == policy_name for node in _iter_policy_nodes(non_base))
-        if count > 1:
-            raise HTTPException(status_code=500, detail=f"{policy_name} can be used only once per section")
+    counts = Counter(element_name(node) for node in _iter_policy_nodes(non_base))
+    for element in CATALOGUE:
+        if element.once_per_section and counts[element.name] > 1:
+            raise HTTPException(status_code=500, detail=f"{element.name} can be used only once per section")
 
 
 def _resolve_policy_fragment_named_values(policy_fragments: dict[str, str], config: GatewayConfig) -> dict[str, str]:
