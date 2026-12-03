@@ -28,7 +28,7 @@ def _certificate_claims(leaf: x509.Certificate, chain: list[x509.Certificate]) -
         "serial-number": format(leaf.serial_number, "X"),
         "subject": leaf.subject.rfc4514_string(),
         "issuer-subject": leaf.issuer.rfc4514_string(),
-        "common-name": common_names[0].value if common_names else "",
+        "common-name": str(common_names[0].value) if common_names else "",
     }
     if len(chain) > 1:
         claims["issuer-thumbprint"] = chain[1].fingerprint(hashes.SHA1()).hex()

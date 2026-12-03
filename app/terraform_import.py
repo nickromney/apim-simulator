@@ -1255,14 +1255,13 @@ def _apply_api_import_document(res: TFResource, acc: _ImportAccumulator, candida
             ImportDiagnostic(status="unsupported", scope=f"api:{api_name}", feature="api_import", detail=detail)
         )
 
+    query_mode = str(res.values.get("translate_required_query_parameters") or "template")
     try:
         imported = parse_api_import(
             content_format=str(import_block.get("content_format") or ""),
             content_value=str(import_block.get("content_value") or ""),
             fetcher=acc.fetcher,
-            translate_required_query_parameters=str(
-                res.values.get("translate_required_query_parameters") or "template"
-            ),
+            translate_required_query_parameters=query_mode,
         )
     except ValueError as exc:
         _unsupported(str(exc))
@@ -1274,9 +1273,8 @@ def _apply_api_import_document(res: TFResource, acc: _ImportAccumulator, candida
     # An explicit service_url on the resource outranks the document's own.
     if not res.values.get("service_url"):
         candidate.upstream_base_url = imported.upstream_base_url or ""
-    candidate.translate_required_query_parameters = str(
-        res.values.get("translate_required_query_parameters") or "template"
-    )
+    # parse_api_import has already rejected any value other than these two.
+    candidate.translate_required_query_parameters = "query" if query_mode == "query" else "template"
     candidate.schemas = imported.schemas
     for operation in imported.operations:
         candidate.operations[operation.name] = OperationConfig(

@@ -3365,6 +3365,13 @@ def _parameter_schema(
     return {"type": getattr(parameter, "type", "string")}, None
 
 
+def _single_parameter_value(value: str | list[str]) -> str:
+    """A scalar parameter cannot take repeated values."""
+    if isinstance(value, list):
+        raise ValueError("Scalar parameters cannot take repeated values")
+    return value
+
+
 def _coerce_parameter_value(value: str | list[str], schema: dict[str, Any]) -> Any:
     value_type = schema.get("type")
     if isinstance(value_type, list):
@@ -3374,11 +3381,11 @@ def _coerce_parameter_value(value: str | list[str], schema: dict[str, Any]) -> A
             raise ValueError("Array parameters require repeated query values")
         return [_coerce_parameter_value(item, schema.get("items", {})) for item in value]
     if value_type == "integer":
-        return int(value)
+        return int(_single_parameter_value(value))
     if value_type == "number":
-        return float(value)
+        return float(_single_parameter_value(value))
     if value_type == "boolean":
-        lowered = value.casefold()
+        lowered = _single_parameter_value(value).casefold()
         if lowered not in {"true", "false"}:
             raise ValueError(f"'{value}' is not a valid boolean")
         return lowered == "true"

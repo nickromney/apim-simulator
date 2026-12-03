@@ -21,6 +21,7 @@ from app.policy import (
     MultiValueMap,
     PolicyRequest,
     PolicyRuntime,
+    _coerce_parameter_value,
     apply_inbound,
     apply_outbound_async,
     parse_policies_xml,
@@ -941,3 +942,14 @@ def test_validate_content_type_map_when_condition_selects_content_type() -> None
     blocked = apply_inbound([doc], _request(body=b"{not json", headers={"content-type": "text/plain"}))
     assert blocked is not None
     assert blocked.status_code == 400
+
+
+@pytest.mark.parametrize("value_type", ["integer", "number", "boolean"])
+def test_scalar_parameter_with_repeated_values_is_a_value_error(value_type: str) -> None:
+    """Repeated values for a scalar schema are reported, not crashed on.
+
+    The caller turns ValueError into a validation failure; a list used to reach
+    int(), float() or str.casefold() and raise TypeError or AttributeError.
+    """
+    with pytest.raises(ValueError, match="repeated values"):
+        _coerce_parameter_value(["1", "2"], {"type": value_type})

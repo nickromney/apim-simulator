@@ -159,7 +159,7 @@ def _version_selector(payload: dict[str, Any], api: ApiConfig, version_set: ApiV
     if api.api_version is None or version_set is None or version_set.versioning_scheme == "Segment":
         return
     location = "header" if version_set.versioning_scheme == "Header" else "query"
-    name = version_set.version_header_name if location == "header" else version_set.version_query_name
+    name = (version_set.version_header_name if location == "header" else version_set.version_query_name) or ""
     parameters = [
         item for item in payload["parameters"] if item["in"] != location or item["name"].casefold() != name.casefold()
     ]

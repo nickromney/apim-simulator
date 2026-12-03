@@ -19,7 +19,7 @@ from app.policy import PolicyNode
 if TYPE_CHECKING:
     from xml.etree.ElementTree import Element
 
-    from app.policy import PolicyRequest, PolicyRuntime
+    from app.policy import PolicyRequest, PolicyRuntime, SendRequest
 
 
 def _ttl(value: str | None) -> float | None:
@@ -49,11 +49,11 @@ def _binding(runtime: PolicyRuntime | None, namespace: str | None, client_id: st
     return binding
 
 
-async def _publish(runtime: PolicyRuntime, binding: BrokerBinding, kind: str, name: str, message: dict) -> None:
+async def _publish(runtime: PolicyRuntime | None, binding: BrokerBinding, kind: str, name: str, message: dict) -> None:
     key = os.environ.get(binding.sender_key_env)
     if not key:
         raise HTTPException(500, "Local broker sender access key is not configured")
-    if runtime.http_client is None:
+    if runtime is None or runtime.http_client is None:
         raise HTTPException(500, "Messaging requires an HTTP client")
     response = await runtime.http_client.post(
         binding.endpoint.rstrip("/") + f"/{kind}/{quote(name, safe='')}/messages",
@@ -147,14 +147,14 @@ class LogToEventHub(PolicyNode):
 
 @dataclass
 class SendOneWayRequest(PolicyNode):
-    request: object
+    request: SendRequest
 
     async def apply_async(self, req: PolicyRequest, runtime: PolicyRuntime | None = None):
         # Assemble before scheduling: malformed configuration fails normally.
         url, method, message = self.request._build_callout_request(req, runtime)
-        client = runtime.http_client if runtime else None
-        if client is None:
+        if runtime is None or runtime.http_client is None:
             raise HTTPException(500, "send-one-way-request requires an HTTP client")
+        client = runtime.http_client
         from app.policy import render_policy_value
 
         timeout = float(render_policy_value(self.request.timeout, req, runtime)) if self.request.timeout else 60.0
@@ -241,4 +241,6 @@ def _parse_service_bus_message(element: Element) -> SendServiceBusMessage:
     if bool(element.get("queue-name")) == bool(element.get("topic-name")):
         raise ValueError("Specify exactly one queue-name or topic-name")
     payload = element.find("payload")
+    if payload is None:
+        raise ValueError("Use optional message-properties followed by exactly one payload")
     return SendServiceBusMessage(dict(element.attrib), payload.text or "", _parse_message_properties(element))

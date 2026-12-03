@@ -153,6 +153,10 @@ class LlmSemanticCacheStore(PolicyNode):
         if not req.response_body:
             _record_step(runtime, "llm-semantic-cache-store", {"status": "skipped", "reason": "no-body"})
             return None
+        status_code = req.response_status_code
+        if status_code is None:
+            _record_step(runtime, "llm-semantic-cache-store", {"status": "skipped", "reason": "no-response"})
+            return None
         ttl = _policy_int(self.duration, req, runtime, default=0)
         if ttl <= 0:
             _record_step(runtime, "llm-semantic-cache-store", {"status": "skipped", "reason": "non-positive-duration"})
@@ -167,7 +171,7 @@ class LlmSemanticCacheStore(PolicyNode):
             SemanticCacheEntry(
                 expires_at=now + ttl,
                 vector=context.vector,
-                status_code=req.response_status_code,
+                status_code=status_code,
                 headers=headers,
                 body=req.response_body,
                 media_type=req.response_media_type,
@@ -269,7 +273,10 @@ async def _embed(text: str, backend_id: str, req: PolicyRequest, runtime: Policy
     from app.backend_pool import apply_backend_credentials
 
     config = runtime.gateway_config
-    backend = config.backends.get(backend_id) if config else None
+    client = runtime.http_client
+    if config is None or client is None:
+        raise HTTPException(status_code=500, detail="llm-semantic-cache-lookup requires a gateway runtime")
+    backend = config.backends.get(backend_id)
     if backend is None or not backend.url:
         raise HTTPException(status_code=500, detail=f"llm-semantic-cache-lookup unknown backend: {backend_id}")
     callout = PolicyRequest(method="POST", path="/", query={}, headers={}, variables=dict(req.variables))
@@ -281,7 +288,7 @@ async def _embed(text: str, backend_id: str, req: PolicyRequest, runtime: Policy
         token = issue_local_managed_identity_token(COGNITIVE_SERVICES_RESOURCE, config=config)
         headers["Authorization"] = f"Bearer {token}"
     try:
-        response = await runtime.http_client.post(
+        response = await client.post(
             backend.url,
             params={"api-version": EMBEDDINGS_API_VERSION, **callout.query},
             headers=headers,
