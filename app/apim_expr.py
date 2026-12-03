@@ -35,9 +35,10 @@ class ExpressionMap(dict[str, Any]):
                 return value
         raise KeyError(key)
 
-    def get(self, key: Any, default: Any = None) -> Any:
+    def get(self, key: object, default: Any = None) -> Any:
+        # dict.get accepts any object as a key, so the override must too.
         try:
-            return self[key]
+            return self[str(key)]
         except KeyError:
             return default
 
