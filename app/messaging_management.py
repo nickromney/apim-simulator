@@ -11,6 +11,7 @@ from app.management_body import ManagementBody
 from app.management_service import ManagementService
 from app.named_values import mask_secret_data
 from app.resource_projection import project_logger
+from app.resource_secrets import LOGGER_SECRETS, restore_secrets
 from app.security import require_tenant_access
 
 
@@ -36,7 +37,13 @@ def build_logger_authoring_router(*, require_management_plane: Callable[[], Mana
     async def upsert(logger_id: str, body: LoggerUpsert, request: Request) -> dict:
         require_tenant_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
-        cfg.loggers[logger_id] = body
+        existing = cfg.loggers.get(logger_id)
+        stored = existing.model_dump(mode="json") if existing is not None else None
+        try:
+            payload = restore_secrets(LOGGER_SECRETS, body.model_dump(mode="json"), stored)
+        except ValueError as exc:
+            raise HTTPException(400, f"Invalid logger: {exc}") from exc
+        cfg.loggers[logger_id] = LoggerConfig.model_validate(payload)
         updated = require_management_plane().persist_or_apply_config(cfg)
         # The same shape a GET returns, so a client can read its write back.
         return mask_secret_data(project_logger(updated, logger_id, updated.loggers[logger_id]), updated)

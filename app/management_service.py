@@ -48,6 +48,7 @@ from app.management_body import is_mask
 from app.named_values import validate_named_value_references
 from app.openapi_import import parse_api_import
 from app.policy import parse_policies_xml
+from app.resource_secrets import BACKEND_SECRETS, restore_secrets
 from app.security import OIDCVerifier
 from app.terraform_import import import_from_tofu_show_json
 
@@ -141,20 +142,6 @@ def _owner_from_body(body: Any, existing: Any) -> str | None:
     if "workspace" in fields_set:
         return getattr(body, "workspace", None)
     return getattr(existing, "workspace", None) if existing is not None else None
-
-
-_BACKEND_SECRET_FIELDS = ("basic_password", "authorization_parameter")
-_BACKEND_SECRET_MAPS = ("header_credentials", "query_credentials")
-
-
-def _keep_masked_secrets(payload: dict[str, Any], stored: dict[str, Any]) -> None:
-    """Put the stored secret back wherever the body sent the mask a GET returned."""
-    for field in _BACKEND_SECRET_FIELDS:
-        if is_mask(payload.get(field)):
-            payload[field] = stored.get(field)
-    for field in _BACKEND_SECRET_MAPS:
-        sent, kept = payload.get(field) or {}, stored.get(field) or {}
-        payload[field] = {key: kept.get(key, value) if is_mask(value) else value for key, value in sent.items()}
 
 
 def _given_or_kept(body: Any, field: str, existing: Any) -> Any:
@@ -1156,13 +1143,15 @@ class ManagementService:
         existing = cfg.backends.get(backend_id)
         payload = body.model_dump(mode="json") if hasattr(body, "model_dump") else dict(body)
         payload["workspace"] = _owner_from_body(body, existing)
-        if existing is not None:
-            stored = existing.model_dump(mode="json")
-            # Certificate files and verification flags come from config; the
-            # PUT body cannot set them, so it must not reset them either.
-            for field in stored.keys() - payload.keys():
-                payload[field] = stored[field]
-            _keep_masked_secrets(payload, stored)
+        stored = existing.model_dump(mode="json") if existing is not None else {}
+        # Certificate files and verification flags come from config; the
+        # PUT body cannot set them, so it must not reset them either.
+        for field in stored.keys() - payload.keys():
+            payload[field] = stored[field]
+        try:
+            payload = restore_secrets(BACKEND_SECRETS, payload, stored)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid backend: {exc}") from exc
         cfg.backends[backend_id] = BackendConfig(**payload)
         return self.persist_or_apply_config(cfg)
 
