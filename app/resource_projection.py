@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from app.config import (
     ApiConfig,
@@ -25,8 +24,8 @@ from app.config import (
     WorkspaceConfig,
     WorkspaceGatewayConfig,
 )
-from app.management_body import SECRET_MASK
 from app.named_values import mask_secret_data, resolve_named_value
+from app.resource_secrets import BACKEND_SECRETS, LOGGER_SECRETS, mask_secrets
 
 
 def service_resource_id(config: GatewayConfig) -> str:
@@ -207,29 +206,11 @@ def project_subscription(config: GatewayConfig, config_key: str, subscription: S
     }
 
 
-def _backend_public_url(value: str) -> str:
-    try:
-        parsed = urlsplit(value)
-    except ValueError:
-        return SECRET_MASK
-    host = parsed.netloc.rsplit("@", 1)[-1]
-    netloc = SECRET_MASK + "@" + host if "@" in parsed.netloc else host
-    query = urlencode([(key, SECRET_MASK) for key, _ in parse_qsl(parsed.query, keep_blank_values=True)])
-    return urlunsplit((parsed.scheme, netloc, parsed.path, query, parsed.fragment))
-
-
 def project_backend(config: GatewayConfig, backend_id: str, backend: BackendConfig) -> dict[str, Any]:
-    payload = backend.model_dump(mode="json")
-    for field in ("basic_password", "authorization_parameter"):
-        if payload.get(field) is not None:
-            payload[field] = SECRET_MASK
-    for field in ("header_credentials", "query_credentials"):
-        payload[field] = dict.fromkeys(payload.get(field, {}), SECRET_MASK)
-    payload["url"] = _backend_public_url(backend.url)
     return {
         "id": backend_id,
         "resource_id": nested_resource_id(config, "backends", backend_id),
-        **payload,
+        **mask_secrets(BACKEND_SECRETS, backend.model_dump(mode="json")),
     }
 
 
@@ -258,22 +239,8 @@ def project_named_value(config: GatewayConfig, named_value_id: str, named_value:
     }
 
 
-def _masked_logger_payload(logger: LoggerConfig) -> dict[str, Any]:
-    payload = logger.model_dump(mode="json")
-    app_insights = payload.get("application_insights")
-    if isinstance(app_insights, dict):
-        if app_insights.get("connection_string"):
-            app_insights["connection_string"] = SECRET_MASK
-        if app_insights.get("instrumentation_key"):
-            app_insights["instrumentation_key"] = SECRET_MASK
-    eventhub = payload.get("eventhub")
-    if isinstance(eventhub, dict) and eventhub.get("connection_string"):
-        eventhub["connection_string"] = SECRET_MASK
-    return payload
-
-
 def project_logger(config: GatewayConfig, logger_id: str, logger: LoggerConfig) -> dict[str, Any]:
-    payload = _masked_logger_payload(logger)
+    payload = mask_secrets(LOGGER_SECRETS, logger.model_dump(mode="json"))
     target_resource_id = payload.pop("resource_id", None)
     return {
         "id": logger_id,
