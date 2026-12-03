@@ -1124,6 +1124,27 @@ def test_the_same_block_evaluates_afresh_for_each_request() -> None:
     assert _evaluate(expression, headers={}) == "none!"
 
 
+# --- Statement keywords are whole words -------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ('@{ var returned = "a"; returned = returned + "b"; return returned; }', "ab"),
+        ("@{ var returnValue = 1; returnValue += 2; return returnValue; }", 3),
+        ("@{ var if_x = 1; if_x = 2; return if_x; }", 2),
+        ("@{ var elsewhere = 1; if (false) return 0; elsewhere = 2; return elsewhere; }", 2),
+    ],
+)
+def test_a_local_whose_name_starts_with_a_statement_keyword_is_a_local(expression: str, expected: object) -> None:
+    assert _evaluate(expression) == expected
+
+
+def test_a_statement_that_only_starts_with_return_does_not_satisfy_the_return_rule() -> None:
+    with pytest.raises(ValueError, match="must return on all code paths"):
+        _evaluate("@{ var returned = 1; returned = 2; }")
+
+
 # --- Helpers are declared once ----------------------------------------------
 
 

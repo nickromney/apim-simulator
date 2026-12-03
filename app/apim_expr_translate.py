@@ -641,6 +641,7 @@ def _balanced_end(text: str, start: int, opening: str, closing: str) -> int:
 
 
 def _keyword_at(text: str, position: int, keyword: str) -> bool:
+    """A statement keyword is a whole word: `returned`, `if_x` and `elsewhere` are names."""
     end = position + len(keyword)
     return text.startswith(keyword, position) and (end == len(text) or not (text[end].isalnum() or text[end] == "_"))
 
@@ -685,7 +686,7 @@ def _parse_statement(text: str, position: int) -> tuple[Statement, int]:
     position = _skip_space(text, position)
     if _keyword_at(text, position, "foreach") or _keyword_at(text, position, "for"):
         return _parse_loop(text, position)
-    if text.startswith("if", position) and (position + 2 == len(text) or not text[position + 2].isalnum()):
+    if _keyword_at(text, position, "if"):
         condition_start = _skip_space(text, position + 2)
         if condition_start >= len(text) or text[condition_start] != "(":
             raise SyntaxError("if statement requires a condition")
@@ -693,7 +694,7 @@ def _parse_statement(text: str, position: int) -> tuple[Statement, int]:
         branch, position = _parse_statement(text, condition_end + 1)
         position = _skip_space(text, position)
         otherwise: Block | None = None
-        if text.startswith("else", position):
+        if _keyword_at(text, position, "else"):
             alternate, position = _parse_statement(text, position + 4)
             otherwise = _as_block(alternate)
         return If(text[condition_start + 1 : condition_end], _as_block(branch), otherwise), position
@@ -750,7 +751,7 @@ _MEMBER = re.compile(r"^(.+)\.([A-Za-z]\w*)$", re.DOTALL)
 
 def _simple(text: str) -> Simple:
     """Classify one statement that is not a block, a branch or a loop."""
-    if text.startswith("return"):
+    if _keyword_at(text, 0, "return"):
         return Return(text[6:].strip())
     declaration = _DECLARATION.match(text)
     if declaration:
