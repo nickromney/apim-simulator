@@ -496,35 +496,121 @@ def _validate_ast(expression: str, allowed_names: set[str] | None = None) -> ast
 
 
 @dataclass(frozen=True)
-class _CSharpSimple:
+class Return:
+    """`return value;`. The value is expression text, empty for a bare `return;`."""
+
+    value: str
+
+
+@dataclass(frozen=True)
+class Declare:
+    """`var name = value;` or `Type name;`. The value is expression text, or None when there is none."""
+
+    name: str
+    value: str | None
+
+
+@dataclass(frozen=True)
+class Update:
+    """`name++`, `name--` or `name op= value`, as the expression that computes the new value."""
+
+    name: str
+    expression: str
+
+
+@dataclass(frozen=True)
+class LocalTarget:
+    name: str
+
+
+@dataclass(frozen=True)
+class IndexTarget:
+    """`owner[key]`, both as expression text."""
+
+    owner: str
+    key: str
+
+
+@dataclass(frozen=True)
+class MemberTarget:
+    """`owner.member`, the owner as expression text."""
+
+    owner: str
+    member: str
+
+
+@dataclass(frozen=True)
+class UnsupportedTarget:
     text: str
 
 
-@dataclass(frozen=True)
-class _CSharpBlock:
-    statements: tuple[Any, ...]
+Target = LocalTarget | IndexTarget | MemberTarget | UnsupportedTarget
 
 
 @dataclass(frozen=True)
-class _CSharpIf:
+class Assignment:
+    target: Target
+    value: str
+
+
+@dataclass(frozen=True)
+class Effect:
+    """A statement run for its effect.
+
+    Which reading applies is settled when it runs, because it depends on the
+    locals then in scope: `update` applies only when its name is a local, then
+    `assignment`, then a call evaluated for its side effect.
+    """
+
+    text: str
+    update: Update | None
+    assignment: Assignment | None
+    is_call: bool
+
+
+@dataclass(frozen=True)
+class Block:
+    statements: tuple[Statement, ...]
+
+
+@dataclass(frozen=True)
+class If:
     condition: str
-    when_true: _CSharpBlock
-    when_false: _CSharpBlock | None
+    when_true: Block
+    when_false: Block | None
 
 
 @dataclass(frozen=True)
-class _CSharpForeach:
+class Foreach:
     variable: str
     iterable: str
-    body: _CSharpBlock
+    body: Block
 
 
 @dataclass(frozen=True)
-class _CSharpFor:
-    initializer: _CSharpSimple | None
+class For:
+    initializer: Simple | None
     condition: str
-    update: _CSharpSimple | None
-    body: _CSharpBlock
+    update: Simple | None
+    body: Block
+
+
+Simple = Return | Declare | Effect
+Statement = Return | Declare | Effect | Block | If | Foreach | For
+
+
+@dataclass(frozen=True)
+class Program:
+    """A translated policy expression: what `translate` returns and the run side executes.
+
+    Exactly one field is set. `expression` is the text of a single expression;
+    `statements` is the body of an `@{...}` block. Expression text inside either
+    is compiled when it runs, by `compile_expression`, because the local names
+    it may use are only known then.
+    """
+
+    expression: str | None = None
+    statements: tuple[Statement, ...] = ()
 
 
 def _skip_space(text: str, position: int) -> int:
@@ -562,11 +648,11 @@ def _keyword_at(text: str, position: int, keyword: str) -> bool:
 _FOREACH_HEADER = re.compile(r"^\s*(?:var|[A-Za-z_][\w<>\[\],.]*)\s+([A-Za-z_]\w*)\s+in\s+(.*)$", re.DOTALL)
 
 
-def _as_block(statement: Any) -> _CSharpBlock:
-    return statement if isinstance(statement, _CSharpBlock) else _CSharpBlock((statement,))
+def _as_block(statement: Statement) -> Block:
+    return statement if isinstance(statement, Block) else Block((statement,))
 
 
-def _parse_loop(text: str, position: int) -> tuple[Any, int]:
+def _parse_loop(text: str, position: int) -> tuple[Statement, int]:
     """foreach (var x in items) statement, or for (init; condition; update) statement."""
     is_foreach = _keyword_at(text, position, "foreach")
     header_start = _skip_space(text, position + (7 if is_foreach else 3))
@@ -579,23 +665,23 @@ def _parse_loop(text: str, position: int) -> tuple[Any, int]:
         match = _FOREACH_HEADER.match(header)
         if match is None:
             raise SyntaxError(f"Unsupported foreach header: {header.strip()}")
-        return _CSharpForeach(match.group(1), match.group(2).strip(), _as_block(body)), position
+        return Foreach(match.group(1), match.group(2).strip(), _as_block(body)), position
     parts = _split_top_level(header, ";")
     if len(parts) != 3:
         raise SyntaxError("for loop requires an initializer, a condition and an update")
     initializer, condition, update = (part.strip() for part in parts)
     return (
-        _CSharpFor(
-            _CSharpSimple(initializer) if initializer else None,
+        For(
+            _simple(initializer) if initializer else None,
             condition or "true",
-            _CSharpSimple(update) if update else None,
+            _simple(update) if update else None,
             _as_block(body),
         ),
         position,
     )
 
 
-def _parse_statement(text: str, position: int) -> tuple[Any, int]:
+def _parse_statement(text: str, position: int) -> tuple[Statement, int]:
     position = _skip_space(text, position)
     if _keyword_at(text, position, "foreach") or _keyword_at(text, position, "for"):
         return _parse_loop(text, position)
@@ -606,17 +692,16 @@ def _parse_statement(text: str, position: int) -> tuple[Any, int]:
         condition_end = _balanced_end(text, condition_start, "(", ")")
         branch, position = _parse_statement(text, condition_end + 1)
         position = _skip_space(text, position)
-        otherwise: _CSharpBlock | None = None
+        otherwise: Block | None = None
         if text.startswith("else", position):
             alternate, position = _parse_statement(text, position + 4)
-            otherwise = alternate if isinstance(alternate, _CSharpBlock) else _CSharpBlock((alternate,))
-        selected = branch if isinstance(branch, _CSharpBlock) else _CSharpBlock((branch,))
-        return _CSharpIf(text[condition_start + 1 : condition_end], selected, otherwise), position
+            otherwise = _as_block(alternate)
+        return If(text[condition_start + 1 : condition_end], _as_block(branch), otherwise), position
     if position < len(text) and text[position] == "{":
         statements, position = _parse_sequence(text, position + 1, "}")
-        return _CSharpBlock(tuple(statements)), position
+        return Block(tuple(statements)), position
     end = _simple_statement_end(text, position)
-    return _CSharpSimple(text[position:end].strip()), end + (end < len(text) and text[end] == ";")
+    return _simple(text[position:end].strip()), end + (end < len(text) and text[end] == ";")
 
 
 def _simple_statement_end(text: str, start: int) -> int:
@@ -640,8 +725,8 @@ def _simple_statement_end(text: str, start: int) -> int:
     return position
 
 
-def _parse_sequence(text: str, position: int, stop: str | None) -> tuple[list[Any], int]:
-    statements: list[Any] = []
+def _parse_sequence(text: str, position: int, stop: str | None) -> tuple[list[Statement], int]:
+    statements: list[Statement] = []
     while True:
         position = _skip_space(text, position)
         if position >= len(text):
@@ -652,6 +737,165 @@ def _parse_sequence(text: str, position: int, stop: str | None) -> tuple[list[An
             return statements, position + 1
         statement, position = _parse_statement(text, position)
         statements.append(statement)
+
+
+_DECLARATION = re.compile(
+    r"^(?:var|[A-Za-z_]\w*(?:\s*<[^>]+>)?(?:\[\])?)\s+([A-Za-z_]\w*)\s*(?:=\s*(.*))?$",
+    re.DOTALL,
+)
+_STEP = re.compile(r"^([A-Za-z_]\w*)\s*(\+\+|--)$")
+_COMPOUND = re.compile(r"^([A-Za-z_]\w*)\s*([-+*])=\s*(.*)$", re.DOTALL)
+_MEMBER = re.compile(r"^(.+)\.([A-Za-z]\w*)$", re.DOTALL)
+
+
+def _simple(text: str) -> Simple:
+    """Classify one statement that is not a block, a branch or a loop."""
+    if text.startswith("return"):
+        return Return(text[6:].strip())
+    declaration = _DECLARATION.match(text)
+    if declaration:
+        return Declare(declaration.group(1), declaration.group(2) or None)
+    return Effect(text, _update(text), _assignment(text), text.endswith(")"))
+
+
+def _update(text: str) -> Update | None:
+    step = _STEP.match(text)
+    if step:
+        return Update(step.group(1), f"{step.group(1)} {step.group(2)[0]} 1")
+    compound = _COMPOUND.match(text)
+    if compound:
+        name, operator, rhs = compound.groups()
+        return Update(name, f"{name} {operator} ({rhs})")
+    return None
+
+
+def _assignment(text: str) -> Assignment | None:
+    split = _assignment_split(text)
+    if split is None:
+        return None
+    return Assignment(_target(split[0]), split[1])
+
+
+def _target(target: str) -> Target:
+    """A local, an indexer (`a[k]`), a member (`a.b`), or something assignment does not support."""
+    if re.fullmatch(r"[A-Za-z_]\w*", target):
+        return LocalTarget(target)
+    if target.endswith("]"):
+        start = _last_index_start(target)
+        return IndexTarget(target[:start], target[start + 1 : -1])
+    member = _MEMBER.match(target)
+    if member is None:
+        return UnsupportedTarget(target)
+    return MemberTarget(member.group(1), member.group(2))
+
+
+def _assignment_split(text: str) -> tuple[str, str] | None:
+    """Split `target = value` at the first top-level single `=` (not ==, !=, <=, >= or =>)."""
+    levels = {"(": 0, "[": 0, "{": 0}
+    quote = ""
+    position = 0
+    while position < len(text):
+        char = text[position]
+        if quote:
+            position, quote = _advance_quoted(text, position, quote)
+            continue
+        if char in {'"', "'"}:
+            quote = char
+        elif not _update_levels(char, levels) and char == "=" and not any(levels.values()):
+            before = text[position - 1] if position else ""
+            after = text[position + 1] if position + 1 < len(text) else ""
+            if before not in "=!<>" and after not in "=>":
+                return text[:position].strip(), text[position + 1 :].strip()
+        position += 1
+    return None
+
+
+def _last_index_start(target: str) -> int:
+    """Position of the final top-level `[` of an indexer chain such as a["x"][0], or -1."""
+    levels = {"(": 0, "[": 0, "{": 0}
+    quote = ""
+    last = -1
+    position = 0
+    while position < len(target):
+        char = target[position]
+        if quote:
+            position, quote = _advance_quoted(target, position, quote)
+            continue
+        if char in {'"', "'"}:
+            quote = char
+        elif char == "[" and not any(levels.values()):
+            last = position
+        _update_levels(char, levels)
+        position += 1
+    return last
+
+
+def _guarantees_return(statement: Statement) -> bool:
+    if isinstance(statement, Return):
+        return True
+    if isinstance(statement, Block):
+        return any(_guarantees_return(item) for item in statement.statements)
+    if isinstance(statement, If):
+        return (
+            statement.when_false is not None
+            and _guarantees_return(statement.when_true)
+            and _guarantees_return(statement.when_false)
+        )
+    return False
+
+
+_STATEMENT_START = re.compile(r"\s*(?:if|return|(?:var|[A-Za-z_]\w*)\s+[A-Za-z_]\w*)\b")
+
+
+@lru_cache(maxsize=1024)
+def translate(source: str) -> Program:
+    """Translate the text of a policy expression, with or without its `@(...)` or `@{...}` envelope.
+
+    Pure, and keyed by the text alone: a Program holds statement structure and
+    expression text, and nothing in it has been checked against local names.
+    That check belongs to `compile_expression`, whose key includes them.
+    """
+    original = source.strip()
+    body = _strip_outer_expression(source)
+    if not (original.startswith("@{") and original.endswith("}")):
+        return Program(expression=body)
+    if ";" not in body and not _STATEMENT_START.match(body):
+        return Program(expression=body)
+    statements, position = _parse_sequence(body, 0, None)
+    if _skip_space(body, position) != len(body):
+        raise SyntaxError("Unexpected text after multi-statement expression")
+    if not any(_guarantees_return(statement) for statement in statements):
+        raise ValueError("Multi-statement expression must return on all code paths.")
+    return Program(statements=tuple(statements))
+
+
+def interpolation_parts(expression: str) -> Iterator[tuple[str, bool]] | None:
+    """The pieces of a `$"..."` string as (text, is_expression) pairs, or None for any other expression.
+
+    Lazy on purpose: the holes before an unclosed one are handed over, and so
+    evaluated, before the error is raised.
+    """
+    if not (expression.startswith('$"') and expression.endswith('"')):
+        return None
+    return _interpolation_parts(expression[2:-1])
+
+
+def _interpolation_parts(text: str) -> Iterator[tuple[str, bool]]:
+    i = 0
+    while i < len(text):
+        if text.startswith("{{", i):
+            yield "{", False
+            i += 2
+        elif text.startswith("}}", i):
+            yield "}", False
+            i += 2
+        elif text[i] == "{":
+            end = _interpolation_end(text, i + 1)
+            yield text[i + 1 : end], True
+            i = end + 1
+        else:
+            yield text[i], False
+            i += 1
 
 
 @lru_cache(maxsize=1024)

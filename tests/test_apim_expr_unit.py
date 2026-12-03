@@ -1147,3 +1147,81 @@ def test_every_allowed_name_resolves_when_an_expression_names_it() -> None:
 
     for name in sorted(ALLOWED_FUNCTIONS):
         _evaluate(f"@({name})")
+
+
+# --- The seam between translating and running --------------------------------
+
+
+def test_translation_needs_no_request_and_its_result_can_be_read() -> None:
+    from app.apim_expr_translate import (
+        Assignment,
+        Declare,
+        Effect,
+        Program,
+        Return,
+        UnsupportedTarget,
+        Update,
+        translate,
+    )
+
+    assert translate('@(context.Request.Method == "GET")') == Program(expression='context.Request.Method == "GET"')
+    assert translate("@{ context.Request.Method }") == Program(expression="context.Request.Method")
+    # `total += 2` keeps both readings; the run side picks the update because total is a local by then.
+    assert translate("@{ var total = 1; total += 2; return total; }") == Program(
+        statements=(
+            Declare("total", "1"),
+            Effect(
+                text="total += 2",
+                update=Update("total", "total + (2)"),
+                assignment=Assignment(UnsupportedTarget("total +"), "2"),
+                is_call=False,
+            ),
+            Return("total"),
+        )
+    )
+
+
+def test_a_translated_program_is_reused_and_runs_against_each_context() -> None:
+    from app.apim_expr import run_program
+    from app.apim_expr_translate import translate
+
+    source = '@{ var key = context.Request.Headers.GetValueOrDefault("x-key", "none"); return key; }'
+    program = translate(source)
+    assert translate(source) is program
+    assert run_program(program, _context(headers={"x-key": "first"})) == "first"
+    assert run_program(program, _context(headers={"x-key": "second"})) == "second"
+
+
+def test_a_malformed_block_fails_in_translation_before_anything_runs() -> None:
+    from app.apim_expr_translate import translate
+
+    with pytest.raises(ValueError, match="must return on all code paths"):
+        translate("@{ var a = 1; }")
+    with pytest.raises(SyntaxError, match="Unclosed"):
+        translate("@{ if (true) { return 1; }")
+
+
+def test_compiling_an_expression_checks_names_without_a_request() -> None:
+    from app.apim_expr_translate import compile_expression
+
+    with pytest.raises(ValueError, match="Unsupported expression name: total"):
+        compile_expression("total + 1", frozenset())
+    code = compile_expression("total + 1", frozenset({"total"}))
+    assert set(code.co_names) == {"_csharp_add", "total"}
+
+
+def test_every_helper_the_translator_emits_is_declared() -> None:
+    from app.apim_expr import ALLOWED_FUNCTIONS
+    from app.apim_expr_translate import _CSharpAstTransformer
+
+    assert set(_CSharpAstTransformer._methods.values()) <= set(ALLOWED_FUNCTIONS)
+
+
+def test_allowed_names_are_exactly_the_declared_helpers() -> None:
+    from app.apim_expr_runtime import _BOUND_HELPERS, _SHARED_HELPERS, ALLOWED_FUNCTIONS, build_environment
+
+    assert set(_SHARED_HELPERS).isdisjoint(_BOUND_HELPERS)
+    assert ALLOWED_FUNCTIONS == set(_SHARED_HELPERS) | set(_BOUND_HELPERS)
+    environment = build_environment(_context(), {})
+    assert set(environment) == ALLOWED_FUNCTIONS | {"context", "__builtins__"}
+    assert environment["__builtins__"] == {}

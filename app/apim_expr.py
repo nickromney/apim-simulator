@@ -1,7 +1,18 @@
+"""Evaluate Azure API Management policy expressions, `@(...)` and `@{...}`, which are C#.
+
+Three modules, one job each:
+
+- `app.apim_expr_translate` turns expression text into a `Program`, and
+  expression text plus the local names in scope into compiled code. It reads
+  no request.
+- `app.apim_expr_runtime` declares, once, every helper compiled code can call.
+- This module builds the `ExpressionContext` for a request and runs a
+  `Program` against it. It is the only one the gateway imports.
+"""
+
 from __future__ import annotations
 
 import json
-import re
 
 # Tests and the golden generator patch app.apim_expr.uuid.uuid4, so the name stays importable here.
 import uuid as uuid
@@ -23,16 +34,26 @@ from app.apim_expr_runtime import (
     _DateTimeNamespace as _DateTimeNamespace,
 )
 from app.apim_expr_translate import (
-    _advance_quoted,
-    _CSharpBlock,
-    _CSharpFor,
-    _CSharpForeach,
-    _CSharpSimple,
-    _interpolation_end,
-    _parse_sequence,
-    _skip_space,
-    _strip_outer_expression,
-    _update_levels,
+    Block,
+    Declare,
+    Effect,
+    For,
+    Foreach,
+    If,
+    IndexTarget,
+    LocalTarget,
+    Program,
+    Return,
+    Simple,
+    Statement,
+    Target,
+    UnsupportedTarget,
+    interpolation_parts,
+    translate,
+)
+from app.apim_expr_translate import (
+    # Tests and the cache benchmark reach these as app.apim_expr._compile_expression and ._strip_outer_expression.
+    _strip_outer_expression as _strip_outer_expression,
 )
 from app.apim_expr_translate import compile_expression as _compile_expression
 
@@ -366,150 +387,70 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
     )
 
 
-def _render_interpolated(text: str, context: ExpressionContext, locals_: dict[str, Any] | None = None) -> str:
-    out: list[str] = []
-    i = 0
-    while i < len(text):
-        if text.startswith("{{", i):
-            out.append("{")
-            i += 2
-        elif text.startswith("}}", i):
-            out.append("}")
-            i += 2
-        elif text[i] == "{":
-            end = _interpolation_end(text, i + 1)
-            out.append(str(_evaluate_expression(text[i + 1 : end], context, locals_)))
-            i = end + 1
-        else:
-            out.append(text[i])
-            i += 1
-    return "".join(out)
-
-
 @dataclass(frozen=True)
-class _CSharpReturn:
+class _Returned:
     value: Any
 
 
 def _evaluate_expression(expression: str, context: ExpressionContext, locals_: dict[str, Any] | None = None) -> Any:
     stripped = expression.strip()
-    if stripped.startswith('$"') and stripped.endswith('"'):
-        return _render_interpolated(stripped[2:-1], context, locals_)
+    parts = interpolation_parts(stripped)
+    if parts is not None:
+        return "".join(
+            str(_evaluate_expression(text, context, locals_)) if is_expression else text
+            for text, is_expression in parts
+        )
     code = _compile_expression(stripped, frozenset(locals_ or {}))
     return eval(code, build_environment(context, locals_ if locals_ is not None else {}))
 
 
-def _execute_simple(
-    statement: _CSharpSimple, context: ExpressionContext, locals_: dict[str, Any]
-) -> _CSharpReturn | None:
-    text = statement.text
-    if text.startswith("return"):
-        value = text[6:].strip()
-        return _CSharpReturn(_evaluate_expression(value, context, locals_) if value else None)
-    declaration = re.match(
-        r"^(?:var|[A-Za-z_]\w*(?:\s*<[^>]+>)?(?:\[\])?)\s+([A-Za-z_]\w*)\s*(?:=\s*(.*))?$",
-        text,
-        re.DOTALL,
-    )
-    if declaration:
-        locals_[declaration.group(1)] = (
-            _evaluate_expression(declaration.group(2), context, locals_) if declaration.group(2) else None
-        )
+def _run_simple(statement: Simple, context: ExpressionContext, locals_: dict[str, Any]) -> _Returned | None:
+    if isinstance(statement, Return):
+        return _Returned(_evaluate_expression(statement.value, context, locals_) if statement.value else None)
+    if isinstance(statement, Declare):
+        locals_[statement.name] = _evaluate_expression(statement.value, context, locals_) if statement.value else None
         return None
-    _execute_effect(text, context, locals_)
+    _run_effect(statement, context, locals_)
     return None
 
 
-_STEP = re.compile(r"^([A-Za-z_]\w*)\s*(\+\+|--)$")
-_COMPOUND = re.compile(r"^([A-Za-z_]\w*)\s*([-+*])=\s*(.*)$", re.DOTALL)
-_MEMBER = re.compile(r"^(.+)\.([A-Za-z]\w*)$", re.DOTALL)
-
-
-def _assignment_split(text: str) -> tuple[str, str] | None:
-    """Split `target = value` at the first top-level single `=` (not ==, !=, <=, >= or =>)."""
-    levels = {"(": 0, "[": 0, "{": 0}
-    quote = ""
-    position = 0
-    while position < len(text):
-        char = text[position]
-        if quote:
-            position, quote = _advance_quoted(text, position, quote)
-            continue
-        if char in {'"', "'"}:
-            quote = char
-        elif not _update_levels(char, levels) and char == "=" and not any(levels.values()):
-            before = text[position - 1] if position else ""
-            after = text[position + 1] if position + 1 < len(text) else ""
-            if before not in "=!<>" and after not in "=>":
-                return text[:position].strip(), text[position + 1 :].strip()
-        position += 1
-    return None
-
-
-def _last_index_start(target: str) -> int:
-    """Position of the final top-level `[` of an indexer chain such as a["x"][0], or -1."""
-    levels = {"(": 0, "[": 0, "{": 0}
-    quote = ""
-    last = -1
-    position = 0
-    while position < len(target):
-        char = target[position]
-        if quote:
-            position, quote = _advance_quoted(target, position, quote)
-            continue
-        if char in {'"', "'"}:
-            quote = char
-        elif char == "[" and not any(levels.values()):
-            last = position
-        _update_levels(char, levels)
-        position += 1
-    return last
-
-
-def _assign(target: str, value: Any, context: ExpressionContext, locals_: dict[str, Any]) -> None:
-    """Assign to a local, an indexer (`a[k] = v` on a JObject or JArray) or `Property.Value`."""
-    if re.fullmatch(r"[A-Za-z_]\w*", target):
-        if target not in locals_:
-            raise SyntaxError(f"Unsupported statement: assignment to undeclared name {target}")
-        locals_[target] = value
+def _run_effect(statement: Effect, context: ExpressionContext, locals_: dict[str, Any]) -> None:
+    """Compound assignment or increment of a local, assignment, or a call evaluated for its side effect."""
+    update = statement.update
+    if update is not None and update.name in locals_:
+        locals_[update.name] = _evaluate_expression(update.expression, context, locals_)
         return
-    if target.endswith("]"):
-        start = _last_index_start(target)
-        owner = _evaluate_expression(target[:start], context, locals_)
+    assignment = statement.assignment
+    if assignment is not None:
+        _assign(assignment.target, _evaluate_expression(assignment.value, context, locals_), context, locals_)
+        return
+    if statement.is_call:
+        _evaluate_expression(statement.text, context, locals_)
+        return
+    raise SyntaxError(f"Unsupported statement: {statement.text}")
+
+
+def _assign(target: Target, value: Any, context: ExpressionContext, locals_: dict[str, Any]) -> None:
+    """Assign to a local, an indexer (`a[k] = v` on a JObject or JArray) or `Property.Value`."""
+    if isinstance(target, LocalTarget):
+        if target.name not in locals_:
+            raise SyntaxError(f"Unsupported statement: assignment to undeclared name {target.name}")
+        locals_[target.name] = value
+        return
+    if isinstance(target, IndexTarget):
+        owner = _evaluate_expression(target.owner, context, locals_)
         if isinstance(owner, ExpressionMap) or not isinstance(owner, (dict, list)):
             raise ValueError(
                 "Indexer assignment is only supported on JObject and JArray; use set-variable for context variables."
             )
-        owner[_evaluate_expression(target[start + 1 : -1], context, locals_)] = value
+        owner[_evaluate_expression(target.key, context, locals_)] = value
         return
-    member = _MEMBER.match(target)
-    if member is None:
-        raise SyntaxError(f"Unsupported statement: {target} = ...")
-    owner = _evaluate_expression(member.group(1), context, locals_)
-    if member.group(2) != "Value" or not isinstance(owner, _BoundProperty):
+    if isinstance(target, UnsupportedTarget):
+        raise SyntaxError(f"Unsupported statement: {target.text} = ...")
+    owner = _evaluate_expression(target.owner, context, locals_)
+    if target.member != "Value" or not isinstance(owner, _BoundProperty):
         raise ValueError("Only the Value of a JProperty can be assigned.")
     owner.Value = value
-
-
-def _execute_effect(text: str, context: ExpressionContext, locals_: dict[str, Any]) -> None:
-    """Assignment, compound assignment, increment, or a call evaluated for its side effect."""
-    step = _STEP.match(text)
-    if step and step.group(1) in locals_:
-        locals_[step.group(1)] = _evaluate_expression(f"{step.group(1)} {step.group(2)[0]} 1", context, locals_)
-        return
-    compound = _COMPOUND.match(text)
-    if compound and compound.group(1) in locals_:
-        name, operator, rhs = compound.groups()
-        locals_[name] = _evaluate_expression(f"{name} {operator} ({rhs})", context, locals_)
-        return
-    split = _assignment_split(text)
-    if split is not None:
-        _assign(split[0], _evaluate_expression(split[1], context, locals_), context, locals_)
-        return
-    if text.endswith(")"):
-        _evaluate_expression(text, context, locals_)
-        return
-    raise SyntaxError(f"Unsupported statement: {text}")
 
 
 _MAX_LOOP_ITERATIONS = 100_000
@@ -522,7 +463,7 @@ def _check_condition(expression: str, context: ExpressionContext, locals_: dict[
     return condition
 
 
-def _execute_foreach(statement: _CSharpForeach, context: ExpressionContext, locals_: dict[str, Any]) -> Any:
+def _run_foreach(statement: Foreach, context: ExpressionContext, locals_: dict[str, Any]) -> _Returned | None:
     if statement.variable.startswith("_"):
         raise ValueError("Loop variables cannot start with an underscore")
     items = _evaluate_expression(statement.iterable, context, locals_)
@@ -532,85 +473,65 @@ def _execute_foreach(statement: _CSharpForeach, context: ExpressionContext, loca
         if index >= _MAX_LOOP_ITERATIONS:
             raise ValueError("Loop exceeded the iteration limit.")
         locals_[statement.variable] = item
-        result = _execute_statements(statement.body.statements, context, locals_)
+        result = _run_statements(statement.body.statements, context, locals_)
         if result is not None:
             return result
     return None
 
 
-def _execute_for(statement: _CSharpFor, context: ExpressionContext, locals_: dict[str, Any]) -> Any:
+def _run_for(statement: For, context: ExpressionContext, locals_: dict[str, Any]) -> _Returned | None:
     if statement.initializer is not None:
-        _execute_simple(statement.initializer, context, locals_)
+        _run_simple(statement.initializer, context, locals_)
     iterations = 0
     while _check_condition(statement.condition, context, locals_):
         iterations += 1
         if iterations > _MAX_LOOP_ITERATIONS:
             raise ValueError("Loop exceeded the iteration limit.")
-        result = _execute_statements(statement.body.statements, context, locals_)
+        result = _run_statements(statement.body.statements, context, locals_)
         if result is not None:
             return result
         if statement.update is not None:
-            _execute_simple(statement.update, context, locals_)
+            _run_simple(statement.update, context, locals_)
     return None
 
 
-def _execute_statements(
-    statements: tuple[Any, ...], context: ExpressionContext, locals_: dict[str, Any]
-) -> _CSharpReturn | None:
+def _run_statement(statement: Statement, context: ExpressionContext, locals_: dict[str, Any]) -> _Returned | None:
+    if isinstance(statement, Block):
+        return _run_statements(statement.statements, context, locals_)
+    if isinstance(statement, Foreach):
+        return _run_foreach(statement, context, locals_)
+    if isinstance(statement, For):
+        return _run_for(statement, context, locals_)
+    if isinstance(statement, If):
+        branch = (
+            statement.when_true if _check_condition(statement.condition, context, locals_) else statement.when_false
+        )
+        return _run_statements(branch.statements, context, locals_) if branch else None
+    return _run_simple(statement, context, locals_)
+
+
+def _run_statements(
+    statements: tuple[Statement, ...], context: ExpressionContext, locals_: dict[str, Any]
+) -> _Returned | None:
     for statement in statements:
-        if isinstance(statement, _CSharpSimple):
-            result = _execute_simple(statement, context, locals_)
-        elif isinstance(statement, _CSharpBlock):
-            result = _execute_statements(statement.statements, context, locals_)
-        elif isinstance(statement, _CSharpForeach):
-            result = _execute_foreach(statement, context, locals_)
-        elif isinstance(statement, _CSharpFor):
-            result = _execute_for(statement, context, locals_)
-        else:
-            condition = _evaluate_expression(statement.condition, context, locals_)
-            if not isinstance(condition, bool):
-                raise ValueError("C# condition must evaluate to Boolean.")
-            branch = statement.when_true if condition else statement.when_false
-            result = _execute_statements(branch.statements, context, locals_) if branch else None
+        result = _run_statement(statement, context, locals_)
         if result is not None:
             return result
     return None
 
 
-def _guarantees_return(statement: Any) -> bool:
-    if isinstance(statement, _CSharpSimple):
-        return statement.text.startswith("return")
-    if isinstance(statement, _CSharpBlock):
-        return any(_guarantees_return(item) for item in statement.statements)
-    if isinstance(statement, (_CSharpForeach, _CSharpFor)):
-        return False
-    return (
-        statement.when_false is not None
-        and _guarantees_return(statement.when_true)
-        and _guarantees_return(statement.when_false)
-    )
-
-
-def _evaluate_multistatement(body: str, context: ExpressionContext) -> Any:
-    if ";" not in body and not re.match(r"\s*(?:if|return|(?:var|[A-Za-z_]\w*)\s+[A-Za-z_]\w*)\b", body):
-        return _evaluate_expression(body, context)
-    statements, position = _parse_sequence(body, 0, None)
-    if _skip_space(body, position) != len(body):
-        raise SyntaxError("Unexpected text after multi-statement expression")
-    if not any(_guarantees_return(statement) for statement in statements):
-        raise ValueError("Multi-statement expression must return on all code paths.")
-    result = _execute_statements(tuple(statements), context, {})
+def run_program(program: Program, context: ExpressionContext) -> Any:
+    """Run a translated expression against one request's context and return its value."""
+    if program.expression is not None:
+        return _evaluate_expression(program.expression, context)
+    result = _run_statements(program.statements, context, {})
     if result is None:
         raise ValueError("Multi-statement expression must return on all code paths.")
     return result.value
 
 
 def evaluate_apim_expression(expression: str, context: ExpressionContext) -> Any:
-    original = expression.strip()
-    stripped = _strip_outer_expression(expression)
-    if original.startswith("@{") and original.endswith("}"):
-        return _evaluate_multistatement(stripped, context)
-    return _evaluate_expression(stripped, context)
+    return run_program(translate(expression), context)
 
 
 def evaluate_apim_condition(expression: str, context: ExpressionContext) -> bool:
