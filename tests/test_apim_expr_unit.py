@@ -998,3 +998,12 @@ def test_string_replace_substitutes_every_occurrence() -> None:
 
 def test_regex_replace_is_not_mistaken_for_string_replace() -> None:
     assert _evaluate('@(Regex.Replace("a1b22", "[0-9]+", "#"))') == "a#b#"
+
+
+def test_expression_map_get_matches_keys_case_insensitively_and_by_text() -> None:
+    values = ExpressionMap({"Content-Type": "json", "1": "one"})
+
+    assert values.get("content-type") == "json"
+    assert values.get(1) == "one"
+    assert values.get("missing", "fallback") == "fallback"
+    assert values.get(None) is None
