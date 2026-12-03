@@ -1140,14 +1140,11 @@ def _policy_xml_entries(cfg: GatewayConfig) -> list[tuple[str, str]]:
 
 def _validate_graphql_configs(cfg: GatewayConfig) -> None:
     from app.graphql_resolvers import validate_graphql_api
-    from app.named_values import validate_named_value_references
 
     for api_id, api in cfg.apis.items():
         if api.graphql is not None:
             try:
                 validate_graphql_api(api.graphql, cfg)
-                for resolver in api.graphql.resolvers.values():
-                    validate_named_value_references(resolver.policies_xml, cfg)
             except ValueError as exc:
                 raise ValueError(f"Invalid GraphQL API at {api_id}: {exc}") from exc
 
@@ -1156,34 +1153,23 @@ def validate_policy_config(cfg: GatewayConfig) -> GatewayConfig:
     """Reject malformed policy documents before the gateway can serve them."""
     from defusedxml import ElementTree
 
-    from app.backend_references import validate_backend_references
+    from app.config_references import validate_references
     from app.effective_policy import validate_policy_xml_syntax
-    from app.named_values import validate_named_value_references
     from app.policy_fragments import validate_config_fragments
 
-    validate_config_fragments(cfg, _policy_xml_entries(cfg))
-    validate_backend_references(cfg)
-    _validate_graphql_configs(cfg)
-
+    validate_config_fragments(cfg)
     for fragment_id, xml in cfg.policy_fragments.items():
         try:
             ElementTree.fromstring(f"<fragment>{xml}</fragment>")
         except ElementTree.ParseError as exc:
             raise ValueError(f"Invalid policy fragment XML at {fragment_id}") from exc
-        try:
-            validate_named_value_references(xml, cfg)
-        except ValueError as exc:
-            raise ValueError(f"Invalid policy fragment at {fragment_id}: {exc}") from exc
-
     for location, xml in _policy_xml_entries(cfg):
         try:
             validate_policy_xml_syntax(xml)
         except ValueError as exc:
             raise ValueError(f"Invalid policy XML at {location}: {exc}") from exc
-        try:
-            validate_named_value_references(xml, cfg)
-        except ValueError as exc:
-            raise ValueError(f"Invalid policy XML at {location}: {exc}") from exc
+    _validate_graphql_configs(cfg)
+    validate_references(cfg)
 
     from app.workspaces import validate_workspace_isolation
 

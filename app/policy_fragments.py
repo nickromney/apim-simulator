@@ -39,15 +39,10 @@ def validate_fragment_references(xml: str, fragments: dict[str, str], cfg: Any =
             raise ValueError(f"Unknown policy fragment referenced: {identifier}")
 
 
-def validate_config_fragments(cfg: Any, policy_documents: list[tuple[str, str]]) -> None:
+def validate_config_fragments(cfg: Any) -> None:
+    """Fragment shape only; references are checked by app.config_references."""
     for identifier, xml in cfg.policy_fragments.items():
         try:
             validate_fragment_xml(xml)
         except ValueError as exc:
             raise ValueError(f"Invalid fragment {identifier}: {exc}") from exc
-    for _, xml in policy_documents:
-        validate_fragment_references(xml, cfg.policy_fragments, cfg)
-    for api in cfg.apis.values():
-        if api.graphql is not None:
-            for resolver in api.graphql.resolvers.values():
-                validate_fragment_references(resolver.policies_xml, cfg.policy_fragments, cfg)

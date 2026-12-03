@@ -1,0 +1,244 @@
+"""Who refers to what in a gateway config.
+
+`references` is the one walk over every field and policy attribute that names
+another resource. Config load asks `validate_references` which targets are
+missing; management deletes ask `referrers` who still uses a resource.
+
+A new referring field or policy attribute is added here once.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from typing import Any
+
+from defusedxml import ElementTree
+
+from app.config import (
+    GatewayConfig,
+    RouteConfig,
+    _api_policy_xml_entries,
+    _route_policy_xml_entries,
+    _scope_policy_xml_entries,
+)
+from app.named_values import (
+    NAMED_VALUE_PATTERN,
+    _find_named_value,
+    named_value_env_var,
+    resolve_named_values_in_text,
+)
+from app.policy_rawxml import parse_policy_xml
+
+# (element tag, attribute naming a backend by ID). The azure-openai-* tags are
+# aliases of the llm-* policies.
+BACKEND_ID_ATTRIBUTES: tuple[tuple[str, str], ...] = (
+    ("set-backend-service", "backend-id"),
+    ("llm-content-safety", "backend-id"),
+    ("llm-semantic-cache-lookup", "embeddings-backend-id"),
+    ("azure-openai-semantic-cache-lookup", "embeddings-backend-id"),
+)
+_BACKEND_ATTRIBUTE_BY_TAG = dict(BACKEND_ID_ATTRIBUTES)
+
+# Kinds whose missing target stops a config from loading. The others (product,
+# tag, group, user, api, api_version_set) are tolerated at load, as before, and
+# kept consistent by the management deletes.
+ENFORCED_KINDS = ("policy_fragment", "backend", "named_value")
+
+
+@dataclass(frozen=True)
+class Reference:
+    """`source` names `target`, a resource of `kind`."""
+
+    source: str
+    kind: str
+    target: str
+
+
+def _literal_backend_id(value: str, cfg: GatewayConfig) -> str | None:
+    """The backend ID a value names, or None when it is only known at run time."""
+    value = value.strip()
+    if not value or value.startswith(("@(", "@{")):
+        return None
+    match = NAMED_VALUE_PATTERN.fullmatch(value)
+    if match is None:
+        return None if "{{" in value else value
+    identifier, entry = _find_named_value(cfg, match.group(1).strip())
+    if entry is None:
+        return None  # reported separately as an unknown named value
+    override = os.environ.get(named_value_env_var(identifier))
+    resolved = override if override is not None else entry.value
+    return resolved.strip() if resolved else None  # key-vault values are not read at load
+
+
+def policy_references(xml: str, cfg: GatewayConfig, *, fragment: bool = False) -> list[tuple[str, str]]:
+    """(kind, target) for each resource one policy document or fragment names.
+
+    Values only known at run time (expressions, Key Vault named values) are left
+    out. A named value target is its ID when configured, else the name as written.
+    """
+    found: list[tuple[str, str]] = []
+    for match in NAMED_VALUE_PATTERN.finditer(xml):
+        found.append(("named_value", _find_named_value(cfg, match.group(1).strip())[0]))
+    try:
+        root = parse_policy_xml(f"<fragment>{xml}</fragment>" if fragment else xml)
+    except ElementTree.ParseError:
+        return found  # syntax errors are reported by the policy validators
+    for element in root.iter():
+        if element.tag == "include-fragment":
+            found.append(("policy_fragment", resolve_named_values_in_text(element.get("fragment-id", ""), cfg)))
+            continue
+        attribute = _BACKEND_ATTRIBUTE_BY_TAG.get(element.tag)
+        if attribute is None:
+            continue
+        backend_id = _literal_backend_id(element.attrib.get(attribute, ""), cfg)
+        if backend_id:
+            found.append(("backend", backend_id))
+    return found
+
+
+def _is_hand_authored(route: RouteConfig, cfg: GatewayConfig) -> bool:
+    """A route written in the config, not one materialised from an API operation."""
+    return route.api_id not in cfg.apis
+
+
+def _authored_policy_entries(cfg: GatewayConfig) -> list[tuple[str, str]]:
+    """(location, xml) for policy documents, leaving out copies on materialised routes."""
+    entries: list[tuple[str, str]] = [
+        (f"gateway document {index}", xml) for index, xml in enumerate(cfg.policies_xml_documents) if xml
+    ]
+    if cfg.policies_xml:
+        entries.append(("gateway", cfg.policies_xml))
+    entries.extend(_scope_policy_xml_entries(cfg))
+    for api_id, api in cfg.apis.items():
+        entries.extend(_api_policy_xml_entries(api_id, api))
+    for route in cfg.routes:
+        if _is_hand_authored(route, cfg):
+            entries.extend(_route_policy_xml_entries(route))
+    return entries
+
+
+def _policy_documents(cfg: GatewayConfig) -> Iterator[tuple[str, str, str, bool]]:
+    """(source, error prefix, xml, is fragment) for every policy text in the config."""
+    for location, xml in _authored_policy_entries(cfg):
+        yield f"policy at {location}", f"Invalid policy XML at {location}", xml, False
+    for fragment_id, xml in cfg.policy_fragments.items():
+        yield f"policy fragment {fragment_id}", f"Invalid policy fragment at {fragment_id}", xml, True
+    for api_id, api in cfg.apis.items():
+        resolvers = api.graphql.resolvers if api.graphql is not None else {}
+        for resolver_id, resolver in resolvers.items():
+            source = f"GraphQL resolver {api_id}:{resolver_id}"
+            yield source, f"Invalid GraphQL API at {api_id}", resolver.policies_xml, False
+
+
+def _each(source: str, kind: str, targets: Iterable[str | None]) -> Iterator[Reference]:
+    return (Reference(source, kind, target) for target in targets if target)
+
+
+def _routing_references(cfg: GatewayConfig) -> Iterator[Reference]:
+    """Fields on APIs, operations and hand-authored routes."""
+    for api_id, api in cfg.apis.items():
+        owners: list[tuple[str, Any]] = [(f"API {api_id}", api)]
+        owners.extend((f"operation {api_id}:{key}", operation) for key, operation in api.operations.items())
+        for source, owner in owners:
+            yield from _each(source, "backend", [owner.backend])
+            yield from _each(source, "api_version_set", [owner.api_version_set])
+            yield from _each(source, "product", owner.products or [])
+            yield from _each(source, "tag", owner.tags)
+    for route in cfg.routes:
+        if _is_hand_authored(route, cfg):
+            source = f"route {route.name}"
+            yield from _each(source, "backend", [route.backend])
+            yield from _each(source, "api_version_set", [route.api_version_set])
+            yield from _each(source, "product", [route.product, *route.products])
+
+
+def _field_references(cfg: GatewayConfig) -> Iterator[Reference]:
+    yield from _routing_references(cfg)
+    for backend_id, backend in cfg.backends.items():
+        yield from _each(f"pool {backend_id}", "backend", [member.backend_id for member in backend.pool])
+    for product_id, product in cfg.products.items():
+        yield from _each(f"product {product_id}", "tag", product.tags)
+        yield from _each(f"product {product_id}", "group", product.groups)
+    for group_id, group in cfg.groups.items():
+        yield from _each(f"group {group_id}", "user", group.users)
+    for subscription_id, subscription in cfg.subscription.subscriptions.items():
+        yield from _each(f"subscription {subscription_id}", "product", subscription.products)
+        yield from _each(f"subscription {subscription_id}", "api", [subscription.api_id])
+
+
+def _walk(cfg: GatewayConfig) -> Iterator[tuple[Reference, str | None]]:
+    """Each reference once, with the error prefix of the policy text it came from."""
+    seen: set[Reference] = set()
+
+    def fresh(reference: Reference) -> bool:
+        if reference in seen:
+            return False
+        seen.add(reference)
+        return True
+
+    for reference in _field_references(cfg):
+        if fresh(reference):
+            yield reference, None
+    for source, prefix, xml, is_fragment in _policy_documents(cfg):
+        for kind, target in policy_references(xml, cfg, fragment=is_fragment):
+            reference = Reference(source, kind, target)
+            if fresh(reference):
+                yield reference, prefix
+
+
+def _collection(cfg: GatewayConfig, kind: str) -> Any:
+    return {
+        "backend": cfg.backends,
+        "named_value": cfg.named_values,
+        "policy_fragment": cfg.policy_fragments,
+        "api_version_set": cfg.api_version_sets,
+        "product": cfg.products,
+        "tag": cfg.tags,
+        "group": cfg.groups,
+        "user": cfg.users,
+        "api": cfg.apis,
+    }[kind]
+
+
+def references(cfg: GatewayConfig) -> list[Reference]:
+    """Every reference in the config, fields first and then policy text."""
+    return [reference for reference, _ in _walk(cfg)]
+
+
+def referrers(cfg: GatewayConfig, kind: str, target: str) -> list[str]:
+    """Where a resource is still in use, as 'API chat' style locations."""
+    return [item.source for item in references(cfg) if item.kind == kind and item.target == target]
+
+
+def missing_references(cfg: GatewayConfig) -> list[Reference]:
+    """References whose target is not configured."""
+    return [item for item in references(cfg) if item.target not in _collection(cfg, item.kind)]
+
+
+_KIND_LABELS = {"backend": "backend", "named_value": "named value"}
+
+
+def validate_references(cfg: GatewayConfig) -> None:
+    """Reject unknown fragments, backends and named values, as Azure does at save."""
+    missing = [
+        (reference, prefix)
+        for reference, prefix in _walk(cfg)
+        if reference.kind in ENFORCED_KINDS and reference.target not in _collection(cfg, reference.kind)
+    ]
+    for kind in ENFORCED_KINDS:
+        of_kind = [(reference, prefix) for reference, prefix in missing if reference.kind == kind]
+        if not of_kind:
+            continue
+        if kind == "policy_fragment":
+            raise ValueError(f"Unknown policy fragment referenced: {of_kind[0][0].target}")
+        label = _KIND_LABELS[kind]
+        in_fields = [reference for reference, prefix in of_kind if prefix is None]
+        if in_fields:
+            raise ValueError(
+                "; ".join(f"unknown {label} referenced by {item.source}: {item.target}" for item in in_fields)
+            )
+        first_prefix = of_kind[0][1]
+        names = sorted({reference.target for reference, prefix in of_kind if prefix == first_prefix})
+        raise ValueError(f"{first_prefix}: unknown {label} referenced by policy: {', '.join(names)}")

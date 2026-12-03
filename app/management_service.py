@@ -322,6 +322,14 @@ class ManagementService:
         self._publish_config(staged, oidc_verifiers, clear_result_caches=clear_result_caches)
         return staged
 
+    def _refuse_while_referenced(self, cfg: GatewayConfig, kind: str, target: str, label: str) -> None:
+        """409 naming every place that still uses the resource, as Azure refuses the delete."""
+        from app.config_references import referrers
+
+        in_use_by = referrers(cfg, kind, target)
+        if in_use_by:
+            raise HTTPException(status_code=409, detail=f"{label} {target} is still in use by {', '.join(in_use_by)}")
+
     def upsert_product(self, cfg: GatewayConfig, product_id: str, body: Any) -> GatewayConfig:
         existing = cfg.products.get(product_id)
         payload = existing.model_dump(mode="python") if existing is not None else {"state": ProductState.NotPublished}
@@ -931,6 +939,13 @@ class ManagementService:
         self.require_api_authoring_mode(cfg)
         self._get_api_or_404(cfg, api_id)
         del cfg.apis[api_id]
+        for subscription in cfg.subscription.subscriptions.values():
+            if subscription.api_id == api_id:
+                # Kept with its keys but no scope, as a product subscription is
+                # when its last product is deleted.
+                subscription.api_id = None
+                if subscription.scope == SubscriptionScope.Api:
+                    subscription.scope = None
         # Materialized routes belong to the deleted catalog, not legacy input.
         if not cfg.apis:
             cfg.routes = []
@@ -1153,14 +1168,7 @@ class ManagementService:
 
     def delete_backend(self, cfg: GatewayConfig, backend_id: str) -> GatewayConfig:
         self._get_backend_or_404(cfg, backend_id)
-        from app.backend_references import backend_referrers
-
-        referrers = backend_referrers(cfg, backend_id)
-        if referrers:
-            raise HTTPException(
-                status_code=409,
-                detail=f"Backend {backend_id} is still in use by {', '.join(referrers)}",
-            )
+        self._refuse_while_referenced(cfg, "backend", backend_id, "Backend")
         del cfg.backends[backend_id]
         return self.persist_or_apply_config(cfg)
 
@@ -1207,6 +1215,7 @@ class ManagementService:
 
     def delete_named_value(self, cfg: GatewayConfig, named_value_id: str) -> GatewayConfig:
         self._get_named_value_or_404(cfg, named_value_id)
+        self._refuse_while_referenced(cfg, "named_value", named_value_id, "Named value")
         del cfg.named_values[named_value_id]
         return self.persist_or_apply_config(cfg)
 
@@ -1226,15 +1235,7 @@ class ManagementService:
         version_set = cfg.api_version_sets.get(version_set_id)
         if version_set is None:
             raise HTTPException(status_code=404, detail="API version set not found")
-        for api_id, api in cfg.apis.items():
-            if api.api_version_set == version_set_id:
-                raise HTTPException(status_code=409, detail=f"API version set is still in use by API {api_id}")
-            for operation_id, operation in api.operations.items():
-                if operation.api_version_set == version_set_id:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"API version set is still in use by operation {api_id}:{operation_id}",
-                    )
+        self._refuse_while_referenced(cfg, "api_version_set", version_set_id, "API version set")
         del cfg.api_version_sets[version_set_id]
         return self.persist_or_apply_config(cfg)
 
@@ -1246,6 +1247,7 @@ class ManagementService:
     def delete_policy_fragment(self, cfg: GatewayConfig, fragment_id: str) -> GatewayConfig:
         if fragment_id not in cfg.policy_fragments:
             raise HTTPException(status_code=404, detail="Policy fragment not found")
+        self._refuse_while_referenced(cfg, "policy_fragment", fragment_id, "Policy fragment")
         del cfg.policy_fragments[fragment_id]
         return self.persist_or_apply_config(cfg)
 
