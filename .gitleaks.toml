@@ -41,8 +41,8 @@ regexes = [
 ]
 
 [[allowlists]]
-description = "Source SHA-256 for app/apim_expr.py in benchmark fingerprints"
+description = "Source SHA-256 for the app/apim_expr*.py modules in benchmark fingerprints"
 regexTarget = "line"
 regexes = [
-  '''^\s*"app/apim_expr\.py": "[a-f0-9]{64}",?\s*$''',
+  '''^\s*"app/apim_expr(?:_runtime|_translate)?\.py": "[a-f0-9]{64}",?\s*$''',
 ]

@@ -13,6 +13,7 @@ Use this file for durable, concise guidance for coding agents in this repository
 - `make lint` runs `make typecheck` (ty) and `app/` must stay at zero diagnostics; fix the type, and give any `# ty: ignore[rule]` a reason on the same line.
 - Authorize management API IDs from the decoded ASGI path or matched route parameters. URL parsing can reinterpret characters in an ID.
 - Add a policy element as a row in `app/policy_catalogue.py` plus its parser; sections, aliases, once-per-section, on-error status and the backend attribute are read from the row.
+- Add an expression helper as a row in the tables at the end of `app/apim_expr_runtime.py`; the allowed names and the evaluation environment are read from them. Keep request access out of `app/apim_expr_translate.py`.
 - Add a field that names another resource to `app/config_references.py`; load validation, workspace isolation of policies and management delete checks read that walk.
 - Keep new example lifecycle commands in `examples/<name>/Makefile`; the root lists entrypoints and delegates repo-wide validation.
 - Add a root compose stack as a row in the root Makefile's `STACKS` table; it generates `up-`, `logs-` and `compose-config-<name>` and their help lines.
