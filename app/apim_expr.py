@@ -1,70 +1,48 @@
 from __future__ import annotations
 
 import ast
-import base64
-import datetime
 import json
-import math
 import re
-import uuid
+
+# Tests and the golden generator patch app.apim_expr.uuid.uuid4, so the name stays importable here.
+import uuid as uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from types import CodeType
 from typing import TYPE_CHECKING, Any
-from urllib.parse import parse_qs, quote, quote_plus, unquote, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
-import jwt
+from app.apim_expr_runtime import (
+    ALLOWED_FUNCTIONS,
+    ExpressionMap,
+    JwtValue,
+    _BoundProperty,
+    _JObjectView,
+    build_environment,
+    split_last,
+)
+from app.apim_expr_runtime import (
+    # Patched by tests and the golden generator as app.apim_expr._DateTimeNamespace.
+    _DateTimeNamespace as _DateTimeNamespace,
+)
 
 if TYPE_CHECKING:
     from app.policy import PolicyRequest
 
-
-class ExpressionMap(dict[str, Any]):
-    def __init__(self, data: dict[str, Any] | None = None):
-        super().__init__()
-        for key, value in (data or {}).items():
-            self[str(key)] = value
-
-    def __getitem__(self, key: str) -> Any:
-        if key in self.keys():
-            return super().__getitem__(key)
-        lowered = str(key).lower()
-        for existing_key, value in self.items():
-            if existing_key.lower() == lowered:
-                return value
-        raise KeyError(key)
-
-    def get(self, key: object, default: Any = None) -> Any:
-        # dict.get accepts any object as a key, so the override must too.
-        try:
-            return self[str(key)]
-        except KeyError:
-            return default
-
-    def GetValueOrDefault(self, key: str, default: Any = "") -> Any:
-        value = self.get(key, default)
-        if isinstance(value, (list, tuple)):
-            return ",".join(str(item) for item in value)
-        return value
-
-    def ContainsKey(self, key: str) -> bool:
-        return self._find_key(key) is not None
-
-    @property
-    def Keys(self) -> list[str]:
-        return list(self.keys())
-
-    @property
-    def Values(self) -> list[Any]:
-        return list(self.values())
-
-    def _find_key(self, key: str) -> str | None:
-        lowered = str(key).lower()
-        return next((existing for existing in self if existing.lower() == lowered), None)
-
-    def __contains__(self, key: object) -> bool:
-        return self._find_key(str(key)) is not None
+__all__ = [
+    "ALLOWED_FUNCTIONS",
+    "CalloutBody",
+    "CalloutResponse",
+    "ExpressionContext",
+    "ExpressionMap",
+    "JwtValue",
+    "build_expression_context",
+    "evaluate_apim_condition",
+    "evaluate_apim_expression",
+    "is_apim_expression",
+    "split_last",
+]
 
 
 class CalloutBody:
@@ -103,42 +81,6 @@ class CalloutResponse:
         self.Headers = ExpressionMap(headers)
         self.Body = CalloutBody(content)
         self.ReasonPhrase = reason or ""
-
-
-class JwtValue:
-    def __init__(self, claims: dict[str, Any], token: str):
-        self.Raw = token
-        self.Claims = ExpressionMap(
-            {
-                key: [str(item) for item in value] if isinstance(value, list) else [str(value)]
-                for key, value in claims.items()
-                if value is not None
-            }
-        )
-        self.Subject = str(claims.get("sub", ""))
-        self.Issuer = str(claims.get("iss", ""))
-        audience = claims.get("aud")
-        if isinstance(audience, list):
-            self.Audiences = [str(item) for item in audience]
-        elif audience is None:
-            self.Audiences = []
-        else:
-            self.Audiences = [str(audience)]
-
-
-def _as_jwt(value: str) -> JwtValue | None:
-    """AsJwt is an inspection helper, not token authentication."""
-    token = value.removeprefix("Bearer ").strip()
-    try:
-        claims = jwt.decode(token, options={"verify_signature": False, "verify_exp": False, "verify_aud": False})
-    except jwt.InvalidTokenError:
-        return None
-    return JwtValue(claims, token)
-
-
-def _nullable_jwt_subject(value: str) -> str | None:
-    parsed = _as_jwt(value)
-    return parsed.Subject if parsed is not None else None
 
 
 @dataclass(frozen=True)
@@ -184,270 +126,6 @@ class _ExpressionWorkspace:
 class _ExpressionGraphQL:
     Arguments: dict[str, Any]
     Parent: Any
-
-
-class _DateTimeNamespace:
-    @property
-    def Now(self) -> datetime.datetime:
-        return datetime.datetime.now().astimezone()
-
-    @property
-    def UtcNow(self) -> datetime.datetime:
-        return datetime.datetime.now(datetime.UTC)
-
-
-class _WebUtility:
-    @staticmethod
-    def UrlEncode(value: Any) -> str:
-        return quote_plus(str(value), safe="")
-
-
-class _RegexGroup:
-    def __init__(self, value: str):
-        self.Value = value
-
-
-def _python_regex(pattern: str, options: int = 0) -> re.Pattern[str]:
-    """Compile a .NET pattern: (?<name>...) groups become Python's (?P<name>...)."""
-    return re.compile(re.sub(r"\(\?<([A-Za-z_]\w*)>", r"(?P<\1>", pattern), options)
-
-
-class _RegexOptionsNamespace:
-    IgnoreCase = re.IGNORECASE
-    Multiline = re.MULTILINE
-    Singleline = re.DOTALL
-    CultureInvariant = 0
-    Compiled = 0
-
-
-class _UriNamespace:
-    @staticmethod
-    def EscapeDataString(value: str) -> str:
-        # .NET escapes everything outside the RFC 3986 unreserved set.
-        return quote(str(value), safe="-_.~")
-
-    @staticmethod
-    def UnescapeDataString(value: str) -> str:
-        return unquote(str(value))
-
-
-class _RegexNamespace:
-    @staticmethod
-    def IsMatch(value: str, pattern: str, options: int = 0) -> bool:
-        if value is None:
-            raise ValueError("Regex.IsMatch input cannot be null.")
-        return _python_regex(pattern, options).search(value) is not None
-
-    @staticmethod
-    def Replace(value: str, pattern: str, replacement: str) -> str:
-        compiled = _python_regex(pattern)
-
-        def replace_match(match):
-            def substitute(token):
-                key = token.group(1)
-                special = {
-                    "$": "$",
-                    "&": match.group(0),
-                    "`": value[: match.start()],
-                    "'": value[match.end() :],
-                    "_": value,
-                    "+": (match.group(compiled.groups) or "") if compiled.groups else match.group(0),
-                }
-                if key in special:
-                    return special[key]
-                group = key[1:-1] if key.startswith("{") else key
-                group = int(group) if group.isdigit() else group
-                try:
-                    return match.group(group) or ""
-                except (IndexError, KeyError):
-                    return token.group(0)
-
-            return re.sub(r"\$(\d+|\{\w+\}|[$&`'_+])", substitute, replacement)
-
-        return compiled.sub(replace_match, value)
-
-    @staticmethod
-    def Match(value: str, pattern: str) -> Any:
-        compiled = _python_regex(pattern)
-        match = compiled.search(value)
-        groups = {name: _RegexGroup((match.group(name) if match else "") or "") for name in compiled.groupindex}
-        return type("RegexMatch", (), {"Groups": groups})()
-
-
-@dataclass(frozen=True)
-class _JsonProperty:
-    name: str
-    value: Any
-
-
-class _BoundProperty(dict):
-    """JObject.Property(name): a JProperty whose Value reads and writes the owning object.
-
-    It is a one-entry dict, {name: value}, because policy variables are written
-    into the trace as JSON and a JProperty serialises as `"name": value`.
-    """
-
-    def __init__(self, owner: dict[str, Any], name: str):
-        super().__init__({name: owner[name]})
-        self._owner = owner
-        self.Name = name
-
-    @property
-    def Value(self) -> Any:
-        return self._owner[self.Name]
-
-    @Value.setter
-    def Value(self, value: Any) -> None:
-        self._owner[self.Name] = value
-        self[self.Name] = value
-
-
-class _JObjectMembers:
-    def Property(self: _JsonObject | _JObjectView, name: str) -> _BoundProperty | None:
-        return _BoundProperty(self, name) if name in self else None
-
-
-class _JsonObject(_JObjectMembers, dict):
-    def __init__(self, *properties: _JsonProperty):
-        super().__init__((property.name, property.value) for property in properties)
-
-
-def _json_array(*items: Any) -> list[Any]:
-    """new JArray(...): one list or array argument contributes its items, as JArray(IEnumerable) does."""
-    if len(items) == 1 and isinstance(items[0], (list, tuple)):
-        return list(items[0])
-    return list(items)
-
-
-def _new_list(*source: Any) -> list[Any]:
-    """new List<T>() is empty; new List<T>(items) copies the items."""
-    return list(source[0]) if source else []
-
-
-class _JObjectView(_JObjectMembers, dict):
-    """Parsed JSON object whose indexer returns null for an absent property, as Newtonsoft's JObject does."""
-
-    def __missing__(self, key: Any) -> None:
-        return None
-
-
-class _JTokenTypeNamespace:
-    """JTokenType members, named as _jtoken_type reports them."""
-
-    Object = "Object"
-    Array = "Array"
-    String = "String"
-    Integer = "Integer"
-    Float = "Float"
-    Boolean = "Boolean"
-    Null = "Null"
-
-
-def _jtoken_type(value: Any) -> str:
-    """JToken.Type for a parsed JSON value; an absent property reads as null here, as it does in Newtonsoft."""
-    if value is None:
-        return "Null"
-    if isinstance(value, bool):
-        return "Boolean"
-    for python_type, name in ((str, "String"), (int, "Integer"), (float, "Float"), (list, "Array"), (dict, "Object")):
-        if isinstance(value, python_type):
-            return name
-    raise ValueError(f"Type is not defined for {type(value).__name__}.")
-
-
-def _collection_add(target: Any, *items: Any) -> None:
-    """List<T>.Add and JArray.Add append; JObject.Add(name, value) sets a property."""
-    if isinstance(target, list):
-        target.extend(items)
-    elif isinstance(target, dict) and len(items) == 2:
-        target[items[0]] = items[1]
-    else:
-        raise ValueError("Add is only supported on lists, arrays and JObject.")
-
-
-class _ConvertNamespace:
-    @staticmethod
-    def FromBase64String(value: str) -> bytes:
-        return base64.b64decode("".join(value.split()), validate=True)
-
-    @staticmethod
-    def ToInt32(value: Any) -> int:
-        return _csharp_to_int(value)
-
-    @staticmethod
-    def ToInt64(value: Any) -> int:
-        return _csharp_to_int(value)
-
-    @staticmethod
-    def ToDouble(value: Any) -> float:
-        return 0.0 if value is None else float(value)
-
-    @staticmethod
-    def ToBoolean(value: Any) -> bool:
-        if isinstance(value, str):
-            lowered = value.strip().lower()
-            if lowered not in {"true", "false"}:
-                raise ValueError("String was not recognized as a valid Boolean.")
-            return lowered == "true"
-        return bool(value)
-
-    @staticmethod
-    def ToString(value: Any) -> str:
-        return "" if value is None else _csharp_tostring(value)
-
-
-def _csharp_to_int(value: Any) -> int:
-    """Convert.ToInt32 semantics: null is 0, doubles round to even, strings must be integral."""
-    if value is None:
-        return 0
-    if isinstance(value, bool):
-        return int(value)
-    if isinstance(value, float):
-        return round(value)
-    if isinstance(value, str):
-        return int(value.strip())
-    return int(value)
-
-
-class _MathNamespace:
-    @staticmethod
-    def Max(left: Any, right: Any) -> Any:
-        return max(left, right)
-
-    @staticmethod
-    def Min(left: Any, right: Any) -> Any:
-        return min(left, right)
-
-    @staticmethod
-    def Abs(value: Any) -> Any:
-        return abs(value)
-
-    @staticmethod
-    def Ceiling(value: Any) -> int:
-        return math.ceil(value)
-
-    @staticmethod
-    def Floor(value: Any) -> int:
-        return math.floor(value)
-
-
-class _StringComparisonNamespace:
-    Ordinal = "Ordinal"
-    OrdinalIgnoreCase = "OrdinalIgnoreCase"
-    CurrentCulture = "CurrentCulture"
-    CurrentCultureIgnoreCase = "CurrentCultureIgnoreCase"
-    InvariantCulture = "InvariantCulture"
-    InvariantCultureIgnoreCase = "InvariantCultureIgnoreCase"
-
-
-class _EncodingUTF8:
-    @staticmethod
-    def GetString(value: bytes) -> str:
-        return value.decode("utf-8", errors="replace")
-
-
-class _EncodingNamespace:
-    UTF8 = _EncodingUTF8()
 
 
 @dataclass(frozen=True)
@@ -622,51 +300,6 @@ ALLOWED_AST_NODES = (
     ast.arg,
 )
 
-ALLOWED_FUNCTIONS = {
-    "split_last",
-    "str",
-    "len",
-    "_csharp_contains",
-    "_csharp_equals",
-    "_csharp_null_index",
-    "_csharp_length",
-    "_csharp_tostring",
-    "_csharp_divide",
-    "_csharp_add",
-    "_dict_contains_key",
-    "_as_jwt",
-    "_nullable_jwt_subject",
-    "_try_get_value",
-    "_parse_int",
-    "_csharp_coalesce",
-    "_csharp_null_attr",
-    "_csharp_null_call",
-    "_jtoken_value",
-    "DateTime",
-    "Math",
-    "StringComparison",
-    "WebUtility",
-    "Regex",
-    "Convert",
-    "Encoding",
-    "request",
-    "Guid",
-    "JObject",
-    "JProperty",
-    "JArray",
-    "Uri",
-    "RegexOptions",
-    "_csharp_substring",
-    "_linq_any",
-    "_linq_all",
-    "_try_parse_int32",
-    "_try_parse_int64",
-    "_new_list",
-    "_collection_add",
-    "_jtoken_type",
-    "JTokenType",
-}
-
 
 def _normalize_request(req: PolicyRequest) -> _ExpressionRequest:
     incoming_host = str(req.variables.get("forwarded_host") or req.variables.get("incoming_host") or "")
@@ -762,12 +395,6 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
             PolicyId=str(error_values.get("PolicyId") or ""),
         ),
     )
-
-
-def split_last(value: Any, separator: str) -> str:
-    text = str(value)
-    parts = text.split(separator)
-    return parts[-1]
 
 
 def _strip_outer_expression(text: str) -> str:
@@ -1081,166 +708,6 @@ def _split_top_level(text: str, separator: str = ",") -> list[str]:
 
 def _find_top_level_coalesce(expression: str) -> int:
     return next((position for position, token in _top_level_tokens(expression) if token == "??"), -1)
-
-
-def _csharp_coalesce(value: Any, fallback: Any) -> Any:
-    return fallback if value is None else value
-
-
-def _jtoken_value(value: Any, type_name: str) -> Any:
-    if value is None:
-        return None
-    if type_name in {"int", "long"}:
-        return _csharp_to_int(value)
-    if type_name in {"double", "decimal", "float"}:
-        return float(value)
-    if type_name == "bool":
-        return _ConvertNamespace.ToBoolean(value)
-    return _csharp_tostring(value)
-
-
-def _csharp_null_attr(value: Any, member: str) -> Any:
-    """C# value?.Member: null for a null receiver."""
-    if value is None:
-        return None
-    if member in {"Length", "Count"}:
-        return _csharp_length(value)
-    return getattr(value, member)
-
-
-_NULL_CONDITIONAL_ALIASES = {
-    "StartsWith": "startswith",
-    "EndsWith": "endswith",
-    "ToUpper": "upper",
-    "ToLower": "lower",
-    "Trim": "strip",
-    "Split": "split",
-}
-
-
-def _csharp_null_call(value: Any, member: str, *args: Any) -> Any:
-    """C# value?.Method(args): null for a null receiver, else the translated call.
-
-    Unlike C#, the arguments are evaluated even when the receiver is null, and
-    only this member is null-safe: a?.b.c still fails on .c when a is null.
-    """
-    if value is None:
-        return None
-    helper = {
-        "Contains": _csharp_contains,
-        "Equals": _csharp_equals,
-        "ToString": _csharp_tostring,
-        "ContainsKey": _dict_contains_key,
-        "AsJwt": _as_jwt,
-        "ValueAs": _jtoken_value,
-    }.get(member)
-    if helper is not None:
-        return helper(value, *args)
-    return getattr(value, _NULL_CONDITIONAL_ALIASES.get(member, member))(*args)
-
-
-def _csharp_contains(value: Any, needle: Any) -> bool:
-    return needle in value
-
-
-def _csharp_null_index(value: Any, key: Any) -> Any:
-    """C# value?[key]: null for a null receiver, else the indexer."""
-    if value is None:
-        return None
-    return value[key]
-
-
-def _csharp_equals(value: Any, other: Any, comparison: str | None = None) -> bool:
-    if comparison and comparison.endswith("IgnoreCase") and isinstance(value, str) and isinstance(other, str):
-        return value.casefold() == other.casefold()
-    return value == other
-
-
-def _csharp_length(value: Any) -> int:
-    return len(value)
-
-
-def _csharp_tostring(value: Any, format_string: str | None = None) -> str:
-    if isinstance(value, datetime.datetime) and format_string is not None:
-        return _format_csharp_datetime(value, format_string)
-    if isinstance(value, (_JsonObject, _JObjectView)):
-        return json.dumps(value, ensure_ascii=False)
-    return str(value)
-
-
-_CSHARP_DATETIME_TOKENS = re.compile(r"yyyy|yy|MM|dd|HH|mm|ss|fff|'[^']*'|.", re.DOTALL)
-
-
-def _format_csharp_datetime(value: datetime.datetime, format_string: str) -> str:
-    """Format a timestamp with the C# custom format specifiers fragments use for counter buckets."""
-    if format_string == "o":
-        return value.isoformat()
-    parts = {
-        "yyyy": f"{value.year:04d}",
-        "yy": f"{value.year % 100:02d}",
-        "MM": f"{value.month:02d}",
-        "dd": f"{value.day:02d}",
-        "HH": f"{value.hour:02d}",
-        "mm": f"{value.minute:02d}",
-        "ss": f"{value.second:02d}",
-        "fff": f"{value.microsecond // 1000:03d}",
-    }
-    out: list[str] = []
-    for token in _CSHARP_DATETIME_TOKENS.findall(format_string):
-        if token in parts:
-            out.append(parts[token])
-        elif token.startswith("'") and token.endswith("'") and len(token) > 1:
-            out.append(token[1:-1])
-        else:
-            out.append(token)
-    return "".join(out)
-
-
-def _csharp_add(left: Any, right: Any) -> Any:
-    """C# + concatenates when either side is a string; null concatenates as empty."""
-    if isinstance(left, str) or isinstance(right, str):
-        return ("" if left is None else _csharp_tostring(left)) + ("" if right is None else _csharp_tostring(right))
-    return left + right
-
-
-def _csharp_divide(left: Any, right: Any) -> Any:
-    if isinstance(left, int) and not isinstance(left, bool) and isinstance(right, int) and not isinstance(right, bool):
-        return int(left / right)
-    return left / right
-
-
-def _dict_contains_key(value: Any, key: Any) -> bool:
-    return key in value
-
-
-def _csharp_substring(value: str, start: int, length: int | None = None) -> str:
-    end = len(value) if length is None else start + length
-    if start < 0 or start > len(value) or end < start or end > len(value):
-        raise ValueError("Substring index and length must refer to a location within the string.")
-    return value[start:end]
-
-
-def _linq_any(values: Any, predicate: Any = None) -> bool:
-    return any(True for _ in values) if predicate is None else any(predicate(item) for item in values)
-
-
-def _linq_all(values: Any, predicate: Any) -> bool:
-    return all(predicate(item) for item in values)
-
-
-_INT32_RANGE = (-(2**31), 2**31 - 1)
-_INT64_RANGE = (-(2**63), 2**63 - 1)
-
-
-def _csharp_try_parse(value: Any, bounds: tuple[int, int]) -> tuple[bool, int]:
-    """NumberStyles.Integer: optional surrounding whitespace and a leading sign, ASCII digits only."""
-    text = "" if value is None else str(value)
-    if not re.fullmatch(r"\s*[+-]?[0-9]+\s*", text):
-        return False, 0
-    number = int(text)
-    if not bounds[0] <= number <= bounds[1]:
-        return False, 0
-    return True, number
 
 
 class _CSharpAstTransformer(ast.NodeTransformer):
@@ -1569,79 +1036,7 @@ def _evaluate_expression(expression: str, context: ExpressionContext, locals_: d
     if stripped.startswith('$"') and stripped.endswith('"'):
         return _render_interpolated(stripped[2:-1], context, locals_)
     code = _compile_expression(stripped, frozenset(locals_ or {}))
-    scope = locals_ if locals_ is not None else {}
-
-    def set_out(target: str, value: Any) -> None:
-        # The statement's locals and this evaluation's names both see an out
-        # value, so `TryParse(s, out n) && n > 0` reads it in the same expression.
-        if target.startswith("_"):
-            raise ValueError("out variables cannot start with an underscore")
-        scope[target] = value
-        environment[target] = value
-
-    def try_get_value(mapping: ExpressionMap, key: str, target: str) -> bool:
-        exists = mapping.ContainsKey(key)
-        set_out(target, mapping[key] if exists else None)
-        return exists
-
-    def try_parse(bounds: tuple[int, int]) -> Any:
-        def parse(value: Any, target: str) -> bool:
-            parsed, number = _csharp_try_parse(value, bounds)
-            set_out(target, number)
-            return parsed
-
-        return parse
-
-    environment = {
-        "context": context,
-        "split_last": split_last,
-        "str": str,
-        "len": len,
-        "_csharp_contains": _csharp_contains,
-        "_csharp_equals": _csharp_equals,
-        "_csharp_null_index": _csharp_null_index,
-        "_csharp_length": _csharp_length,
-        "_csharp_tostring": _csharp_tostring,
-        "_csharp_divide": _csharp_divide,
-        "_csharp_add": _csharp_add,
-        "_dict_contains_key": _dict_contains_key,
-        "_as_jwt": _as_jwt,
-        "_nullable_jwt_subject": _nullable_jwt_subject,
-        "_try_get_value": try_get_value,
-        "_parse_int": int,
-        "_csharp_coalesce": _csharp_coalesce,
-        "_csharp_null_attr": _csharp_null_attr,
-        "_csharp_null_call": _csharp_null_call,
-        "_jtoken_value": _jtoken_value,
-        "DateTime": _DateTimeNamespace(),
-        "Math": _MathNamespace(),
-        "StringComparison": _StringComparisonNamespace(),
-        "WebUtility": _WebUtility(),
-        "Regex": _RegexNamespace(),
-        "RegexOptions": _RegexOptionsNamespace(),
-        "Uri": _UriNamespace(),
-        "_csharp_substring": _csharp_substring,
-        "_linq_any": _linq_any,
-        "_linq_all": _linq_all,
-        "_new_list": _new_list,
-        "_collection_add": _collection_add,
-        "_jtoken_type": _jtoken_type,
-        "JTokenType": _JTokenTypeNamespace(),
-        "_try_parse_int32": try_parse(_INT32_RANGE),
-        "_try_parse_int64": try_parse(_INT64_RANGE),
-        "Convert": _ConvertNamespace(),
-        "Encoding": _EncodingNamespace(),
-        "request": context.request,
-        "Guid": type("Guid", (), {"NewGuid": staticmethod(uuid.uuid4)}),
-        "JObject": _JsonObject,
-        "JProperty": _JsonProperty,
-        "JArray": _json_array,
-        **(locals_ or {}),
-    }
-    # Names live in globals so translated lambda bodies, which are nested
-    # scopes, resolve the same helpers and locals as the outer expression.
-    environment["__builtins__"] = {}
-    return eval(code, environment)
+    return eval(code, build_environment(context, locals_ if locals_ is not None else {}))
 
 
 def _execute_simple(
