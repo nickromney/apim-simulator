@@ -13,7 +13,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, overload
 from urllib.parse import parse_qsl, urlsplit
 from xml.etree.ElementTree import Element
 
@@ -100,6 +100,15 @@ class MultiValueMap(MutableMapping[str, str]):
     def __len__(self) -> int:
         return len(self._values)
 
+    @overload
+    def get_list(self, key: str) -> list[str] | None: ...
+
+    @overload
+    def get_list(self, key: str, default: list[str]) -> list[str]: ...
+
+    @overload
+    def get_list(self, key: str, default: None) -> list[str] | None: ...
+
     def get_list(self, key: str, default: list[str] | None = None) -> list[str] | None:
         stored = self._stored_key(key)
         if stored is None:
@@ -142,27 +151,48 @@ class MultiValueMap(MutableMapping[str, str]):
         return MultiValueMap(self.as_dict_lists())
 
 
-@dataclass
+@dataclass(init=False)
 class PolicyRequest:
     method: str
     path: str
-    query: dict[str, str]
-    headers: dict[str, str]
+    query: MultiValueMap
+    headers: MultiValueMap
     variables: dict[str, Any]
     body: bytes = b""
     response_status_code: int | None = None
-    response_headers: dict[str, str] | None = None
+    response_headers: dict[str, str] | MultiValueMap | None = None
     response_body: bytes = b""
     response_media_type: str | None = None
     # Which policy section is executing. Policies that act on "the message"
     # (set-body, validate-content) act on the response in outbound.
     section: str = "inbound"
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.query, MultiValueMap):
-            self.query = MultiValueMap(self.query)
-        if not isinstance(self.headers, MultiValueMap):
-            self.headers = MultiValueMap(self.headers)
+    def __init__(
+        self,
+        method: str,
+        path: str,
+        query: MutableMapping[str, Any],
+        headers: MutableMapping[str, Any],
+        variables: dict[str, Any],
+        body: bytes = b"",
+        response_status_code: int | None = None,
+        response_headers: dict[str, str] | MultiValueMap | None = None,
+        response_body: bytes = b"",
+        response_media_type: str | None = None,
+        section: str = "inbound",
+    ) -> None:
+        self.method = method
+        self.path = path
+        # Callers may pass plain dicts; the request always holds multi-value maps.
+        self.query = query if isinstance(query, MultiValueMap) else MultiValueMap(query)
+        self.headers = headers if isinstance(headers, MultiValueMap) else MultiValueMap(headers)
+        self.variables = variables
+        self.body = body
+        self.response_status_code = response_status_code
+        self.response_headers = response_headers
+        self.response_body = response_body
+        self.response_media_type = response_media_type
+        self.section = section
 
     @property
     def in_outbound(self) -> bool:
@@ -1147,7 +1177,7 @@ def _cors_origin_key(value: str) -> str:
     return f"{parts.scheme}://{parts.hostname}:{port or _CORS_DEFAULT_PORTS.get(parts.scheme, 0)}"
 
 
-def _header_ci(headers: dict[str, str], name: str) -> str | None:
+def _header_ci(headers: Mapping[str, str], name: str) -> str | None:
     for key, value in headers.items():
         if key.lower() == name:
             return value
@@ -1286,14 +1316,16 @@ class RateLimit(PolicyNode):
         buckets: list[tuple[ThrottleRule, list[float] | TokenBucket, str]] = []
         for rule in rules:
             rule_key = _throttle_rule_key(key, rule)
-            bucket = _configured_rate_limit_bucket(store, rule_key, runtime, now, rule.calls, rule.renewal_period)
+            # rate-limit rules always carry a call count; only quota rules may omit it.
+            rule_calls = rule.calls or 0
+            bucket = _configured_rate_limit_bucket(store, rule_key, runtime, now, rule_calls, rule.renewal_period)
             _prune_rate_limit_bucket(bucket, now, rule.renewal_period)
-            if len(bucket) >= rule.calls:
-                remaining = max(0, rule.calls - len(bucket))
+            if len(bucket) >= rule_calls:
+                remaining = max(0, rule_calls - len(bucket))
                 return _rate_limit_response(
                     req,
                     runtime,
-                    calls=rule.calls,
+                    calls=rule_calls,
                     retry_after=_rate_limit_retry_after(bucket, now, rule.renewal_period),
                     remaining=remaining,
                     retry_after_header_name=self.retry_after_header_name,
@@ -1371,15 +1403,15 @@ class Quota(PolicyNode):
         return (root, *(rule for rule in self.rules if _throttle_rule_matches(rule, req)))
 
 
-def _request_headers(req: PolicyRequest) -> dict[str, str]:
+def _request_headers(req: PolicyRequest) -> MultiValueMap:
     return req.headers
 
 
-def _request_query(req: PolicyRequest) -> dict[str, str]:
+def _request_query(req: PolicyRequest) -> MultiValueMap:
     return req.query
 
 
-def _response_header_target(req: PolicyRequest) -> dict[str, str]:
+def _response_header_target(req: PolicyRequest) -> dict[str, str] | MultiValueMap:
     if req.response_headers is not None:
         return req.response_headers
     return req.headers
@@ -1398,7 +1430,7 @@ def _queue_response_header(req: PolicyRequest, name: str, value: Any) -> None:
     _pending_response_headers(req)[name.lower()] = _stringify_policy_value(value)
 
 
-def apply_pending_response_headers(req: PolicyRequest, headers: dict[str, str]) -> None:
+def apply_pending_response_headers(req: PolicyRequest, headers: MutableMapping[str, str]) -> None:
     pending = req.variables.get("_pending_response_headers")
     if not isinstance(pending, dict):
         return
@@ -2493,7 +2525,7 @@ class LlmTokenLimitDeferred(DeferredPolicyAction):
         self,
         req: PolicyRequest,
         runtime: PolicyRuntime | None,
-        headers: dict[str, str],
+        headers: MutableMapping[str, str],
         *,
         value: int | None,
         header_name: str | None,
@@ -3255,7 +3287,7 @@ def _json_object_member(text: str, index: int, key: str, case_insensitive: bool)
     """Index of the value for `key` in the object starting at `index`, if present."""
     index = _skip_json_whitespace(text, index + 1)
     while index < len(text) and text[index] == '"':
-        name, index = json.decoder.scanstring(text, index + 1)
+        name, index = json.decoder.scanstring(text, index + 1)  # ty: ignore[missing-attribute]  # typeshed omits json.decoder.scanstring
         index = _skip_json_whitespace(text, _skip_json_whitespace(text, index) + 1)
         matches = name.casefold() == str(key).casefold() if case_insensitive else name == key
         if matches:
@@ -3552,7 +3584,7 @@ class ValidateContent(PolicyNode):
         for source, target, condition in mapping.types:
             if source is not None and source.casefold() == incoming.casefold():
                 return target
-            if condition and bool(evaluate_apim_expression(condition, req, runtime)):
+            if condition and bool(evaluate_policy_value(condition, req, runtime)):
                 return target
         if mapping.any_content_type_value:
             return mapping.any_content_type_value
@@ -3653,7 +3685,7 @@ class ValidateContent(PolicyNode):
         )
 
 
-def _header_value(headers: dict[str, str], name: str) -> str:
+def _header_value(headers: Mapping[str, str], name: str) -> str:
     wanted = name.casefold()
     return next((value for key, value in headers.items() if key.casefold() == wanted), "")
 
@@ -5806,7 +5838,7 @@ def _parse_validate_content(el: Element) -> ValidateContent:
         unspecified_content_type_action=_validation_action(
             _required_attr(el, "unspecified-content-type-action", "validate-content"), default="ignore"
         ),
-        max_size=int(max_size_raw) if max_size_raw else None,
+        max_size=int(max_size_raw),
         size_exceeded_action=_validation_action(
             _required_attr(el, "size-exceeded-action", "validate-content"), default="ignore"
         ),
@@ -6215,7 +6247,7 @@ def _parse_send_request(el: Element) -> SendRequest:
         url=_text_or_empty(el.find("set-url")) if el.find("set-url") is not None else None,
         method=_text_or_empty(el.find("set-method")) if el.find("set-method") is not None else None,
         headers=[_parse_set_header(item) for item in el.findall("set-header")],
-        body=(_parse_set_body(el.find("set-body")).value if el.find("set-body") is not None else None),
+        body=(_parse_set_body(body_el).value if (body_el := el.find("set-body")) is not None else None),
         authentication_certificate_thumbprint=(
             str(auth_cert_el.attrib.get("thumbprint"))
             if auth_cert_el is not None and auth_cert_el.attrib.get("thumbprint")

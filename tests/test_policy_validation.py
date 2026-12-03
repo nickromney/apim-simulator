@@ -924,3 +924,20 @@ def test_validate_content_still_falls_back_to_api_schemas_for_unknown_global_ids
     )
     req = _request(body=b"[1]", headers={"content-type": "application/json"}, variables=_operation_variables())
     assert apply_inbound([doc], req, PolicyRuntime(gateway_config=config)).status_code == 400
+
+
+def test_validate_content_type_map_when_condition_selects_content_type() -> None:
+    """A content-type-map type with a `when` expression maps the content type.
+
+    https://learn.microsoft.com/en-us/azure/api-management/validate-content-policy
+    """
+    doc = _doc(
+        inbound='<validate-content unspecified-content-type-action="prevent" max-size="100" '
+        'size-exceeded-action="prevent">'
+        '<content-type-map><type when="@(true)" to="application/json" /></content-type-map>'
+        '<content type="application/json" validate-as="json" action="prevent" />'
+        "</validate-content>"
+    )
+    blocked = apply_inbound([doc], _request(body=b"{not json", headers={"content-type": "text/plain"}))
+    assert blocked is not None
+    assert blocked.status_code == 400
