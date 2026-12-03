@@ -11,12 +11,13 @@ import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import unquote, urlsplit
 
 import httpx
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric.types import CertificateIssuerPublicKeyTypes
 from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.verification import PolicyBuilder, Store, VerificationError
 from pydantic import BaseModel, ConfigDict, model_validator
@@ -105,7 +106,13 @@ def _validate_revocation(chain: list[x509.Certificate], crl_file: str, now: date
         if part.strip()
     ]
     for leaf, issuer in zip(chain[:-1], chain[1:], strict=True):
-        matching = [crl for crl in crls if crl.issuer == issuer.subject and crl.is_signature_valid(issuer.public_key())]
+        # An issuer that signs a CRL holds a signature key; cryptography's accessor type is wider.
+        matching = [
+            crl
+            for crl in crls
+            if crl.issuer == issuer.subject
+            and crl.is_signature_valid(cast(CertificateIssuerPublicKeyTypes, issuer.public_key()))
+        ]
         valid = [
             crl
             for crl in matching
@@ -297,7 +304,8 @@ class TLSClientPool:
         client = self.clients.pop(key)
         self.slots = {slot: current for slot, current in self.slots.items() if current != key}
         self.retired_clients.add(client)
-        client._transport.retire(lambda: self._schedule_close(client))
+        # Every pooled client is built around a LeasedTLSTransport in client_for.
+        cast(LeasedTLSTransport, client._transport).retire(lambda: self._schedule_close(client))
 
     def _schedule_close(self, client):
         try:

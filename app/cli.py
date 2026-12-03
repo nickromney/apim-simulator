@@ -10,7 +10,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 from urllib.parse import quote
 
 import httpx
@@ -26,7 +26,7 @@ class CliUsageError(Exception):
 
 
 class _ArgumentParser(argparse.ArgumentParser):
-    def error(self, message: str) -> None:
+    def error(self, message: str) -> NoReturn:
         if message.startswith("unrecognized arguments:") and any(
             option.startswith("--")
             and len(option) > 2
@@ -728,7 +728,7 @@ def _response_result(args: argparse.Namespace, response: httpx.Response) -> tupl
 
 async def _run(
     args: argparse.Namespace,
-    transport: httpx.BaseTransport | httpx.AsyncBaseTransport | None,
+    transport: httpx.AsyncBaseTransport | None,
 ) -> int:
     async with httpx.AsyncClient(base_url=args.base_url, timeout=args.timeout, transport=transport) as client:
         if args.command == "inspect":
@@ -766,7 +766,7 @@ async def _run(
 def main(
     argv: list[str] | None = None,
     *,
-    transport: httpx.BaseTransport | httpx.AsyncBaseTransport | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
 ) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import cast
+
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 
@@ -24,12 +27,14 @@ class GatewayError(HTTPException):
     def from_http_exception(cls, exc: HTTPException) -> GatewayError:
         return cls(status_code=exc.status_code, message=str(exc.detail), headers=exc.headers)
 
-    def __init__(self, *, status_code: int, message: str, headers: dict[str, str] | None = None):
+    def __init__(self, *, status_code: int, message: str, headers: Mapping[str, str] | None = None):
         super().__init__(status_code=status_code, detail=message, headers=headers)
 
 
-async def gateway_error_handler(_: Request, exc: GatewayError) -> JSONResponse:
+async def gateway_error_handler(_: Request, exc: Exception) -> JSONResponse:
     """Render the APIM gateway envelope without affecting other routers."""
+    # Registered for GatewayError only; Starlette types handlers as taking Exception.
+    exc = cast(GatewayError, exc)
     return JSONResponse(
         status_code=exc.status_code,
         content={"statusCode": exc.status_code, "message": str(exc.detail)},

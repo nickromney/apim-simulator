@@ -33,11 +33,15 @@ class PortalIdentityConfig(SignedIdentityConfig):
     allow_legacy_user_header: bool = False
 
 
+def _default_administrator_roles() -> list[Role]:
+    return ["contributor", "operator"]
+
+
 class ControlPlaneConfig(SignedIdentityConfig):
     allow_legacy_tenant_keys: bool = True
     require_mfa: bool = False
     require_compliant_device: bool = False
-    administrator_roles: list[Role] = Field(default_factory=lambda: ["contributor", "operator"])
+    administrator_roles: list[Role] = Field(default_factory=_default_administrator_roles)
     workspace_apis: dict[str, list[str]] = Field(default_factory=dict)
 
 

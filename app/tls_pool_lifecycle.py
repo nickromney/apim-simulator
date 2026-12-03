@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import httpx
 
@@ -42,7 +42,7 @@ class LeasedTLSTransport(httpx.AsyncBaseTransport):
         except BaseException:
             self.release()
             raise
-        response.stream = _LeasedStream(response.stream, self)
+        response.stream = _LeasedStream(cast(httpx.AsyncByteStream, response.stream), self)
         return response
 
     def release(self):
