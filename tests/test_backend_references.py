@@ -198,24 +198,3 @@ def test_delete_unreferenced_backend_succeeds() -> None:
     with _client(backends=KNOWN) as client:
         deleted = client.delete("/apim/management/backends/known", headers=HEADERS)
     assert deleted.status_code == 200
-
-
-def test_delete_fragment_still_included_by_a_policy_is_refused() -> None:
-    policy = '<policies><inbound><include-fragment fragment-id="frag" /></inbound></policies>'
-    with _client(
-        api={"policies_xml": policy},
-        policy_fragments={"frag": "<set-header name='a' exists-action='override'><value>1</value></set-header>"},
-    ) as client:
-        refused = client.delete("/apim/management/policy-fragments/frag", headers=HEADERS)
-        still_there = client.get("/apim/management/policy-fragments/frag", headers=HEADERS)
-    assert refused.status_code == 400, refused.text
-    assert still_there.status_code == 200
-
-
-def test_delete_named_value_still_referenced_is_refused() -> None:
-    policy = "<policies><inbound><set-header name='a' exists-action='override'><value>{{nv}}</value></set-header></inbound></policies>"
-    with _client(api={"policies_xml": policy}, named_values={"nv": {"value": "x"}}) as client:
-        refused = client.delete("/apim/management/named-values/nv", headers=HEADERS)
-        still_there = client.get("/apim/management/named-values/nv", headers=HEADERS)
-    assert refused.status_code == 400, refused.text
-    assert still_there.status_code == 200

@@ -151,7 +151,7 @@ def test_documented_fragment_user_region_update_all_callers_and_delete_constrain
         for name in ["first", "second"]:
             assert client.get("/" + name, headers={"Ocp-Apim-Subscription-Key": "demo"}).status_code == 200
         assert [r.headers["x-request-context-data"] for r in calls[-2:]] == ["updated"] * 2
-        assert client.delete("/apim/management/policy-fragments/context", headers=key).status_code == 400
+        assert client.delete("/apim/management/policy-fragments/context", headers=key).status_code == 409
 
 
 def test_named_values_source_samples_and_secret_masking():

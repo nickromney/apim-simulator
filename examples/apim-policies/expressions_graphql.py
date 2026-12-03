@@ -102,8 +102,8 @@ def fragments(client):
     for name in ["guide-fragment-a", "guide-fragment-b"]:
         assert backend_headers(client.get("/" + name + "/echo"))["x-request-context-data"] == "updated"
     deletion = client.delete("/apim/management/policy-fragments/guide-context", headers=KEY)
-    assert deletion.status_code == 400
-    return {"subscribed_user": "management", "shared_update": 2, "referenced_delete": 400}
+    assert deletion.status_code == 409
+    return {"subscribed_user": "management", "shared_update": 2, "referenced_delete": 409}
 
 
 def named_values(client, broker=None):

@@ -48,7 +48,7 @@ def test_display_name_rename_updates_policies_and_live_resolution():
             client.delete(
                 "/apim/management/named-values/identifier", headers={"X-Apim-Tenant-Key": "operator"}
             ).status_code
-            == 400
+            == 409
         )
     assert [request.headers["Named"] for request in calls] == ["one", "two"]
 
