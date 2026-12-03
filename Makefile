@@ -248,7 +248,7 @@ help-dev:
 	@printf $(HELP_FMT) "test-python" "Run the Python test suite"
 	@printf $(HELP_FMT) "test-shell" "Run the shell script test suite with BATS"
 	@printf $(HELP_FMT) "test-terraform-provider" "Run the Terraform provider unit and acceptance tests"
-	@printf $(HELP_FMT) "typecheck" "Type-check app/ with ty (advisory; not part of the local gate)"
+	@printf $(HELP_FMT) "typecheck" "Type-check app/ with ty"
 
 help-verify:
 	@printf "\nVerification and Smoke:\n"
@@ -445,6 +445,7 @@ fmt:
 
 lint:
 	@$(MAKE) --no-print-directory lint-check
+	@$(MAKE) --no-print-directory typecheck
 	@$(MAKE) --no-print-directory lint-yaml
 	@$(MAKE) --no-print-directory lint-markdown
 	@$(MAKE) --no-print-directory lint-bash32
@@ -455,8 +456,7 @@ lint-check:
 	uv run --extra dev ruff format --check .
 	uv run --extra dev ruff check .
 
-# Not part of `make lint` or `make local-ci`: app/ has existing diagnostics.
-# Wire it into the gate once the count reaches zero.
+# Part of `make lint`, so `make local-ci` fails on any ty diagnostic in app/.
 typecheck:
 	uv run --extra dev ty check app
 
