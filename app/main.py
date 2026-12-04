@@ -17,7 +17,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from starlette._utils import get_route_path
 from starlette.routing import BaseRoute, Match
-from starlette.types import Scope
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.config import GatewayConfig, load_config, validate_policy_config
 from app.cors_preflight import answer_preflight
@@ -693,6 +693,30 @@ class _SimulatorCORSMiddleware(CORSMiddleware):
         await super().__call__(scope, receive, send)
 
 
+class _SelfHostedReadOnlyMiddleware:
+    """Refuse configuration writes on a self-hosted gateway, which takes its config from upstream.
+
+    Plain ASGI rather than `@app.middleware("http")`: that wrapper runs the rest
+    of the app in a second task behind a memory stream on every request.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["method"] not in {"GET", "HEAD", "OPTIONS"}:
+            path = Request(scope).url.path
+            if path.startswith("/apim/management/") or path in {"/apim/reload", "/apim/admin/subscriptions"}:
+                response = Response(
+                    content='{"statusCode":405,"message":"Self-hosted gateway configuration is read-only"}',
+                    status_code=405,
+                    media_type="application/json",
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 def _add_cors_middleware(app: FastAPI, gateway_config: GatewayConfig) -> None:
     from app.named_values import NamedValueResolutionMiddleware
 
@@ -786,19 +810,8 @@ def create_app(
     app.add_middleware(SecurityMonitoringMiddleware)
     app.add_middleware(NetworkSecurityMiddleware, config_provider=lambda: app.state.gateway_config)
 
-    @app.middleware("http")
-    async def reject_self_hosted_writes(request: Request, call_next):
-        if self_hosted_settings is not None and request.method not in {"GET", "HEAD", "OPTIONS"}:
-            if request.url.path.startswith("/apim/management/") or request.url.path in {
-                "/apim/reload",
-                "/apim/admin/subscriptions",
-            }:
-                return Response(
-                    content='{"statusCode":405,"message":"Self-hosted gateway configuration is read-only"}',
-                    status_code=405,
-                    media_type="application/json",
-                )
-        return await call_next(request)
+    if self_hosted_settings is not None:
+        app.add_middleware(_SelfHostedReadOnlyMiddleware)
 
     app.include_router(_build_gateway_router(require_management_plane=_require_management_plane))
     app.include_router(build_management_router(require_management_plane=_require_management_plane))
