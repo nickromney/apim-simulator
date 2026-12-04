@@ -157,20 +157,19 @@ That day's runs found these differences, and the simulator now behaves as Azure 
 - `llm-content-safety` refuses a request with
   `{ "statusCode": 403, "message": "Request failed content safety check." }`
   as `application/json`, and runs `on-error` with `LastError.Reason`
-  `ContentSafetyPolicyViolated`. It answers the same 403 when it cannot reach
-  the Content Safety service, so an unreachable backend refuses every call.
+  `ContentSafetyPolicyViolated` and `LastError.Source` `request-forwarder`.
+  For a prompt attack `LastError.Message` is
+  `Content safety violation: attack detected`. It answers the same 403 when it
+  cannot reach the Content Safety service, so an unreachable backend refuses
+  every call, and `LastError.Message` is then the transport error.
 - `JObject.ToString()` is indented with CRLF line ends, and a whole double
   prints without a fraction.
 
 Not compared with Azure, or known to differ, as of 2026-12-04:
 
 - `llm-content-safety` beyond an allowed prompt and a prompt attack: a
-  category or blocklist refusal, and an outbound refusal, whose body is still
-  the simulator's own wording.
-- `LastError.Message` for an `llm-content-safety` refusal. Azure gave
-  `Content safety violation: attack detected` and `LastError.Source`
-  `request-forwarder`; the simulator gives the public message and the policy
-  name.
+  category or blocklist refusal, and an outbound refusal. For those the body,
+  `LastError.Message` and `LastError.Source` are still the simulator's own.
 - `validate-azure-ad-token` beyond a missing token: no signed Entra token was
   sent, so its other refusals and an accepted token are unobserved.
 

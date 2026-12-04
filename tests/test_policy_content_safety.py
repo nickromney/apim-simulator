@@ -114,7 +114,8 @@ def test_refusal_matches_a_live_gateway_and_an_unreachable_service_fails_closed(
 
     on_error = (
         f"<policies><inbound>{policy}</inbound><backend><forward-request /></backend><outbound /><on-error>"
-        '<return-response><set-status code="409" /><set-body>@(context.LastError.Reason)</set-body></return-response>'
+        '<return-response><set-status code="409" /><set-body>@(context.LastError.Source + "|" '
+        '+ context.LastError.Reason + "|" + context.LastError.Message)</set-body></return-response>'
         "</on-error></policies>"
     )
     config = GatewayConfig.model_validate(
@@ -135,7 +136,42 @@ def test_refusal_matches_a_live_gateway_and_an_unreachable_service_fails_closed(
     app = create_app(config=config, http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     with TestClient(app) as client:
         handled = client.post("/chat/c", json=PROMPT)
-    assert (handled.status_code, handled.text) == (409, "ContentSafetyPolicyViolated")
+        unreachable = client.post("/chat/c", json={"prompt": "unreachable"})
+    assert handled.status_code == unreachable.status_code == 409
+    assert handled.text == "request-forwarder|ContentSafetyPolicyViolated|Content safety violation: attack detected"
+    assert unreachable.text == "request-forwarder|ContentSafetyPolicyViolated|no data of the requested type was found"
+
+
+@pytest.mark.contract("POLICY-LLM-CONTENT-SAFETY")
+def test_an_on_error_section_that_does_nothing_leaves_the_refusal_as_it_was() -> None:
+    """The shipped examples' on-error sections hold only <base />."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"userPromptAnalysis": {"attackDetected": True}})
+
+    config = GatewayConfig.model_validate(
+        {
+            "allow_anonymous": True,
+            "backends": {"safety": {"url": "http://safety.test"}},
+            "apis": {
+                "chat": {
+                    "name": "chat",
+                    "path": "chat",
+                    "upstream_base_url": "http://model.test",
+                    "policies_xml": '<policies><inbound><llm-content-safety backend-id="safety" shield-prompt="true" />'
+                    "</inbound><backend><forward-request /></backend><outbound /><on-error><base /></on-error>"
+                    "</policies>",
+                    "operations": {"c": {"name": "c", "method": "POST", "url_template": "/c"}},
+                }
+            },
+        }
+    )
+    app = create_app(config=config, http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    with TestClient(app) as client:
+        refused = client.post("/chat/c", json=PROMPT)
+    assert refused.status_code == 403
+    assert refused.content == b'{ "statusCode": 403, "message": "Request failed content safety check." }'
+    assert refused.headers["content-type"] == "application/json"
 
 
 @pytest.mark.contract("POLICY-LLM-CONTENT-SAFETY")
