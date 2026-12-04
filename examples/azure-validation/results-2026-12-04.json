@@ -1,6 +1,6 @@
 {
-  "cases": 43,
-  "passed": 43,
+  "cases": 46,
+  "passed": 46,
   "failures": [],
   "results": [
     {
@@ -120,6 +120,10 @@
       "passed": true
     },
     {
+      "name": "azure-ad-token-missing",
+      "passed": true
+    },
+    {
       "name": "jobject-tostring",
       "passed": true
     },
@@ -173,6 +177,14 @@
     },
     {
       "name": "core-equals-ignore-case",
+      "passed": true
+    },
+    {
+      "name": "content-safety-allowed",
+      "passed": true
+    },
+    {
+      "name": "content-safety-prompt-attack",
       "passed": true
     }
   ]

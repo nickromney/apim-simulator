@@ -4798,6 +4798,12 @@ class ValidateAzureAdToken(ValidateJwt):
             raise HTTPException(status_code=500, detail="validate-azure-ad-token requires tenant-id")
         return tenant
 
+    def _failure_message(self, req: PolicyRequest, runtime: PolicyRuntime | None, reason: str, detail: str) -> str:
+        # A live gateway names Azure AD and, unlike validate-jwt, ends without a full stop (observed 2026-12-04).
+        if reason == "TokenNotPresent" and self.failed_validation_error_message is None:
+            return "Azure AD JWT not present"
+        return super()._failure_message(req, runtime, reason, detail)
+
     def _openid_config_urls(self, req: PolicyRequest, runtime: PolicyRuntime) -> list[str]:
         return [f"{self._authority(runtime)}/{self._tenant(req, runtime)}/v2.0/.well-known/openid-configuration"]
 

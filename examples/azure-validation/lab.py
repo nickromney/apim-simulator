@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlsplit
 
 import httpx
-from fixtures import fixtures
+from fixtures import CONTENT_SAFETY_CASES, fixtures
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -40,7 +40,20 @@ def prepare() -> None:
         manifest = {"prefix": "sim-parity-" + secrets.token_hex(4), "key": secrets.token_hex(32)}
     manifest.setdefault("secondary_key", secrets.token_hex(32))
     prefix = manifest["prefix"]
-    config, cases = fixtures(prefix)
+    # An empty value clears a backend remembered from an earlier prepare.
+    if "PARITY_CONTENT_SAFETY_BACKEND_ID" in os.environ:
+        manifest["content_safety_backend"] = os.environ["PARITY_CONTENT_SAFETY_BACKEND_ID"].strip()
+    backend = manifest.get("content_safety_backend") or None
+    config, cases = fixtures(
+        prefix,
+        content_safety_backend=backend,
+        content_safety_url=os.environ.get("PARITY_CONTENT_SAFETY_URL", "http://127.0.0.1:8020"),
+        content_safety_key=os.environ.get("PARITY_CONTENT_SAFETY_KEY", "local-foundry-key-alpha"),
+    )
+    excluded = []
+    if backend is None:
+        reason = "Explicitly excluded: PARITY_CONTENT_SAFETY_BACKEND_ID names no Content Safety backend"
+        excluded += [{"name": name, "reason": reason} for name in CONTENT_SAFETY_CASES]
     if "PARITY_SKIP_FRAGMENTS" in os.environ:
         manifest["skip_fragments"] = os.environ["PARITY_SKIP_FRAGMENTS"] == "1"
     if manifest.get("skip_fragments"):
@@ -48,12 +61,10 @@ def prepare() -> None:
         operations = config["apis"][prefix]["operations"]
         blocked = {name for name, op in operations.items() if "include-fragment" in op["policies_xml"]}
         blocked_paths = {f"/{prefix}{operations.pop(name)['url_template']}" for name in blocked}
-        excluded = [case["name"] for case in cases if case["path"] in blocked_paths]
-        cases = [case for case in cases if case["path"] not in blocked_paths]
         reason = "Explicitly excluded: deployment policy blocks fragments"
-        save("excluded.json", [{"name": name, "reason": reason} for name in excluded])
-    else:
-        save("excluded.json", [])
+        excluded += [{"name": case["name"], "reason": reason} for case in cases if case["path"] in blocked_paths]
+        cases = [case for case in cases if case["path"] not in blocked_paths]
+    save("excluded.json", excluded)
     config["subscription"]["subscriptions"] = {
         prefix: {
             "id": prefix,

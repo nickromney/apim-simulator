@@ -105,6 +105,7 @@ def test_refusals_that_count_as_errors_come_from_the_catalogue() -> None:
         "validate-headers",
         "validate-status-code",
         "llm-token-limit",
+        "llm-content-safety",
     }
 
 
