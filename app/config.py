@@ -686,15 +686,20 @@ def _path_segments(path: str) -> tuple[str, ...]:
     return () if normalized == "/" else tuple(normalized.lstrip("/").split("/"))
 
 
-def _template_parts(url_template: str) -> tuple[str, list[tuple[str, str]]]:
+# Both template helpers below are pure functions of template text and return
+# immutable values, so one parse serves every request. Like _path_segments,
+# the caps bound entry count, not bytes.
+@lru_cache(maxsize=1024)
+def _template_parts(url_template: str) -> tuple[str, tuple[tuple[str, str], ...]]:
     value = (url_template or "").strip()
     if not value.startswith("/"):
         value = "/" + value
     parsed = urlsplit(value)
     path = parsed.path or "/"
-    return path, parse_qsl(parsed.query, keep_blank_values=True)
+    return path, tuple(parse_qsl(parsed.query, keep_blank_values=True))
 
 
+@lru_cache(maxsize=1024)
 def _template_parameter(segment: str) -> tuple[str, bool] | None:
     if segment == "*":
         return "*", True
@@ -756,7 +761,7 @@ def _query_items(query: Any) -> list[tuple[str, str]]:
 
 
 def _match_query_parts(
-    template: list[tuple[str, str]], query: Any
+    template: Sequence[tuple[str, str]], query: Any
 ) -> tuple[dict[str, str], tuple[int, ...], frozenset[str]] | None:
     values: dict[str, list[str]] = {}
     for key, value in _query_items(query):
