@@ -1,0 +1,474 @@
+{
+  "observed": "2026-12-04, Developer-tier Azure API Management",
+  "policy": "set-variable name=n value=<stored> (omitted when null), then return-response with body @(Convert.ToString((object)(<lookup>))); on-error answers 599 with LastError.Reason + ': ' + the first line of LastError.Message",
+  "cases": [
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", \"60\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int32` to the type of `System.String`."
+    },
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 60)",
+      "status": 200,
+      "body": "3"
+    },
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", false)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int32` to the type of `System.Boolean`."
+    },
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 60L)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int32` to the type of `System.Int64`."
+    },
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 1.0)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int32` to the type of `System.Double`."
+    },
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault<string>(\"n\", \"60\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int32` to the type of `System.String`."
+    },
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault<string>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int32` to the type of `System.String`."
+    },
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault<int>(\"n\", 60)",
+      "status": 200,
+      "body": "3"
+    },
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault<int>(\"n\")",
+      "status": 200,
+      "body": "3"
+    },
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault<long>(\"n\", 60L)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int32` to the type of `System.Int64`."
+    },
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault<bool>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int32` to the type of `System.Boolean`."
+    },
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault<double>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int32` to the type of `System.Double`."
+    },
+    {
+      "stored": "@(3)",
+      "lookup": "context.Variables.GetValueOrDefault<object>(\"n\")",
+      "status": 200,
+      "body": "3"
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", \"60\")",
+      "status": 200,
+      "body": "3"
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 60)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.String` to the type of `System.Int32`."
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", false)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.String` to the type of `System.Boolean`."
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 60L)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.String` to the type of `System.Int64`."
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 1.0)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.String` to the type of `System.Double`."
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault<string>(\"n\", \"60\")",
+      "status": 200,
+      "body": "3"
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault<string>(\"n\")",
+      "status": 200,
+      "body": "3"
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault<int>(\"n\", 60)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.String` to the type of `System.Int32`."
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault<int>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.String` to the type of `System.Int32`."
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault<long>(\"n\", 60L)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.String` to the type of `System.Int64`."
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault<bool>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.String` to the type of `System.Boolean`."
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault<double>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.String` to the type of `System.Double`."
+    },
+    {
+      "stored": "3",
+      "lookup": "context.Variables.GetValueOrDefault<object>(\"n\")",
+      "status": 200,
+      "body": "3"
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", \"60\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Boolean` to the type of `System.String`."
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 60)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Boolean` to the type of `System.Int32`."
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", false)",
+      "status": 200,
+      "body": "True"
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 60L)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Boolean` to the type of `System.Int64`."
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 1.0)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Boolean` to the type of `System.Double`."
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault<string>(\"n\", \"60\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Boolean` to the type of `System.String`."
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault<string>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Boolean` to the type of `System.String`."
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault<int>(\"n\", 60)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Boolean` to the type of `System.Int32`."
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault<int>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Boolean` to the type of `System.Int32`."
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault<long>(\"n\", 60L)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Boolean` to the type of `System.Int64`."
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault<bool>(\"n\")",
+      "status": 200,
+      "body": "True"
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault<double>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Boolean` to the type of `System.Double`."
+    },
+    {
+      "stored": "@(true)",
+      "lookup": "context.Variables.GetValueOrDefault<object>(\"n\")",
+      "status": 200,
+      "body": "True"
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", \"60\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int64` to the type of `System.String`."
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 60)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int64` to the type of `System.Int32`."
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", false)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int64` to the type of `System.Boolean`."
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 60L)",
+      "status": 200,
+      "body": "3"
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 1.0)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int64` to the type of `System.Double`."
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault<string>(\"n\", \"60\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int64` to the type of `System.String`."
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault<string>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int64` to the type of `System.String`."
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault<int>(\"n\", 60)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int64` to the type of `System.Int32`."
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault<int>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int64` to the type of `System.Int32`."
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault<long>(\"n\", 60L)",
+      "status": 200,
+      "body": "3"
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault<bool>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int64` to the type of `System.Boolean`."
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault<double>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Int64` to the type of `System.Double`."
+    },
+    {
+      "stored": "@(3L)",
+      "lookup": "context.Variables.GetValueOrDefault<object>(\"n\")",
+      "status": 200,
+      "body": "3"
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", \"60\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Double` to the type of `System.String`."
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 60)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Double` to the type of `System.Int32`."
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", false)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Double` to the type of `System.Boolean`."
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 60L)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Double` to the type of `System.Int64`."
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 1.0)",
+      "status": 200,
+      "body": "1.5"
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault<string>(\"n\", \"60\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Double` to the type of `System.String`."
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault<string>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Double` to the type of `System.String`."
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault<int>(\"n\", 60)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Double` to the type of `System.Int32`."
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault<int>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Double` to the type of `System.Int32`."
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault<long>(\"n\", 60L)",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Double` to the type of `System.Int64`."
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault<bool>(\"n\")",
+      "status": 599,
+      "body": "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable `n` of type `System.Double` to the type of `System.Boolean`."
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault<double>(\"n\")",
+      "status": 200,
+      "body": "1.5"
+    },
+    {
+      "stored": "@(1.5)",
+      "lookup": "context.Variables.GetValueOrDefault<object>(\"n\")",
+      "status": 200,
+      "body": "1.5"
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", \"60\")",
+      "status": 200,
+      "body": "60"
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 60)",
+      "status": 200,
+      "body": "60"
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", false)",
+      "status": 200,
+      "body": "False"
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 60L)",
+      "status": 200,
+      "body": "60"
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault(\"n\", 1.0)",
+      "status": 200,
+      "body": "1"
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault<string>(\"n\", \"60\")",
+      "status": 200,
+      "body": "60"
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault<string>(\"n\")",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault<int>(\"n\", 60)",
+      "status": 200,
+      "body": "60"
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault<int>(\"n\")",
+      "status": 200,
+      "body": "0"
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault<long>(\"n\", 60L)",
+      "status": 200,
+      "body": "60"
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault<bool>(\"n\")",
+      "status": 200,
+      "body": "False"
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault<double>(\"n\")",
+      "status": 200,
+      "body": "0"
+    },
+    {
+      "stored": null,
+      "lookup": "context.Variables.GetValueOrDefault<object>(\"n\")",
+      "status": 200,
+      "body": ""
+    }
+  ]
+}

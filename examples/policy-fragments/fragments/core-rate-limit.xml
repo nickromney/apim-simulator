@@ -14,11 +14,11 @@
     x-ratelimit-remaining.
   -->
   <choose>
-    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault(&quot;core-rate-limit-enabled&quot;, &quot;{{core-rate-limit-enabled}}&quot;)))">
+    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-rate-limit-enabled&quot;, &quot;{{core-rate-limit-enabled}}&quot;)))">
       <rate-limit-by-key
-        calls="@(Convert.ToInt32(context.Variables.GetValueOrDefault(&quot;core-rate-limit-calls&quot;, &quot;{{core-rate-limit-default-calls}}&quot;)))"
-        renewal-period="@(Convert.ToInt32(context.Variables.GetValueOrDefault(&quot;core-rate-limit-period&quot;, &quot;{{core-rate-limit-default-period}}&quot;)))"
-        counter-key="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-rate-limit-key&quot;, (context.Subscription?.Id ?? context.Request.IpAddress) + &quot;:&quot; + context.Api.Id)))"
+        calls="@(Convert.ToInt32(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-rate-limit-calls&quot;, &quot;{{core-rate-limit-default-calls}}&quot;)))"
+        renewal-period="@(Convert.ToInt32(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-rate-limit-period&quot;, &quot;{{core-rate-limit-default-period}}&quot;)))"
+        counter-key="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-rate-limit-key&quot;, (context.Subscription?.Id ?? context.Request.IpAddress) + &quot;:&quot; + context.Api.Id)))"
         retry-after-header-name="Retry-After"
         remaining-calls-header-name="x-ratelimit-remaining" />
     </when>

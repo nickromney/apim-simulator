@@ -43,11 +43,11 @@
     texts that no longer map back to the messages.
   -->
   <choose>
-    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault(&quot;core-pii-enabled&quot;, &quot;{{core-pii-enabled}}&quot;)))">
-      <set-variable name="core-pii-action-value" value="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-pii-action&quot;, &quot;{{core-pii-default-action}}&quot;)).ToLower())" />
-      <set-variable name="core-pii-categories-value" value="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-pii-categories&quot;, &quot;{{core-pii-default-categories}}&quot;)))" />
-      <set-variable name="core-pii-scope-value" value="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-pii-scope&quot;, &quot;{{core-pii-default-scope}}&quot;)).ToLower())" />
-      <set-variable name="core-pii-language-value" value="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-pii-language&quot;, &quot;{{core-pii-default-language}}&quot;)))" />
+    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-pii-enabled&quot;, &quot;{{core-pii-enabled}}&quot;)))">
+      <set-variable name="core-pii-action-value" value="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-pii-action&quot;, &quot;{{core-pii-default-action}}&quot;)).ToLower())" />
+      <set-variable name="core-pii-categories-value" value="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-pii-categories&quot;, &quot;{{core-pii-default-categories}}&quot;)))" />
+      <set-variable name="core-pii-scope-value" value="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-pii-scope&quot;, &quot;{{core-pii-default-scope}}&quot;)).ToLower())" />
+      <set-variable name="core-pii-language-value" value="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-pii-language&quot;, &quot;{{core-pii-default-language}}&quot;)))" />
       <set-variable name="core-pii-entity-count" value="@(0)" />
       <choose>
         <when condition="@(!context.Request.Headers.GetValueOrDefault(&quot;Content-Type&quot;, &quot;&quot;).ToLower().Contains(&quot;json&quot;) || context.Request.Body == null)">

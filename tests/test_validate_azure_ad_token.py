@@ -90,7 +90,7 @@ def test_rejects_another_tenants_issuer_with_the_configured_failure() -> None:
     node = _policy(attrs='failed-validation-httpcode="403" failed-validation-error-message="Entra token required"')
     result, _, _ = _run(node, _token(iss="https://login.microsoftonline.com/other/v2.0"))
     assert result.status_code == 403
-    assert result.body == b"Entra token required"
+    assert result.body == b'{ "statusCode": 403, "message": "Entra token required" }'
 
 
 def test_requires_a_bearer_token_in_authorization_by_default() -> None:

@@ -87,7 +87,7 @@ def test_validate_jwt_accepts_expression_attributes_and_resolves_them_per_reques
 
     assert response is not None
     assert response.status_code == 418
-    assert response.body == b"bad"
+    assert response.body == b'{ "statusCode": 418, "message": "bad" }'
 
 
 def test_validate_jwt_requires_one_token_source_and_nonempty_audiences() -> None:
@@ -244,7 +244,7 @@ def test_validate_jwt_records_documented_failure_reasons() -> None:
         asyncio.run(client.aclose())
 
     assert result is not None
-    assert result.body == b"JWT not present."
+    assert result.body == b'{ "statusCode": 401, "message": "JWT not present." }'
     assert request.variables["_policy_error_reason"] == "TokenNotPresent"
 
 

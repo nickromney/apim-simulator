@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+from base64 import b64encode
 from html import escape
 from pathlib import Path
 
@@ -249,6 +250,92 @@ def fixtures(prefix: str, run: str | None = None) -> tuple[dict, list[dict]]:
             ),
         ]
     )
+    # Built-in refusals and expression typing, each first observed on a live gateway on 2026-12-04.
+    # validate-jwt needs a key to compile; no token is ever signed with it. It is
+    # derived from public text so that no key-shaped literal sits in the repository.
+    signing_material = b64encode(f"{prefix} validate-jwt fixture, not a secret".encode()).decode()
+    reason_on_error = "<backend /><outbound /><on-error>" + response("@(context.LastError.Reason)", status=409)
+    rows.extend(
+        [
+            (
+                "ip-filter-forbid",
+                "GET",
+                "/ip-filter-forbid",
+                policy(
+                    '<ip-filter action="forbid"><address-range from="0.0.0.0" to="255.255.255.255" /></ip-filter>'
+                    + response("unreachable")
+                ),
+                {"expected_status": 403},
+                {"statusCode": 403, "message": "Forbidden"},
+            ),
+            (
+                "jwt-missing",
+                "GET",
+                "/jwt-missing",
+                policy(
+                    '<validate-jwt header-name="Authorization"><issuer-signing-keys>'
+                    f"<key>{signing_material}</key></issuer-signing-keys></validate-jwt>" + response("unreachable")
+                ),
+                {"expected_status": 401},
+                {"statusCode": 401, "message": "JWT not present."},
+            ),
+            (
+                "lookup-type-mismatch",
+                "GET",
+                "/lookup-type-mismatch",
+                '<policies><inbound><set-variable name="n" value="@(3)" />'
+                + '<set-variable name="value" value="@(context.Variables.GetValueOrDefault(&quot;n&quot;, &quot;60&quot;))" />'
+                + response("unreachable")
+                + "</inbound>"
+                + reason_on_error
+                + "</on-error></policies>",
+                {"expected_status": 409},
+                "ExpressionValueEvaluationFailure",
+            ),
+            (
+                "lookup-as-object",
+                "GET",
+                "/lookup-as-object",
+                capture(
+                    '@(Convert.ToString(context.Variables.GetValueOrDefault<object>("n", "60")))',
+                    '<set-variable name="n" value="@(3)" />',
+                ),
+                {},
+                "3",
+            ),
+            (
+                "lookup-default-of-type",
+                "GET",
+                "/lookup-default-of-type",
+                capture(
+                    '@(context.Variables.GetValueOrDefault<int>("n").ToString() + "|" '
+                    '+ context.Variables.GetValueOrDefault<bool>("n").ToString() + "|" '
+                    '+ context.Variables.GetValueOrDefault("n", 60L).ToString())'
+                ),
+                {},
+                "0|False|60",
+            ),
+            (
+                "number-format",
+                "GET",
+                "/number-format",
+                capture(
+                    '@((1.5 * 2).ToString() + "|" + (10 / 4).ToString() + "|" + (10 / 4.0).ToString() + "|" '
+                    '+ (7 % 3).ToString() + "|" + true.ToString() + "|" + (1L + 2).ToString())'
+                ),
+                {},
+                "3|2|2.5|1|True|3",
+            ),
+            (
+                "jobject-tostring",
+                "GET",
+                "/jobject-tostring",
+                capture('@(new JObject(new JProperty("a", 1), new JProperty("b", "x")).ToString())'),
+                {},
+                '{\r\n  "a": 1,\r\n  "b": "x"\r\n}',
+            ),
+        ]
+    )
     operations = {}
     cases = []
     for name, method, path, xml, arguments, expected in rows:
@@ -272,6 +359,8 @@ def fixtures(prefix: str, run: str | None = None) -> tuple[dict, list[dict]]:
             prefix: {
                 "name": "APIM simulator parity fixtures",
                 "path": prefix,
+                # As deployed to Azure: without it the local gateway serves a call that has no key.
+                "subscription_required": True,
                 "upstream_base_url": "https://example.invalid",
                 "operations": operations,
             }
@@ -381,7 +470,14 @@ def _add_core_fragment_cases(prefix: str, run: str, config: dict, cases: list[di
             expected_headers={remaining: left},
         )
     # The 429 message names the seconds until renewal, which depends on timing.
-    case("core-rate-limit-exceeded", "core-rate-limit", expected_status=429, compare_body=False)
+    case(
+        "core-rate-limit-exceeded",
+        "core-rate-limit",
+        expected_status=429,
+        compare_body=False,
+        # The refusal carries Retry-After only; allowed calls carry the count.
+        expected_headers={remaining: ""},
+    )
     case(
         "core-rate-limit-off",
         "core-rate-limit-off",

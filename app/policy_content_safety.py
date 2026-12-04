@@ -19,6 +19,7 @@ from xml.etree.ElementTree import Element
 import httpx
 from fastapi import HTTPException
 
+from app.gateway_errors import gateway_error_body
 from app.policy import (
     PolicyNode,
     PolicyRequest,
@@ -72,7 +73,7 @@ class LlmContentSafety(PolicyNode):
         )
         if reason is None:
             return None
-        body = json.dumps({"statusCode": 403, "message": BLOCKED_MESSAGES[section]}).encode("utf-8")
+        body = gateway_error_body(403, BLOCKED_MESSAGES[section])
         return ResponseSpec(
             status_code=403,
             headers={"content-type": "application/json"},

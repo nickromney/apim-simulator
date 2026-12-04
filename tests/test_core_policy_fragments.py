@@ -878,7 +878,7 @@ def _mask(text: str) -> str:
 
 def _count_headers() -> str:
     def header(name: str, variable: str) -> str:
-        value = f'@(Convert.ToString(context.Variables.GetValueOrDefault("{variable}", "none")))'
+        value = f'@(Convert.ToString(context.Variables.GetValueOrDefault<object>("{variable}", "none")))'
         return f'<set-header name="{name}" exists-action="override"><value>{value}</value></set-header>'
 
     return header("x-pii-count", "core-pii-entity-count") + header(

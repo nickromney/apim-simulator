@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from typing import cast
 
 from fastapi import HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import Response
 
 from app.config import GatewayConfig, RouteConfig
 
@@ -31,15 +32,25 @@ class GatewayError(HTTPException):
         super().__init__(status_code=status_code, detail=message, headers=headers)
 
 
-async def gateway_error_handler(_: Request, exc: Exception) -> JSONResponse:
+def gateway_error_body(status_code: int, message: str, **extra: str) -> bytes:
+    """Serialize APIM's error envelope byte for byte.
+
+    A live gateway pads the braces: ``{ "statusCode": 404, "message": "..." }``
+    (observed on a Developer-tier service, 2026-12-04).
+    """
+    fields = {"statusCode": status_code, "message": message, **extra}
+    members = ", ".join(f"{json.dumps(name)}: {json.dumps(value)}" for name, value in fields.items())
+    return f"{{ {members} }}".encode()
+
+
+async def gateway_error_handler(request: Request, exc: Exception) -> Response:
     """Render the APIM gateway envelope without affecting other routers."""
     # Registered for GatewayError only; Starlette types handlers as taking Exception.
     exc = cast(GatewayError, exc)
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={"statusCode": exc.status_code, "message": str(exc.detail)},
-        headers=exc.headers,
-    )
+    # A live gateway answers HEAD with Content-Length: 0, not the length of the
+    # body it would have sent for GET.
+    body = b"" if request.method == "HEAD" else gateway_error_body(exc.status_code, str(exc.detail))
+    return Response(content=body, status_code=exc.status_code, headers=exc.headers, media_type="application/json")
 
 
 def subscription_key_headers(request: Request, config: GatewayConfig, route: RouteConfig | None) -> dict[str, str]:
@@ -50,10 +61,23 @@ def subscription_key_headers(request: Request, config: GatewayConfig, route: Rou
         else config.subscription.header_names
     )
     header_name = header_names[0] if header_names else DEFAULT_SUBSCRIPTION_HEADER_NAME
-    path = route.path_prefix.rstrip("/") if route and route.path_prefix else request.url.path
+    name, kind = header_name, "header"
+    if not any(candidate in request.headers for candidate in header_names or [header_name]):
+        # A key that came in the query string is challenged as a query key.
+        query_names = (
+            route.subscription_query_param_names
+            if route and route.subscription_query_param_names
+            else config.subscription.query_param_names
+        )
+        sent = next((candidate for candidate in query_names if request.query_params.get(candidate)), None)
+        if sent:
+            name, kind = sent, "query"
+    # The realm names the API, not the operation that was called.
+    prefix = (route.api_path_prefix or route.path_prefix) if route else None
+    path = prefix.rstrip("/") if prefix else request.url.path
     realm_path = path or "/"
     realm = f"{request.url.scheme}://{request.url.netloc}{realm_path}"
-    return {"WWW-Authenticate": f'AzureApiManagementKey realm="{realm}",name="{header_name}",type="header"'}
+    return {"WWW-Authenticate": f'AzureApiManagementKey realm="{realm}",name="{name}",type="{kind}"'}
 
 
 def subscription_key_error(

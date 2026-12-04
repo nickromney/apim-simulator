@@ -33,7 +33,7 @@ from app.backend_pool import (
 from app.config import MANAGED_GATEWAY_ID, BackendConfig, GatewayConfig, RouteConfig, SubscriptionScope
 from app.diagnostic_logging import capture_stage
 from app.effective_policy import stacked_policy_scopes
-from app.gateway_errors import subscription_key_error
+from app.gateway_errors import gateway_error_body, subscription_key_error
 from app.named_values import mask_secret_data
 from app.policy import (
     MultiValueMap,
@@ -1069,13 +1069,7 @@ async def _fail_upstream_unavailable(
         # BackendConnectionFailure reason, but not the default JSON body. This
         # shape is the observed APIM gateway response documented in the linked
         # Microsoft Q&A answer.
-        body = json.dumps(
-            {
-                "statusCode": 500,
-                "message": "Internal server error",
-                "activityId": str(uuid.uuid4()),
-            }
-        ).encode()
+        body = gateway_error_body(500, "Internal server error", activityId=str(uuid.uuid4()))
         return _policy_response(
             body=body,
             status_code=500,
@@ -1914,8 +1908,8 @@ def _store_and_respond(
 
 def _apim_500_response() -> ResponseSpec:
     """APIM's generic 500 for an unexpected failure (shape documented in _fail_upstream_unavailable)."""
-    body = json.dumps({"statusCode": 500, "message": "Internal server error", "activityId": str(uuid.uuid4())})
-    return ResponseSpec(status_code=500, headers={"content-type": "application/json"}, body=body.encode())
+    body = gateway_error_body(500, "Internal server error", activityId=str(uuid.uuid4()))
+    return ResponseSpec(status_code=500, headers={"content-type": "application/json"}, body=body)
 
 
 async def _run_on_error(

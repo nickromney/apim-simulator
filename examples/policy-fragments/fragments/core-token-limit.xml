@@ -22,11 +22,11 @@
     API, each writes the same two headers.
   -->
   <choose>
-    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault(&quot;core-token-limit-enabled&quot;, &quot;{{core-token-limit-enabled}}&quot;)))">
+    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-token-limit-enabled&quot;, &quot;{{core-token-limit-enabled}}&quot;)))">
       <llm-token-limit
-        counter-key="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-token-limit-key&quot;, (context.Subscription?.Id ?? context.Request.IpAddress) + &quot;:&quot; + context.Api.Id)) + &quot;:&quot; + Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-token-limit-period&quot;, &quot;{{core-token-limit-default-period}}&quot;)).ToLower())"
-        token-quota="@(Convert.ToInt32(context.Variables.GetValueOrDefault(&quot;core-token-limit-quota&quot;, &quot;{{core-token-limit-default-quota}}&quot;)))"
-        token-quota-period="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-token-limit-period&quot;, &quot;{{core-token-limit-default-period}}&quot;)))"
+        counter-key="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-token-limit-key&quot;, (context.Subscription?.Id ?? context.Request.IpAddress) + &quot;:&quot; + context.Api.Id)) + &quot;:&quot; + Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-token-limit-period&quot;, &quot;{{core-token-limit-default-period}}&quot;)).ToLower())"
+        token-quota="@(Convert.ToInt64(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-token-limit-quota&quot;, &quot;{{core-token-limit-default-quota}}&quot;)))"
+        token-quota-period="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-token-limit-period&quot;, &quot;{{core-token-limit-default-period}}&quot;)))"
         estimate-prompt-tokens="{{core-token-limit-estimate-prompt-tokens}}"
         remaining-quota-tokens-header-name="x-token-quota-remaining"
         tokens-consumed-header-name="x-tokens-consumed" />

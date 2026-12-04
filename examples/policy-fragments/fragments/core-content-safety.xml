@@ -18,15 +18,15 @@
     a threshold is blocked with 403. shield-prompt only applies to prompts.
   -->
   <choose>
-    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault(&quot;core-content-safety-enabled&quot;, &quot;{{core-content-safety-enabled}}&quot;)))">
+    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-content-safety-enabled&quot;, &quot;{{core-content-safety-enabled}}&quot;)))">
       <llm-content-safety
-        backend-id="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-content-safety-backend&quot;, &quot;{{core-content-safety-backend-id}}&quot;)))"
-        shield-prompt="@(Convert.ToBoolean(context.Variables.GetValueOrDefault(&quot;core-content-safety-shield-prompt&quot;, &quot;{{core-content-safety-shield-prompt}}&quot;)))">
+        backend-id="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-content-safety-backend&quot;, &quot;{{core-content-safety-backend-id}}&quot;)))"
+        shield-prompt="@(Convert.ToBoolean(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-content-safety-shield-prompt&quot;, &quot;{{core-content-safety-shield-prompt}}&quot;)))">
         <categories output-type="FourSeverityLevels">
-          <category name="Hate" threshold="@(Convert.ToInt32(context.Variables.GetValueOrDefault(&quot;core-content-safety-hate-threshold&quot;, context.Variables.GetValueOrDefault(&quot;core-content-safety-threshold&quot;, &quot;{{core-content-safety-default-threshold}}&quot;))))" />
-          <category name="SelfHarm" threshold="@(Convert.ToInt32(context.Variables.GetValueOrDefault(&quot;core-content-safety-selfharm-threshold&quot;, context.Variables.GetValueOrDefault(&quot;core-content-safety-threshold&quot;, &quot;{{core-content-safety-default-threshold}}&quot;))))" />
-          <category name="Sexual" threshold="@(Convert.ToInt32(context.Variables.GetValueOrDefault(&quot;core-content-safety-sexual-threshold&quot;, context.Variables.GetValueOrDefault(&quot;core-content-safety-threshold&quot;, &quot;{{core-content-safety-default-threshold}}&quot;))))" />
-          <category name="Violence" threshold="@(Convert.ToInt32(context.Variables.GetValueOrDefault(&quot;core-content-safety-violence-threshold&quot;, context.Variables.GetValueOrDefault(&quot;core-content-safety-threshold&quot;, &quot;{{core-content-safety-default-threshold}}&quot;))))" />
+          <category name="Hate" threshold="@(Convert.ToInt32(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-content-safety-hate-threshold&quot;, context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-content-safety-threshold&quot;, &quot;{{core-content-safety-default-threshold}}&quot;))))" />
+          <category name="SelfHarm" threshold="@(Convert.ToInt32(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-content-safety-selfharm-threshold&quot;, context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-content-safety-threshold&quot;, &quot;{{core-content-safety-default-threshold}}&quot;))))" />
+          <category name="Sexual" threshold="@(Convert.ToInt32(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-content-safety-sexual-threshold&quot;, context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-content-safety-threshold&quot;, &quot;{{core-content-safety-default-threshold}}&quot;))))" />
+          <category name="Violence" threshold="@(Convert.ToInt32(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-content-safety-violence-threshold&quot;, context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-content-safety-threshold&quot;, &quot;{{core-content-safety-default-threshold}}&quot;))))" />
         </categories>
       </llm-content-safety>
     </when>

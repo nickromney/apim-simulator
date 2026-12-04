@@ -9,6 +9,7 @@ import os
 import secrets
 import subprocess
 import sys
+import time
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlsplit
 
@@ -103,6 +104,19 @@ def arm(client: httpx.Client, base: str, method: str, path: str, payload: dict |
         # Save compiler errors locally; avoid printing deployment IDs or secrets.
         save("arm-error.json", {"path": path, "status": result.status_code, "detail": result.text})
         raise RuntimeError(f"ARM {method} failed with {result.status_code}; see .runtime/arm-error.json")
+    # Fragments compile asynchronously: the PUT answers 201 and the compiler
+    # error, if any, only appears on the operation it points at.
+    operation = result.headers.get("azure-asyncoperation") if method == "PUT" else None
+    for _ in range(60 if operation else 0):
+        status = client.get(operation)
+        is_json = "application/json" in status.headers.get("content-type", "")
+        state = "InProgress" if status.status_code == 202 else status.json().get("status") if is_json else None
+        if state == "Failed":
+            save("arm-error.json", {"path": path, "status": status.status_code, "detail": status.text})
+            raise RuntimeError(f"ARM {method} failed asynchronously; see .runtime/arm-error.json")
+        if state != "InProgress":
+            break
+        time.sleep(2)
     return result.json() if result.content and "application/json" in result.headers.get("content-type", "") else {}
 
 

@@ -144,7 +144,7 @@ _NON_NULL_CONTEXT_MEMBER = r"\bcontext\.(Request|Response|Deployment|Api|Operati
 
 def _translate_code_fragment(fragment: str) -> str:
     translated = re.sub(
-        r"\((?:string|bool|int|long|double|decimal|float|IResponse|Jwt|JObject|JToken|JArray|JProperty|JValue"
+        r"\((?:string|object|bool|int|long|double|decimal|float|IResponse|Jwt|JObject|JToken|JArray|JProperty|JValue"
         r"|List<[\w.]+>)\)",
         "",
         fragment,
@@ -168,6 +168,12 @@ def _translate_code_fragment(fragment: str) -> str:
     translated = re.sub(r"\b(?:System\.)?[Ss]tring\.Equals\(", "_csharp_equals(", translated)
     translated = re.sub(r"\bnew\s+(?=JObject\b|JProperty\b|JArray\b)", "", translated)
     translated = re.sub(r"(?<![\w.)])(-?\d+)\.ToString\(\)", r"str(\1)", translated)
+    # The written type decides whether a stored value of another type is refused.
+    translated = re.sub(
+        r"\bcontext\.Variables\.GetValueOrDefault<(?:System\.)?([A-Za-z]\w*)>\(\s*",
+        r'context.variables_get_as("\1", ',
+        translated,
+    )
     translated = re.sub(
         r"\b(GetValueOrDefault|As)<([A-Za-z][\w.]*)>",
         _replace_generic_call,
@@ -182,6 +188,9 @@ def _translate_code_fragment(fragment: str) -> str:
     translated = re.sub(r"\bout\s+([A-Za-z_]\w*)", r'"\1"', translated)
     translated = re.sub(r"\b(?:System\.)?(?:Int64|long)\.TryParse\(", "_try_parse_int64(", translated)
     translated = re.sub(r"\b(?:System\.)?(?:Int32|int)\.TryParse\(", "_try_parse_int32(", translated)
+    translated = re.sub(r"\b(?:System\.)?(?:Int64|long)\.Parse\(", "_parse_long(", translated)
+    # 100L is a long; an int and a long are different types to a typed lookup.
+    translated = re.sub(r"(?<![\w.])(\d+)[lL]\b", r"_long(\1)", translated)
     translated = translated.replace("int.Parse(", "_parse_int(")
     translated = translated.replace("System.Net.WebUtility.", "WebUtility.")
     translated = translated.replace("System.Text.RegularExpressions.", "")

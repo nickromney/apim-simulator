@@ -156,7 +156,8 @@ def test_ip_filter_forbid_range_and_address() -> None:
     assert blocked is not None
     assert blocked.status_code == 403
     assert blocked.headers["content-type"] == "application/json"
-    assert json.loads(blocked.body) == {"statusCode": 403, "message": "Caller IP address is blocked. Access denied."}
+    # The caller is told only "Forbidden"; the reason is in LastError.
+    assert json.loads(blocked.body) == {"statusCode": 403, "message": "Forbidden"}
     assert _ip("forbid", body, "10.0.0.1") is not None
 
 
@@ -167,10 +168,7 @@ def test_ip_filter_allow_miss_message_names_caller() -> None:
     """
     denied = _ip("allow", "<address>10.0.0.1</address>", "10.0.0.2")
     assert denied is not None and denied.status_code == 403
-    assert json.loads(denied.body) == {
-        "statusCode": 403,
-        "message": "Caller IP address 10.0.0.2 is not allowed. Access denied.",
-    }
+    assert json.loads(denied.body) == {"statusCode": 403, "message": "Forbidden"}
 
 
 @pytest.mark.parametrize("ip", [None, "", "not-an-ip"])
