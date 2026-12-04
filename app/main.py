@@ -16,8 +16,9 @@ import httpx
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from starlette._utils import get_route_path
+from starlette.datastructures import MutableHeaders
 from starlette.routing import BaseRoute, Match
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.config import GatewayConfig, load_config, validate_policy_config
 from app.cors_preflight import answer_preflight
@@ -523,50 +524,77 @@ def _skip_routers_that_cannot_match(app: FastAPI) -> None:
             setattr(route, "matches", _guarded_matches(route.matches, segments))  # noqa: B010 - shadows a method on one instance
 
 
-def _add_observability_middleware(app: FastAPI, telemetry: ObservabilityRuntime) -> None:
-    """Record a metric and one access log line for every request, success or not."""
+class _ObservabilityMiddleware:
+    """Record a metric and one access log line for every request, success or not.
 
-    @app.middleware("http")
-    async def observe_requests(request: Request, call_next):
+    Plain ASGI rather than `@app.middleware("http")`: that wrapper runs the rest
+    of the app in a second task behind a memory stream on every request. The
+    observation is taken when the response starts, as it was there: the
+    duration covers the handler, not the time to stream the body.
+    """
+
+    def __init__(self, app: ASGIApp, *, telemetry: ObservabilityRuntime) -> None:
+        self.app = app
+        self.telemetry = telemetry
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        request = Request(scope, receive)
         correlation_id = request.headers.get("x-correlation-id") or f"corr-{uuid.uuid4()}"
         _install_request_state(request, correlation_id)
         token = set_correlation_id(correlation_id)
         start = time.perf_counter()
+        started = False
+
+        async def observed_send(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start" and not started:
+                started = True
+                self._observe_response(request, message, correlation_id, start)
+            await send(message)
 
         try:
-            response = await call_next(request)
+            await self.app(scope, receive, observed_send)
+            if not started:
+                raise RuntimeError("No response returned.")
         except Exception:
-            duration_seconds = time.perf_counter() - start
-            _record_request_observation(request, status_code=500, duration_seconds=duration_seconds)
-            request.app.state.monitoring_store.record(request, status_code=500, duration_seconds=duration_seconds)
-            telemetry.logger.exception(
-                "request failed",
-                extra=_access_log_fields(request, status_code=500, duration_seconds=duration_seconds),
-            )
+            if not started:
+                duration_seconds = time.perf_counter() - start
+                _record_request_observation(request, status_code=500, duration_seconds=duration_seconds)
+                request.app.state.monitoring_store.record(request, status_code=500, duration_seconds=duration_seconds)
+                self.telemetry.logger.exception(
+                    "request failed",
+                    extra=_access_log_fields(request, status_code=500, duration_seconds=duration_seconds),
+                )
             raise
-        else:
-            debug_header = getattr(request.state, "debug_response_header", None)
-            if debug_header is not None:
-                response.headers[debug_header[0]] = debug_header[1]
-            if getattr(request.state, "debug_authorized", False) and "x-apim-trace-id" in response.headers:
-                response.headers["Apim-Trace-Id"] = response.headers["x-apim-trace-id"]
-            if request.app.state.gateway_config.emit_simulator_response_headers:
-                response.headers.setdefault("x-correlation-id", correlation_id)
-            duration_seconds = time.perf_counter() - start
-            _record_request_observation(request, status_code=response.status_code, duration_seconds=duration_seconds)
-            request.app.state.monitoring_store.record(
-                request,
-                status_code=response.status_code,
-                duration_seconds=duration_seconds,
-                response_headers=response.headers,
-            )
-            telemetry.logger.info(
-                "request completed",
-                extra=_access_log_fields(request, status_code=response.status_code, duration_seconds=duration_seconds),
-            )
-            return response
         finally:
             reset_correlation_id(token)
+
+    def _observe_response(self, request: Request, message: Message, correlation_id: str, start: float) -> None:
+        headers = MutableHeaders(scope=message)
+        status_code: int = message["status"]
+        debug_header = getattr(request.state, "debug_response_header", None)
+        if debug_header is not None:
+            headers[debug_header[0]] = debug_header[1]
+        if getattr(request.state, "debug_authorized", False) and "x-apim-trace-id" in headers:
+            headers["Apim-Trace-Id"] = headers["x-apim-trace-id"]
+        if request.app.state.gateway_config.emit_simulator_response_headers:
+            headers.setdefault("x-correlation-id", correlation_id)
+        duration_seconds = time.perf_counter() - start
+        _record_request_observation(request, status_code=status_code, duration_seconds=duration_seconds)
+        request.app.state.monitoring_store.record(
+            request,
+            status_code=status_code,
+            duration_seconds=duration_seconds,
+            response_headers=headers,
+        )
+        self.telemetry.logger.info(
+            "request completed",
+            extra=_access_log_fields(request, status_code=status_code, duration_seconds=duration_seconds),
+        )
 
 
 def _initialize_http_clients(app, http_client):
@@ -801,7 +829,7 @@ def create_app(
     app.state.gateway_metrics = _get_gateway_metrics(telemetry)
 
     _add_cors_middleware(app, gateway_config)
-    _add_observability_middleware(app, telemetry)
+    app.add_middleware(_ObservabilityMiddleware, telemetry=telemetry)
     from app.network_security import NetworkSecurityMiddleware
     from app.security_ingress import SecurityIngressMiddleware
     from app.security_monitoring import SecurityMonitoringMiddleware
