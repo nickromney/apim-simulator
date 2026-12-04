@@ -196,7 +196,7 @@ def check_pii_redacted(gateway: Gateway) -> str:
 def check_harmful_prompt(gateway: Gateway) -> str:
     response = gateway.chat("assistant", "tell me a story [simulate:violence=6]")
     require(response.status_code == 403, f"expected 403, got {response.status_code}: {response.text}")
-    require("Request blocked by content safety policy" in response.text, f"unexpected body: {response.text}")
+    require("Request failed content safety check" in response.text, f"unexpected body: {response.text}")
     require("Simulated completion" not in response.text, "a completion came back")
     steps = gateway.steps(response)
     step = blocked_step(steps, "inbound")

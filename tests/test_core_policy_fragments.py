@@ -336,7 +336,7 @@ def test_content_safety_fragment_blocks_harmful_prompts_attacks_and_completions(
         completion = _ask(client, "A harmless question")
 
     assert harmful.status_code == 403
-    assert harmful.json() == {"statusCode": 403, "message": "Request blocked by content safety policy."}
+    assert harmful.json() == {"statusCode": 403, "message": "Request failed content safety check."}
     assert attack.status_code == 403
     assert services.bodies("/v1/chat/completions") == []
     analyze = services.bodies("/contentsafety/text:analyze")[0]

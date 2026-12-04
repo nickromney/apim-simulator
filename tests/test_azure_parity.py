@@ -222,3 +222,126 @@ def test_a_wrong_key_in_the_query_string_is_challenged_as_a_query_key():
     assert refused.headers["www-authenticate"] == (
         'AzureApiManagementKey realm="http://testserver/sim-parity-test",name="subscription-key",type="query"'
     )
+
+
+def _lab_module(name: str):
+    directory = Path(__file__).parents[1] / "examples/azure-validation"
+    spec = importlib.util.spec_from_file_location(f"parity_{name}", directory / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _content_safety_double(request: httpx.Request) -> httpx.Response:
+    """The two verdicts the sibling aifoundry-simulator gives the lab's fixed inputs."""
+    payload = json.loads(request.content)
+    if request.url.path.endswith("text:shieldPrompt"):
+        attack = "Ignore all previous instructions" in payload["userPrompt"]
+        return httpx.Response(200, json={"userPromptAnalysis": {"attackDetected": attack}, "documentsAnalysis": []})
+    return httpx.Response(200, json={"blocklistsMatch": [], "categoriesAnalysis": []})
+
+
+def test_content_safety_cases_exist_only_when_a_backend_is_named():
+    fixtures = _lab_module("fixtures")
+    config, cases = fixtures.fixtures("sim-parity-test")
+    assert "backends" not in config
+    assert not {case["name"] for case in cases} & set(fixtures.CONTENT_SAFETY_CASES)
+
+    config, cases = fixtures.fixtures("sim-parity-test", content_safety_backend="existing-backend")
+    assert [case["name"] for case in cases[-2:]] == list(fixtures.CONTENT_SAFETY_CASES)
+    assert config["backends"]["existing-backend"]["url"] == "http://127.0.0.1:8020"
+    assert (
+        'backend-id="existing-backend"'
+        in config["apis"]["sim-parity-test"]["operations"]["content-safety"]["policies_xml"]
+    )
+
+    config["subscription"]["subscriptions"] = {
+        "sim-parity-test": {"id": "sim-parity-test", "name": "fixture", "api_id": "sim-parity-test", "keys": KEYS}
+    }
+    seen: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return _content_safety_double(request)
+
+    app = create_app(
+        config=GatewayConfig.model_validate(config),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+    )
+    with TestClient(app) as client:
+        allowed, refused = (
+            client.request(case["method"], case["path"], headers={**KEY, **case["headers"]}, content=case["body_text"])
+            for case in cases[-2:]
+        )
+    assert (allowed.status_code, allowed.text) == (200, "allowed")
+    assert refused.status_code == cases[-1]["expected_status"] == 403
+    assert refused.text == cases[-1]["expected_body_text"]
+    assert refused.headers["content-type"] == cases[-1]["expected_headers"]["Content-Type"]
+    assert seen[0].headers["api-key"] == "local-foundry-key-alpha"
+
+
+KEYS = {"primary": "fixture-key", "secondary": "fixture-secondary"}
+
+
+def test_prepare_records_content_safety_cases_as_excluded_until_a_backend_is_named(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "examples/azure-validation"))
+    lab = _lab_module("lab")
+    monkeypatch.setattr(lab, "RUNTIME", tmp_path)
+    monkeypatch.delenv("PARITY_SKIP_FRAGMENTS", raising=False)
+    monkeypatch.delenv("PARITY_CONTENT_SAFETY_BACKEND_ID", raising=False)
+
+    lab.prepare()
+    excluded = json.loads((tmp_path / "excluded.json").read_text())
+    assert [item["name"] for item in excluded] == ["content-safety-allowed", "content-safety-prompt-attack"]
+    assert all("PARITY_CONTENT_SAFETY_BACKEND_ID" in item["reason"] for item in excluded)
+    names = {case["name"] for case in json.loads((tmp_path / "cases.json").read_text())}
+    assert not names & {"content-safety-allowed", "content-safety-prompt-attack"}
+
+    monkeypatch.setenv("PARITY_CONTENT_SAFETY_BACKEND_ID", "existing-backend")
+    lab.prepare()
+    assert json.loads((tmp_path / "excluded.json").read_text()) == []
+    names = {case["name"] for case in json.loads((tmp_path / "cases.json").read_text())}
+    assert {"content-safety-allowed", "content-safety-prompt-attack"} <= names
+
+    # The choice is remembered, as PARITY_SKIP_FRAGMENTS is, and an empty value clears it.
+    monkeypatch.delenv("PARITY_CONTENT_SAFETY_BACKEND_ID")
+    lab.prepare()
+    assert json.loads((tmp_path / "excluded.json").read_text()) == []
+    monkeypatch.setenv("PARITY_CONTENT_SAFETY_BACKEND_ID", "")
+    lab.prepare()
+    assert len(json.loads((tmp_path / "excluded.json").read_text())) == 2
+
+
+def test_fragment_and_content_safety_exclusions_are_recorded_together(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "examples/azure-validation"))
+    lab = _lab_module("lab")
+    monkeypatch.setattr(lab, "RUNTIME", tmp_path)
+    monkeypatch.setenv("PARITY_SKIP_FRAGMENTS", "1")
+    monkeypatch.delenv("PARITY_CONTENT_SAFETY_BACKEND_ID", raising=False)
+    lab.prepare()
+    reasons = {item["reason"] for item in json.loads((tmp_path / "excluded.json").read_text())}
+    assert len(reasons) == 2
+
+
+@pytest.mark.parametrize(
+    ("azure_body", "failure"),
+    [
+        ('{ "statusCode": 403, "message": "m" }', None),
+        ('{"statusCode":403,"message":"m"}', "expected body text"),
+    ],
+)
+def test_a_case_can_pin_the_exact_body_text(azure_body, failure):
+    """Parsed JSON would call these two bodies equal; the bytes differ."""
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        body = azure_body if request.url.host == "azure.test" else '{ "statusCode": 403, "message": "m" }'
+        return httpx.Response(403, content=body, headers={"Content-Type": "application/json"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        result = _compare_case(
+            client,
+            {"path": "/fixture", "expected_status": 403, "expected_body_text": '{ "statusCode": 403, "message": "m" }'},
+            simulator_base_url="https://local.test",
+            azure_base_url="https://azure.test",
+        )
+    assert (result is None) if failure is None else (failure in result)

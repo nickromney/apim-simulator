@@ -91,7 +91,13 @@ CATALOGUE: tuple[PolicyElement, ...] = (
         "llm-token-limit", sections=("inbound",), aliases=("azure-openai-token-limit",), refusal_is_error=True
     ),
     PolicyElement("llm-emit-token-metric", sections=("inbound",), aliases=("azure-openai-emit-token-metric",)),
-    PolicyElement("llm-content-safety", sections=("inbound", "outbound"), backend_attribute="backend-id"),
+    # Not in the docs' error table; a live gateway ran on-error with Reason ContentSafetyPolicyViolated (2026-12-04).
+    PolicyElement(
+        "llm-content-safety",
+        sections=("inbound", "outbound"),
+        refusal_is_error=True,
+        backend_attribute="backend-id",
+    ),
     PolicyElement(
         "llm-semantic-cache-lookup",
         sections=("inbound",),

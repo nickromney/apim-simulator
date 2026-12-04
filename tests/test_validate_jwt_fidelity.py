@@ -248,6 +248,39 @@ def test_validate_jwt_records_documented_failure_reasons() -> None:
     assert request.variables["_policy_error_reason"] == "TokenNotPresent"
 
 
+def test_validate_azure_ad_token_names_azure_ad_when_the_token_is_missing() -> None:
+    """A live Developer-tier gateway answered with this body on 2026-12-04; validate-jwt's ends with a full stop."""
+    tenant = "00000000-0000-0000-0000-000000000000"
+    document = parse_policies_xml(
+        f"""
+        <policies><inbound><validate-azure-ad-token tenant-id="{tenant}">
+          <client-application-ids><application-id>{tenant}</application-id></client-application-ids>
+        </validate-azure-ad-token></inbound></policies>
+        """
+    )
+    client = _static_client()
+    try:
+        request = _request()
+        result = _run(document.inbound[0], request, _runtime(client))
+        custom = parse_policies_xml(
+            f"""
+            <policies><inbound>
+              <validate-azure-ad-token tenant-id="{tenant}" failed-validation-error-message="No token" />
+            </inbound></policies>
+            """
+        )
+        overridden = _run(custom.inbound[0], _request(), _runtime(client))
+    finally:
+        asyncio.run(client.aclose())
+
+    assert result is not None
+    assert result.status_code == 401
+    assert result.body == b'{ "statusCode": 401, "message": "Azure AD JWT not present" }'
+    assert request.variables["_policy_error_reason"] == "TokenNotPresent"
+    assert overridden is not None
+    assert overridden.body == b'{ "statusCode": 401, "message": "No token" }'
+
+
 def test_openid_configuration_cache_is_shared_for_one_hour() -> None:
     """APIM caches OpenID configuration and JWKS for one hour.
 

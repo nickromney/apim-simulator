@@ -38,11 +38,17 @@ OUTPUT_TYPES = {"FourSeverityLevels", "EightSeverityLevels"}
 # Microsoft documents the prompt window as fixed and the response window's default.
 PROMPT_WINDOW = 10_000
 DEFAULT_RESPONSE_WINDOW = 1_000
-# Microsoft documents the 403 status but not its body; this body is local.
+# Microsoft documents the 403 status but not its body. The inbound body is what
+# a live Developer-tier gateway sent on 2026-12-04; the outbound one is local.
 BLOCKED_MESSAGES = {
-    "inbound": "Request blocked by content safety policy.",
+    "inbound": "Request failed content safety check.",
     "outbound": "Response blocked by content safety policy.",
 }
+BLOCKED_REASON = "ContentSafetyPolicyViolated"
+
+
+class _ServiceUnreachable(Exception):
+    """The Content Safety call never got an answer."""
 
 
 @dataclass(frozen=True)
@@ -67,12 +73,18 @@ class LlmContentSafety(PolicyNode):
         if not text:
             _record_step(runtime, "llm-content-safety", {"section": section, "status": "no-text"})
             return None
-        reason = await self._verdict(section, text, window, overlap, req, runtime)
+        try:
+            reason = await self._verdict(section, text, window, overlap, req, runtime)
+        except _ServiceUnreachable as exc:
+            # A live gateway that could not resolve its backend's host refused the
+            # call exactly as it refuses harmful text (observed 2026-12-04).
+            reason = {"reason": "service-unreachable", "detail": str(exc)}
         _record_step(
             runtime, "llm-content-safety", {"section": section, "blocked": reason is not None, **(reason or {})}
         )
         if reason is None:
             return None
+        req.variables["_policy_error_reason"] = BLOCKED_REASON
         body = gateway_error_body(403, BLOCKED_MESSAGES[section])
         return ResponseSpec(
             status_code=403,
@@ -168,7 +180,7 @@ class _ContentSafetyClient:
                 auth=self.auth or httpx.USE_CLIENT_DEFAULT,
             )
         except httpx.RequestError as exc:
-            raise HTTPException(status_code=500, detail=f"llm-content-safety call failed: {exc}") from exc
+            raise _ServiceUnreachable(str(exc)) from exc
         if response.status_code != 200:
             raise HTTPException(
                 status_code=500, detail=f"llm-content-safety {operation} returned {response.status_code}"
