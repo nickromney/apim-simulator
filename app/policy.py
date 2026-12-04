@@ -69,12 +69,14 @@ class MultiValueMap(MutableMapping[str, str]):
 
     def __init__(self, values: MutableMapping[str, Any] | dict[str, Any] | None = None):
         self._values: dict[str, tuple[str, list[str]]] = {}
+        # Lowered name -> the spelling it is stored under. __setitem__ and
+        # __delitem__ are the only writers of either dict; keep it that way.
+        self._stored: dict[str, str] = {}
         for key, value in (values or {}).items():
             self[key] = value
 
     def _stored_key(self, key: str) -> str | None:
-        lowered = str(key).lower()
-        return next((stored for stored in self._values if stored.lower() == lowered), None)
+        return self._stored.get(str(key).lower())
 
     def __getitem__(self, key: str) -> str:
         stored = self._stored_key(key)
@@ -87,12 +89,14 @@ class MultiValueMap(MutableMapping[str, str]):
         stored = self._stored_key(name) or name
         values = value if isinstance(value, (list, tuple)) else [value]
         self._values[stored] = (stored, [str(item) for item in values])
+        self._stored[stored.lower()] = stored
 
     def __delitem__(self, key: str) -> None:
         stored = self._stored_key(key)
         if stored is None:
             raise KeyError(key)
         del self._values[stored]
+        del self._stored[stored.lower()]
 
     def __iter__(self) -> Iterator[str]:
         return iter(self._values)
