@@ -148,7 +148,13 @@ without one, it records a 500 and re-raises.
 Two things differ below the level of responses and records. Handlers now read
 the server's `receive` channel directly rather than Starlette's wrapper, and
 response body messages pass straight through instead of being re-streamed.
-Client disconnects mid-request were not exercised.
+Three client disconnects were compared between the two versions over raw
+ASGI: while the request body arrives, during a streamed response reported on
+`receive`, and during one reported by a failing `send`. Records, log lines,
+the point at which the stream stops and whether the upstream is closed all
+match. One thing differs: a failing `send` now reaches the server as
+Starlette's `ClientDisconnect` where the function middleware let the
+`OSError` through. `tests/test_client_disconnect.py` pins all three.
 
 | Scenario | Requests/s before | After |
 | --- | ---: | ---: |
@@ -223,5 +229,6 @@ An actual uvicorn server on localhost passed GET, POST, HEAD, a streamed
 request body, 404, 405, health, OpenAPI, docs, correlation echo and 50
 concurrent requests.
 
-A Docker smoke and `make verify` were not run. Client disconnect handling
-under the new middleware was not tested.
+`make verify` passed against the hello-subscription Docker stack built from
+`059e20a`, through the published gateway port: a 401 without a key, a 200
+with the policy header applied, and the smoke script.
