@@ -95,7 +95,7 @@ def test_copilot_prompt_outcomes_remove_response_header_and_limit_five_calls_per
 
 
 def test_debug_scoped_credentials_effective_steps_variables_and_replay_keep_body_results() -> None:
-    policy = '<policies><inbound><set-variable name="chosen" value="trace-value" /><set-header name="x-authored"><value>@(context.Variables["chosen"])</value></set-header></inbound></policies>'
+    policy = '<policies><inbound><set-variable name="chosen" value="trace-value" /><set-header name="x-authored"><value>@((string)context.Variables["chosen"])</value></set-header></inbound></policies>'
     with _client() as client:
         _author_api(client)
         assert (

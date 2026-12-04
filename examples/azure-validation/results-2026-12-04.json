@@ -1,0 +1,179 @@
+{
+  "cases": 43,
+  "passed": 43,
+  "failures": [],
+  "results": [
+    {
+      "name": "literal",
+      "passed": true
+    },
+    {
+      "name": "request-header",
+      "passed": true
+    },
+    {
+      "name": "missing-header",
+      "passed": true
+    },
+    {
+      "name": "query",
+      "passed": true
+    },
+    {
+      "name": "query-override",
+      "passed": true
+    },
+    {
+      "name": "header-override",
+      "passed": true
+    },
+    {
+      "name": "header-delete",
+      "passed": true
+    },
+    {
+      "name": "path-parameter",
+      "passed": true
+    },
+    {
+      "name": "body-echo",
+      "passed": true
+    },
+    {
+      "name": "body-transform",
+      "passed": true
+    },
+    {
+      "name": "method",
+      "passed": true
+    },
+    {
+      "name": "set-method",
+      "passed": true
+    },
+    {
+      "name": "variable",
+      "passed": true
+    },
+    {
+      "name": "choose-match",
+      "passed": true
+    },
+    {
+      "name": "choose-fallback",
+      "passed": true
+    },
+    {
+      "name": "response-header",
+      "passed": true
+    },
+    {
+      "name": "custom-status",
+      "passed": true
+    },
+    {
+      "name": "named-value",
+      "passed": true
+    },
+    {
+      "name": "fragment",
+      "passed": true
+    },
+    {
+      "name": "json-body",
+      "passed": true
+    },
+    {
+      "name": "regex",
+      "passed": true
+    },
+    {
+      "name": "check-header",
+      "passed": true
+    },
+    {
+      "name": "on-error",
+      "passed": true
+    },
+    {
+      "name": "ip-filter-forbid",
+      "passed": true
+    },
+    {
+      "name": "jwt-missing",
+      "passed": true
+    },
+    {
+      "name": "lookup-type-mismatch",
+      "passed": true
+    },
+    {
+      "name": "lookup-as-object",
+      "passed": true
+    },
+    {
+      "name": "lookup-default-of-type",
+      "passed": true
+    },
+    {
+      "name": "number-format",
+      "passed": true
+    },
+    {
+      "name": "jobject-tostring",
+      "passed": true
+    },
+    {
+      "name": "core-rate-limit-1",
+      "passed": true
+    },
+    {
+      "name": "core-rate-limit-2",
+      "passed": true
+    },
+    {
+      "name": "core-rate-limit-3",
+      "passed": true
+    },
+    {
+      "name": "core-rate-limit-exceeded",
+      "passed": true
+    },
+    {
+      "name": "core-rate-limit-off",
+      "passed": true
+    },
+    {
+      "name": "core-token-limit-fresh",
+      "passed": true
+    },
+    {
+      "name": "core-token-limit-two-quotas",
+      "passed": true
+    },
+    {
+      "name": "core-token-limit-off",
+      "passed": true
+    },
+    {
+      "name": "core-subscription-coalesce",
+      "passed": true
+    },
+    {
+      "name": "core-variable-default-null",
+      "passed": true
+    },
+    {
+      "name": "core-variable-default-value",
+      "passed": true
+    },
+    {
+      "name": "core-convert-math",
+      "passed": true
+    },
+    {
+      "name": "core-equals-ignore-case",
+      "passed": true
+    }
+  ]
+}

@@ -79,8 +79,34 @@ cases still run.
 On 2026-10-03, a fresh Developer-tier APIM in External VNet mode compiled and
 executed all 23 cases, matching the simulator's expected statuses,
 exact bodies and selected response headers. See [the live comparison report](results-2026-10-03.json).
-The corpus has changed since: the token cases now replay `core-token-limit`,
-and no `core-token-limit` case has run against Azure yet.
+On 2026-12-04, a Developer-tier APIM in Internal VNet mode compiled and
+executed all 43 cases, including the `core-rate-limit` and `core-token-limit`
+ones, with the same result on the simulator. See [that comparison report](results-2026-12-04.json).
+That run found these differences, and the simulator now behaves as Azure does:
+
+- Expressions are compiled against the type the attribute needs: `token-quota`
+  a `long`; `calls`, `renewal-period`, `tokens-per-minute` and `set-status`
+  `code` an `int`; `counter-key` and a `set-header` value a `string`; a
+  condition a `bool`. `@(context.Variables["x"])` is an `object`, so a header
+  value needs `(string)`. The local check only refuses an expression whose
+  type its text settles.
+- `context.Variables.GetValueOrDefault("name", "60")` throws when the variable
+  holds an int, because the string default fixes the type, and an int is not
+  read as a long either. `GetValueOrDefault<object>` takes any value, which is
+  what the core fragments now use, so a caller may set an override as `@(3)`
+  or `"3"`. Without a default the answer is `default(T)`.
+- Error bodies pad their braces, `{ "statusCode": 404, "message": "..." }`; the
+  401 realm names the API; a key sent in the query string is challenged as a
+  query key; `HEAD` gets `Content-Length: 0`.
+- A 429 carries `Retry-After` but not the remaining-calls header.
+- `ip-filter` tells the caller only `Forbidden`, and `validate-jwt` wraps its
+  message in the error envelope.
+- `JObject.ToString()` is indented with CRLF line ends, and a whole double
+  prints without a fraction.
+
+Not compared with Azure: the `llm-content-safety` refusal, which needs an Azure
+AI Content Safety resource.
+
 The first run excluded fragments because an inherited resource-type allowlist
 denied `Microsoft.ApiManagement/service/policyFragments`. The allowlist was then
 extended through a reviewed Terraform plan adding only that resource type, and

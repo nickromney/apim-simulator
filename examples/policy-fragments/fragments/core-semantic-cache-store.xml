@@ -15,7 +15,7 @@
   -->
   <choose>
     <when condition="@(context.Variables.ContainsKey(&quot;core-semantic-cache-active&quot;))">
-      <llm-semantic-cache-store duration="@(Convert.ToInt32(context.Variables.GetValueOrDefault(&quot;core-semantic-cache-duration&quot;, &quot;{{core-semantic-cache-default-duration}}&quot;)))" />
+      <llm-semantic-cache-store duration="@(Convert.ToInt32(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-semantic-cache-duration&quot;, &quot;{{core-semantic-cache-default-duration}}&quot;)))" />
     </when>
   </choose>
 </fragment>

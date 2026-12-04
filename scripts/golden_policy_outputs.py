@@ -138,7 +138,7 @@ async def _callout_output(traced: bool) -> dict[str, Any]:
       </send-request>
     </inbound><backend /><outbound>
       <set-body>@(((IResponse)context.Variables["orders"]).Body.As&lt;string&gt;())</set-body>
-      <set-header name="x-mode"><value>@(context.Variables["mode"])</value></set-header>
+      <set-header name="x-mode"><value>@((string)context.Variables["mode"])</value></set-header>
     </outbound><on-error /></policies>"""
     document = parse_policies_xml(xml)
     trace = PolicyTraceCollector() if traced else None

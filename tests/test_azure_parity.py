@@ -75,7 +75,8 @@ def test_deterministic_policy_fixtures_satisfy_expected_outcomes():
             "keys": {"primary": "fixture-key", "secondary": "fixture-secondary"},
         }
     }
-    with TestClient(create_app(config=GatewayConfig.model_validate(config))) as client:
+    # ip-filter needs a caller address; the default test client has none.
+    with TestClient(create_app(config=GatewayConfig.model_validate(config)), client=("203.0.113.9", 50000)) as client:
         for case in cases:
             response = client.request(
                 case["method"],
@@ -91,3 +92,133 @@ def test_deterministic_policy_fixtures_satisfy_expected_outcomes():
                 assert response.text == case["expected_body"], case["name"]
             for name, value in case.get("expected_headers", {}).items():
                 assert response.headers.get(name, "") == value, (case["name"], name)
+
+
+def _fixture_client(extra_operations: dict[str, str] | None = None) -> TestClient:
+    path = Path(__file__).parents[1] / "examples/azure-validation/fixtures.py"
+    spec = importlib.util.spec_from_file_location("parity_fixtures", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    config, _ = module.fixtures("sim-parity-test")
+    for name, xml in (extra_operations or {}).items():
+        config["apis"]["sim-parity-test"]["operations"][name] = {
+            "name": name,
+            "method": "GET",
+            "url_template": "/" + name,
+            "policies_xml": xml,
+        }
+    config["subscription"]["subscriptions"] = {
+        "sim-parity-test": {
+            "id": "sim-parity-test",
+            "name": "fixture",
+            "api_id": "sim-parity-test",
+            "keys": {"primary": "fixture-key", "secondary": "fixture-secondary"},
+        }
+    }
+    return TestClient(create_app(config=GatewayConfig.model_validate(config)))
+
+
+KEY = {"Ocp-Apim-Subscription-Key": "fixture-key"}
+
+
+def test_error_envelope_bytes_match_a_live_gateway():
+    """Observed on a Developer-tier service, 2026-12-04: the braces are padded."""
+    with _fixture_client() as client:
+        missing = client.get("/sim-parity-test/does-not-exist", headers=KEY)
+        head = client.head("/sim-parity-test/does-not-exist", headers=KEY)
+    assert missing.status_code == 404
+    assert missing.content == b'{ "statusCode": 404, "message": "Resource not found" }'
+    assert missing.headers["content-length"] == "54"
+    assert (head.status_code, head.headers["content-length"]) == (404, "0")
+
+
+def test_subscription_challenge_realm_names_the_api_not_the_operation():
+    with _fixture_client() as client:
+        refused = client.get("/sim-parity-test/literal", headers={"Ocp-Apim-Subscription-Key": "wrong"})
+    assert refused.status_code == 401
+    assert 'realm="http://testserver/sim-parity-test",' in refused.headers["www-authenticate"]
+
+
+def test_rate_limit_refusal_omits_the_remaining_calls_header():
+    headers = {**KEY, "X-Parity-Run": "omits-remaining"}
+    with _fixture_client() as client:
+        allowed = [client.get("/sim-parity-test/core-rate-limit", headers=headers) for _ in range(3)]
+        refused = client.get("/sim-parity-test/core-rate-limit", headers=headers)
+    assert [response.headers["x-ratelimit-remaining"] for response in allowed] == ["2", "1", "0"]
+    assert refused.status_code == 429
+    assert "x-ratelimit-remaining" not in refused.headers
+    assert refused.headers["retry-after"] == "60"
+    assert refused.content == b'{ "statusCode": 429, "message": "Rate limit is exceeded. Try again in 60 seconds." }'
+
+
+LOOKUP = (
+    '<policies><inbound>{setter}<return-response><set-status code="200" reason="OK" />'
+    "<set-body>@(Convert.ToString({lookup}))</set-body></return-response></inbound><backend /><outbound />"
+    '<on-error><return-response><set-status code="599" reason="Probe" />'
+    '<set-body>@(context.LastError.Reason + ": " + context.LastError.Message)</set-body>'
+    "</return-response></on-error></policies>"
+)
+AS_INT = '<set-variable name="n" value="@(3)" />'
+AS_TEXT = '<set-variable name="n" value="3" />'
+INFERRED = 'context.Variables.GetValueOrDefault("n", "60")'
+AS_OBJECT = 'context.Variables.GetValueOrDefault<object>("n", "60")'
+
+
+def test_variable_lookup_refuses_a_stored_value_of_another_type():
+    """The string default makes it a string lookup; <object> takes any value."""
+    operations = {
+        "inferred-int": LOOKUP.format(setter=AS_INT, lookup=INFERRED),
+        "inferred-text": LOOKUP.format(setter=AS_TEXT, lookup=INFERRED),
+        "inferred-absent": LOOKUP.format(setter="", lookup=INFERRED),
+        "object-int": LOOKUP.format(setter=AS_INT, lookup=AS_OBJECT),
+        "object-text": LOOKUP.format(setter=AS_TEXT, lookup=AS_OBJECT),
+    }
+    with _fixture_client(operations) as client:
+        answers = {name: client.get(f"/sim-parity-test/{name}", headers=KEY) for name in operations}
+    assert answers["inferred-int"].status_code == 599
+    assert answers["inferred-int"].text == (
+        "ExpressionValueEvaluationFailure: Expression evaluation failed. Unable to convert context variable "
+        "`n` of type `System.Int32` to the type of `System.String`."
+    )
+    assert {name: answers[name].text for name in operations if name != "inferred-int"} == {
+        "inferred-text": "3",
+        "inferred-absent": "60",
+        "object-int": "3",
+        "object-text": "3",
+    }
+
+
+def test_token_quota_expression_returning_int32_is_refused():
+    token_limit = (
+        '<policies><inbound><llm-token-limit counter-key="k" token-quota="@(Convert.{convert}(&quot;100&quot;))" '
+        'token-quota-period="Hourly" estimate-prompt-tokens="false" /></inbound><backend /><outbound /></policies>'
+    )
+    operations = {name: token_limit.format(convert=name) for name in ("ToInt64", "ToInt32")}
+    with _fixture_client(operations) as client:
+        accepted = client.get("/sim-parity-test/ToInt64", headers=KEY)
+        refused = client.get("/sim-parity-test/ToInt32", headers=KEY)
+    assert accepted.status_code == 200
+    assert refused.status_code == 500
+
+
+def test_a_call_without_a_key_is_refused_as_a_live_gateway_refuses_it():
+    """The fixture API requires a subscription, as it does once deployed."""
+    with _fixture_client() as client:
+        refused = client.get("/sim-parity-test/literal")
+    assert refused.status_code == 401
+    assert refused.content == (
+        b'{ "statusCode": 401, "message": "Access denied due to missing subscription key. '
+        b'Make sure to include subscription key when making requests to an API." }'
+    )
+    assert refused.headers["www-authenticate"] == (
+        'AzureApiManagementKey realm="http://testserver/sim-parity-test",name="Ocp-Apim-Subscription-Key",type="header"'
+    )
+
+
+def test_a_wrong_key_in_the_query_string_is_challenged_as_a_query_key():
+    with _fixture_client() as client:
+        refused = client.get("/sim-parity-test/literal?subscription-key=wrong")
+    assert refused.status_code == 401
+    assert refused.headers["www-authenticate"] == (
+        'AzureApiManagementKey realm="http://testserver/sim-parity-test",name="subscription-key",type="query"'
+    )

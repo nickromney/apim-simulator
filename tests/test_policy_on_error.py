@@ -224,7 +224,7 @@ def test_expression_failure_without_on_error_returns_apim_500_body() -> None:
 def test_outbound_expression_failure_enters_on_error() -> None:
     policy = f"""
     <policies>
-      <outbound><set-header name="h"><value>@(1 / 0)</value></set-header></outbound>
+      <outbound><set-header name="h"><value>@(int.Parse(&quot;x&quot;).ToString())</value></set-header></outbound>
       <on-error>{ERROR_HEADERS}</on-error>
     </policies>
     """

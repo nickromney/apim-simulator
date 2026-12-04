@@ -114,7 +114,7 @@ def _copilot(client: httpx.Client) -> dict:
 
 
 def _vscode(client: httpx.Client) -> dict:
-    xml = f'<policies><inbound><set-backend-service base-url={quoteattr(UPSTREAM)} /><set-variable name="chosen" value="trace-value" /><set-header name="x-authored"><value>@(context.Variables["chosen"])</value></set-header></inbound></policies>'
+    xml = f'<policies><inbound><set-backend-service base-url={quoteattr(UPSTREAM)} /><set-variable name="chosen" value="trace-value" /><set-header name="x-authored"><value>@((string)context.Variables["chosen"])</value></set-header></inbound></policies>'
     _save(client, xml)
     token = _token(client)
     payload = b"body survives debugging"

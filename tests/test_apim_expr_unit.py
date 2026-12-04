@@ -698,7 +698,7 @@ def test_multi_line_declarations_and_json_construction() -> None:
             : new JObject();
         return payload.ToString() + ":" + ((JArray)payload["items"]).Count;
     }"""
-    assert _evaluate(expression, variables={"list": "a,b"}) == '{"items": ["a", "b"]}:2'
+    assert _evaluate(expression, variables={"list": "a,b"}) == '{\r\n  "items": [\r\n    "a",\r\n    "b"\r\n  ]\r\n}:2'
 
 
 # Patterns from real Terraform-managed APIM policies that previously failed to evaluate.
@@ -919,7 +919,7 @@ def test_indexer_assignment_sets_an_object_key_and_an_array_item() -> None:
 def test_jobject_to_string_is_json_for_parsed_and_constructed_objects() -> None:
     parsed = _evaluate("@(context.Request.Body.As<JObject>(preserveContent: true).ToString())", body=_JSON_BODY)
     assert json.loads(parsed)["messages"][0] == {"role": "user", "content": "hi"}
-    assert _evaluate('@(new JObject(new JProperty("a", 1)).ToString())') == '{"a": 1}'
+    assert _evaluate('@(new JObject(new JProperty("a", 1)).ToString())') == '{\r\n  "a": 1\r\n}'
 
 
 def test_non_ascii_text_survives_to_string_unescaped() -> None:
@@ -1054,7 +1054,7 @@ def test_expression_map_get_matches_keys_case_insensitively_and_by_text() -> Non
             '@{ var o = new JObject(); o["a"] = 1; var arr = new JArray(1, 2); arr[0] = 5; o["b"] = arr;'
             " return o.ToString(); }",
             {},
-            '{"a": 1, "b": [5, 2]}',
+            '{\r\n  "a": 1,\r\n  "b": [\r\n    5,\r\n    2\r\n  ]\r\n}',
         ),
         ('@{ long n; return long.TryParse("12", out n) && n > 10; }', {}, True),
         ("@{ var forward = 1; var foreachItem = 2; forward = forward + foreachItem; return forward; }", {}, 3),

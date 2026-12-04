@@ -285,6 +285,46 @@ def _collection_add(target: Any, *items: Any) -> None:
         raise ValueError("Add is only supported on lists, arrays and JObject.")
 
 
+class Long(int):
+    """A C# long. Python has one integer type, and a live gateway tells int from long.
+
+    Arithmetic with a long gives a long, as in C#; everything else treats it
+    as the int it is.
+    """
+
+    __slots__ = ()
+
+    def __add__(self, other: Any) -> Any:
+        return _long_result(int.__add__(self, other))
+
+    def __radd__(self, other: Any) -> Any:
+        return _long_result(int.__radd__(self, other))
+
+    def __sub__(self, other: Any) -> Any:
+        return _long_result(int.__sub__(self, other))
+
+    def __rsub__(self, other: Any) -> Any:
+        return _long_result(int.__rsub__(self, other))
+
+    def __mul__(self, other: Any) -> Any:
+        return _long_result(int.__mul__(self, other))
+
+    def __rmul__(self, other: Any) -> Any:
+        return _long_result(int.__rmul__(self, other))
+
+    def __neg__(self) -> Long:
+        return Long(int.__neg__(self))
+
+
+def _long_result(value: Any) -> Any:
+    # NotImplemented and float results pass through untouched.
+    return Long(value) if type(value) is int else value
+
+
+def _parse_long(value: str) -> Long:
+    return Long(int(value))
+
+
 class _ConvertNamespace:
     @staticmethod
     def FromBase64String(value: str) -> bytes:
@@ -295,8 +335,8 @@ class _ConvertNamespace:
         return _csharp_to_int(value)
 
     @staticmethod
-    def ToInt64(value: Any) -> int:
-        return _csharp_to_int(value)
+    def ToInt64(value: Any) -> Long:
+        return Long(_csharp_to_int(value))
 
     @staticmethod
     def ToDouble(value: Any) -> float:
@@ -457,7 +497,11 @@ def _csharp_tostring(value: Any, format_string: str | None = None) -> str:
     if isinstance(value, datetime.datetime) and format_string is not None:
         return _format_csharp_datetime(value, format_string)
     if isinstance(value, (_JsonObject, _JObjectView)):
-        return json.dumps(value, ensure_ascii=False)
+        # Newtonsoft's JObject.ToString() is indented, with CRLF line ends.
+        return json.dumps(value, ensure_ascii=False, indent=2).replace("\n", "\r\n")
+    if isinstance(value, float) and value.is_integer() and abs(value) < 1e15:
+        # C# prints a whole double without a fraction: 1.0 is "1".
+        return str(int(value))
     return str(value)
 
 
@@ -587,6 +631,8 @@ _SHARED_HELPERS: dict[str, object] = {
     "str": str,
     "len": len,
     "_parse_int": int,
+    "_parse_long": _parse_long,
+    "_long": Long,
     "_csharp_contains": _csharp_contains,
     "_csharp_equals": _csharp_equals,
     "_csharp_null_index": _csharp_null_index,

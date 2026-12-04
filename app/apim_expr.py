@@ -25,6 +25,7 @@ from app.apim_expr_runtime import (
     ALLOWED_FUNCTIONS,
     ExpressionMap,
     JwtValue,
+    Long,
     _BoundProperty,
     _JObjectView,
     build_environment,
@@ -280,6 +281,9 @@ class _ExpressionLastError:
     PolicyId: str = ""
 
 
+_NO_DEFAULT: Any = object()
+
+
 @dataclass(frozen=True)
 class ExpressionContext:
     request: _ExpressionRequest
@@ -311,7 +315,58 @@ class ExpressionContext:
 
     def variables_get(self, key: str, default: Any = None) -> Any:
         # Without a default APIM returns default(T): null for the object and string lookups fragments use.
-        return self.variables.get(key, default)
+        # With one, C# infers T from it, so GetValueOrDefault("n", "60") is a string lookup.
+        expected = type(default) if type(default) in _CLR_TYPE_NAMES else None
+        return _typed_variable(key, self.variables.get(key, default), expected)
+
+    def variables_get_as(self, type_name: str, key: str, default: Any = _NO_DEFAULT) -> Any:
+        """GetValueOrDefault<T>: T is written out, so <object> accepts any stored value."""
+        expected = _CSHARP_LOOKUP_TYPES.get(type_name)
+        if default is _NO_DEFAULT:
+            # default(T): zero or false for a value type, null for a reference type.
+            default = None if expected in (None, str) else expected()
+        return _typed_variable(key, self.variables.get(key, default), expected)
+
+
+_CLR_TYPE_NAMES: dict[type, str] = {
+    str: "System.String",
+    bool: "System.Boolean",
+    int: "System.Int32",
+    Long: "System.Int64",
+    float: "System.Double",
+}
+_CSHARP_LOOKUP_TYPES: dict[str, type] = {
+    "string": str,
+    "String": str,
+    "bool": bool,
+    "Boolean": bool,
+    "int": int,
+    "Int32": int,
+    "long": Long,
+    "Int64": Long,
+    "double": float,
+    "Double": float,
+}
+
+
+def _typed_variable(key: str, value: Any, expected: type | None) -> Any:
+    """Refuse a stored value of another type, as a live gateway does.
+
+    Observed 2026-12-04: a variable set with ``@(3)`` and read with a string
+    default fails the expression rather than converting. Null and types this
+    table does not name pass through.
+    """
+    actual = type(value)
+    if expected is None or value is None or actual not in _CLR_TYPE_NAMES or actual is expected:
+        return value
+    raise InvalidCastError(
+        f"Expression evaluation failed. Unable to convert context variable `{key}` of type "
+        f"`{_CLR_TYPE_NAMES[actual]}` to the type of `{_CLR_TYPE_NAMES[expected]}`."
+    )
+
+
+class InvalidCastError(Exception):
+    """A context variable holds a value of a different type than the lookup asked for."""
 
 
 def _normalize_request(req: PolicyRequest) -> _ExpressionRequest:

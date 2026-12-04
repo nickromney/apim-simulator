@@ -34,6 +34,7 @@ from app.apim_expr import (
     is_apim_expression,
 )
 from app.config import GatewayConfig
+from app.gateway_errors import gateway_error_body
 from app.named_values import (
     mask_secret_data,
     resolve_named_values_in_text,
@@ -41,6 +42,7 @@ from app.named_values import (
 )
 from app.policy_catalogue import CATALOGUE, policy_element
 from app.policy_errors import element_name
+from app.policy_expr_types import element_type_error
 from app.policy_rawxml import parse_policy_xml
 from app.throttling_config import TokenBucket, token_bucket
 from app.workspaces import backend_visible_to_api
@@ -1154,12 +1156,18 @@ class IpFilter(PolicyNode):
         matched = self._matches(ip)
         if action == "allow" and not matched:
             req.variables["_policy_error_reason"] = "CallerIpNotAllowed"
-            return _json_error_response(403, f"Caller IP address {ip} is not allowed. Access denied.")
+            req.variables["_policy_error_detail"] = "Caller IP address is not allowed. Access denied."
+            return _json_error_response(403, _IP_FILTER_REFUSAL)
         if action == "forbid" and matched:
             req.variables["_policy_error_reason"] = "CallerIpBlocked"
-            return _json_error_response(403, "Caller IP address is blocked. Access denied.")
+            req.variables["_policy_error_detail"] = "Caller IP address is blocked. Access denied."
+            return _json_error_response(403, _IP_FILTER_REFUSAL)
         return None
 
+
+# What the caller is told; the reason stays in LastError. Observed on a live
+# gateway for a forbidden address and for an allow-list miss, 2026-12-04.
+_IP_FILTER_REFUSAL = "Forbidden"
 
 _CORS_DEFAULT_PORTS = {"http": 80, "https": 443}
 
@@ -1727,7 +1735,7 @@ def _throttle_rule_matches(rule: ThrottleRule, req: PolicyRequest) -> bool:
 
 
 def _json_throttle_body(status_code: int, message: str) -> bytes:
-    return json.dumps({"statusCode": status_code, "message": message}, separators=(",", ":")).encode("utf-8")
+    return gateway_error_body(status_code, message)
 
 
 def _rate_limit_response(
@@ -1753,8 +1761,10 @@ def _rate_limit_response(
         "content-type": "application/json",
         (retry_after_header_name or "Retry-After").lower(): str(retry_after),
     }
+    # A live gateway leaves the remaining-calls header off the 429 itself
+    # (observed 2026-12-04); only allowed calls carry it.
     if remaining_calls_header_name:
-        headers[remaining_calls_header_name.lower()] = str(remaining)
+        _pending_response_headers(req).pop(remaining_calls_header_name.lower(), None)
     if total_calls_header_name:
         headers[total_calls_header_name.lower()] = str(calls)
     message = f"Rate limit is exceeded. Try again in {retry_after} seconds."
@@ -2147,8 +2157,9 @@ class RateLimitByKey(PolicyNode):
             req.variables[self.remaining_calls_variable_name] = remaining
             _record_variable_write(runtime, self.remaining_calls_variable_name, remaining, "rate-limit-by-key")
         headers = {"content-type": "application/json", header_name.lower(): str(retry_after)}
+        # No remaining-calls header on the 429: see _rate_limit_response.
         if self.remaining_calls_header_name:
-            headers[self.remaining_calls_header_name.lower()] = str(remaining)
+            _pending_response_headers(req).pop(self.remaining_calls_header_name.lower(), None)
         if self.total_calls_header_name:
             headers[self.total_calls_header_name.lower()] = str(calls)
         message = f"Rate limit is exceeded. Try again in {retry_after} seconds."
@@ -4604,10 +4615,10 @@ class ValidateJwt(PolicyNode):
         _record_jwt_validation(runtime, {"status": "invalid", "detail": detail, "reason": reason})
         req.variables["_policy_error_detail"] = detail
         req.variables["_policy_error_reason"] = reason
-        return ResponseSpec(
-            status_code=_policy_int(self.failed_validation_httpcode, req, runtime, default=401),
-            headers={"content-type": "text/plain"},
-            body=self._failure_message(req, runtime, reason, detail).encode("utf-8"),
+        # A live gateway wraps the message in its error envelope (observed 2026-12-04).
+        return _json_error_response(
+            _policy_int(self.failed_validation_httpcode, req, runtime, default=401),
+            self._failure_message(req, runtime, reason, detail),
         )
 
     def _failure_message(self, req: PolicyRequest, runtime: PolicyRuntime | None, reason: str, detail: str) -> str:
@@ -5099,6 +5110,9 @@ def _stringify_policy_value(value: Any) -> str:
         return ""
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace")
+    if isinstance(value, float) and value.is_integer() and abs(value) < 1e15:
+        # C# prints a whole double without a fraction: 1.0 is "1".
+        return str(int(value))
     return str(value)
 
 
@@ -6588,6 +6602,13 @@ _CONSTANT_ELEMENTS: dict[str, Callable[[], PolicyNode]] = {
 }
 
 
+def _refuse_mistyped_expressions(el: Element) -> None:
+    """Fail the policy as a live gateway's compiler would for an expression of the wrong type."""
+    problem = element_type_error(el)
+    if problem:
+        raise HTTPException(status_code=500, detail=problem)
+
+
 def _parse_node(
     el: Element,
     *,
@@ -6611,6 +6632,7 @@ def _parse_node(
         if tag == "forward-request":
             raise HTTPException(status_code=500, detail="forward-request is only supported in the backend section")
         raise HTTPException(status_code=500, detail=f"{tag} is not allowed in {section_name} section")
+    _refuse_mistyped_expressions(el)
     constant = _CONSTANT_ELEMENTS.get(tag)
     if constant is not None:
         return _annotate_policy_node(constant(), policy_id=el.attrib.get("id"), path=path)

@@ -35,14 +35,14 @@
     lookup did.
   -->
   <choose>
-    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault(&quot;core-semantic-cache-enabled&quot;, &quot;{{core-semantic-cache-enabled}}&quot;)))">
+    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-semantic-cache-enabled&quot;, &quot;{{core-semantic-cache-enabled}}&quot;)))">
       <set-variable name="core-semantic-cache-active" value="@(true)" />
       <llm-semantic-cache-lookup
         score-threshold="{{core-semantic-cache-score-threshold}}"
         embeddings-backend-id="{{core-semantic-cache-embeddings-backend-id}}"
         embeddings-backend-auth="system-assigned"
         ignore-system-messages="{{core-semantic-cache-ignore-system-messages}}">
-        <vary-by>@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-semantic-cache-vary-by&quot;, (context.Subscription?.Id ?? context.Request.IpAddress) + &quot;:&quot; + context.Api.Id)))</vary-by>
+        <vary-by>@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-semantic-cache-vary-by&quot;, (context.Subscription?.Id ?? context.Request.IpAddress) + &quot;:&quot; + context.Api.Id)))</vary-by>
       </llm-semantic-cache-lookup>
     </when>
   </choose>

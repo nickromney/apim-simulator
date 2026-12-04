@@ -39,11 +39,11 @@
     no longer map back; the text does not fit five documents.
   -->
   <choose>
-    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault(&quot;core-pii-response-enabled&quot;, &quot;{{core-pii-response-enabled}}&quot;)))">
-      <set-variable name="core-pii-out-action" value="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-pii-response-action&quot;, &quot;{{core-pii-response-default-action}}&quot;)).ToLower())" />
-      <set-variable name="core-pii-out-streaming" value="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-pii-response-streaming&quot;, &quot;{{core-pii-response-streaming}}&quot;)).ToLower())" />
-      <set-variable name="core-pii-out-categories" value="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-pii-categories&quot;, &quot;{{core-pii-default-categories}}&quot;)))" />
-      <set-variable name="core-pii-out-language" value="@(Convert.ToString(context.Variables.GetValueOrDefault(&quot;core-pii-language&quot;, &quot;{{core-pii-default-language}}&quot;)))" />
+    <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-pii-response-enabled&quot;, &quot;{{core-pii-response-enabled}}&quot;)))">
+      <set-variable name="core-pii-out-action" value="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-pii-response-action&quot;, &quot;{{core-pii-response-default-action}}&quot;)).ToLower())" />
+      <set-variable name="core-pii-out-streaming" value="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-pii-response-streaming&quot;, &quot;{{core-pii-response-streaming}}&quot;)).ToLower())" />
+      <set-variable name="core-pii-out-categories" value="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-pii-categories&quot;, &quot;{{core-pii-default-categories}}&quot;)))" />
+      <set-variable name="core-pii-out-language" value="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-pii-language&quot;, &quot;{{core-pii-default-language}}&quot;)))" />
       <set-variable name="core-pii-response-entity-count" value="@(0)" />
       <choose>
         <when condition="@(context.Response.StatusCode == 200 &amp;&amp; context.Response.Headers.GetValueOrDefault(&quot;Content-Type&quot;, &quot;&quot;).ToLower().Contains(&quot;event-stream&quot;) &amp;&amp; (string)context.Variables[&quot;core-pii-out-streaming&quot;] == &quot;block&quot;)">

@@ -1,0 +1,428 @@
+"""The C# type an attribute's policy expression must return.
+
+A live gateway compiles every expression and refuses a policy whose expression
+returns the wrong type: `token-quota="@(100)"` is an int where a long is
+needed, `<set-header><value>@(5)</value>` an int where a string is needed. The
+rows below were each observed on a Developer-tier service on 2026-12-04.
+
+This is not a C# compiler. `static_type` names a type only when the text
+leaves no doubt (a literal, a cast, a `Convert` call, a typed lookup) and
+answers None otherwise, and None is always accepted. A wrong policy can
+therefore still load here; a right one is never refused.
+
+This module imports nothing from the gateway, so anything can import it.
+"""
+
+from __future__ import annotations
+
+import re
+from xml.etree.ElementTree import Element
+
+# element -> attribute -> required type. "literal" takes no expression at all.
+TYPED_ATTRIBUTES: dict[str, dict[str, str]] = {
+    "llm-token-limit": {
+        "token-quota": "long",
+        "tokens-per-minute": "int",
+        "counter-key": "string",
+        "token-quota-period": "string",
+        "estimate-prompt-tokens": "literal",
+    },
+    "rate-limit-by-key": {
+        "calls": "int",
+        "renewal-period": "int",
+        "increment-count": "int",
+        "increment-condition": "bool",
+        "counter-key": "string",
+    },
+    "quota-by-key": {"calls": "literal", "bandwidth": "literal", "renewal-period": "literal"},
+    "limit-concurrency": {"max-count": "literal"},
+    "set-status": {"code": "int"},
+    "when": {"condition": "bool"},
+}
+# element -> child element whose text must be a string expression.
+TYPED_CHILD_TEXT: dict[str, dict[str, str]] = {"set-header": {"value": "string"}}
+# The older spelling parses to the same node and compiles the same way.
+TYPED_ATTRIBUTES["azure-openai-token-limit"] = TYPED_ATTRIBUTES["llm-token-limit"]
+
+_CLR_NAMES = {"int": "System.Int32", "long": "System.Int64"}
+_NUMERIC = ("int", "long", "double")
+_CASTS = {"int", "long", "double", "string", "bool", "object"}
+_GENERIC_TYPES = {
+    "int": "int",
+    "Int32": "int",
+    "long": "long",
+    "Int64": "long",
+    "double": "double",
+    "Double": "double",
+    "string": "string",
+    "String": "string",
+    "bool": "bool",
+    "Boolean": "bool",
+    "object": "object",
+}
+_CONVERT = {
+    "ToInt32": "int",
+    "ToInt64": "long",
+    "ToDouble": "double",
+    "ToString": "string",
+    "ToBoolean": "bool",
+}
+_PARSE = {"int": "int", "Int32": "int", "long": "long", "Int64": "long", "double": "double", "bool": "bool"}
+_STRING_MEMBERS = {"ToString", "ToLower", "ToUpper", "ToLowerInvariant", "ToUpperInvariant", "Trim", "Substring"}
+_BOOL_MEMBERS = {"Contains", "StartsWith", "EndsWith", "Equals", "ContainsKey", "Any", "All"}
+_OPENERS = {"(": ")", "[": "]", "{": "}"}
+
+
+def type_error(required: str, expression: str) -> str | None:
+    """The compiler's objection to `expression` where `required` is needed, or None."""
+    if not _is_expression(expression):
+        return None
+    if required == "literal":
+        return f"The value '{expression}' is invalid"
+    actual = static_type(expression)
+    if actual is None or actual == required:
+        return None
+    if required == "long" and actual == "int":
+        return f"Expression return type '{_CLR_NAMES[actual]}' is not allowed"
+    message = f"Cannot implicitly convert type '{actual}' to '{required}'"
+    if actual == "object" or (actual in _NUMERIC and required in _NUMERIC):
+        message += ". An explicit conversion exists (are you missing a cast?)"
+    return message
+
+
+def element_type_error(el: Element) -> str | None:
+    """The first typed attribute or child of `el` that a live gateway would refuse.
+
+    `return-response` and `choose` hold typed elements that are not parsed as
+    nodes of their own, so those are read here with their parent.
+    """
+    inner = [*el.iter("set-status"), *el.iter("set-header")] if el.tag == "return-response" else el.findall("when")
+    for candidate in (el, *inner):
+        problem = _own_type_error(candidate)
+        if problem:
+            return f"Error in element '{candidate.tag}': {problem}"
+    return None
+
+
+def _own_type_error(el: Element) -> str | None:
+    values: list[tuple[str | None, str, str | None]] = [
+        (name, required, el.attrib.get(name)) for name, required in TYPED_ATTRIBUTES.get(el.tag, {}).items()
+    ]
+    values += [
+        (None, required, child.text or "")
+        for child_tag, required in TYPED_CHILD_TEXT.get(el.tag, {}).items()
+        for child in el.findall(child_tag)
+    ]
+    for name, required, value in values:
+        problem = type_error(required, value.strip()) if value is not None else None
+        if problem and required == "literal":
+            return f"The '{name}' attribute is invalid - {problem}"
+        if problem:
+            return problem
+    return None
+
+
+def static_type(expression: str) -> str | None:
+    """The C# type of a policy expression when its text settles it, else None."""
+    text = expression.strip()
+    if text.startswith("@(") and text.endswith(")"):
+        return _expression_type(text[2:-1])
+    if text.startswith("@{") and text.endswith("}"):
+        return _block_type(text[2:-1])
+    return None
+
+
+def _is_expression(value: str) -> bool:
+    return (value.startswith("@(") and value.endswith(")")) or (value.startswith("@{") and value.endswith("}"))
+
+
+def _block_type(body: str) -> str | None:
+    """A statement block has the type its return statements agree on."""
+    if re.search(r"\b(?:var|int|long|string|bool|double|object|foreach|for|while)\b\s+\w", _blank_strings(body)):
+        # Locals: their types are not tracked.
+        return None
+    found: str | None = None
+    returns = 0
+    for match in re.finditer(r"\breturn\b", _blank_strings(body)):
+        end = _top_level_index(body, match.end(), ";")
+        if end is None:
+            return None
+        returned = _expression_type(body[match.end() : end])
+        if returned is None:
+            return None
+        found = returned if returns == 0 else _unify(found, returned)
+        returns += 1
+    return found
+
+
+def _expression_type(source: str) -> str | None:
+    text = _strip_parens(source.strip())
+    if not text or "{{" in _blank_strings(text):
+        return None
+    spans = _top_level_spans(text)
+    if spans is None:
+        return None
+    for resolve in (_lambda, _ternary, _coalesce, _comparison, _arithmetic):
+        handled, found = resolve(text, spans)
+        if handled:
+            return found
+    return _primary_type(text)
+
+
+# Each resolver answers (handled, type) for one shape of expression, loosest binding first.
+def _lambda(text: str, spans: list[bool]) -> tuple[bool, str | None]:
+    return _find_token(text, spans, "=>") is not None, None
+
+
+def _ternary(text: str, spans: list[bool]) -> tuple[bool, str | None]:
+    question = _find_operator(text, spans, "?")
+    if question is None:
+        return False, None
+    colon = _find_operator(text, spans, ":", start=question + 1)
+    if colon is None:
+        return True, None
+    return True, _unify(_expression_type(text[question + 1 : colon]), _expression_type(text[colon + 1 :]))
+
+
+def _coalesce(text: str, spans: list[bool]) -> tuple[bool, str | None]:
+    index = _find_token(text, spans, "??")
+    if index is None:
+        return False, None
+    left, right = _expression_type(text[:index]), _expression_type(text[index + 2 :])
+    return True, right if left in (None, right) else None
+
+
+def _comparison(text: str, spans: list[bool]) -> tuple[bool, str | None]:
+    tokens = any(_find_token(text, spans, token) is not None for token in ("&&", "||", "==", "!=", "<=", ">="))
+    angles = any(_find_operator(text, spans, angle) is not None for angle in "<>")
+    return tokens or angles, "bool"
+
+
+def _arithmetic(text: str, spans: list[bool]) -> tuple[bool, str | None]:
+    operands = _split_arithmetic(text, spans)
+    if operands is None:
+        return True, None
+    if len(operands) == 1:
+        return False, None
+    types = [_expression_type(operand) for operand, _ in operands]
+    if "string" in types and all(operator in ("", "+") for _, operator in operands):
+        return True, "string"
+    if any(found not in _NUMERIC for found in types):
+        return True, None
+    return True, next(kind for kind in ("double", "long", "int") if kind in types)
+
+
+_LITERALS = (
+    (re.compile(r"-?\d+"), "int"),
+    (re.compile(r"-?\d+[lL]"), "long"),
+    (re.compile(r"-?\d+\.\d+[dD]?"), "double"),
+    (re.compile(r"true|false"), "bool"),
+    (re.compile(r'\$?@?"(?:[^"\\]|\\.)*"'), "string"),
+    (re.compile(r'context\.Variables\[\s*"[^"]*"\s*\]'), "object"),
+    (re.compile(r"context\.Response\.StatusCode"), "int"),
+)
+
+
+def _primary_type(text: str) -> str | None:
+    if text.startswith("!"):
+        return "bool"
+    cast = re.match(r"\(\s*(\w+)\s*\)\s*(?=\S)", text)
+    if cast and cast.group(1) in _CASTS and _is_single_primary(text[cast.end() :]):
+        return cast.group(1)
+    for pattern, found in _LITERALS:
+        if pattern.fullmatch(text):
+            return found
+    segments = _split_members(text)
+    if segments is None or len(segments) < 2:
+        return None
+    return _member_type(segments)
+
+
+def _member_type(segments: list[str]) -> str | None:
+    last = segments[-1]
+    name = re.match(r"\w+", last)
+    if name is None:
+        return None
+    member = name.group(0)
+    rest = last[name.end() :].strip()
+    receiver = ".".join(segments[:-1]).removeprefix("System.")
+    if not rest.startswith(("(", "<")):
+        return "int" if member == "Length" else None
+    if member == "GetValueOrDefault":
+        return _lookup_type(receiver, rest)
+    if receiver == "Convert":
+        return _CONVERT.get(member)
+    if member == "Parse":
+        return _PARSE.get(receiver)
+    return "string" if member in _STRING_MEMBERS else "bool" if member in _BOOL_MEMBERS else None
+
+
+def _lookup_type(receiver: str, rest: str) -> str | None:
+    generic = re.match(r"<\s*(?:System\.)?(\w+)\s*>\s*\(", rest)
+    if generic:
+        return _GENERIC_TYPES.get(generic.group(1))
+    if receiver.endswith((".Headers", ".Query", ".MatchedParameters")):
+        return "string"
+    arguments = _split_arguments(rest[1:-1]) if rest.startswith("(") and rest.endswith(")") else None
+    if receiver == "context.Variables" and arguments and len(arguments) == 2:
+        # T is inferred from the default; one argument does not compile without T.
+        return _expression_type(arguments[1])
+    return None
+
+
+def _unify(left: str | None, right: str | None) -> str | None:
+    if left is None or right is None:
+        return None
+    if left == right:
+        return left
+    if left in _NUMERIC and right in _NUMERIC:
+        return next(kind for kind in ("double", "long", "int") if kind in (left, right))
+    return None
+
+
+def _blank_strings(text: str) -> str:
+    """The text with every string literal's content replaced by spaces."""
+    return re.sub(r'"(?:[^"\\]|\\.)*"', lambda match: '"' + " " * (len(match.group(0)) - 2) + '"', text)
+
+
+def _top_level_spans(text: str) -> list[bool] | None:
+    """For each character, whether it sits outside every bracket and string. None if unbalanced."""
+    blanked = _blank_strings(text)
+    flags: list[bool] = []
+    stack: list[str] = []
+    in_string = False
+    for index, char in enumerate(blanked):
+        if char == '"':
+            in_string = not in_string
+            flags.append(False)
+            continue
+        if in_string:
+            flags.append(False)
+            continue
+        if char == "<" and _generic_end(blanked, index) is not None:
+            stack.append(">")
+            flags.append(False)
+            continue
+        if char in _OPENERS:
+            stack.append(_OPENERS[char])
+            flags.append(False)
+            continue
+        if stack and char == stack[-1]:
+            stack.pop()
+            flags.append(False)
+            continue
+        if char in ")]}":
+            return None
+        flags.append(not stack)
+    return None if stack or in_string else flags
+
+
+def _generic_end(text: str, index: int) -> int | None:
+    match = re.match(r"<\s*[A-Za-z_][\w.]*(?:\s*,\s*[A-Za-z_][\w.]*)*\s*>\s*\(", text[index:])
+    return (
+        index + match.end() if match and index > 0 and (text[index - 1].isalnum() or text[index - 1] == "_") else None
+    )
+
+
+def _find_token(text: str, spans: list[bool], token: str) -> int | None:
+    start = 0
+    while (index := text.find(token, start)) != -1:
+        if all(spans[index : index + len(token)]):
+            return index
+        start = index + 1
+    return None
+
+
+def _find_operator(text: str, spans: list[bool], operator: str, start: int = 0) -> int | None:
+    """A top-level single-character operator that is not part of a longer one."""
+    for index in range(start, len(text)):
+        if text[index] != operator or not spans[index]:
+            continue
+        before = text[index - 1] if index else ""
+        after = text[index + 1] if index + 1 < len(text) else ""
+        if operator == "?" and (after in "?.[" or before == "?"):
+            continue
+        if operator in "<>" and (after == "=" or before in "=<>" or after in "<>"):
+            continue
+        return index
+    return None
+
+
+def _split_arithmetic(text: str, spans: list[bool]) -> list[tuple[str, str]] | None:
+    """Top-level operands, each with the operator before it ("" for the first)."""
+    operands: list[tuple[str, str]] = []
+    start = 0
+    operator = ""
+    for index, char in enumerate(text):
+        if char not in "+-*/%" or not spans[index]:
+            continue
+        before = text[start:index].strip()
+        if not before:
+            # A sign, not an operator.
+            continue
+        operands.append((before, operator))
+        operator = char
+        start = index + 1
+    tail = text[start:].strip()
+    if not tail:
+        return None
+    operands.append((tail, operator))
+    return operands
+
+
+def _split_members(text: str) -> list[str] | None:
+    spans = _top_level_spans(text)
+    if spans is None:
+        return None
+    segments: list[str] = []
+    start = 0
+    for index, char in enumerate(text):
+        if char == "." and spans[index] and not (index and text[index - 1] == "?"):
+            segments.append(text[start:index])
+            start = index + 1
+        elif char == "?" and spans[index]:
+            # A null-conditional member can make the whole chain null.
+            return None
+    segments.append(text[start:])
+    return segments if all(segment.strip() for segment in segments) else None
+
+
+def _split_arguments(text: str) -> list[str] | None:
+    spans = _top_level_spans(text)
+    if spans is None:
+        return None
+    arguments: list[str] = []
+    start = 0
+    for index, char in enumerate(text):
+        if char == "," and spans[index]:
+            arguments.append(text[start:index].strip())
+            start = index + 1
+    arguments.append(text[start:].strip())
+    return arguments
+
+
+def _is_single_primary(text: str) -> bool:
+    """Whether a cast applies to all of `text` rather than to its first operand."""
+    spans = _top_level_spans(text)
+    if spans is None:
+        return False
+    operands = _split_arithmetic(text, spans)
+    return (
+        operands is not None
+        and len(operands) == 1
+        and not any(_find_token(text, spans, token) is not None for token in ("?", "&&", "||", "==", "!=", "<", ">"))
+    )
+
+
+def _strip_parens(text: str) -> str:
+    while text.startswith("(") and text.endswith(")"):
+        inner = text[1:-1]
+        if _top_level_spans(inner) is None:
+            return text
+        text = inner.strip()
+    return text
+
+
+def _top_level_index(text: str, start: int, char: str) -> int | None:
+    index = _blank_strings(text).find(char, start)
+    return index if index != -1 else None

@@ -221,7 +221,7 @@ def test_golden_policy_check_header_denies_when_missing() -> None:
     early = apply_inbound([doc], req)
     assert early is not None
     assert early.status_code == 401
-    assert early.body == b'{"statusCode":401,"message":"nope"}'
+    assert early.body == b'{ "statusCode": 401, "message": "nope" }'
 
 
 def test_golden_policy_ip_filter_denies() -> None:

@@ -129,7 +129,7 @@ def test_on_error_observes_effective_method_and_can_change_it(connection_failure
                 <on-error><set-variable name="before-method" value="@(context.Request.Method)" />
                 <set-method>PUT</set-method>
                 <return-response><set-status code="503" reason="Unavailable" />
-                <set-header name="x-before-method" exists-action="override"><value>@(context.Variables["before-method"])</value></set-header>
+                <set-header name="x-before-method" exists-action="override"><value>@((string)context.Variables["before-method"])</value></set-header>
                 <set-header name="x-after-method" exists-action="override"><value>@(context.Request.Method)</value></set-header></return-response></on-error></policies>""",
             )
         },

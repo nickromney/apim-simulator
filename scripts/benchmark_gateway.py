@@ -41,10 +41,10 @@ def _expression_policy() -> str:
         f"<policies><inbound><base />{variables}"
         '<choose><when condition=\'@(context.Variables["region"] == "LOCAL")\'>'
         '<set-header name="X-Client-Label" exists-action="override">'
-        '<value>@(context.Variables["client"].ToUpper())</value></set-header>'
+        '<value>@(((string)context.Variables["client"]).ToUpper())</value></set-header>'
         "</when></choose></inbound><backend><base /></backend>"
         '<outbound><base /><set-header name="X-Page" exists-action="override">'
-        '<value>@(context.Variables["page"])</value></set-header></outbound></policies>'
+        '<value>@((string)context.Variables["page"])</value></set-header></outbound></policies>'
     )
 
 
