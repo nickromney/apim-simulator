@@ -27,7 +27,7 @@ establish Azure or remote backend performance. Raw per-run measurements are in
 
 ## Combined result
 
-Frozen `fdb65da` against `1974afa`, the last of the six commits:
+Frozen `fdb65da` against `c451121`, the last of the six commits:
 
 | Scenario | Metric | Before | After |
 | --- | --- | ---: | ---: |
@@ -85,7 +85,7 @@ The scan for a gateway path fell to about 5 µs. A differential test asks every
 top-level route about every registered path, with variants, four methods and
 a root path, and requires the guarded answer to equal the unguarded one.
 Breaking the guard deliberately makes it fail. Rollback is
-`git revert bbcce78`.
+`git revert f53c79b`.
 
 ## Lever 2 Index header and query lookups by lowered name
 
@@ -105,7 +105,7 @@ In isolation a lookup falls from 2.70 to 1.68 µs with 3 headers and from
 22.95 to 8.18 µs with 20, so it is kept for requests with many headers. A
 test runs 40 seeded random operation sequences against a scanning reference
 map; removing the delete upkeep makes it fail. Rollback is
-`git revert d10227b`.
+`git revert c1d042f`.
 
 ## Lever 3 Self-hosted write check as plain ASGI
 
@@ -127,7 +127,7 @@ at the same position in the stack, added only when the gateway is self-hosted.
 | expressions | 874.4 | 1,077.7 |
 | versioned-routes | 1,003.4 | 1,216.4 |
 
-Rollback is `git revert 9dd36d8`.
+Rollback is `git revert 054d703`.
 
 ## Lever 4 Request observation as plain ASGI
 
@@ -167,7 +167,7 @@ separate processes, with simulator response headers off and on. It includes
 an unhandled backend exception, 404s, 405s, a preflight and debug headers.
 Responses, log records and monitoring records are identical once the random
 activity ID is masked and `PYTHONHASHSEED` is fixed. Eight unit tests drive
-the class with small ASGI applications. Rollback is `git revert fcc8e58`.
+the class with small ASGI applications. Rollback is `git revert af935e5`.
 
 ## Lever 5 Cache operation URL template parsing
 
@@ -186,7 +186,7 @@ The template string is the key, so a live edit to an operation selects a new
 entry. Versioned-routes rises from 1,823.8 to 1,966.0 requests/s; the other
 two workloads are unchanged. A test compares cached and uncached results
 across eviction and after a template changes. Rollback is
-`git revert d0f2726`.
+`git revert 3e335b9`.
 
 ## Lever 6 Split the request URL once across expression contexts
 
@@ -204,7 +204,7 @@ expression cannot change what another reads.
 The expressions workload rises from 1,776.3 to 1,816.9 requests/s, about 2%
 and close to the noise; the others are unchanged. A test compares the cached
 parse with an uncached reference across eviction and invalid ports, and
-checks mutation isolation. Rollback is `git revert 1974afa`.
+checks mutation isolation. Rollback is `git revert c451121`.
 
 ## Not pursued
 
@@ -219,8 +219,8 @@ index cannot be kept correct cheaply.
 
 ## Final verification
 
-The optimization commits are `bbcce78`, `d10227b`, `9dd36d8`, `fcc8e58`,
-`d0f2726` and `1974afa`, in order. `make local-ci` passed on `1974afa`: the
+The optimization commits are `f53c79b`, `c1d042f`, `054d703`, `af935e5`,
+`3e335b9` and `c451121`, in order. `make local-ci` passed on `c451121`: the
 Python suite ran 2,130 tests with 1 skipped and 3 expected failures, with
 Ruff, the type check, Markdown and shell lint, and both unchanged golden
 checksums.
@@ -230,5 +230,5 @@ request body, 404, 405, health, OpenAPI, docs, correlation echo and 50
 concurrent requests.
 
 `make verify` passed against the hello-subscription Docker stack built from
-`2c907ce`, through the published gateway port: a 401 without a key, a 200
+`9432664`, through the published gateway port: a 401 without a key, a 200
 with the policy header applied, and the smoke script.
