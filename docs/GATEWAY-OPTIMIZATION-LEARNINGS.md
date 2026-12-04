@@ -4,8 +4,9 @@ Use these notes when changing expression compilation, route matching, or their
 benchmarks. They capture semantic dependencies and verification traps found in
 the October 2026 optimization work. Use your existing optimization skill for
 the general workflow. Measurements and historical proofs live in
-[the initial report](GATEWAY-PERFORMANCE.md) and
-[the follow-up report](GATEWAY-PERFORMANCE-FOLLOWUP.md).
+[the initial report](GATEWAY-PERFORMANCE.md),
+[the follow-up report](GATEWAY-PERFORMANCE-FOLLOWUP.md) and
+[the request-overhead report](GATEWAY-PERFORMANCE-MIDDLEWARE.md).
 
 ## Expression validation is part of the cache key
 
@@ -149,6 +150,55 @@ speedup by the varying-ID follow-up gain mixes experiments. The approximately
 27-fold combined routing figure is a historical fixed-URL comparison across
 different days and request batch sizes; expression throughput is a separate
 workload. Keep those qualifications when summarizing the reports.
+
+## Function middleware costs more than the work inside it
+
+Starlette wraps each `@app.middleware("http")` function so that the rest of
+the application runs in a second task behind a memory stream. That cost is
+paid on every request and does not show up under the function's own name in
+a profile; it appears as anyio and task-group frames. Two such functions cost
+more than routing and policy together in the passthrough benchmark.
+
+Write request-path middleware as a plain ASGI class registered with
+`app.add_middleware`, and add it only when its feature is configured. See
+`_SelfHostedReadOnlyMiddleware` and `_ObservabilityMiddleware` in
+`app/main.py`. Keep these properties when changing them:
+
+- Observe on the first `http.response.start`, before forwarding it. Metrics,
+  the access log and the monitoring record are taken at response start, and
+  response headers can only be added to that message.
+- If the application raises before a response starts, or returns without one,
+  record a 500 and re-raise. After a response has started, keep its status.
+- Reset the correlation ID in `finally`.
+- Keep the stack position. `add_middleware` wraps outermost-last, so moving a
+  registration changes which layer sees an error first.
+
+Transfer check: run a request corpus through the old and new application in
+separate processes and compare responses, log records and monitoring records.
+Fix `PYTHONHASHSEED` and mask the random activity ID first; the catch-all's
+OpenAPI `operationId` and the `Allow` header order depend on set ordering and
+differ between processes without any code change. See
+`tests/test_observability_middleware.py`.
+
+## The route guard reads first segments once
+
+`_skip_routers_that_cannot_match` in `app/main.py` replaces `matches` on each
+top-level included router whose routes all start with a literal first
+segment. The segment set is read when the application is built. Register a
+new router before that call, or its paths are skipped. A router with a
+parameter in first position is left unguarded, which is what keeps the
+catch-all proxy reachable. `tests/test_app_composition.py` compares guarded
+and unguarded answers for every registered path.
+
+## Compare against a frozen copy in the same invocation
+
+Throughput for unchanged code differed by 10% or more between sessions on the
+same machine, which made a 10% lever look like 20% to 55% against an earlier
+baseline. Freeze the preceding source with `git archive`, then alternate it
+with the candidate in one Hyperfine invocation. `--app-root` on the varying
+wrapper only supports versioned-routes, because it asserts that ID
+substitution ran; for passthrough and expressions use a small launcher that
+inserts the frozen root at `sys.path[0]` and checks `app.__file__`.
 
 ## Forwarded-protocol smoke tests need the intended trust settings
 
