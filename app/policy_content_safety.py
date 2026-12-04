@@ -45,6 +45,10 @@ BLOCKED_MESSAGES = {
     "outbound": "Response blocked by content safety policy.",
 }
 BLOCKED_REASON = "ContentSafetyPolicyViolated"
+# LastError on that gateway named this source, not the policy, for an inbound
+# refusal. Outbound was not observed and keeps the policy name.
+INBOUND_ERROR_SOURCE = "request-forwarder"
+PROMPT_ATTACK_MESSAGE = "Content safety violation: attack detected"
 
 
 class _ServiceUnreachable(Exception):
@@ -85,6 +89,16 @@ class LlmContentSafety(PolicyNode):
         if reason is None:
             return None
         req.variables["_policy_error_reason"] = BLOCKED_REASON
+        # LastError.Message was the verdict for a prompt attack and the transport
+        # error for an unreachable service. Other verdicts were not observed, so
+        # they keep the public message.
+        private = {"prompt-attack": PROMPT_ATTACK_MESSAGE, "service-unreachable": reason.get("detail")}
+        req.variables.pop("_policy_error_detail", None)
+        if isinstance(private.get(reason["reason"]), str):
+            req.variables["_policy_error_detail"] = private[reason["reason"]]
+        req.variables.pop("_policy_error_source", None)
+        if section == "inbound":
+            req.variables["_policy_error_source"] = INBOUND_ERROR_SOURCE
         body = gateway_error_body(403, BLOCKED_MESSAGES[section])
         return ResponseSpec(
             status_code=403,

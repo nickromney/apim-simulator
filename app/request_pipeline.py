@@ -1971,8 +1971,9 @@ def _last_error_for_response(
 ) -> dict[str, str] | None:
     """Build LastError for a policy refusal, including validation details."""
     detail = policy_req.variables.get("_policy_error_detail")
-    details = detail if source.startswith("validate-") and isinstance(detail, str) else None
-    return response_last_error(
+    private = source.startswith("validate-") or source == "llm-content-safety"
+    details = detail if private and isinstance(detail, str) else None
+    last_error = response_last_error(
         source,
         response.body,
         scope=str(policy_req.variables.get("_policy_scope") or ""),
@@ -1982,6 +1983,11 @@ def _last_error_for_response(
         reason=policy_req.variables.get("_policy_error_reason"),
         details=details,
     )
+    # A policy may report another component as the source, as a live gateway does for llm-content-safety.
+    reported_source = policy_req.variables.get("_policy_error_source")
+    if last_error is not None and source == "llm-content-safety" and isinstance(reported_source, str):
+        last_error["Source"] = reported_source
+    return last_error
 
 
 async def _on_error_for_exception(
