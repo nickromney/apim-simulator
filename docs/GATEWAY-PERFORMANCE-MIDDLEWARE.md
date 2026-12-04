@@ -230,5 +230,5 @@ request body, 404, 405, health, OpenAPI, docs, correlation echo and 50
 concurrent requests.
 
 `make verify` passed against the hello-subscription Docker stack built from
-`059e20a`, through the published gateway port: a 401 without a key, a 200
+`2c907ce`, through the published gateway port: a 401 without a key, a 200
 with the policy header applied, and the smoke script.
