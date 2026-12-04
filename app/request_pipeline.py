@@ -20,8 +20,6 @@ from typing import Any
 
 import httpx
 from fastapi import HTTPException, Request, Response
-from starlette.background import BackgroundTask
-from starlette.responses import StreamingResponse
 
 from app.backend_pool import (
     apply_backend_credentials,
@@ -63,6 +61,7 @@ from app.security import (
     subscription_bypassed,
     validate_client_certificate,
 )
+from app.upstream_stream import UpstreamStreamingResponse
 from app.workspaces import route_workspace, subscription_workspace, workspaces_enabled
 
 APIM_ROUTE_NAME_ATTR = "apim.route.name"
@@ -1649,8 +1648,8 @@ def _uncached_response(
 ) -> Response:
     """Return the upstream response, streamed or buffered.
 
-    Streaming hands the open upstream body straight to the client and closes it
-    as a background task, so nothing here may read `content` in that case.
+    Streaming hands the open upstream body straight to the client, which closes
+    it when the relay ends, so nothing here may read `content` in that case.
     """
     _record_final_reason(
         request,
@@ -1675,12 +1674,7 @@ def _uncached_response(
 
     request.state.apim_policy_variables.setdefault("_diagnostic_response_body", None if streaming else content)
     if streaming:
-        response = StreamingResponse(
-            upstream_response.aiter_bytes(),
-            status_code=status_code,
-            media_type=media_type,
-            background=BackgroundTask(upstream_response.aclose),
-        )
+        response = UpstreamStreamingResponse(upstream_response, status_code=status_code, media_type=media_type)
         pairs = (
             response_headers.as_header_pairs()
             if isinstance(response_headers, MultiValueMap)

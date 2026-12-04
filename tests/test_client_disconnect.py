@@ -193,4 +193,5 @@ def test_disconnect_reported_by_send_stops_a_streamed_response_and_keeps_the_rec
     assert result["logs"] == [("request completed", False)]
     assert result["bodies"] == 2
     assert result["upstream"]["chunks"] < _CHUNKS
+    assert result["upstream"]["closed"] is True
     assert result["correlation_id_after"] is None

@@ -21,8 +21,9 @@ from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, FastAPI, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse
-from starlette.background import BackgroundTask
+from fastapi.responses import JSONResponse
+
+from app.upstream_stream import UpstreamStreamingResponse
 
 logger = logging.getLogger("apim-simulator.management-gateway")
 
@@ -153,11 +154,11 @@ async def forward_request(request: Request) -> Response:
     except httpx.TransportError as exc:
         logger.warning("serving gateway unreachable | upstream=%s | error=%s", settings.upstream, exc)
         return _gateway_error(502, "The management gateway could not reach the serving gateway.")
-    return StreamingResponse(
-        _relay_body(upstream),
+    return UpstreamStreamingResponse(
+        upstream,
+        body=_relay_body(upstream),
         status_code=upstream.status_code,
         headers=dict(forwardable_response_headers(upstream.headers)),
-        background=BackgroundTask(upstream.aclose),
     )
 
 
