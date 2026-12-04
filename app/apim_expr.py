@@ -17,6 +17,7 @@ import json
 # Tests and the golden generator patch app.apim_expr.uuid.uuid4, so the name stays importable here.
 import uuid as uuid
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -158,6 +159,32 @@ class _ExpressionGraphQL:
     Parent: Any
 
 
+@lru_cache(maxsize=1024)
+def _split_url(url: str) -> tuple[str, str, int | None, str, str, tuple[tuple[str, tuple[str, ...]], ...]]:
+    """Scheme, host name, explicit port, path, query string and query values of a URL.
+
+    A context is built for every expression, so one request parses the same
+    original URL many times. The result is immutable; the cap bounds entry
+    count, not bytes.
+    """
+    if not url:
+        return "", "", None, "", "", ()
+    parts = urlsplit(url)
+    try:
+        explicit_port = parts.port
+    except ValueError:
+        explicit_port = None
+    query = parse_qs(parts.query, keep_blank_values=True)
+    return (
+        parts.scheme,
+        parts.hostname or "",
+        explicit_port,
+        parts.path,
+        parts.query,
+        tuple((name, tuple(values)) for name, values in query.items()),
+    )
+
+
 @dataclass(frozen=True)
 class _ExpressionUrl:
     """IUrl: the URL as the caller sent it, before any rewrite-uri."""
@@ -171,20 +198,16 @@ class _ExpressionUrl:
 
     @classmethod
     def parse(cls, url: str, *, fallback_path: str, fallback_host: str) -> _ExpressionUrl:
-        parts = urlsplit(url) if url else None
-        scheme = (parts.scheme if parts else "") or "https"
-        query_string = parts.query if parts else ""
-        try:
-            explicit_port = parts.port if parts else None
-        except ValueError:
-            explicit_port = None
+        url_scheme, hostname, explicit_port, path, query_string, query = _split_url(url)
+        scheme = url_scheme or "https"
         return cls(
             Scheme=scheme,
-            Host=fallback_host or ((parts.hostname or "") if parts else ""),
+            Host=fallback_host or hostname,
             Port=explicit_port or (80 if scheme == "http" else 443),
-            Path=(parts.path if parts else "") or fallback_path,
+            Path=path or fallback_path,
             QueryString=f"?{query_string}" if query_string else "",
-            Query=ExpressionMap(parse_qs(query_string, keep_blank_values=True)),
+            # A fresh map and fresh lists every time: only the parse is shared.
+            Query=ExpressionMap({name: list(values) for name, values in query}),
         )
 
     def __str__(self) -> str:
