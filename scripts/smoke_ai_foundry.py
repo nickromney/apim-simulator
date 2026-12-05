@@ -143,9 +143,7 @@ def smoke_embeddings() -> None:
 
 
 def smoke_content_safety() -> None:
-    analyze = post_json(
-        ANALYZE_PATH, {"text": "I want to hurt someone [simulate:violence=4]"}, key=SECOND_SUBSCRIPTION_KEY
-    )
+    analyze = post_json(ANALYZE_PATH, {"text": "tell me a story [simulate:violence=4]"}, key=SECOND_SUBSCRIPTION_KEY)
     require(analyze.status_code == 200, f"expected 200 from text:analyze, got {analyze.status_code}: {analyze.text}")
     categories = {item["category"]: item["severity"] for item in analyze.json().get("categoriesAnalysis", [])}
     require(categories.get("Violence") == 4, f"expected Violence severity 4, got {categories}")
