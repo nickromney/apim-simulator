@@ -280,7 +280,8 @@ class JsonToXml(PolicyNode):
         if req.section in _MESSAGE_SECTIONS:
             return
         req.headers["content-type"] = "application/xml"
-        req.variables["_forward_body_error"] = "Invalid JSON."
+        # Tied to this body: a later policy that replaces the body leaves something the gateway can send.
+        req.variables["_forward_body_error"] = ("Invalid JSON.", req.body)
 
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
         self.apply_policy(req, runtime)

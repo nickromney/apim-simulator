@@ -181,3 +181,40 @@ def test_gateway_converts_xml_backend_response_to_json() -> None:
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("application/json")
     assert resp.json() == {"result": {"value": "4", "broken": "false"}}
+
+
+@pytest.mark.parametrize(
+    ("after", "status", "forwarded"),
+    [("", 500, None), ("<set-body>replaced</set-body>", 200, b"replaced")],
+)
+def test_invalid_json_fails_at_the_forwarder_unless_a_later_policy_replaces_the_body(
+    after: str, status: int, forwarded: bytes | None
+) -> None:
+    """json-to-xml converts as the body is forwarded, so only the body that is left to send matters."""
+    policy = f"""\
+<policies>
+  <inbound><base /><json-to-xml apply="always" consider-accept-header="false" />{after}</inbound>
+  <backend><forward-request /></backend>
+  <outbound><base /></outbound>
+</policies>
+"""
+    received: list[bytes] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        received.append(request.content)
+        return httpx.Response(200, json={"ok": True})
+
+    app = create_app(
+        config=GatewayConfig(
+            allow_anonymous=True,
+            routes=[
+                RouteConfig(name="calc", path_prefix="/calc", upstream_base_url="http://calc", policies_xml=policy)
+            ],
+        ),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    with TestClient(app) as client:
+        resp = client.post("/calc/add", content=b"{not json", headers={"content-type": "application/json"})
+
+    assert resp.status_code == status
+    assert received == ([] if forwarded is None else [forwarded])

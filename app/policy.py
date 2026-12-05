@@ -1359,7 +1359,7 @@ class RateLimit(PolicyNode):
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
         store = req.variables.get("rate_limit_store")
         key = _subscription_throttle_key(req, "rate-limit")
-        if not isinstance(store, dict) or key is None:
+        if not isinstance(store, dict):
             return None
 
         now = _policy_now(runtime)

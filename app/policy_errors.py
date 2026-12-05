@@ -76,8 +76,8 @@ _REASONS_BY_SOURCE: dict[str, list[tuple[str, str]]] = {
     "validate-jwt": [
         ("not present", "TokenNotPresent"),
         ("signature", "TokenSignatureInvalid"),
-        ("audience", "TokenAudienceNotAllowed"),
-        ("issuer", "TokenIssuerNotAllowed"),
+        ("audience", "TokenInvalidAudience"),
+        ("issuer", "TokenInvalidIssuer"),
         ("expired", "TokenExpired"),
         ("missing required claim", "TokenClaimNotFound"),
         ("claim", "TokenClaimValueMismatch"),

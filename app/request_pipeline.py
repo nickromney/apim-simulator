@@ -1417,13 +1417,13 @@ async def _send_upstream_with_retries(
     *, upstream_url: str, policy_req: PolicyRequest, pool: _PoolState, **sending: Any
 ) -> _UpstreamAttempt:
     """Send to the upstream, unless a policy left a body the gateway cannot produce."""
-    body_error = policy_req.variables.get("_forward_body_error")
-    if isinstance(body_error, str):
+    message, refused = policy_req.variables.get("_forward_body_error") or (None, None)
+    if message is not None and refused == policy_req.body:
         return _UpstreamAttempt(
             response=None,
             attempts=0,
             elapsed_seconds=0.0,
-            error=ForwardBodyError(body_error),
+            error=ForwardBodyError(message),
             upstream_url=upstream_url,
             pool=pool,
         )
