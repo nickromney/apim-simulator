@@ -540,10 +540,31 @@ def _csharp_add(left: Any, right: Any) -> Any:
     return left + right
 
 
+def _is_integer(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _truncated_quotient(left: int, right: int) -> int:
+    """Integer division as C# does it: towards zero, where Python's // rounds down."""
+    if right == 0:
+        raise ZeroDivisionError("division by zero")
+    quotient = abs(left) // abs(right)
+    return quotient if (left < 0) == (right < 0) else -quotient
+
+
 def _csharp_divide(left: Any, right: Any) -> Any:
-    if isinstance(left, int) and not isinstance(left, bool) and isinstance(right, int) and not isinstance(right, bool):
-        return int(left / right)
+    if _is_integer(left) and _is_integer(right):
+        return _truncated_quotient(left, right)
     return left / right
+
+
+def _csharp_remainder(left: Any, right: Any) -> Any:
+    """C# % takes the sign of the dividend; Python's takes the sign of the divisor."""
+    if _is_integer(left) and _is_integer(right):
+        return left - right * _truncated_quotient(left, right)
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return math.fmod(left, right) if right else math.nan
+    return left % right
 
 
 def _dict_contains_key(value: Any, key: Any) -> bool:
@@ -639,6 +660,7 @@ _SHARED_HELPERS: dict[str, object] = {
     "_csharp_length": _csharp_length,
     "_csharp_tostring": _csharp_tostring,
     "_csharp_divide": _csharp_divide,
+    "_csharp_remainder": _csharp_remainder,
     "_csharp_add": _csharp_add,
     "_csharp_coalesce": _csharp_coalesce,
     "_csharp_null_attr": _csharp_null_attr,

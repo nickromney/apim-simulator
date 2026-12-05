@@ -385,8 +385,23 @@ def test_quota_by_key_shared_key_increments_once_per_request() -> None:
     store: dict[str, Any] = {}
     request = _request(variables={"quota_store": store})
 
-    assert apply_inbound([_doc(policy), _doc(policy)], request, _runtime(1_000_000.0)) is None
+    # Both in one section: a second document without <base /> replaces the first,
+    # and then only one policy runs whether or not the key is shared.
+    assert apply_inbound([_doc(policy * 2)], request, _runtime(1_000_000.0)) is None
 
+    assert store["quota-by-key:shared"]["count"] == 1
+
+
+def test_quota_by_key_shared_key_does_not_refuse_the_request_that_filled_it() -> None:
+    """The second policy on a key sees it full, but this request is the one that filled it."""
+    policy = '<quota-by-key calls="1" renewal-period="300" counter-key="shared" />'
+    store: dict[str, Any] = {}
+
+    first = apply_inbound([_doc(policy * 2)], _request(variables={"quota_store": store}), _runtime(1_000_000.0))
+    second = apply_inbound([_doc(policy * 2)], _request(variables={"quota_store": store}), _runtime(1_000_001.0))
+
+    assert first is None
+    assert second is not None and second.status_code == 403
     assert store["quota-by-key:shared"]["count"] == 1
 
 
