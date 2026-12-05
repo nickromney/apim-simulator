@@ -8,6 +8,7 @@ an instance of and let Hypothesis look for other instances.
 from __future__ import annotations
 
 import keyword
+import math
 import signal
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -223,6 +224,33 @@ def test_integer_division_truncates_towards_zero(dividend: int, divisor: int) ->
     result = _evaluate(f"@(({dividend}) / ({divisor}))")
     assert result == expected
     assert isinstance(result, int)
+
+
+_BIG = st.integers(-(10**30), 10**30)
+
+
+@given(_BIG, _BIG.filter(bool))
+def test_quotient_and_remainder_rebuild_the_dividend_and_the_remainder_takes_its_sign(
+    dividend: int, divisor: int
+) -> None:
+    quotient = _evaluate(f"@(({dividend}) / ({divisor}))")
+    remainder = _evaluate(f"@(({dividend}) % ({divisor}))")
+
+    assert quotient * divisor + remainder == dividend
+    assert abs(remainder) < abs(divisor)
+    assert remainder == 0 or (remainder < 0) == (dividend < 0)
+
+
+@given(st.integers(-1000, 1000), st.integers(-1000, 1000).filter(bool))
+def test_a_remainder_of_doubles_takes_the_sign_of_the_dividend(dividend: int, divisor: int) -> None:
+    value = float(f"{dividend}.5")
+
+    remainder = _evaluate(f"@(({dividend}.5) % ({divisor}.0))")
+
+    assert isinstance(remainder, float)
+    assert abs(remainder) < abs(divisor)
+    assert (remainder < 0) == (value < 0)
+    assert math.isclose((value - remainder) / divisor, round((value - remainder) / divisor))
 
 
 # --- f02e6ca: conditions accepted values that are not Boolean ----------------------

@@ -485,7 +485,7 @@ class _CSharpAstTransformer(ast.NodeTransformer):
 
     def visit_BinOp(self, node: ast.BinOp) -> ast.AST:
         self.generic_visit(node)  # NodeTransformer.generic_visit mutates and returns the same node
-        helper = {ast.Div: "_csharp_divide", ast.Add: "_csharp_add"}.get(type(node.op))
+        helper = {ast.Div: "_csharp_divide", ast.Mod: "_csharp_remainder", ast.Add: "_csharp_add"}.get(type(node.op))
         if helper is None:
             return node
         return ast.copy_location(
