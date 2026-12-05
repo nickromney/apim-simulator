@@ -6,6 +6,12 @@ from typing import Any
 
 import pytest
 import yaml
+from hypothesis import settings
+
+# Property tests run under coverage in the pre-push gate, where a per-example
+# time limit fails on load rather than on a defect.
+settings.register_profile("repo", deadline=None)
+settings.load_profile("repo")
 
 CONTRACT_MATRIX_PATH = Path(__file__).resolve().parent.parent / "contracts" / "contract_matrix.yml"
 ENFORCED_STATUSES = {"supported", "adapted", "partial"}

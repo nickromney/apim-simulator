@@ -42,3 +42,6 @@ examples/azure-validation/.runtime/
 
 # Local signing key for the keyless AI gateway (make -C examples/ai-gateway keypair)
 examples/ai-gateway/.runtime/
+
+# Hypothesis example database
+.hypothesis/

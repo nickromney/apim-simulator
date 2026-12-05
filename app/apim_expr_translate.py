@@ -36,6 +36,7 @@ ALLOWED_AST_NODES = (
     ast.And,
     ast.Or,
     ast.Not,
+    ast.Invert,
     ast.Eq,
     ast.NotEq,
     ast.Gt,
@@ -98,32 +99,53 @@ def _interpolation_end(text: str, start: int) -> int:
     raise ValueError("Unclosed interpolation expression")
 
 
+def _verbatim_end(text: str, start: int) -> int:
+    """The closing quote of a C# verbatim string whose content starts at `start`; "" inside it is one quote."""
+    position = start
+    while position < len(text):
+        if text[position] == '"':
+            if text[position + 1 : position + 2] != '"':
+                return position
+            position += 1
+        position += 1
+    raise ValueError("Unclosed verbatim string")
+
+
+def _string_end(text: str, start: int) -> int:
+    """The closing quote of the literal opening at `start`, or the last character if it never closes."""
+    position = start + 1
+    while position < len(text):
+        if text[position] == "\\":
+            position += 1
+        elif text[position] == text[start]:
+            return position
+        position += 1
+    return len(text) - 1
+
+
 def _rewrite_outside_strings(text: str, rewrite: Any) -> str:
+    """Apply `rewrite` to the code between string literals; a verbatim @"..." becomes a Python literal."""
     pieces: list[str] = []
-    outside: list[str] = []
-    quote = ""
-    i = 0
-    while i < len(text):
-        char = text[i]
-        if quote:
-            pieces.append(char)
-            if char == "\\" and i + 1 < len(text):
-                pieces.append(text[i + 1])
-                i += 2
-                continue
-            if char == quote:
-                quote = ""
-        elif char in {'"', "'"}:
-            if outside:
-                pieces.append(rewrite("".join(outside)))
-                outside = []
-            pieces.append(char)
-            quote = char
+    code_start = 0
+    position = 0
+    while position < len(text):
+        if text[position] not in {'"', "'"}:
+            position += 1
+            continue
+        # Only an @ in code opens a verbatim string; one inside a literal is text.
+        verbatim = text[position] == '"' and position > code_start and text[position - 1] == "@"
+        code = text[code_start : position - verbatim]
+        if code:
+            pieces.append(rewrite(code))
+        if verbatim:
+            end = _verbatim_end(text, position + 1)
+            pieces.append(repr(text[position + 1 : end].replace('""', '"')))
         else:
-            outside.append(char)
-        i += 1
-    if outside:
-        pieces.append(rewrite("".join(outside)))
+            end = _string_end(text, position)
+            pieces.append(text[position : end + 1])
+        position = code_start = end + 1
+    if code_start < len(text):
+        pieces.append(rewrite(text[code_start:]))
     return "".join(pieces)
 
 
@@ -201,7 +223,10 @@ def _translate_code_fragment(fragment: str) -> str:
     translated = re.sub(r"\b([A-Za-z_]\w*)\s*=>", r"lambda \1:", translated)
     translated = translated.replace("&&", " and ").replace("||", " or ")
     translated = translated.replace("!=", " != ")
-    translated = re.sub(r"(?<![=!<>])!(?!=)", " not ", translated)
+    # C# ! binds tighter than any binary operator and Python's `not` looser than
+    # a comparison, so `a == !b` has no spelling with `not`. Python's ~ binds as
+    # ! does; the AST transformer turns it into a negation.
+    translated = re.sub(r"!(?!=)", "~", translated)
     replacements = (
         ("context.Request.Body", "context.request.body"),
         ("context.Request.Headers.GetValueOrDefault", "context.request.headers_get"),
@@ -231,7 +256,7 @@ def _translate_code_fragment(fragment: str) -> str:
 
 
 def _translate_expression(expr: str) -> str:
-    translated = _rewrite_outside_strings(expr.replace('@"', 'r"'), _translate_code_fragment)
+    translated = _rewrite_outside_strings(expr, _translate_code_fragment)
     return _translate_ternary(translated).strip()
 
 
@@ -450,6 +475,12 @@ class _CSharpAstTransformer(ast.NodeTransformer):
         alias = self._aliases.get(node.func.attr)
         if alias is not None:
             node.func.attr = alias
+        return node
+
+    def visit_UnaryOp(self, node: ast.UnaryOp) -> ast.AST:
+        self.generic_visit(node)  # NodeTransformer.generic_visit mutates and returns the same node
+        if isinstance(node.op, ast.Invert):
+            node.op = ast.Not()
         return node
 
     def visit_BinOp(self, node: ast.BinOp) -> ast.AST:
