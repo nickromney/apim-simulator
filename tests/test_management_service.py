@@ -182,7 +182,7 @@ def test_subscription_lifecycle_round_trips_through_persistence() -> None:
             secondary_key=None,
         ),
     )
-    assert created.subscription.subscriptions["demo"].created_by == "management"
+    assert created.subscription.subscriptions["demo"].created_by is None, "no owner was named"
     assert created.subscription.subscriptions["demo"].keys.primary == "sub-demo-primary"
 
     updated = service.update_subscription(

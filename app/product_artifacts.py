@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.api_artifacts import ApiArtifact, ApiArtifactRequest, _validate_upstream, export_artifact, stage_artifact
 from app.config import BackendConfig, GatewayConfig, NamedValueConfig, ProductConfig
-from app.named_values import NAMED_VALUE_PATTERN, _find_named_value, mask_secret_data
+from app.named_values import _find_named_value, mask_secret_data, named_value_references
 
 
 class ProductApiArtifact(BaseModel):
@@ -77,8 +77,8 @@ def _dependencies(  # noqa: C901 - checks each policy dependency kind
     backends = set(api_backends)
     named_values = {}
     for policy in filter(None, policies):
-        for match in NAMED_VALUE_PATTERN.finditer(policy):
-            identifier, value = _find_named_value(cfg, match.group(1).strip())
+        for name in named_value_references(policy):
+            identifier, value = _find_named_value(cfg, name)
             if value is None:
                 raise HTTPException(400, "Policy references an unknown named value")
             named_values[identifier] = {

@@ -1,0 +1,50 @@
+# What a live APIM did
+
+Recorded from a live API Management service on 2026-12-05 with
+`examples/apim-policies/capture.py`, so the simulator can be matched to it
+without the service. Deployment identifiers are replaced: the service is
+`apim-example`, the backend is `192.0.2.10:8080` and the gateway's own address
+is `192.0.2.20`. Each `apim-trace-id` is `<trace-id>`.
+
+The JWTs were test tokens signed with the policy lab's local key. Each is
+stored as `<jwt claim=value ...>`, its claims in order, and the test signs it
+again to get the same token; `<jwt tampered ...>` had the last four characters
+of its signature replaced with `AAAA`.
+
+## `traces.jsonl`
+
+One JSON object per line.
+
+- `kind: "saved"`: the operation policy for a scenario (`xml`) and whether the
+  service accepted it (`status`, or `refusal` with Azure's error).
+- `kind: "call"`: one gateway call for a scenario, with the request, the
+  response (`status`, `reason`, `headers`, `body`) and the `listTrace` reply
+  (`trace`). `dump: true` repeats the call with `X-Dump: 1`, which makes the
+  API's on-error section return `context.LastError` as the body; `dump: false`
+  is the service's own reply.
+
+The scenarios cover each policy element the simulator implements, the ways each
+one refuses a request, expressions that throw, backends that refuse, time out
+or do not resolve, and requests that match no operation or API.
+
+## `placement.jsonl`
+
+One line per attempt to save an element at a scope and in a section.
+
+- `scope` is `api`, `operation` or `global`; `section` is where it was placed.
+- `twice: true` saved the element twice in one section.
+- `alone: true` saved it as the only policy in the backend section. Lines for
+  the backend section without `alone` put it after `<base />`, which Azure
+  refuses for every element, so read the `alone` lines instead.
+- `element: "cache-lookup+cache-store"` saved the pair together, as Azure
+  requires.
+
+Some snippets hold more than one element (`retry` wraps `forward-request`, and
+`set-header`, `set-variable`, `set-query-parameter`, `send-request` and
+`cache-store-value` hold several statements), so their backend-section and
+`twice` lines show the refusal for the combination.
+
+Product and workspace scopes are missing: the subscription refused product
+policies and the tier has no workspaces. `log-to-eventhub` and
+`authentication-certificate` were refused for a missing logger and certificate
+before any scope or section check.

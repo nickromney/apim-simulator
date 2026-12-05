@@ -1,0 +1,122 @@
+{
+ "minified-inbound-only": {
+  "sent": "<policies><inbound><base /><set-header name=\"x-authored\"><value>child</value></set-header></inbound></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-header name=\"x-authored\">\r\n\t\t\t<value>child</value>\r\n\t\t</set-header>\r\n\t</inbound>\r\n</policies>"
+ },
+ "no-space-selfclose": {
+  "sent": "<policies><inbound><base/><set-header name=\"a\" exists-action=\"override\"><value>v</value></set-header></inbound><backend><base/></backend><outbound/><on-error/></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-header name=\"a\" exists-action=\"override\">\r\n\t\t\t<value>v</value>\r\n\t\t</set-header>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound />\r\n\t<on-error />\r\n</policies>"
+ },
+ "empty-pairs": {
+  "sent": "<policies><inbound></inbound><backend></backend><outbound></outbound><on-error></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t</inbound>\r\n\t<backend>\r\n\t</backend>\r\n\t<outbound>\r\n\t</outbound>\r\n\t<on-error>\r\n\t</on-error>\r\n</policies>"
+ },
+ "comments": {
+  "sent": "<!-- top -->\n<policies>\n  <!-- before inbound -->\n  <inbound>\n    <!-- inside -->\n    <base />\n    <set-header name=\"a\" exists-action=\"override\"><!-- in header --><value>v</value></set-header>\n  </inbound>\n<backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error>\n</policies>\n<!-- tail -->",
+  "returned": "<!-- top -->\r\n<policies>\r\n\t<!-- before inbound -->\r\n\t<inbound>\r\n\t\t<!-- inside -->\r\n\t\t<base />\r\n\t\t<set-header name=\"a\" exists-action=\"override\">\r\n\t\t\t<!-- in header -->\r\n\t\t\t<value>v</value>\r\n\t\t</set-header>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>\r\n<!-- tail -->"
+ },
+ "four-spaces-lf": {
+  "sent": "<policies>\n    <inbound>\n        <base />\n        <set-header name=\"a\" exists-action=\"override\">\n            <value>v</value>\n        </set-header>\n    </inbound>\n    <backend>\n        <base />\n    </backend>\n    <outbound>\n        <base />\n    </outbound>\n    <on-error>\n        <base />\n    </on-error>\n</policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-header name=\"a\" exists-action=\"override\">\r\n\t\t\t<value>v</value>\r\n\t\t</set-header>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "crlf-tabs": {
+  "sent": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "declaration": {
+  "sent": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>\n\n",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "odd-attr-spacing": {
+  "sent": "<policies><inbound><base /><set-header   name = \"a\"    exists-action='override' ><value>v</value></set-header ></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-header name=\"a\" exists-action=\"override\">\r\n\t\t\t<value>v</value>\r\n\t\t</set-header>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "single-quoted-expr": {
+  "sent": "<policies><inbound><base /><choose><when condition='@(context.Request.Headers.GetValueOrDefault(\"a\",\"\") == \"b\" && 1 < 2)'><set-header name=\"a\" exists-action=\"override\"><value>@(context.Request.Headers.GetValueOrDefault(\"a\", \"x\"))</value></set-header></when><otherwise><set-header name=\"b\" exists-action=\"delete\" /></otherwise></choose></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<choose>\r\n\t\t\t<when condition=\"@(context.Request.Headers.GetValueOrDefault(\"a\",\"\") == \"b\" && 1 < 2)\">\r\n\t\t\t\t<set-header name=\"a\" exists-action=\"override\">\r\n\t\t\t\t\t<value>@(context.Request.Headers.GetValueOrDefault(\"a\", \"x\"))</value>\r\n\t\t\t\t</set-header>\r\n\t\t\t</when>\r\n\t\t\t<otherwise>\r\n\t\t\t\t<set-header name=\"b\" exists-action=\"delete\" />\r\n\t\t\t</otherwise>\r\n\t\t</choose>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "entity-expr": {
+  "sent": "<policies><inbound><base /><choose><when condition=\"@(context.Request.Headers.GetValueOrDefault(&quot;a&quot;,&quot;&quot;) == &quot;b&quot; &amp;&amp; 1 &lt; 2)\"><set-header name=\"a\" exists-action=\"override\"><value>@(1 &lt; 2 ? \"y\" : \"n\")</value></set-header></when></choose></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<choose>\r\n\t\t\t<when condition=\"@(context.Request.Headers.GetValueOrDefault(&quot;a&quot;,&quot;&quot;) == &quot;b&quot; &amp;&amp; 1 &lt; 2)\">\r\n\t\t\t\t<set-header name=\"a\" exists-action=\"override\">\r\n\t\t\t\t\t<value>@(1 &lt; 2 ? \"y\" : \"n\")</value>\r\n\t\t\t\t</set-header>\r\n\t\t\t</when>\r\n\t\t</choose>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "multiline-expr": {
+  "sent": "<policies><inbound><base /><set-header name=\"a\" exists-action=\"override\"><value>@{\n    string[] value;\n    if (context.Request.Headers.TryGetValue(\"Authorization\", out value)) {\n        if (value != null && value.Length > 0) { return \"yes\"; }\n    }\n    return \"missing\";\n}</value></set-header></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-header name=\"a\" exists-action=\"override\">\r\n\t\t\t<value>@{\n    string[] value;\n    if (context.Request.Headers.TryGetValue(\"Authorization\", out value)) {\n        if (value != null && value.Length > 0) { return \"yes\"; }\n    }\n    return \"missing\";\n}</value>\r\n\t\t</set-header>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "set-body-text": {
+  "sent": "<policies><inbound><base /><return-response><set-status code=\"200\" reason=\"OK\" /><set-header name=\"Content-Type\" exists-action=\"override\"><value>application/json</value></set-header><set-body>{\n  \"a\": 1,\n  \"b\": \"two\"\n}</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<return-response>\r\n\t\t\t<set-status code=\"200\" reason=\"OK\" />\r\n\t\t\t<set-header name=\"Content-Type\" exists-action=\"override\">\r\n\t\t\t\t<value>application/json</value>\r\n\t\t\t</set-header>\r\n\t\t\t<set-body>{\n  \"a\": 1,\n  \"b\": \"two\"\n}</set-body>\r\n\t\t</return-response>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "set-body-padded": {
+  "sent": "<policies><inbound><base /><return-response><set-status code=\"200\" /><set-body>   padded  text   </set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<return-response>\r\n\t\t\t<set-status code=\"200\" />\r\n\t\t\t<set-body>   padded  text   </set-body>\r\n\t\t</return-response>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "set-body-cdata": {
+  "sent": "<policies><inbound><base /><return-response><set-status code=\"200\" /><set-body><![CDATA[<a b=\"c\">1 & 2</a>]]></set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<return-response>\r\n\t\t\t<set-status code=\"200\" />\r\n\t\t\t<set-body><![CDATA[<a b=\"c\">1 & 2</a>]]></set-body>\r\n\t\t</return-response>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "set-body-liquid": {
+  "sent": "<policies><inbound><base /><set-body template=\"liquid\">{\n  \"method\": \"{{context.Request.Method}}\"\n}</set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-body template=\"liquid\">{\n  \"method\": \"{{context.Request.Method}}\"\n}</set-body>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "empty-value": {
+  "sent": "<policies><inbound><base /><set-header name=\"a\" exists-action=\"override\"><value></value></set-header><set-variable name=\"v\" value=\"\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-header name=\"a\" exists-action=\"override\">\r\n\t\t\t<value>\r\n\t\t\t</value>\r\n\t\t</set-header>\r\n\t\t<set-variable name=\"v\" value=\"\" />\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "attr-entities": {
+  "sent": "<policies><inbound><base /><set-variable name=\"v\" value=\"a &amp; b &lt; c &gt; d &quot;e&quot; &apos;f&apos; &#x41;&#10;g\" /><find-and-replace from=\"x&#9;y\" to=\"'q'\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-variable name=\"v\" value=\"a &amp; b &lt; c &gt; d &quot;e&quot; 'f' A&#xA;g\" />\r\n\t\t<find-and-replace from=\"x\ty\" to=\"'q'\" />\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "text-entities": {
+  "sent": "<policies><inbound><base /><set-header name=\"a\" exists-action=\"override\"><value>a &amp; b &lt; c &gt; d \"e\" 'f' &#x41;</value></set-header></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-header name=\"a\" exists-action=\"override\">\r\n\t\t\t<value>a &amp; b &lt; c &gt; d \"e\" 'f' A</value>\r\n\t\t</set-header>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "deep": {
+  "sent": "<policies><inbound><base /><choose><when condition=\"@(true)\"><choose><when condition=\"@(true)\"><return-response><set-status code=\"200\" reason=\"OK\" /><set-header name=\"a\" exists-action=\"override\"><value>1</value><value>2</value></set-header><set-body>x</set-body></return-response></when></choose></when></choose></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<choose>\r\n\t\t\t<when condition=\"@(true)\">\r\n\t\t\t\t<choose>\r\n\t\t\t\t\t<when condition=\"@(true)\">\r\n\t\t\t\t\t\t<return-response>\r\n\t\t\t\t\t\t\t<set-status code=\"200\" reason=\"OK\" />\r\n\t\t\t\t\t\t\t<set-header name=\"a\" exists-action=\"override\">\r\n\t\t\t\t\t\t\t\t<value>1</value>\r\n\t\t\t\t\t\t\t\t<value>2</value>\r\n\t\t\t\t\t\t\t</set-header>\r\n\t\t\t\t\t\t\t<set-body>x</set-body>\r\n\t\t\t\t\t\t</return-response>\r\n\t\t\t\t\t</when>\r\n\t\t\t\t</choose>\r\n\t\t\t</when>\r\n\t\t</choose>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "blank-lines": {
+  "sent": "<policies>\n\n\n  <inbound>\n\n    <base />\n\n\n    <set-variable name=\"v\" value=\"1\" />\n  </inbound>\n\n<backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error>\n</policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-variable name=\"v\" value=\"1\" />\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "long-attrs": {
+  "sent": "<policies><inbound><base /><rate-limit-by-key calls=\"5\" renewal-period=\"60\" counter-key=\"@(context.Request.IpAddress)\" increment-condition=\"@(context.Response.StatusCode == 200)\" remaining-calls-variable-name=\"remaining\" retry-after-header-name=\"Retry-After\" retry-after-variable-name=\"retry\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<rate-limit-by-key calls=\"5\" renewal-period=\"60\" counter-key=\"@(context.Request.IpAddress)\" increment-condition=\"@(context.Response.StatusCode == 200)\" remaining-calls-variable-name=\"remaining\" retry-after-header-name=\"Retry-After\" retry-after-variable-name=\"retry\" />\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "send-request": {
+  "sent": "<policies><inbound><base /><send-request mode=\"new\" response-variable-name=\"r\" timeout=\"5\" ignore-error=\"true\"><set-url>https://backend.example.invalid/api/echo</set-url><set-method>POST</set-method><set-header name=\"Content-Type\" exists-action=\"override\"><value>application/json</value></set-header><set-body>@{ return new JObject(new JProperty(\"a\", 1)).ToString(); }</set-body></send-request></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<send-request mode=\"new\" response-variable-name=\"r\" timeout=\"5\" ignore-error=\"true\">\r\n\t\t\t<set-url>https://backend.example.invalid/api/echo</set-url>\r\n\t\t\t<set-method>POST</set-method>\r\n\t\t\t<set-header name=\"Content-Type\" exists-action=\"override\">\r\n\t\t\t\t<value>application/json</value>\r\n\t\t\t</set-header>\r\n\t\t\t<set-body>@{ return new JObject(new JProperty(\"a\", 1)).ToString(); }</set-body>\r\n\t\t</send-request>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "mixed-indent-value": {
+  "sent": "<policies>\n  <inbound>\n    <base />\n    <set-header name=\"a\" exists-action=\"override\">\n      <value>\n        spaced\n      </value>\n    </set-header>\n  </inbound>\n<backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error>\n</policies>",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-header name=\"a\" exists-action=\"override\">\r\n\t\t\t<value>\n        spaced\n      </value>\r\n\t\t</set-header>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "fixture:api-management-error-handling-policies/example-01.xml": {
+  "sent": "<policies>\n    <inbound>\n        <!-- statements to be applied to the request go here -->\n    </inbound>\n    <backend>\n        <!-- statements to be applied before the request is\n             forwarded to the backend service go here -->\n    </backend>\n    <outbound>\n        <!-- statements to be applied to the response go here -->\n    </outbound>\n    <on-error>\n        <!-- statements to be applied if there is an error\n             condition go here -->\n    </on-error>\n</policies>\n",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<!-- statements to be applied to the request go here -->\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<!-- statements to be applied before the request is\n             forwarded to the backend service go here -->\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<!-- statements to be applied to the response go here -->\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<!-- statements to be applied if there is an error\n             condition go here -->\r\n\t</on-error>\r\n</policies>"
+ },
+ "fixture:api-management-error-handling-policies/example-02.xml": {
+  "sent": "<policies>\n    <inbound>\n        <base />\n    </inbound>\n    <backend>\n        <base />\n    </backend>\n    <outbound>\n        <base />\n    </outbound>\n    <on-error>\n        <set-header name=\"ErrorSource\" exists-action=\"override\">\n            <value>@(context.LastError.Source)</value>\n        </set-header>\n        <set-header name=\"ErrorReason\" exists-action=\"override\">\n            <value>@(context.LastError.Reason)</value>\n        </set-header>\n        <set-header name=\"ErrorMessage\" exists-action=\"override\">\n            <value>@(context.LastError.Message)</value>\n        </set-header>\n        <set-header name=\"ErrorScope\" exists-action=\"override\">\n            <value>@(context.LastError.Scope)</value>\n        </set-header>\n        <set-header name=\"ErrorSection\" exists-action=\"override\">\n            <value>@(context.LastError.Section)</value>\n        </set-header>\n        <set-header name=\"ErrorPath\" exists-action=\"override\">\n            <value>@(context.LastError.Path)</value>\n        </set-header>\n        <set-header name=\"ErrorPolicyId\" exists-action=\"override\">\n            <value>@(context.LastError.PolicyId)</value>\n        </set-header>\n        <set-header name=\"ErrorStatusCode\" exists-action=\"override\">\n            <value>@(context.Response.StatusCode.ToString())</value>\n        </set-header>\n        <base />\n    </on-error>\n</policies>\n",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<set-header name=\"ErrorSource\" exists-action=\"override\">\r\n\t\t\t<value>@(context.LastError.Source)</value>\r\n\t\t</set-header>\r\n\t\t<set-header name=\"ErrorReason\" exists-action=\"override\">\r\n\t\t\t<value>@(context.LastError.Reason)</value>\r\n\t\t</set-header>\r\n\t\t<set-header name=\"ErrorMessage\" exists-action=\"override\">\r\n\t\t\t<value>@(context.LastError.Message)</value>\r\n\t\t</set-header>\r\n\t\t<set-header name=\"ErrorScope\" exists-action=\"override\">\r\n\t\t\t<value>@(context.LastError.Scope)</value>\r\n\t\t</set-header>\r\n\t\t<set-header name=\"ErrorSection\" exists-action=\"override\">\r\n\t\t\t<value>@(context.LastError.Section)</value>\r\n\t\t</set-header>\r\n\t\t<set-header name=\"ErrorPath\" exists-action=\"override\">\r\n\t\t\t<value>@(context.LastError.Path)</value>\r\n\t\t</set-header>\r\n\t\t<set-header name=\"ErrorPolicyId\" exists-action=\"override\">\r\n\t\t\t<value>@(context.LastError.PolicyId)</value>\r\n\t\t</set-header>\r\n\t\t<set-header name=\"ErrorStatusCode\" exists-action=\"override\">\r\n\t\t\t<value>@(context.Response.StatusCode.ToString())</value>\r\n\t\t</set-header>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "fixture:api-management-howto-policies/example-01.xml": {
+  "sent": "<policies>\n  <inbound>\n    <!-- statements to be applied to the request go here -->\n  </inbound>\n  <backend>\n    <!-- statements to be applied before the request is forwarded to \n         the backend service go here -->\n  </backend>\n  <outbound>\n    <!-- statements to be applied to the response go here -->\n  </outbound>\n  <on-error>\n    <!-- statements to be applied if there's an error condition go here -->\n  </on-error>\n</policies> \n",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<!-- statements to be applied to the request go here -->\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<!-- statements to be applied before the request is forwarded to \n         the backend service go here -->\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<!-- statements to be applied to the response go here -->\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<!-- statements to be applied if there's an error condition go here -->\r\n\t</on-error>\r\n</policies>"
+ },
+ "fixture:api-management-howto-policies/example-03.xml": {
+  "sent": "<policies>\n    <inbound>\n        <base />\n        <set-header name=\"x-request-context-data\" exists-action=\"override\">\n            <value>@(context.User.Id)</value>\n            <value>@(context.Deployment.Region)</value>\n      </set-header>\n    </inbound>\n</policies> \n\n",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-header name=\"x-request-context-data\" exists-action=\"override\">\r\n\t\t\t<value>@(context.User.Id)</value>\r\n\t\t\t<value>@(context.Deployment.Region)</value>\r\n\t\t</set-header>\r\n\t</inbound>\r\n</policies>"
+ },
+ "fixture:set-edit-policies/example-01.xml": {
+  "sent": "<policies>\n    <inbound>\n        <base />\n        <ip-filter action=\"allow\">\n            <address-range from=\"127.0.0.1\" to=\"127.0.0.255\" />\n        </ip-filter>\n    </inbound>\n    <backend>\n        <base />\n    </backend>\n    <outbound>\n        <base />\n    </outbound>\n    <on-error>\n        <base />\n    </on-error>\n</policies>\n",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<ip-filter action=\"allow\">\r\n\t\t\t<address-range from=\"127.0.0.1\" to=\"127.0.0.255\" />\r\n\t\t</ip-filter>\r\n\t</inbound>\r\n\t<backend>\r\n\t\t<base />\r\n\t</backend>\r\n\t<outbound>\r\n\t\t<base />\r\n\t</outbound>\r\n\t<on-error>\r\n\t\t<base />\r\n\t</on-error>\r\n</policies>"
+ },
+ "fixture:set-edit-policies/example-02.xml": {
+  "sent": "<policies>\n  <inbound>\n      <base />\n        <ip-filter action=\"allow\">\n            <address>127.0.0.1</address>\n        </ip-filter>\n  </inbound>\n  [...]\n</policies>\n",
+  "returned": "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<ip-filter action=\"allow\">\r\n\t\t\t<address>127.0.0.1</address>\r\n\t\t</ip-filter>\r\n\t</inbound>\n  [...]\n</policies>"
+ },
+ "fragment": {
+  "sent": "<fragment><set-header name=\"a\" exists-action=\"override\"><value>@(context.Deployment.Region)</value></set-header></fragment>",
+  "returned": "<fragment>\r\n\t<set-header name=\"a\" exists-action=\"override\">\r\n\t\t<value>@(context.Deployment.Region)</value>\r\n\t</set-header>\r\n</fragment>"
+ }
+}

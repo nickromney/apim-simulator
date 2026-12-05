@@ -5,6 +5,7 @@ from test_control_plane_identity import KEY, token
 from app.config import ApiConfig, GatewayConfig, OperationConfig, TenantAccessConfig
 from app.control_plane import ControlPlaneConfig
 from app.main import create_app
+from app.policy_format import as_azure_returns
 
 
 @pytest.fixture
@@ -96,7 +97,7 @@ def test_reader_and_contributor_policy_and_operation_permissions(client):
     assert client.put("/apim/management/policies/global/service", headers=contributor, json=policy).status_code == 403
     assert client.put(own_policy, headers=contributor, json=policy).status_code == 200
     assert client.put(own_operation, headers=contributor, json=operation).status_code == 200
-    assert client.get(own_policy, headers=reader).json()["xml"] == policy["xml"]
+    assert client.get(own_policy, headers=reader).json()["xml"] == as_azure_returns(policy["xml"])
     assert client.get(own_operation, headers=reader).status_code == 200
     assert client.get(other_operation, headers={"X-Apim-Tenant-Key": "tenant"}).status_code == 404
 
@@ -140,7 +141,7 @@ def test_exact_api_ids_and_operation_policy_scope_over_asgi(monkeypatch):
             own = "/apim/management/policies/operation/orders:op"
             assert (await http.get(own, headers=scoped)).status_code == 200
             assert (await http.put(own, headers=scoped, json=policy)).status_code == 200
-            assert (await http.get(own, headers=scoped)).json()["xml"] == policy["xml"]
+            assert (await http.get(own, headers=scoped)).json()["xml"] == as_azure_returns(policy["xml"])
             for literal in other_api_ids:
                 encoded = quote(literal, safe="")
                 resource = "/apim/management/apis/" + encoded
@@ -221,9 +222,9 @@ def test_cli_signed_reader_and_contributor_against_real_management(monkeypatch, 
         assert gateway.get("/orders/check").text == "orders"
         assert gateway.get("/payroll/check").text == "payroll"
         code, output = invoke(contributor, "set-policy", "api", "orders", "--file", str(policy_file))
-        assert code == 0 and json.loads(output.out)["xml"] == policy
+        assert code == 0 and json.loads(output.out)["xml"] == as_azure_returns(policy)
         code, output = invoke(reader, "policy", "api", "orders")
-        assert code == 0 and json.loads(output.out)["xml"] == policy
+        assert code == 0 and json.loads(output.out)["xml"] == as_azure_returns(policy)
         assert gateway.get("/orders/check").text == "updated orders"
         assert gateway.get("/payroll/check").text == "payroll"
 

@@ -52,11 +52,11 @@ func TestAccCatalogue(t *testing.T) {
 			importStep("apimsim_product.starter"),
 			importStep("apimsim_api.echo"),
 			importStep("apimsim_api_operation.create"),
-			importStep("apimsim_api_policy.echo"),
+			importStep("apimsim_api_policy.echo", "xml"), // imported in the server's layout
 			importStep("apimsim_backend.primary", "basic_password"),
 			importStep("apimsim_named_value.token", "value"),
 			importStep("apimsim_tag.public"),
-			importStep("apimsim_policy_fragment.correlation"),
+			importStep("apimsim_policy_fragment.correlation", "xml"), // imported in the server's layout
 		},
 	})
 }
@@ -177,7 +177,8 @@ resource "apimsim_subscription" "chosen" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("apimsim_product_api.gold_orders", "id", "gold-"+suffix+"/orders-"+suffix),
 					resource.TestCheckResourceAttr("apimsim_subscription.generated", "primary_key", "sub-generated-"+suffix+"-primary"),
-					resource.TestCheckResourceAttr("apimsim_subscription.generated", "created_by", "management"),
+					// No owner was named, so the subscription has none, as on a live APIM.
+					resource.TestCheckNoResourceAttr("apimsim_subscription.generated", "created_by"),
 					resource.TestCheckResourceAttr("apimsim_subscription.chosen", "primary_key", "primary-"+suffix),
 				),
 			},

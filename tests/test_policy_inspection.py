@@ -15,6 +15,7 @@ from app.config import (
     TenantAccessConfig,
 )
 from app.main import create_app
+from app.policy_format import as_azure_returns
 from app.policy_inspection import inspect_effective_policy
 from app.urls import http_url
 
@@ -238,7 +239,7 @@ def test_authored_policy_get_remains_unchanged_and_effective_get_is_opt_in() -> 
         effective = client.get("/apim/management/policies/api/weather?effective=true", headers=headers)
 
     assert original.status_code == 200
-    assert original.json() == {"scope_type": "api", "scope_name": "weather", "xml": authored}
+    assert original.json() == {"scope_type": "api", "scope_name": "weather", "xml": as_azure_returns(authored)}
     assert effective.status_code == 200
     assert effective.json()["effective"] is True
     assert "<forward-request" in effective.json()["xml"]

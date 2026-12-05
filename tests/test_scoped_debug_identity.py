@@ -61,7 +61,8 @@ def test_scoped_operator_mints_and_reads_only_owned_api_traces(monkeypatch, scop
         assert traced.status_code == 200 and traced.json() == {"message": "preserved"}
         own_id = traced.headers["Apim-Trace-Id"]
         own = client.post(TRACE, headers=scoped, json={"traceId": own_id})
-        assert own.status_code == 200 and own.json()["api_id"] == "first"
+        assert own.status_code == 200
+        assert own.json()["traceEntries"]["inbound"][1]["data"]["configuration"]["api"]["from"] == "/first"
         assert client.get("/apim/trace/" + own_id, headers=scoped).status_code == 200
         other_token = client.post(DEBUG, headers=global_operator, json={"apiId": "second"}).json()["token"]
         other = client.post(

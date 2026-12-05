@@ -20,6 +20,7 @@ from starlette.requests import Request
 from app.config import GatewayConfig, TenantAccessConfig
 from app.control_plane import request_api_id
 from app.main import create_app
+from app.policy_format import as_azure_returns
 from app.resource_secrets import BACKEND_SECRETS, LOGGER_SECRETS, mask_secrets, restore_secrets
 
 _HTTP = settings(max_examples=40, deadline=None, suppress_health_check=[HealthCheck.too_slow])
@@ -196,8 +197,8 @@ def test_an_api_put_replaces_the_apis_own_fields_and_keeps_everything_attached_t
             }
             assert get("apis/a1") == written
             assert written["products"] == ["p1"]
-            assert get("policies/api/a1")["xml"] == POLICY_XML
-            assert get("policies/operation/a1:o1")["xml"] == POLICY_XML
+            assert get("policies/api/a1")["xml"] == as_azure_returns(POLICY_XML)
+            assert get("policies/operation/a1:o1")["xml"] == as_azure_returns(POLICY_XML)
             assert get("apis/a1/operations/o1")["url_template"] == "/items"
 
 

@@ -62,6 +62,7 @@ from app.config import (
 )
 from app.main import _cached_gateway_response, create_app
 from app.policy import PolicyRequest, PolicyRuntime
+from app.policy_format import as_azure_returns
 
 
 def _make_rsa_jwks() -> tuple[dict, rsa.RSAPrivateKey]:
@@ -3665,7 +3666,7 @@ def test_management_policy_get_put_updates_route_policy_in_memory() -> None:
     with TestClient(app) as client:
         current = client.get("/apim/management/policies/route/r1", headers={"X-Apim-Tenant-Key": "t1"})
         assert current.status_code == 200
-        assert current.json()["xml"] == policy_xml
+        assert current.json()["xml"] == as_azure_returns(policy_xml)
 
         updated = client.put(
             "/apim/management/policies/route/r1",

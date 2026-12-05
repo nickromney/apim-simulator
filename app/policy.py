@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import hashlib
 import ipaddress
 import json
 import math
@@ -23,8 +24,15 @@ from defusedxml import ElementTree
 from fastapi import HTTPException
 from jsonschema import Draft4Validator, FormatChecker, SchemaError
 from jwt.algorithms import ECAlgorithm, HMACAlgorithm, RSAAlgorithm
-from jwt.exceptions import ExpiredSignatureError, ImmatureSignatureError, InvalidSignatureError, InvalidTokenError
+from jwt.exceptions import (
+    ExpiredSignatureError,
+    ImmatureSignatureError,
+    InvalidSignatureError,
+    InvalidTokenError,
+    MissingRequiredClaimError,
+)
 
+from app import trace_entries
 from app.apim_expr import (
     CalloutResponse,
     JwtValue,
@@ -41,7 +49,7 @@ from app.named_values import (
     validate_named_value_references,
 )
 from app.policy_catalogue import CATALOGUE, policy_element
-from app.policy_errors import element_name
+from app.policy_errors import PolicyConnectionError, element_name
 from app.policy_expr_types import element_type_error
 from app.policy_rawxml import parse_policy_xml
 from app.throttling_config import TokenBucket, token_bucket
@@ -212,6 +220,9 @@ class PolicyTraceCollector:
     jwt_validations: list[dict[str, Any]] = field(default_factory=list)
     send_requests: list[dict[str, Any]] = field(default_factory=list)
     selected_backend: dict[str, Any] | None = None
+    # What listTrace returns: entries in Azure's shape, in the order they happened.
+    entries: list[dict[str, Any]] = field(default_factory=list)
+    started: float = field(default_factory=time.perf_counter)
 
 
 @dataclass
@@ -459,6 +470,9 @@ class SetHeader(PolicyNode):
         _sync_expression_header(req, key, values)
 
         _record_step(runtime, "set-header", {"name": key, "action": action, "value": ",".join(rendered_values)})
+        if action == "override" and len(rendered_values) == 1:
+            _record_expression(runtime, req, "set-header", (self.values or (self.value,))[0], rendered_values[0])
+            _record_entry(runtime, req, "set-header", trace_entries.header_assigned(key, rendered_values[0]))
         return None
 
 
@@ -611,6 +625,9 @@ class SetVariable(PolicyNode):
         rendered = evaluate_policy_value(self.value, req, runtime)
         req.variables[self.name] = rendered
         _record_variable_write(runtime, self.name, rendered, "set-variable")
+        if isinstance(rendered, str):
+            _record_expression(runtime, req, "set-variable", self.value, rendered)
+            _record_entry(runtime, req, "set-variable", trace_entries.variable_set(self.name, rendered))
         return None
 
 
@@ -658,6 +675,7 @@ class SetBody(PolicyNode):
         else:
             req.body = body
         _record_step(runtime, "set-body", {"length": len(body)})
+        _record_entry(runtime, req, "set-body", trace_entries.BODY_SET)
         return None
 
 
@@ -671,6 +689,19 @@ class _ReturnResponseStatus:
 class ReturnResponse(PolicyNode):
     response_variable_name: str | None = None
     actions: tuple[SetHeader | SetBody | _ReturnResponseStatus, ...] = ()
+
+    @staticmethod
+    def _record_returned(
+        runtime: PolicyRuntime | None, req: PolicyRequest, built: PolicyRequest, reason: str | None
+    ) -> None:
+        """Trace the response as built, where Azure's wording for its status is known."""
+        code_name = trace_entries.status_name(built.response_status_code or 200)
+        if not code_name or not reason:
+            return
+        headers = list(built.headers.as_header_pairs())
+        if built.response_body:
+            headers.append(("Content-Length", str(len(built.response_body))))
+        _record_entry(runtime, req, "return-response", trace_entries.response_returned(code_name, reason, headers))
 
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
         source = req.variables.get(self.response_variable_name) if self.response_variable_name else None
@@ -710,12 +741,17 @@ class ReturnResponse(PolicyNode):
             if isinstance(action, _ReturnResponseStatus):
                 temp_req.response_status_code = int(render_policy_value(action.code, temp_req, runtime))
                 reason = render_policy_value(action.reason, temp_req, runtime) if action.reason is not None else None
+                if reason:
+                    status_entry = trace_entries.status_set(temp_req.response_status_code, reason)
+                    _record_entry(runtime, req, "set-status", status_entry)
             elif isinstance(action, SetHeader):
                 action.apply(temp_req, runtime)
             else:
                 temp_req.response_body = render_policy_value(action.value, temp_req, runtime).encode("utf-8")
+                _record_entry(runtime, req, "set-body", trace_entries.BODY_SET)
 
         _record_step(runtime, "return-response", {"status_code": temp_req.response_status_code or 200})
+        self._record_returned(runtime, req, temp_req, reason)
         return ResponseSpec(
             status_code=temp_req.response_status_code or 200,
             headers=out_headers,
@@ -1114,6 +1150,9 @@ class CheckHeader(PolicyNode):
         if actual is not None and self._value_allowed(actual, self._resolve_ignore_case(req, runtime)):
             return None
         req.variables["_policy_error_reason"] = "HeaderNotFound" if actual is None else "HeaderValueNotAllowed"
+        written = render_policy_value(self.name, req, runtime).strip()
+        problem = "was not found in the request" if actual is None else "does not contain required value"
+        req.variables["_policy_error_detail"] = f"Header {written} {problem}. Access denied."
         return _json_error_response(self._resolve_status(req, runtime), render_policy_value(self.message, req, runtime))
 
 
@@ -1379,7 +1418,8 @@ class Quota(PolicyNode):
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
         store = req.variables.get("quota_store")
         key = _subscription_throttle_key(req, "quota")
-        if not isinstance(store, dict) or key is None:
+        # A quota is a product's, and a product is called with a subscription; no live call without one was seen.
+        if not isinstance(store, dict) or not req.variables.get("subscription_id"):
             return None
 
         now = _policy_now(runtime)
@@ -1700,17 +1740,16 @@ def _rate_limit_retry_after(bucket: list[float] | TokenBucket, now: float, renew
     return max(1, math.ceil((earliest + renewal_period) - now))
 
 
-def _subscription_throttle_key(req: PolicyRequest, prefix: str) -> str | None:
-    """The counter for a subscription-scoped throttle, or None without a subscription.
+def _subscription_throttle_key(req: PolicyRequest, prefix: str) -> str:
+    """The counter for a subscription-scoped throttle.
 
     Product, API and operation limits are applied independently
     (https://learn.microsoft.com/en-us/azure/api-management/rate-limit-policy),
     so the counter is keyed by the scope that authored the policy as well as by
-    the subscription.
+    the subscription. Callers without a subscription share one counter: a live
+    gateway refused the second such call to an operation limited to one (2026-12-05).
     """
     subscription_id = str(req.variables.get("subscription_id") or "")
-    if not subscription_id:
-        return None
     scope = str(req.variables.get("_policy_scope") or "")
     return f"{prefix}:{scope}:subscription:{subscription_id}"
 
@@ -1767,6 +1806,7 @@ def _rate_limit_response(
         _pending_response_headers(req).pop(remaining_calls_header_name.lower(), None)
     if total_calls_header_name:
         headers[total_calls_header_name.lower()] = str(calls)
+    req.variables["_policy_error_detail"] = "Rate limit is exceeded"  # LastError.Message has no retry time
     message = f"Rate limit is exceeded. Try again in {retry_after} seconds."
     return ResponseSpec(status_code=429, headers=headers, body=_json_throttle_body(429, message))
 
@@ -2162,6 +2202,7 @@ class RateLimitByKey(PolicyNode):
             _pending_response_headers(req).pop(self.remaining_calls_header_name.lower(), None)
         if self.total_calls_header_name:
             headers[self.total_calls_header_name.lower()] = str(calls)
+        req.variables["_policy_error_detail"] = "Rate limit is exceeded"  # LastError.Message has no retry time
         message = f"Rate limit is exceeded. Try again in {retry_after} seconds."
         return ResponseSpec(status_code=429, headers=headers, body=_json_throttle_body(429, message))
 
@@ -2945,6 +2986,21 @@ def _boolean_attribute(value: str | None, *, name: str) -> bool | None:
     return normalized == "true"
 
 
+# LastError.Reason as a live gateway gave it (tests/fixtures/azure_capture/traces.jsonl).
+_VALIDATION_REASONS = {
+    ("validate-content", "Unspecified"): "ContentTypeNotDefined",
+    ("validate-content", "SizeLimit"): "PayloadTooLarge",
+    ("validate-parameters", "Unspecified"): "OperationParameterNotDefined",
+    ("validate-headers", "Unspecified"): "ResponseHeaderNotDefined",
+    ("validate-status-code", "Unspecified"): "StatusCodeNotDefined",
+}
+
+
+def _header_as_sent(name: str) -> str:
+    """A header name with each word capitalised, as a live gateway names it in a refusal."""
+    return "-".join(part.capitalize() for part in name.split("-"))
+
+
 def _record_validation_error(
     req: PolicyRequest,
     runtime: PolicyRuntime | None,
@@ -2969,7 +3025,9 @@ def _record_validation_error(
     # The validation docs distinguish private Details in LastError from the
     # public response, and use a different Reason for response validation.
     req.variables["_policy_error_detail"] = details
-    req.variables["_policy_error_reason"] = "Response not allowed" if req.in_outbound else "Bad request"
+    req.variables["_policy_error_reason"] = _VALIDATION_REASONS.get(
+        (policy, validation_rule), "Response not allowed" if req.in_outbound else "Bad request"
+    )
     if errors_variable_name:
         existing = req.variables.get(errors_variable_name)
         errors = existing if isinstance(existing, list) else []
@@ -3471,10 +3529,8 @@ class ValidateContent(PolicyNode):
         if len(body) <= self.max_size:
             return None
         error_type = f"{noun}Body"
-        details = (
-            f"{noun}'s body is {len(body)} bytes long and it exceeds the configured limit of {self.max_size} bytes."
-        )
-        public = f"{noun}'s body is {len(body)} bytes long and it exceeds the limit of {self.max_size} bytes."
+        details = f"{noun} body size {len(body)} exceeds the configured limit of {self.max_size} bytes."
+        public = details
         return self._fail(
             req,
             runtime,
@@ -3598,6 +3654,22 @@ class ValidateContent(PolicyNode):
             )
         return None
 
+    @staticmethod
+    def _undefined_by_api(req: PolicyRequest, runtime: PolicyRuntime | None, matched: Any, content_type: str) -> bool:
+        """Whether the API gives no definition for this content type.
+
+        A live gateway then treats the content type as unspecified, even when the
+        policy has a `content` element for it: an operation with no representation
+        answered "Unspecified content type application/json is not allowed."
+        """
+        if matched.validate_as != "json" or matched.schema_id or matched.schema_ref or req.in_outbound:
+            return False
+        if runtime is None or runtime.gateway_config is None:
+            return False
+        if runtime.gateway_config.apis.get(str(req.variables.get("api_id") or "")) is None:
+            return False
+        return _operation_representation(req, runtime, content_type) is None
+
     def _mapped_content_type(self, req: PolicyRequest, runtime: PolicyRuntime | None, content_type: str) -> str:
         mapping = self.content_type_map
         if mapping is None:
@@ -3638,7 +3710,7 @@ class ValidateContent(PolicyNode):
             ),
             None,
         )
-        if matched is None:
+        if matched is None or self._undefined_by_api(req, runtime, matched, content_type):
             if self.unspecified_content_type_action != "ignore":
                 return self._fail(
                     req,
@@ -3695,16 +3767,8 @@ class ValidateContent(PolicyNode):
             return None
         if req.in_outbound:
             # 502 in outbound, with the detail withheld from the client.
-            return ResponseSpec(
-                status_code=502,
-                headers={"content-type": "text/plain"},
-                body=_INTERNAL_ERROR_PUBLIC_MESSAGE.encode("utf-8"),
-            )
-        return ResponseSpec(
-            status_code=status_code,
-            headers={"content-type": "text/plain"},
-            body=public_message.encode("utf-8"),
-        )
+            return _json_error_response(502, _INTERNAL_ERROR_PUBLIC_MESSAGE)
+        return _json_error_response(status_code, public_message)
 
 
 def _header_value(headers: Mapping[str, str], name: str) -> str:
@@ -3814,7 +3878,11 @@ class ValidateParameters(PolicyNode):
                 kind=kind,
                 name=name,
                 rule="Unspecified",
-                details=f"Unspecified {kind} parameter {name} is not allowed.",
+                details=(
+                    f"Unspecified header {_header_as_sent(name)} is not allowed."
+                    if kind == "header"
+                    else f"Unspecified {kind} parameter {name} is not allowed."
+                ),
                 action=self._action_for(kind=kind, name=name, specified=False, group_action=unspecified_action),
             )
             if outcome is not None:
@@ -3924,14 +3992,7 @@ class ValidateParameters(PolicyNode):
         operation = _operation_request_metadata(req, runtime)
         request_meta = getattr(operation, "request", None)
         checks = (
-            (
-                "header",
-                list(getattr(request_meta, "headers", []) or []),
-                {name.casefold() for name in req.headers},
-                str.casefold,
-                self.headers_specified_action,
-                self.headers_unspecified_action,
-            ),
+            # A live gateway reports an unspecified query parameter before an unspecified header.
             (
                 "query",
                 list(getattr(request_meta, "query_parameters", []) or []),
@@ -3939,6 +4000,14 @@ class ValidateParameters(PolicyNode):
                 lambda name: name,
                 self.query_specified_action,
                 self.query_unspecified_action,
+            ),
+            (
+                "header",
+                list(getattr(request_meta, "headers", []) or []),
+                {name.casefold() for name in req.headers},
+                str.casefold,
+                self.headers_specified_action,
+                self.headers_unspecified_action,
             ),
             (
                 "path",
@@ -3990,16 +4059,8 @@ class ValidateParameters(PolicyNode):
         if action != "prevent":
             return None
         if req.in_outbound:
-            return ResponseSpec(
-                status_code=502,
-                headers={"content-type": "text/plain"},
-                body=_INTERNAL_ERROR_PUBLIC_MESSAGE.encode("utf-8"),
-            )
-        return ResponseSpec(
-            status_code=400,
-            headers={"content-type": "text/plain"},
-            body=(public_message or details).encode("utf-8"),
-        )
+            return _json_error_response(502, _INTERNAL_ERROR_PUBLIC_MESSAGE)
+        return _json_error_response(400, public_message or details)
 
 
 @dataclass(frozen=True)
@@ -4038,12 +4099,7 @@ class ValidateStatusCode(PolicyNode):
         if action != "prevent":
             return None
         # prevent in outbound answers 502 and never leaks the backend response.
-        return ResponseSpec(
-            status_code=502,
-            headers={"content-type": "text/plain"},
-            body=_INTERNAL_ERROR_PUBLIC_MESSAGE.encode("utf-8"),
-            media_type="text/plain",
-        )
+        return _json_error_response(502, _INTERNAL_ERROR_PUBLIC_MESSAGE)
 
 
 @dataclass(frozen=True)
@@ -4085,12 +4141,7 @@ class ValidateHeaders(PolicyNode):
         )
         if action != "prevent":
             return None
-        return ResponseSpec(
-            status_code=502,
-            headers={"content-type": "text/plain"},
-            body=_INTERNAL_ERROR_PUBLIC_MESSAGE.encode("utf-8"),
-            media_type="text/plain",
-        )
+        return _json_error_response(502, _INTERNAL_ERROR_PUBLIC_MESSAGE)
 
     def _validate_value(
         self,
@@ -4187,7 +4238,7 @@ class ValidateHeaders(PolicyNode):
         headers: Any,
         declared_names: set[str],
     ) -> ResponseSpec | None:
-        for name in sorted(headers):
+        for name in headers:  # in the order received, as a live gateway reports the first
             if name.casefold() in declared_names:
                 continue
             outcome = self._fail(
@@ -4196,7 +4247,7 @@ class ValidateHeaders(PolicyNode):
                 name=name,
                 action=self._action_for(name, specified=False),
                 rule="Unspecified",
-                details=f"Unspecified header {name} is not allowed.",
+                details=f"Unspecified header {_header_as_sent(name)} is not allowed.",
             )
             if outcome is not None:
                 return outcome
@@ -4425,10 +4476,68 @@ class IssuerSigningKey:
 
 
 class _JwtValidationError(Exception):
-    def __init__(self, reason: str, detail: str):
+    """A refusal: `detail` is LastError.Message, `public` the default text for the caller."""
+
+    def __init__(self, reason: str, detail: str, public: str | None = None):
         super().__init__(detail)
         self.reason = reason
         self.detail = detail
+        self.public = public or detail
+
+
+def _dotnet_time(moment: datetime) -> str:
+    """A UTC time as .NET's invariant culture writes it: 12/5/2026 4:55:50 PM."""
+    hour = moment.hour % 12 or 12
+    half = "AM" if moment.hour < 12 else "PM"
+    return f"{moment.month}/{moment.day}/{moment.year} {hour}:{moment.minute:02d}:{moment.second:02d} {half}"
+
+
+def _unverified_claims(token: str) -> dict[str, Any]:
+    try:
+        return jwt.decode(token, options={"verify_signature": False})
+    except InvalidTokenError:
+        return {}
+
+
+# LastError.Message as a live gateway gave it (tests/fixtures/azure_capture/traces.jsonl):
+# the text of the Microsoft.IdentityModel exception.
+_JWT_TOKEN_TYPE = "System.IdentityModel.Tokens.Jwt.JwtSecurityToken"
+
+
+def _expired_token_error(token: str) -> _JwtValidationError:
+    expires = datetime.fromtimestamp(float(_unverified_claims(token).get("exp") or 0), UTC)
+    detail = (
+        f"IDX10223: Lifetime validation failed. The token is expired. ValidTo (UTC): '{_dotnet_time(expires)}', "
+        f"Current time (UTC): '{_dotnet_time(datetime.now(UTC))}'."
+    )
+    return _JwtValidationError("TokenExpired", detail, "Token expired")
+
+
+def _token_error(exc: InvalidTokenError) -> _JwtValidationError:
+    if isinstance(exc, MissingRequiredClaimError) and exc.claim == "exp":
+        detail = (
+            "IDX10225: Lifetime validation failed. The token is missing an Expiration Time. "
+            f"Tokentype: '{_JWT_TOKEN_TYPE}'."
+        )
+        return _JwtValidationError("TokenNoExpiration", detail, str(exc))
+    return _JwtValidationError("JwtInvalid", str(exc))
+
+
+def _key_not_found_error(keys: list[Any]) -> _JwtValidationError:
+    """A token without a kid whose signature no key verified."""
+    tried = ""
+    if len(keys) == 1 and isinstance(keys[0], bytes):
+        encoded = base64.urlsafe_b64encode(keys[0]).rstrip(b"=").decode()
+        thumbprint = hashlib.sha256(f'{{"k":"{encoded}","kty":"oct"}}'.encode()).digest()
+        internal_id = base64.urlsafe_b64encode(thumbprint).rstrip(b"=").decode()
+        tried = (
+            f" Keys tried: 'Microsoft.IdentityModel.Tokens.SymmetricSecurityKey, KeyId: '', InternalId: '{internal_id}'.'.\n"
+            "Number of keys in TokenValidationParameters: '1'. \nNumber of keys in Configuration: '0'.\n"
+            f"Exceptions caught:\n ''.\ntoken: 'hidden'{_JWT_TOKEN_TYPE}' is hidden. For more details, see "
+            "https://aka.ms/IdentityModel/SecurityArtifactLogging.]'. See https://aka.ms/IDX10503 for details."
+        )
+    detail = f"IDX10517: Signature validation failed. The token's kid is missing.{tried}"
+    return _JwtValidationError("TokenSignatureKeyNotFound", detail, "Signature validation failed")
 
 
 _SUPPORTED_JWT_ALGORITHMS = frozenset({"HS256", "HS384", "HS512", "PS256", "RS256", "RS512", "ES256"})
@@ -4438,12 +4547,12 @@ _SUPPORTED_JWT_ALGORITHMS = frozenset({"HS256", "HS384", "HS512", "PS256", "RS25
 _DEFAULT_JWT_FAILURE_MESSAGES = {
     "TokenNotPresent": "JWT not present.",
     "TokenSignatureInvalid": "Signature validation failed. Access denied.",
-    "TokenAudienceNotAllowed": "Invalid audience. Access denied.",
-    "TokenIssuerNotAllowed": "Invalid issuer. Access denied.",
+    "TokenInvalidAudience": "Invalid audience. Access denied.",
+    "TokenInvalidIssuer": "Invalid issuer. Access denied.",
     "TokenExpired": "Token expired. Access denied.",
     "TokenSignatureKeyNotFound": "Signature key was not resolved by id. Access denied.",
     "TokenClaimNotFound": "JWT is missing the following claims: Access denied.",
-    "TokenClaimValueNotAllowed": "Claim value is not allowed. Access denied.",
+    "TokenClaimValueMismatch": "Claim value is not allowed. Access denied.",
     "JwtInvalid": "JWT validation failed",
 }
 
@@ -4484,13 +4593,13 @@ def _decode_signed_token(
             leeway=leeway,
         )
     except ExpiredSignatureError as exc:
-        raise _JwtValidationError("TokenExpired", "Token expired") from exc
+        raise _expired_token_error(token) from exc
     except ImmatureSignatureError as exc:
         raise _JwtValidationError("JwtInvalid", "Token is not yet valid") from exc
     except InvalidSignatureError as exc:
         raise _JwtValidationError("TokenSignatureInvalid", "Signature validation failed") from exc
     except InvalidTokenError as exc:
-        raise _JwtValidationError("JwtInvalid", str(exc)) from exc
+        raise _token_error(exc) from exc
 
 
 def _decode_unsigned_token(token: str, *, require_expiration: bool, leeway: int) -> dict[str, Any]:
@@ -4509,11 +4618,11 @@ def _decode_unsigned_token(token: str, *, require_expiration: bool, leeway: int)
             leeway=leeway,
         )
     except ExpiredSignatureError as exc:
-        raise _JwtValidationError("TokenExpired", "Token expired") from exc
+        raise _expired_token_error(token) from exc
     except ImmatureSignatureError as exc:
         raise _JwtValidationError("JwtInvalid", "Token is not yet valid") from exc
     except InvalidTokenError as exc:
-        raise _JwtValidationError("JwtInvalid", str(exc)) from exc
+        raise _token_error(exc) from exc
 
 
 @dataclass(frozen=True)
@@ -4598,7 +4707,7 @@ class ValidateJwt(PolicyNode):
             self._validate_claims(claims, req, runtime)
         except _JwtValidationError as exc:
             _record_jwt_validation(runtime, {"status": "invalid", "detail": exc.detail, "reason": exc.reason})
-            return self._failure(req, runtime, exc.reason, exc.detail)
+            return self._failure(req, runtime, exc.reason, exc.detail, exc.public)
         except HTTPException as exc:
             _record_jwt_validation(runtime, {"status": "invalid", "detail": exc.detail})
             req.variables["_policy_error_detail"] = str(exc.detail)
@@ -4611,20 +4720,28 @@ class ValidateJwt(PolicyNode):
         self._publish_claims(req, runtime, claims=claims, token=token)
         return None
 
-    def _failure(self, req: PolicyRequest, runtime: PolicyRuntime | None, reason: str, detail: str) -> ResponseSpec:
+    def _failure(
+        self, req: PolicyRequest, runtime: PolicyRuntime | None, reason: str, detail: str, public: str | None = None
+    ) -> ResponseSpec:
         _record_jwt_validation(runtime, {"status": "invalid", "detail": detail, "reason": reason})
         req.variables["_policy_error_detail"] = detail
         req.variables["_policy_error_reason"] = reason
         # A live gateway wraps the message in its error envelope (observed 2026-12-04).
         return _json_error_response(
             _policy_int(self.failed_validation_httpcode, req, runtime, default=401),
-            self._failure_message(req, runtime, reason, detail),
+            self._failure_message(req, runtime, reason, public or detail),
         )
 
     def _failure_message(self, req: PolicyRequest, runtime: PolicyRuntime | None, reason: str, detail: str) -> str:
         if self.failed_validation_error_message is not None:
             return render_policy_value(self.failed_validation_error_message, req, runtime)
-        if reason in {"TokenClaimNotFound", "TokenClaimValueNotAllowed", "JwtInvalid"}:
+        if reason in {
+            "TokenClaimNotFound",
+            "TokenClaimValueMismatch",
+            "JwtInvalid",
+            "Invalid JWT.",
+            "TokenNoExpiration",
+        }:
             return detail
         return _DEFAULT_JWT_FAILURE_MESSAGES.get(reason, detail)
 
@@ -4671,6 +4788,7 @@ class ValidateJwt(PolicyNode):
         require_expiration: bool,
         leeway: int,
         has_explicit_issuers: bool,
+        kid: str | None = None,
     ) -> dict[str, Any]:
         if not candidates:
             raise _JwtValidationError("TokenSignatureKeyNotFound", "No signing key matched the token")
@@ -4685,6 +4803,8 @@ class ValidateJwt(PolicyNode):
                 return claims
             except _JwtValidationError as exc:
                 last_error = exc
+        if last_error is not None and last_error.reason == "TokenSignatureInvalid" and not kid:
+            raise _key_not_found_error([key for key, _metadata in candidates])
         raise last_error or _JwtValidationError("JwtInvalid", "JWT validation failed")
 
     async def _decode_token(
@@ -4696,7 +4816,8 @@ class ValidateJwt(PolicyNode):
         try:
             unverified = jwt.get_unverified_header(token)
         except InvalidTokenError as exc:
-            raise _JwtValidationError("JwtInvalid", str(exc)) from exc
+            detail = "IDX12741: JWT must have three segments (JWS) or five segments (JWE)."
+            raise _JwtValidationError("Invalid JWT.", detail, str(exc)) from exc
 
         algorithm = unverified.get("alg")
         require_signed, clock_skew, require_expiration = self._decode_settings(req, runtime)
@@ -4714,6 +4835,7 @@ class ValidateJwt(PolicyNode):
             require_expiration=require_expiration,
             leeway=clock_skew,
             has_explicit_issuers=bool(self.issuers),
+            kid=unverified.get("kid"),
         )
 
     def _check_issuer(self, claims: dict[str, Any], req: PolicyRequest, runtime: PolicyRuntime | None) -> None:
@@ -4722,7 +4844,7 @@ class ValidateJwt(PolicyNode):
         if not expected and claims.get("_metadata_issuer"):
             expected = [str(claims.get("_metadata_issuer"))]
         if expected and str(claims.get("iss") or "") not in expected:
-            raise _JwtValidationError("TokenIssuerNotAllowed", "Invalid issuer")
+            raise _invalid_issuer_error(claims, expected)
 
     def _check_audience(self, claims: dict[str, Any], req: PolicyRequest, runtime: PolicyRuntime | None) -> None:
         """`aud` may be a single value or a list; one overlap is enough."""
@@ -4735,7 +4857,11 @@ class ValidateJwt(PolicyNode):
         else:
             audiences = [str(actual_aud)] if actual_aud else []
         if not set(expected).intersection(audiences):
-            raise _JwtValidationError("TokenAudienceNotAllowed", "Invalid audience")
+            detail = (
+                f"IDX10214: Audience validation failed. Audiences: '{', '.join(audiences)}'. Did not match: "
+                f"validationParameters.ValidAudience: 'null' or validationParameters.ValidAudiences: '{', '.join(expected)}'."
+            )
+            raise _JwtValidationError("TokenInvalidAudience", detail, "Invalid audience")
 
     @staticmethod
     def _claim_values(actual: Any, separator: str | None) -> list[str]:
@@ -4762,8 +4888,10 @@ class ValidateJwt(PolicyNode):
             )
             if not satisfied:
                 actual_text = ", ".join(sorted(actual_values))
+                wanted = ",".join(render_policy_value(item, req, runtime) for item in claim.values)
                 raise _JwtValidationError(
-                    "TokenClaimValueNotAllowed",
+                    "TokenClaimValueMismatch",
+                    f"Claim value mismatch: {claim.name}={wanted}.",
                     f"Claim {claim.name} value of {actual_text} is not allowed. Access denied.",
                 )
 
@@ -4771,6 +4899,14 @@ class ValidateJwt(PolicyNode):
         self._check_issuer(claims, req, runtime)
         self._check_audience(claims, req, runtime)
         self._check_required_claims(claims, req, runtime)
+
+
+def _invalid_issuer_error(claims: dict[str, Any], expected: list[str]) -> _JwtValidationError:
+    detail = (
+        f"IDX10205: Issuer validation failed. Issuer: '{claims.get('iss') or ''}'. Did not match: "
+        f"validationParameters.ValidIssuer: '' or validationParameters.ValidIssuers: '{', '.join(expected)}'."
+    )
+    return _JwtValidationError("TokenInvalidIssuer", detail, "Invalid issuer")
 
 
 ENTRA_AUTHORITY = "https://login.microsoftonline.com"
@@ -4798,6 +4934,13 @@ class ValidateAzureAdToken(ValidateJwt):
             raise HTTPException(status_code=500, detail="validate-azure-ad-token requires tenant-id")
         return tenant
 
+    def _failure(
+        self, req: PolicyRequest, runtime: PolicyRuntime | None, reason: str, detail: str, public: str | None = None
+    ) -> ResponseSpec:
+        if reason == "TokenNotPresent":
+            detail = "Azure AD JWT not present"
+        return super()._failure(req, runtime, reason, detail, public)
+
     def _failure_message(self, req: PolicyRequest, runtime: PolicyRuntime | None, reason: str, detail: str) -> str:
         # A live gateway names Azure AD and, unlike validate-jwt, ends without a full stop (observed 2026-12-04).
         if reason == "TokenNotPresent" and self.failed_validation_error_message is None:
@@ -4813,7 +4956,7 @@ class ValidateAzureAdToken(ValidateJwt):
             tenant = self._tenant(req, runtime)
             expected |= {f"https://sts.windows.net/{tenant}/", f"{ENTRA_AUTHORITY}/{tenant}/v2.0"}
         if str(claims.get("iss") or "") not in expected:
-            raise _JwtValidationError("TokenIssuerNotAllowed", "Invalid issuer")
+            raise _invalid_issuer_error(claims, sorted(expected))
 
     def _validate_claims(self, claims: dict[str, Any], req: PolicyRequest, runtime: PolicyRuntime | None) -> None:
         super()._validate_claims(claims, req, runtime)
@@ -4824,7 +4967,7 @@ class ValidateAzureAdToken(ValidateJwt):
         caller = str(claims.get("azp") or claims.get("appid") or "")
         if caller not in allowed:
             raise _JwtValidationError(
-                "TokenClaimValueNotAllowed", f"Client application {caller or '(none)'} is not allowed. Access denied."
+                "TokenClaimValueMismatch", f"Client application {caller or '(none)'} is not allowed. Access denied."
             )
 
 
@@ -4856,7 +4999,13 @@ class SetBackendService(PolicyNode):
 
         if not resolved_base_url:
             raise HTTPException(status_code=500, detail="set-backend-service requires backend-id or base-url")
+        previous = str(req.variables.get("selected_backend_url") or req.variables.get("_api_service_url") or "")
         req.variables["selected_backend_url"] = resolved_base_url
+        if previous:
+            api_path = "/" + str((req.variables.get("_expression_api") or {}).get("Path") or "").strip("/")
+            operation_path = req.path.removeprefix(api_path) if api_path != "/" else req.path
+            changed = trace_entries.backend_url_changed(previous, resolved_base_url, resolved_base_url + operation_path)
+            _record_entry(runtime, req, "set-backend-service", changed)
         if runtime and runtime.trace is not None:
             runtime.trace.selected_backend = {"base_url": resolved_base_url}
         _record_step(runtime, "set-backend-service", {"base_url": resolved_base_url})
@@ -5073,7 +5222,7 @@ class SendRequest(PolicyNode):
             )
         except httpx.RequestError as exc:
             if not self.ignore_error:
-                raise HTTPException(status_code=500, detail=f"send-request failed: {exc}") from exc
+                raise PolicyConnectionError(exc, policy="send-request") from exc
             self._record_ignored_error(req, runtime, url=url, method=method, exc=exc)
             return None
 
@@ -5086,6 +5235,17 @@ class SendRequest(PolicyNode):
         response_variable_name = self._response_variable_name(req, runtime)
         req.variables[response_variable_name] = callout
         _record_variable_write(runtime, response_variable_name, callout, "send-request")
+        code_name = trace_entries.status_name(response.status_code)
+        if code_name:
+            sent = trace_entries.request_sent(
+                method=method,
+                url=url,
+                variable=response_variable_name,
+                code_name=code_name,
+                reason=response.reason_phrase,
+                headers=list(response.headers.items()),
+            )
+            _record_entry(runtime, req, "send-request", sent)
         _record_send_request(
             runtime,
             {
@@ -5154,6 +5314,23 @@ def _record_variable_write(runtime: PolicyRuntime | None, name: str, value: Any,
     if runtime is None or runtime.trace is None:
         return
     runtime.trace.variable_writes.append({"name": name, "source": source, "value": _trace_safe_value(runtime, value)})
+
+
+def _record_entry(runtime: PolicyRuntime | None, req: PolicyRequest, source: str, data: Any) -> None:
+    """Add an entry in Azure's listTrace shape; `data` comes from a builder in app.trace_entries."""
+    if runtime is None or runtime.trace is None:
+        return
+    safe = _trace_safe_value(runtime, data)
+    runtime.trace.entries.append(trace_entries.entry(runtime.trace.started, req.section, source, safe))
+
+
+def _record_expression(
+    runtime: PolicyRuntime | None, req: PolicyRequest, source: str, template: str, value: Any
+) -> None:
+    """Record that an `@(...)` expression gave a string, as Azure does before the policy's own entry."""
+    text = (template or "").strip()
+    if isinstance(value, str) and text.startswith("@(") and text.endswith(")"):
+        _record_entry(runtime, req, source, trace_entries.expression_evaluated(text[2:-1], value))
 
 
 def _record_send_request(runtime: PolicyRuntime | None, payload: dict[str, Any]) -> None:

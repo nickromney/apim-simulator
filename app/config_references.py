@@ -27,6 +27,7 @@ from app.named_values import (
     NAMED_VALUE_PATTERN,
     _find_named_value,
     named_value_env_var,
+    named_value_references,
     resolve_named_values_in_text,
 )
 from app.policy_catalogue import backend_attribute
@@ -70,8 +71,8 @@ def policy_references(xml: str, cfg: GatewayConfig, *, fragment: bool = False) -
     out. A named value target is its ID when configured, else the name as written.
     """
     found: list[tuple[str, str]] = []
-    for match in NAMED_VALUE_PATTERN.finditer(xml):
-        found.append(("named_value", _find_named_value(cfg, match.group(1).strip())[0]))
+    for name in named_value_references(xml):
+        found.append(("named_value", _find_named_value(cfg, name)[0]))
     try:
         root = parse_policy_xml(f"<fragment>{xml}</fragment>" if fragment else xml)
     except ElementTree.ParseError:

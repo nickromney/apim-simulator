@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from app.config import GatewayConfig
 from app.main import create_app
+from app.policy_format import as_azure_returns
 from app.resource_secrets import BACKEND_SECRETS, LOGGER_SECRETS, mask_secrets, restore_secrets
 
 HEADERS = {"X-Apim-Tenant-Key": "t1"}
@@ -76,7 +77,10 @@ def _config() -> GatewayConfig:
                     "version_header_name": "v",
                 }
             },
-            "policy_fragments": {"frag": "<set-header name='a' exists-action='override'><value>1</value></set-header>"},
+            # Already in the layout a read returns, so writing the read back stores the same text.
+            "policy_fragments": {
+                "frag": as_azure_returns("<set-header name='a' exists-action='override'><value>1</value></set-header>")
+            },
             "subscription": {
                 "subscriptions": {
                     "s": {"id": "s", "name": "s", "keys": {"primary": "pk", "secondary": "sk"}, "products": ["gold"]}

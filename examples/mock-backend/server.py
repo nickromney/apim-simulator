@@ -28,7 +28,19 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args) -> None:
         return
 
+    def _read_chunked(self) -> bytes:
+        # A live APIM forwards a body it has rewritten with chunked encoding.
+        body = b""
+        while size := int(self.rfile.readline().split(b";")[0].strip() or b"0", 16):
+            body += self.rfile.read(size)
+            self.rfile.readline()
+        while self.rfile.readline().strip():
+            pass
+        return body
+
     def _read_body(self) -> bytes:
+        if "chunked" in (self.headers.get("transfer-encoding") or "").lower():
+            return self._read_chunked()
         length = int(self.headers.get("content-length", "0") or "0")
         if length <= 0:
             return b""

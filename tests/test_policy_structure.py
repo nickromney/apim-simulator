@@ -27,7 +27,7 @@ def _policy(section: str, body: str) -> str:
             "outbound",
             '<check-header name="x" failed-check-httpcode="403" failed-check-error-message="no" ignore-case="false" />',
         ),
-        ("outbound", '<set-query-parameter name="x"><value>1</value></set-query-parameter>'),
+        ("outbound", '<authentication-basic username="u" password="p" />'),
         (
             "outbound",
             '<validate-parameters specified-parameter-action="ignore" unspecified-parameter-action="ignore" />',
@@ -39,7 +39,6 @@ def test_policy_sections_match_apim_usage(section: str, element: str) -> None:
     """Policy reference Usage sections reject policies in unsupported sections.
 
     https://learn.microsoft.com/en-us/azure/api-management/check-header-policy
-    https://learn.microsoft.com/en-us/azure/api-management/set-query-parameter-policy
     https://learn.microsoft.com/en-us/azure/api-management/validate-parameters-policy
     https://learn.microsoft.com/en-us/azure/api-management/mock-response-policy
     """

@@ -97,7 +97,7 @@ class CalloutBody:
             payload = json.loads(self._read(preserve_content).decode("utf-8"), object_hook=_JObjectView)
         except (UnicodeDecodeError, json.JSONDecodeError):
             # Microsoft documents the runtime exception, but not its exact message.
-            raise ValueError("The body is not valid JSON.") from None
+            raise ValueError("The message body is not a valid JSON.") from None
         if not isinstance(payload, dict):
             # A JSON value that is not an object cannot be returned as JObject.
             raise ValueError("The body is not valid JSON.")
@@ -273,12 +273,12 @@ class _ExpressionSubscription:
 @dataclass(frozen=True)
 class _ExpressionLastError:
     Source: str = ""
-    Reason: str = ""
+    Reason: str | None = ""
     Message: str = ""
-    Scope: str = ""
+    Scope: str | None = ""
     Section: str = ""
-    Path: str = ""
-    PolicyId: str = ""
+    Path: str | None = ""
+    PolicyId: str | None = ""
 
 
 _NO_DEFAULT: Any = object()
@@ -426,7 +426,7 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
             ),
         ),
         subscription=_ExpressionSubscription(id=str(req.variables.get("subscription_id") or "")),
-        variables=ExpressionMap(req.variables),
+        variables=ExpressionMap(req.variables, dictionary="Variables"),
         User=_ExpressionMetadata(**req.variables["_expression_user"])
         if req.variables.get("_expression_user")
         else None,
@@ -455,14 +455,19 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
         RequestId=str(req.variables.get("request_id") or ""),
         LastError=_ExpressionLastError(
             Source=str(error_values.get("Source") or ""),
-            Reason=str(error_values.get("Reason") or ""),
+            Reason=_error_text(error_values, "Reason"),
             Message=str(error_values.get("Message") or ""),
-            Scope=str(error_values.get("Scope") or ""),
+            Scope=_error_text(error_values, "Scope"),
             Section=str(error_values.get("Section") or ""),
-            Path=str(error_values.get("Path") or ""),
-            PolicyId=str(error_values.get("PolicyId") or ""),
+            Path=_error_text(error_values, "Path"),
+            PolicyId=_error_text(error_values, "PolicyId"),
         ),
     )
+
+
+def _error_text(values: Any, name: str) -> str | None:
+    """A LastError property a live gateway can leave null: null stays null, absent is empty."""
+    return None if name in values and values[name] is None else str(values.get(name) or "")
 
 
 @dataclass(frozen=True)

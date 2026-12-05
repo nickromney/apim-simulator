@@ -11,12 +11,16 @@ from pathlib import Path
 import httpx
 import jwt
 
+BACKEND = os.environ.get("POLICY_BACKEND_URL", "http://mock-backend:8080/api").rstrip("/")
+
 
 def _source_example(number: int) -> str:
     fixtures = (
         Path(__file__).resolve().parents[2] / "tests/fixtures/policy_guides/api-management-sample-flexible-throttling"
     )
     xml = (fixtures / f"example-{number:02d}.xml").read_text()
+    # Learn writes `request.Headers`, which does not compile on a live gateway: the request is context.Request.
+    xml = xml.replace("@(request.", "@(context.Request.")
     # Correct nested XML quoting in Learn without changing either expression.
     return re.sub(r'counter-key="(@\(.+\))"', lambda match: f"counter-key='{match[1]}'", xml)
 
@@ -27,6 +31,10 @@ def _policy(inbound: str) -> str:
         '<return-response><set-status code="200" reason="OK" /><set-body>ok</set-body></return-response>'
         "</inbound><backend /><outbound /><on-error /></policies>"
     )
+
+
+def _forwarding_policy(inbound: str) -> str:
+    return f"<policies><inbound><base />{inbound}</inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
 
 
 def _manage(client: httpx.Client, method: str, path: str, body=None) -> dict:
@@ -49,26 +57,32 @@ def run(client: httpx.Client) -> dict:
     suffix = uuid.uuid4().hex[:12]
     resources = []
     results = {}
+    # A live gateway takes the caller's address from the connection, so only the
+    # simulator can show a second address through X-Forwarded-For.
+    second_address = not getattr(client, "is_azure", False)
 
-    def api(label: str, inbound: str, products=()) -> str:
+    def api(label: str, inbound: str, products=(), forwarded: bool = False) -> str:
         api_id = f"guide-throttle-{suffix}-{label}"
         route = f"/apim/management/apis/{api_id}"
+        operation = "/echo" if forwarded else "/call"
         _manage(
             client,
             "PUT",
             route,
             {
                 "subscription_required": False,
-                "name": "Advanced throttling guide",
+                "name": f"Advanced throttling guide ({label})",  # display names are unique in APIM
                 "path": api_id,
-                "upstream_base_url": "http://localhost:8000",
+                "upstream_base_url": BACKEND if forwarded else "http://localhost:8000",
                 "products": list(products),
-                "policies_xml": _policy(inbound),
+                "policies_xml": _forwarding_policy(inbound) if forwarded else _policy(inbound),
             },
         )
         resources.append(route)
-        _manage(client, "PUT", f"{route}/operations/call", {"name": "Call", "method": "POST", "url_template": "/call"})
-        return f"/{api_id}/call"
+        _manage(
+            client, "PUT", f"{route}/operations/call", {"name": "Call", "method": "POST", "url_template": operation}
+        )
+        return f"/{api_id}{operation}"
 
     def burst(path: str, calls: int, headers: dict) -> dict:
         for _ in range(calls):
@@ -86,7 +100,10 @@ def run(client: httpx.Client) -> dict:
         first_ip = f"198.18.{address // 256}.{address % 256}"
         second_ip = f"198.18.{address // 256}.{(address + 1) % 256}"
         results["ip"] = burst(path, 10, {"X-Forwarded-For": first_ip})
-        results["ip"]["independent_address"] = _expect(client.post(path, headers={"X-Forwarded-For": second_ip}), 200)
+        if second_address:
+            results["ip"]["independent_address"] = _expect(
+                client.post(path, headers={"X-Forwarded-For": second_ip}), 200
+            )
 
         path = api("jwt", _source_example(3))
 
@@ -105,16 +122,20 @@ def run(client: httpx.Client) -> dict:
             client.post(path, headers={"Rate-Key": f"{suffix}-customer-b"}), 200
         )
 
+        # The body goes to a backend: a live gateway does not count one that a
+        # return-response in the inbound section answers first.
         path = api(
             "bandwidth",
             '<quota-by-key bandwidth="1" renewal-period="300" counter-key="@(context.Request.IpAddress)" />',
+            forwarded=True,
         )
         headers = {"X-Forwarded-For": f"198.19.{address // 256}.{address % 256}"}
         _expect(client.post(path, content=b"x" * 2048, headers=headers), 200)
         results["bandwidth"] = {"first": 200, "after_body_accounting": _expect(client.post(path, headers=headers), 403)}
-        results["bandwidth"]["independent_address"] = _expect(
-            client.post(path, headers={"X-Forwarded-For": f"198.19.{address // 256}.{(address + 1) % 256}"}), 200
-        )
+        if second_address:
+            results["bandwidth"]["independent_address"] = _expect(
+                client.post(path, headers={"X-Forwarded-For": f"198.19.{address // 256}.{(address + 1) % 256}"}), 200
+            )
 
         product_id = f"guide-throttle-{suffix}-product"
         product_route = f"/apim/management/products/{product_id}"
@@ -130,7 +151,7 @@ def run(client: httpx.Client) -> dict:
         )
         path = api(
             "combined",
-            '<rate-limit-by-key calls="2" renewal-period="60" counter-key=\'@(request.Headers.GetValueOrDefault("Rate-Key",""))\' />',
+            '<rate-limit-by-key calls="2" renewal-period="60" counter-key=\'@(context.Request.Headers.GetValueOrDefault("Rate-Key",""))\' />',
             [product_id],
         )
         subscription_id = f"guide-throttle-{suffix}-subscription"

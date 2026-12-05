@@ -13,7 +13,16 @@ from xml.etree.ElementTree import Element, tostring
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
-from app.policy import PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec, _record_step, render_policy_value
+from app.policy import (
+    PolicyNode,
+    PolicyRequest,
+    PolicyRuntime,
+    ResponseSpec,
+    _record_entry,
+    _record_step,
+    render_policy_value,
+)
+from app.trace_entries import method_set, replaced, status_set
 
 
 @dataclass(frozen=True)
@@ -34,6 +43,10 @@ class FindAndReplace(PolicyNode):
         else:
             req.body = result
         _record_step(runtime, "find-and-replace", {"length": len(result), "replacements": body.count(source)})
+        if source in body:
+            _record_entry(
+                runtime, req, "find-and-replace", replaced(source.decode("utf-8"), replacement.decode("utf-8"))
+            )
 
 
 @dataclass(frozen=True)
@@ -47,6 +60,7 @@ class SetMethod(PolicyNode):
         original = req.method
         req.method = method
         _record_step(runtime, "set-method", {"original_method": original, "method": method})
+        _record_entry(runtime, req, "set-method", method_set(method))
 
 
 @dataclass(frozen=True)
@@ -185,3 +199,5 @@ class SetStatus(PolicyNode):
         # phrase in policy state and traces, as for return-response metadata.
         req.variables["_response_reason_phrase"] = reason
         _record_step(runtime, "set-status", {"status_code": status, "reason": reason})
+        if reason:
+            _record_entry(runtime, req, "set-status", status_set(status, reason))

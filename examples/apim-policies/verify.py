@@ -110,7 +110,7 @@ def logging(client, broker):
         "loggers/policy-logger",
         {"logger_type": "azure_eventhub", "eventhub": {"name": "api-logs", "endpoint_uri": "local"}},
     )
-    xml = '<policies><inbound><set-variable name="message-id" value="@(Guid.NewGuid())" /><log-to-eventhub logger-id="policy-logger" partition-id="0">@("request:" + context.Variables["message-id"].ToString() + "\\n" + context.Request.ToHttpMessage(1024))</log-to-eventhub></inbound><backend><forward-request /></backend><outbound><log-to-eventhub logger-id="policy-logger" partition-id="1">@("response:" + context.Variables["message-id"].ToString() + "\\n" + context.Response.ToHttpMessage(1024))</log-to-eventhub></outbound><on-error /></policies>'
+    xml = '<policies><inbound><set-variable name="message-id" value="@(Guid.NewGuid().ToString())" /><log-to-eventhub logger-id="policy-logger" partition-id="0">@("request:" + (string)context.Variables["message-id"] + "\\n" + context.Request.ToHttpMessage(1024))</log-to-eventhub></inbound><backend><forward-request /></backend><outbound><log-to-eventhub logger-id="policy-logger" partition-id="1">@("response:" + (string)context.Variables["message-id"] + "\\n" + context.Response.ToHttpMessage(1024))</log-to-eventhub></outbound><on-error /></policies>'
     create_api(client, "policy-logging", xml)
     response = client.post(
         "/policy-logging/echo?hello=world",

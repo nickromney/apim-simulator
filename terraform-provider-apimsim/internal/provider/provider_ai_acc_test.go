@@ -320,7 +320,7 @@ resource "apimsim_policy" "operation" {
 	}
 	stored := func(path, value string) resource.TestCheckFunc {
 		return checkStored(path, func(s client.Object) error {
-			if s["xml"] != scopedPolicyXML(value) {
+			if returned, _ := s["xml"].(string); withoutLayout(returned) != withoutLayout(scopedPolicyXML(value)) {
 				return fmt.Errorf("%s xml = %v", path, s["xml"])
 			}
 			return nil
@@ -329,7 +329,7 @@ resource "apimsim_policy" "operation" {
 	// After destroy the gateway reads as the built-in default again.
 	notStored := func(path, value string) resource.TestCheckFunc {
 		return checkStored(path, func(s client.Object) error {
-			if s["xml"] == scopedPolicyXML(value) {
+			if returned, _ := s["xml"].(string); withoutLayout(returned) == withoutLayout(scopedPolicyXML(value)) {
 				return fmt.Errorf("%s still holds the destroyed policy", path)
 			}
 			return nil
@@ -362,9 +362,9 @@ resource "apimsim_policy" "operation" {
 					stored("policies/operation/pol-"+suffix+":list", "two"),
 				),
 			},
-			importStep("apimsim_policy.gateway"),
-			importStep("apimsim_policy.product"),
-			importStep("apimsim_policy.operation"),
+			importStep("apimsim_policy.gateway", "xml"),   // imported in the server's layout
+			importStep("apimsim_policy.product", "xml"),   // imported in the server's layout
+			importStep("apimsim_policy.operation", "xml"), // imported in the server's layout
 			{
 				// Destroying the policy resources alone empties product and
 				// operation scope and puts the gateway back to its default.

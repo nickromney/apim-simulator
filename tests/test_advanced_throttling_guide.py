@@ -72,7 +72,9 @@ def test_documented_jwt_subject_keys_isolate_users() -> None:
 
 
 def test_documented_client_header_keys_isolate_customers() -> None:
-    inbound = _example(4)
+    # Learn writes `request.Headers`; a live gateway knows the request only as context.Request.
+    assert "@(request.Headers" in _example(4)
+    inbound = _example(4).replace("@(request.", "@(context.Request.")
     with _client(inbound) as client:
         assert [client.post("/throttle/call", headers={"Rate-Key": "customer-a"}).status_code for _ in range(100)] == [
             200
@@ -262,7 +264,9 @@ def test_live_workflow_authors_guide_policies_and_cleans_up_resources() -> None:
         allow_anonymous=True,
         tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
     )
-    with TestClient(create_app(config=config), headers={"X-Apim-Tenant-Key": "tenant"}) as client:
+    backend = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200, text="echoed")))
+    app = create_app(config=config, http_client=backend)
+    with TestClient(app, headers={"X-Apim-Tenant-Key": "tenant"}) as client:
         outcome = module.run(client)
         assert outcome["results"]["client_header"]["allowed"] == 100
         assert outcome["results"]["bandwidth"]["after_body_accounting"] == 403

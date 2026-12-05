@@ -204,15 +204,21 @@ def resolve_named_values_in_text(text: str, config: GatewayConfig) -> str:
     return NAMED_VALUE_PATTERN.sub(_replace, text)
 
 
+_LIQUID_BODY = re.compile(r"<set-body\b[^>]*\btemplate\s*=\s*[\"']liquid[\"'][^>]*>.*?</set-body>", re.S | re.I)
+
+
+def named_value_references(text: str) -> list[str]:
+    """The named values a policy document names, in order.
+
+    A liquid set-body uses the same braces for its own variables, and a live
+    service saves `{{body.text}}` there without looking for a named value.
+    """
+    return [match.group(1).strip() for match in NAMED_VALUE_PATTERN.finditer(_LIQUID_BODY.sub("", text))]
+
+
 def validate_named_value_references(text: str, config: GatewayConfig) -> None:
     """Reject policy references that do not name a configured value."""
-    missing = sorted(
-        {
-            match.group(1).strip()
-            for match in NAMED_VALUE_PATTERN.finditer(text)
-            if _find_named_value(config, match.group(1).strip())[1] is None
-        }
-    )
+    missing = sorted({name for name in named_value_references(text) if _find_named_value(config, name)[1] is None})
     if missing:
         # Microsoft documents the reference syntax and deletion constraint, but
         # not the management API's exact missing-reference error text.

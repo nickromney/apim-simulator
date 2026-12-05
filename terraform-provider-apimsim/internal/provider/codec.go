@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -227,6 +228,9 @@ func (c codec) apply(model any, response client.Object) error {
 			raw, present := response[f.name]
 			if present && !client.IsMasked(raw) {
 				current := target.Interface().(attr.Value)
+				if f.name == "xml" && sameDocument(current, raw) {
+					continue // the server returns policy XML laid out as Azure does; keep the layout as written
+				}
 				decoded, err := fromJSON(current, raw)
 				if err != nil {
 					return fmt.Errorf("%s: %w", f.name, err)
@@ -239,6 +243,27 @@ func (c codec) apply(model any, response client.Object) error {
 		}
 	}
 	return nil
+}
+
+// sameDocument reports whether the server's XML is the model's XML laid out
+// differently. A live APIM, and so the simulator, returns a policy document
+// re-indented with tabs and CRLF, attributes in double quotes and the XML
+// declaration dropped, which is not a change to plan for.
+func sameDocument(current attr.Value, raw any) bool {
+	written, isString := current.(types.String)
+	returned, isText := raw.(string)
+	if !isString || !isText || written.IsNull() || written.IsUnknown() {
+		return false
+	}
+	return withoutLayout(written.ValueString()) == withoutLayout(returned)
+}
+
+var xmlDeclaration = regexp.MustCompile(`^\s*<\?xml[^>]*\?>`)
+
+func withoutLayout(document string) string {
+	document = xmlDeclaration.ReplaceAllString(document, "")
+	document = strings.NewReplacer("'", `"`, "&quot;", `"`, "&apos;", `"`).Replace(document)
+	return strings.Join(strings.Fields(document), "")
 }
 
 func toJSON(value attr.Value) (any, error) {

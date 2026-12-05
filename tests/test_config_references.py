@@ -180,12 +180,15 @@ def test_delete_named_value_still_referenced_is_a_conflict_naming_the_policy() -
     assert still_there.status_code == 200
 
 
-def test_delete_fragment_still_included_is_a_conflict_naming_the_policy() -> None:
+def test_delete_fragment_still_included_is_refused_listing_the_policy() -> None:
+    """A live APIM answers 400 and lists the policies by resource path (observed 2026-12-05)."""
     with TestClient(create_app(config=_cfg())) as client:
         refused = client.delete("/apim/management/policy-fragments/frag", headers=HEADERS)
         still_there = client.get("/apim/management/policy-fragments/frag", headers=HEADERS)
-    assert refused.status_code == 409, refused.text
-    assert "policy at API chat" in refused.text
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["detail"] == (
+        "The Policy Fragment 'frag' is used by the following entities:\r\n/apis/chat;rev=1/policies/policy\r\n"
+    )
     assert still_there.status_code == 200
 
 

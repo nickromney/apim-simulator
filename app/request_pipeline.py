@@ -21,6 +21,7 @@ from typing import Any
 import httpx
 from fastapi import HTTPException, Request, Response
 
+from app import trace_entries
 from app.backend_pool import (
     apply_backend_credentials,
     backend_connection_failure_matches,
@@ -52,7 +53,14 @@ from app.policy import (
     parse_policies_xml,
     retry_sleep,
 )
-from app.policy_errors import build_last_error, exception_last_error, response_last_error
+from app.policy_errors import (
+    ForwardBodyError,
+    LastError,
+    build_last_error,
+    connection_last_error,
+    exception_last_error,
+    response_last_error,
+)
 from app.proxy import apply_claim_headers, build_upstream_headers, hop_by_hop_headers, resolve_route
 from app.security import (
     AuthContext,
@@ -401,6 +409,12 @@ def attach_trace(
     )
     headers["x-apim-trace-id"] = trace_id
     headers["x-apim-trace"] = base64.b64encode(json.dumps(trace).encode("utf-8")).decode("utf-8")
+    if trace_collector is not None:
+        # Kept beside the local trace for listTrace, and out of the response header.
+        sent = trace_entries.entry(
+            trace_collector.started, "outbound", "transfer-response", trace_entries.TRANSFER_RESPONSE
+        )
+        trace = {**trace, "trace_entries": mask_secret_data([*trace_collector.entries, sent], cfg)}
     _store_trace(trace_store, trace_id, trace)
 
 
@@ -1007,15 +1021,9 @@ async def _read_body_within_limit(request: Request, cfg: GatewayConfig) -> bytes
     return request._body
 
 
-def _upstream_last_error(last_exc: Exception | None) -> dict[str, str]:
+def _upstream_last_error(last_exc: Exception | None) -> LastError:
     """Map transport failures to APIM's documented LastError vocabulary."""
-    timed_out = isinstance(last_exc, httpx.TimeoutException)
-    return build_last_error(
-        source="forward-request" if timed_out else "multiple",
-        reason="Timeout" if timed_out else "BackendConnectionFailure",
-        message=str(last_exc) or ("Backend timeout" if timed_out else "Backend connection failure"),
-        section="backend",
-    )
+    return connection_last_error(last_exc, policy="forward-request", section="backend")
 
 
 async def _fail_upstream_unavailable(
@@ -1048,20 +1056,18 @@ async def _fail_upstream_unavailable(
 
     override = None
     if policy_docs:
-        last_error = _upstream_last_error(last_exc)
-        failure_req = PolicyRequest(
-            method=policy_req.method,
-            path=policy_req.path,
-            query=policy_req.query.copy(),
-            headers=policy_req.headers.copy(),
-            variables={
-                **policy_req.variables,
-                "error": "upstream_unavailable",
-                "_last_error": last_error,
-            },
-            response_status_code=500,
+        # on-error has the last word: it may return a response, or change the 500 the caller gets.
+        policy_req.variables["error"] = "upstream_unavailable"
+        default = _apim_500_response()
+        result, returned = await _run_on_error(
+            policy_docs=policy_docs,
+            policy_req=policy_req,
+            policy_runtime=policy_runtime,
+            last_error=_upstream_last_error(last_exc),
+            status_code=500,
+            default=default,
         )
-        override = await apply_on_error_async(policy_docs, failure_req, policy_runtime)
+        override = result if returned or result != default else None
 
     if override is None:
         logging.getLogger("apim-simulator").exception("Unable to reach upstream", exc_info=last_exc)
@@ -1408,6 +1414,23 @@ def _backend_tls_client(client, tls_client_pool, cfg, backend, upstream_url, pol
 
 
 async def _send_upstream_with_retries(
+    *, upstream_url: str, policy_req: PolicyRequest, pool: _PoolState, **sending: Any
+) -> _UpstreamAttempt:
+    """Send to the upstream, unless a policy left a body the gateway cannot produce."""
+    body_error = policy_req.variables.get("_forward_body_error")
+    if isinstance(body_error, str):
+        return _UpstreamAttempt(
+            response=None,
+            attempts=0,
+            elapsed_seconds=0.0,
+            error=ForwardBodyError(body_error),
+            upstream_url=upstream_url,
+            pool=pool,
+        )
+    return await _send_upstream_attempts(upstream_url=upstream_url, policy_req=policy_req, pool=pool, **sending)
+
+
+async def _send_upstream_attempts(
     *,
     client: httpx.AsyncClient,
     cfg: GatewayConfig,
@@ -1712,7 +1735,7 @@ class _ForwardingContext:
         }
 
 
-def _expression_workspace(cfg: GatewayConfig, api: Any) -> dict[str, str] | None:
+def _expression_workspace(cfg: GatewayConfig, api: Any) -> LastError | None:
     """context.Workspace for a workspace API; service-level APIs have none."""
     workspace_id = getattr(api, "workspace", None)
     if not workspace_id:
@@ -1917,7 +1940,7 @@ async def _run_on_error(
     policy_docs: list[Any],
     policy_req: PolicyRequest,
     policy_runtime: Any,
-    last_error: dict[str, str],
+    last_error: LastError,
     status_code: int,
     default: ResponseSpec,
 ) -> tuple[ResponseSpec, bool]:
@@ -1942,10 +1965,11 @@ async def _run_on_error(
         response_body=default.body,
         response_media_type=default.media_type,
     )
-    # Microsoft documents the jump into on-error but is silent about a new
-    # error raised while executing on-error; let it propagate as before rather
-    # than recursively entering the same section.
-    override = await apply_on_error_async(policy_docs, failure_req, policy_runtime)
+    try:
+        override = await apply_on_error_async(policy_docs, failure_req, policy_runtime)
+    except Exception:  # noqa: BLE001 - a live gateway answers its generic 500 when on-error itself fails
+        logging.getLogger("apim-simulator").warning("on-error policy failed", exc_info=True)
+        return _apim_500_response(), True
     if override is not None:
         return override, True
     headers.clear()
@@ -1968,11 +1992,11 @@ def _last_error_for_response(
     response: ResponseSpec,
     policy_req: PolicyRequest,
     section: str,
-) -> dict[str, str] | None:
+) -> LastError | None:
     """Build LastError for a policy refusal, including validation details."""
     detail = policy_req.variables.get("_policy_error_detail")
-    private = source.startswith("validate-") or source == "llm-content-safety"
-    details = detail if private and isinstance(detail, str) else None
+    # What LastError.Message says can differ from what the caller is told.
+    details = detail if isinstance(detail, str) else None
     last_error = response_last_error(
         source,
         response.body,
@@ -2007,7 +2031,12 @@ async def _on_error_for_exception(
         policy_id=str(policy_req.variables.get("_policy_id") or ""),
     )
     default = _apim_500_response()
-    if isinstance(exc, HTTPException):
+    # A policy that fails outright gets the gateway's generic 500; its reason is in LastError and the log.
+    # What the simulator does not implement is no live behaviour to copy, so the caller is told which.
+    surfaced = isinstance(exc, HTTPException) and (status_code != 500 or "unsupported" in str(exc.detail).lower())
+    if not surfaced:
+        logging.getLogger("apim-simulator").warning("policy failed: %s", last_error["Message"])
+    if surfaced:
         default = ResponseSpec(
             status_code=status_code,
             headers={"content-type": "application/json"},
@@ -2021,7 +2050,7 @@ async def _on_error_for_exception(
         status_code=status_code,
         default=default,
     )
-    if isinstance(exc, HTTPException) and result == default:
+    if surfaced and result == default:
         raise exc
     return result
 
@@ -2335,6 +2364,74 @@ async def _short_circuit_policy_stages(
     return None
 
 
+def _record_arrival(
+    collector: PolicyTraceCollector | None,
+    request: Request,
+    cfg: GatewayConfig,
+    route: RouteConfig,
+    policy_req: PolicyRequest,
+) -> None:
+    """The entries a live gateway writes before any policy runs: the request, then what it matched."""
+    api = cfg.apis.get(route.api_id or "")
+    operation = api.operations.get(route.operation_id or "") if api is not None else None
+    if collector is None or api is None or operation is None:
+        return
+    service_url = (api.upstream_base_url or "").rstrip("/") + (api.upstream_path_prefix or "")
+    policy_req.variables["_api_service_url"] = service_url
+    # The debug credential is the caller's secret and is not part of the request Azure records.
+    headers = [
+        ("-".join(part.capitalize() for part in name.split("-")), value)
+        for name, value in request.headers.items()
+        if name.lower() != "apim-debug-authorization"
+    ]
+    arrived = trace_entries.inspector_request(
+        scheme=request.url.scheme, method=request.method, url=str(request.url), headers=headers
+    )
+    matched = trace_entries.inspector_configuration(
+        api_path=api.path,
+        service_url=service_url or None,
+        version=api.api_version,
+        revision=api.revision or "1",
+        method=operation.method,
+        url_template=operation.url_template,
+        user=str(policy_req.variables.get("subscription_owner") or "").removeprefix("portal:") or None,
+        product=str(policy_req.variables.get("product_id") or "") or None,
+    )
+    for source, data in (("api-inspector", arrived), ("api-inspector", matched)):
+        collector.entries.append(trace_entries.entry(collector.started, "inbound", source, data))
+    if api.graphql is None:
+        collector.entries.append(
+            trace_entries.entry(collector.started, "inbound", "graphql-configuration-setup", trace_entries.NOT_GRAPHQL)
+        )
+
+
+def _record_forwarding(
+    collector: PolicyTraceCollector | None,
+    request: Request,
+    cfg: GatewayConfig,
+    policy_req: PolicyRequest,
+    upstream_url: str,
+    upstream_response: httpx.Response | None,
+) -> None:
+    """The backend section's two entries: the request as forwarded, then the backend's status and headers."""
+    if collector is None or upstream_response is None:
+        return
+    forwarded = trace_entries.request_forwarder(
+        method=policy_req.method,
+        url=str(upstream_response.request.url) if upstream_response.request is not None else upstream_url,
+        headers=list(upstream_response.request.headers.items()) if upstream_response.request is not None else [],
+        timeout_seconds=cfg.proxy_timeout_seconds,
+        protocol=request.url.scheme,
+    )
+    answered = trace_entries.backend_response(
+        status_code=upstream_response.status_code,
+        reason=upstream_response.reason_phrase,
+        headers=list(upstream_response.headers.items()),
+    )
+    for source, data in (("request-forwarder", forwarded), ("forward-request", answered)):
+        collector.entries.append(trace_entries.entry(collector.started, "backend", source, data))
+
+
 def _record_selected_backend(trace_collector: Any, backend_id: str | None, upstream_base_url: str) -> None:
     """Note the backend in the trace, unless a policy already recorded its own choice."""
     if trace_collector is not None and trace_collector.selected_backend is None:
@@ -2390,13 +2487,97 @@ async def _local_response(
     return None
 
 
+def _api_for_path(cfg: GatewayConfig, path: str) -> tuple[str, Any] | None:
+    """The API whose path the request is under, the longest first, or None."""
+    wanted = path.casefold().rstrip("/") + "/"
+    under = [
+        (api_id, api)
+        for api_id, api in cfg.apis.items()
+        if api.path.strip("/") and wanted.startswith("/" + api.path.strip("/").casefold() + "/")
+    ]
+    return max(under, key=lambda item: len(item[1].path), default=None)
+
+
+async def _unmatched_operation_response(request: Request, cfg: GatewayConfig) -> Response | None:
+    """The API's on-error section for a request under an API that matches none of its operations.
+
+    A live gateway ran the API's on-error with LastError naming `configuration`
+    as the source and OperationNotFound as the reason, and answered 404
+    (tests/fixtures/azure_capture/traces.jsonl). None when no API owns the path
+    or on-error changes nothing, so the caller gets the plain 404.
+    """
+    found = _api_for_path(cfg, request.url.path)
+    if found is None or not found[1].policies_xml:
+        return None
+    api_id, api = found
+    global_documents = [xml for xml in (*cfg.policies_xml_documents, cfg.policies_xml) if xml]
+    scoped = [("global", xml) for xml in global_documents] + [(f"api:{api_id}", api.policies_xml)]
+    docs = [
+        dataclasses.replace(
+            parse_policies_xml(xml, policy_fragments=cfg.policy_fragments, gateway_config=cfg), scope=scope
+        )
+        for scope, xml in scoped
+    ]
+    sent = {name.lower(): value for name, value in request.headers.items()}
+    policy_req = PolicyRequest(
+        method=request.method,
+        path=request.url.path,
+        query=dict(request.query_params),
+        headers=sent,
+        variables={"api_id": api_id, "_request_headers": sent, "_request_query": dict(request.query_params)},
+    )
+    runtime = PolicyRuntime(gateway_config=cfg, http_client=request.app.state.http_client)
+    default = ResponseSpec(
+        status_code=404,
+        headers={"content-type": "application/json"},
+        body=gateway_error_body(404, "Resource not found"),
+    )
+    last_error = build_last_error(
+        source="configuration",
+        reason="OperationNotFound",
+        message="Unable to match incoming request to an operation.",
+        scope=None,
+        section="backend",
+        policy_id=None,
+    )
+    result, returned = await _run_on_error(
+        policy_docs=docs,
+        policy_req=policy_req,
+        policy_runtime=runtime,
+        last_error=last_error,
+        status_code=404,
+        default=default,
+    )
+    if not returned and result == default:
+        return None
+    return Response(content=result.body, status_code=result.status_code, headers=dict(result.headers))
+
+
+async def _admit_or_answer(request: Request, cfg: GatewayConfig) -> _AdmittedRequest | Response:
+    """The admitted request, or what on-error answers when no operation matched."""
+    try:
+        return _admit_request(request, cfg)
+    except HTTPException:
+        unmatched = None
+        if getattr(request.state, "apim_result_reason", None) == "no_route":
+            unmatched = await _unmatched_operation_response(request, cfg)
+        if unmatched is None:
+            raise
+        return unmatched
+
+
 async def execute_gateway_request(request: Request) -> Response:
+    cfg: GatewayConfig = request.app.state.gateway_config
+    admitted = await _admit_or_answer(request, cfg)
+    if isinstance(admitted, Response):
+        return admitted
+    return await _serve_admitted(request, cfg, admitted)
+
+
+async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _AdmittedRequest) -> Response:
     from app.telemetry import set_current_span_attributes
 
-    cfg: GatewayConfig = request.app.state.gateway_config
     gateway_metrics = request.app.state.gateway_metrics
-
-    admitted = _admit_request(request, cfg)
     resolved, route, auth, effective_product_id = (
         admitted.resolved,
         admitted.route,
@@ -2459,6 +2640,7 @@ async def execute_gateway_request(request: Request) -> Response:
         }
     )
 
+    _record_arrival(trace_collector, request, cfg, route, policy_req)
     trace_store: dict[str, Any] = request.app.state.trace_store
     trace_base = {
         "api_id": route.api_id,
@@ -2598,6 +2780,7 @@ async def execute_gateway_request(request: Request) -> Response:
     upstream_url = attempt_result.upstream_url
     elapsed_seconds = attempt_result.elapsed_seconds
     policy_req.variables["backend_id"] = backend_id or ""
+    _record_forwarding(trace_collector, request, cfg, policy_req, upstream_url, upstream_response)
 
     request.state.apim_upstream_attempts = attempts_used
 

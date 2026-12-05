@@ -263,6 +263,7 @@ class JsonToXml(PolicyNode):
                 payload = json.loads(body)
             except ValueError:
                 skipped = "not-json"
+                self._refuse_request_body(req)
             else:
                 xml = json_to_xml_document(
                     payload,
@@ -272,6 +273,14 @@ class JsonToXml(PolicyNode):
                 )
                 _replace_message(req, xml.encode("utf-8"), "application/xml; charset=utf-8")
         _record_step(runtime, "json-to-xml", {"converted": skipped is None, "skipped": skipped})
+
+    @staticmethod
+    def _refuse_request_body(req: PolicyRequest) -> None:
+        """A live gateway converts the request body as it forwards it, and fails the call there."""
+        if req.section in _MESSAGE_SECTIONS:
+            return
+        req.headers["content-type"] = "application/xml"
+        req.variables["_forward_body_error"] = "Invalid JSON."
 
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
         self.apply_policy(req, runtime)

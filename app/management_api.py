@@ -128,6 +128,8 @@ class SubscriptionUpsert(ManagementBody):
     primary_key: str | None = None
     secondary_key: str | None = None
     workspace: str | None = None
+    # The user who owns the subscription (Azure's ownerId). Without one, context.User is null.
+    owner_id: str | None = None
 
 
 class SubscriptionPut(ManagementBody):
@@ -146,6 +148,8 @@ class SubscriptionPut(ManagementBody):
     primary_key: str | None = None
     secondary_key: str | None = None
     workspace: str | None = None
+    # The user who owns the subscription (Azure's ownerId). Without one, context.User is null.
+    owner_id: str | None = None
 
 
 class ProductApiLinkPut(ManagementBody):

@@ -227,3 +227,14 @@ func TestFlattenSubscriptionKeysLiftsNestedKeysWithoutTouchingTheResponse(t *tes
 		t.Fatalf("a response without keys gained %v", got["primary_key"])
 	}
 }
+
+func TestPolicyXMLLaidOutByTheServerIsTheSameDocument(t *testing.T) {
+	written := types.StringValue(`<?xml version="1.0"?><policies><inbound><base /><set-header name='x' exists-action="override"><value>one</value></set-header></inbound></policies>`)
+	returned := "<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-header name=\"x\" exists-action=\"override\">\r\n\t\t\t<value>one</value>\r\n\t\t</set-header>\r\n\t</inbound>\r\n</policies>"
+	if !sameDocument(written, returned) {
+		t.Fatal("a re-indented policy document was treated as a change")
+	}
+	if sameDocument(written, strings.Replace(returned, "one", "two", 1)) {
+		t.Fatal("a changed value was treated as the same document")
+	}
+}

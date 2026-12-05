@@ -123,7 +123,7 @@ def test_client_application_ids_match_azp_or_v1_appid() -> None:
     assert _run(_policy(inner), _token(iss=V1_ISSUER, appid="client-1"))[0] is None
     result, req, _ = _run(_policy(inner), _token(azp="client-2"))
     assert result.status_code == 401
-    assert req.variables["_policy_error_reason"] == "TokenClaimValueNotAllowed"
+    assert req.variables["_policy_error_reason"] == "TokenClaimValueMismatch"
 
 
 def test_local_authority_accepts_only_the_discovered_issuer() -> None:

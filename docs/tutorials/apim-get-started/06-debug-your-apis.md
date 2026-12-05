@@ -62,6 +62,12 @@ To request and retrieve a trace with an API-scoped debug credential:
 3. Read `Apim-Trace-Id`, then POST `{"traceId":"<returned-id>"}` to
    `/apim/management/gateways/managed/listTrace` with the tenant header.
 
+The reply has the shape Azure returns: `serviceName`, `traceId` and `traceEntries`,
+with one list for each policy section that ran (`inbound`, `backend`, `outbound`,
+`on-error`). Each entry names its `source`, such as `set-header` or `request-forwarder`,
+with a `timestamp`, the time `elapsed` and its `data`. Policies whose Azure trace
+wording has not been recorded add no entry, so the list can be shorter than Azure's.
+
 A credential for another API or an expired credential produces debug response headers
 without changing the gateway result. Debug tokens are temporary,
 in memory, bounded to one hour, and removed from forwarded backend headers.

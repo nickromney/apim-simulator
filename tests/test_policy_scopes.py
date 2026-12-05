@@ -15,6 +15,7 @@ from app.config import (
     TenantAccessConfig,
 )
 from app.main import create_app
+from app.policy_format import as_azure_returns
 from app.urls import http_url
 
 PRODUCT_HEADER_POLICY = (
@@ -340,7 +341,7 @@ def test_management_product_policy_scope_roundtrip() -> None:
 
         current = client.get("/apim/management/policies/product/p1", headers={"X-Apim-Tenant-Key": "t1"})
         assert current.status_code == 200
-        assert current.json()["xml"] == PRODUCT_HEADER_POLICY
+        assert current.json()["xml"] == as_azure_returns(PRODUCT_HEADER_POLICY)
 
         resp = client.get("/api/health", headers={"Ocp-Apim-Subscription-Key": "good"})
         assert resp.status_code == 200

@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app import trace_entries
+
 if TYPE_CHECKING:
     from app.management_service import ManagementService
 
@@ -109,6 +111,8 @@ def build_debug_router(*, require_management_plane: Callable[[], ManagementServi
             raise HTTPException(status_code=404, detail="Gateway not found")
         if entry is None:
             raise HTTPException(status_code=404, detail="Trace not found")
-        return entry
+        # Azure's shape; the simulator's own view of the same request is at /apim/trace/{id}.
+        service = request.app.state.gateway_config.service.name
+        return trace_entries.list_trace(service, entry.get("trace_entries", []))
 
     return router

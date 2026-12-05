@@ -5,18 +5,25 @@ returns the wrong type: `token-quota="@(100)"` is an int where a long is
 needed, `<set-header><value>@(5)</value>` an int where a string is needed. The
 rows below were each observed on a Developer-tier service on 2026-12-04.
 
+It also refuses a member read straight off a context variable, which is an
+`object` until it is cast: `context.Variables["token"].Claims` does not
+compile where `((Jwt)context.Variables["token"]).Claims` does (2026-12-05).
+Nor does the bare name `request`, which a Learn sample uses for context.Request.
+
 This is not a C# compiler. `static_type` names a type only when the text
 leaves no doubt (a literal, a cast, a `Convert` call, a typed lookup) and
 answers None otherwise, and None is always accepted. A wrong policy can
 therefore still load here; a right one is never refused.
 
-This module imports nothing from the gateway, so anything can import it.
+This module imports only the policy catalogue from the gateway, so anything can import it.
 """
 
 from __future__ import annotations
 
 import re
 from xml.etree.ElementTree import Element
+
+from app.policy_catalogue import policy_element
 
 # element -> attribute -> required type. "literal" takes no expression at all.
 TYPED_ATTRIBUTES: dict[str, dict[str, str]] = {
@@ -101,7 +108,60 @@ def element_type_error(el: Element) -> str | None:
         problem = _own_type_error(candidate)
         if problem:
             return f"Error in element '{candidate.tag}': {problem}"
+    for value in _own_values(el):
+        problem = object_member_error(value) or unknown_name_error(value)
+        if problem:
+            return f"Error in element '{el.tag}': {problem}"
     return None
+
+
+def _own_values(el: Element) -> list[str]:
+    """The attribute values and text of a policy element and of its parts that are not policies themselves."""
+    values = [*el.attrib.values(), el.text or ""]
+    for child in el:
+        if policy_element(str(child.tag)) is None:
+            values += _own_values(child)
+    return values
+
+
+# A context variable read by index or by GetValueOrDefault with no type argument, then a member.
+_OBJECT_MEMBER = re.compile(
+    r"""context\.Variables(?:\[\s*"[^"]*"\s*\]|\.GetValueOrDefault\(\s*"[^"]*"\s*\))\s*\??\.\s*(\w+)"""
+)
+# System.Object's own members compile, and are then refused by the gateway's allow-list.
+_OBJECT_OWN_MEMBERS = {"ToString", "Equals"}
+
+
+# Learn's throttling sample reads `request.Headers`; the request is only reachable as context.Request.
+_BARE_REQUEST = re.compile(r"(?<![\w.\"])request\s*\.")
+
+
+def unknown_name_error(value: str) -> str | None:
+    """The compiler's objection to a name that is not in scope, or None."""
+    text = value.strip()
+    if _is_expression(text) and _BARE_REQUEST.search(_blank_strings(text)):
+        return "The name 'request' does not exist in the current context"
+    return None
+
+
+def object_member_error(value: str) -> str | None:
+    """The compiler's objection to a member read off an uncast context variable, or None."""
+    text = value.strip()
+    if not _is_expression(text):
+        return None
+    match = _OBJECT_MEMBER.search(_blank_strings(text))
+    if match is None:
+        return None
+    member = match.group(1)
+    if member in _OBJECT_OWN_MEMBERS:
+        return "Usage of member '' of type 'System.Object' is not supported within expressions"
+    if member in {"GetType", "GetHashCode"}:
+        # Not observed on their own.
+        return None
+    return (
+        f"'object' does not contain a definition for '{member}' and no extension method '{member}' accepting "
+        "a first argument of type 'object' could be found (are you missing a using directive or an assembly reference?)"
+    )
 
 
 def _own_type_error(el: Element) -> str | None:

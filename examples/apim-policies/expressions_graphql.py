@@ -62,7 +62,7 @@ def expressions(client):
 
 
 def fragments(client):
-    # The sample accesses a registered subscriber: create that local identity.
+    # The sample reads context.User, which exists only for a subscription that has an owner.
     manage(
         client,
         "PUT",
@@ -76,6 +76,7 @@ def fragments(client):
         "subscriptions",
         {
             "name": "Guide context",
+            "owner_id": "management",
             "all_apis": True,
             "id": "guide-context",
             "primary_key": "guide-context-key",
@@ -107,8 +108,9 @@ def fragments(client):
     for name in ["guide-fragment-a", "guide-fragment-b"]:
         assert backend_headers(client.get("/" + name + "/echo"))["x-request-context-data"] == "updated"
     deletion = client.delete("/apim/management/policy-fragments/guide-context", headers=KEY)
-    assert deletion.status_code == 409
-    return {"subscribed_user": "management", "shared_update": 2, "referenced_delete": 409}
+    # A fragment still included by a policy cannot be deleted; the refusal lists those policies.
+    assert deletion.status_code == 400 and "/apis/guide-fragment-a;rev=1/policies/policy" in deletion.text
+    return {"subscribed_user": "management", "shared_update": 2, "referenced_delete": 400}
 
 
 def named_values(client, broker=None):
@@ -239,7 +241,7 @@ def role_filters(client):
         + encoded
         + "</key></issuer-signing-keys><audiences><audience>local-guide</audience></audiences><issuers><issuer>https://issuer.example.test</issuer></issuers></validate-jwt>"
     )
-    outbound = '<choose><when condition=\'@(context.Variables["role-token"].Claims["role"].Contains("admin"))\'><set-body>{"public":"visible","private":"admin-only"}</set-body></when><otherwise><set-body>{"public":"visible"}</set-body></otherwise></choose>'
+    outbound = '<choose><when condition=\'@(((Jwt)context.Variables["role-token"]).Claims["role"].Contains("admin"))\'><set-body>{"public":"visible","private":"admin-only"}</set-body></when><otherwise><set-body>{"public":"visible"}</set-body></otherwise></choose>'
     api(client, "guide-role-filter", policy(inbound, outbound))
     for role, expected in [
         ("member", {"public": "visible"}),

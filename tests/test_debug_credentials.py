@@ -56,7 +56,9 @@ def test_debug_credentials_are_scoped_expiring_and_do_not_change_bodies(monkeypa
         assert "apim-debug-authorization" not in received[-1].headers
         lookup = client.post("/apim/management/gateways/managed/listTrace", headers=TENANT, json={"traceId": trace_id})
         assert lookup.status_code == 200
-        assert lookup.json()["status"] == 200
+        # listTrace answers in Azure's shape: entries by section, the backend's reply last in its section.
+        assert set(lookup.json()) == {"serviceName", "traceId", "traceEntries"}
+        assert lookup.json()["traceEntries"]["backend"][-1]["data"]["response"]["status"]["code"] == 200
         wrong = client.post("/second/echo", content=payload, headers={"Apim-Debug-Authorization": token})
         assert wrong.status_code == 200
         assert "Apim-Debug-Authorization-WrongAPI" in wrong.headers

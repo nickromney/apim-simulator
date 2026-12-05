@@ -48,7 +48,8 @@ class _Clock:
 
 # Whole seconds between arrivals, so a call can land exactly on a window's edge.
 _GAPS = st.lists(st.integers(0, 40), min_size=1, max_size=30)
-_SUBSCRIBERS = st.sampled_from(["sub-1", "sub-2"])
+# Callers without a subscription share one counter, as a live gateway showed (2026-12-05).
+_SUBSCRIBERS = st.sampled_from(["sub-1", "sub-2", ""])
 
 
 # --- 167e89d: rate-limit was not a sliding window per subscription --------------------
@@ -68,7 +69,7 @@ def test_rate_limit_allows_a_call_exactly_when_fewer_than_the_limit_were_allowed
         'total-calls-header-name="X-Total" />'
     )
     clock, store = _Clock(), {}
-    allowed: dict[str, list[float]] = {"sub-1": [], "sub-2": []}
+    allowed: dict[str, list[float]] = {"sub-1": [], "sub-2": [], "": []}
 
     for gap, subscriber in arrivals:
         clock.now += gap
@@ -93,11 +94,8 @@ def test_rate_limit_allows_a_call_exactly_when_fewer_than_the_limit_were_allowed
 
 
 @given(st.integers(1, 3), _GAPS)
-def test_rate_limit_and_quota_never_refuse_a_caller_with_no_subscription(calls: int, gaps: list[int]) -> None:
-    policies = [
-        _doc(f'<rate-limit calls="{calls}" renewal-period="60" />'),
-        _doc(f'<quota calls="{calls}" renewal-period="300" />'),
-    ]
+def test_quota_never_refuses_a_caller_with_no_subscription(calls: int, gaps: list[int]) -> None:
+    policies = [_doc(f'<quota calls="{calls}" renewal-period="300" />')]
     clock, stores = _Clock(), {"rate_limit_store": {}, "quota_store": {}}
 
     for gap in gaps:

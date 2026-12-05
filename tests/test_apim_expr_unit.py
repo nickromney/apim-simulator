@@ -134,11 +134,11 @@ def test_callout_body_that_is_not_a_json_object_raises() -> None:
 
     https://learn.microsoft.com/en-us/azure/api-management/api-management-policy-expressions
     """
-    with pytest.raises(ValueError, match="body is not valid JSON"):
+    with pytest.raises(ValueError, match="body is not a valid JSON"):
         CalloutBody(b"not json").AsJObject()
     with pytest.raises(ValueError, match="body is not valid JSON"):
         CalloutBody(b"[1, 2]").AsJObject()
-    with pytest.raises(ValueError, match="body is not valid JSON"):
+    with pytest.raises(ValueError, match="body is not a valid JSON"):
         CalloutBody(b"\xff\xfe").AsJObject()
 
 

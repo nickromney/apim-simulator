@@ -28,7 +28,25 @@ The separate SQLite-backed companion container provides a small HTTP pub/sub ser
 | Named values | Secret masking, display-name rename updates and live secret rotation |
 | GraphQL | Schema, HTTP field resolvers, arguments and nested parent values |
 
-`authoring.py`, `throttling.py`, and `expressions_graphql.py` contain the guide journeys; `verify.py` coordinates them with messaging, logging and callouts. The runs create lab resources and drain only their own broker entities before assertions. Use a dedicated local lab configuration when overriding `APIM_BASE` or `BROKER_BASE`.
+## Run the journeys against a live APIM
+
+The same journeys can run against a real API Management service, to check that the simulator and Azure agree. You need the Azure CLI signed in with rights to manage the service, and a copy of the mock backend (`examples/mock-backend/server.py`) that the gateway can reach.
+
+```sh
+export AZURE_APIM_SERVICE_ID="/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<service-name>"
+export AZURE_APIM_GATEWAY_URL="https://<service-name>.azure-api.net"
+export AZURE_APIM_BACKEND_URL="http://<mock-backend-address>:<port>"
+make -C examples/apim-policies live                           # every journey
+make -C examples/apim-policies live JOURNEYS="overview vscode" # some of them
+```
+
+Each journey prints one JSON line with `passed`, `failed` and the assertion that failed, or `simulator-only`. The run creates APIs, products, subscriptions, named values, fragments and users on the service and deletes them at the end; it replaces the service-wide policy during a journey and puts the original back after each one. Use a service you can change freely.
+
+- For a gateway in an internal virtual network, open a tunnel to it, add the tunnel's port to `AZURE_APIM_GATEWAY_URL` and set `AZURE_APIM_RESOLVE_TO=127.0.0.1`.
+- The external services, Service Bus and logging journeys also need the pub/sub companion (`app/local_pubsub.py`): set `AZURE_APIM_BROKER_URL` to its address as the gateway reaches it and `POLICY_BROKER_BASE` to its address from your machine. Service Bus and logging additionally need a Service Bus namespace and an Event Hub logger, which this run does not create.
+- Steps that only the simulator can show are skipped on Azure: the merged effective policy, request replay, and a second caller address through `X-Forwarded-For`.
+
+`authoring.py`, `throttling.py`, and `expressions_graphql.py` contain the guide journeys; `azure_target.py` and `live.py` run them against Azure; `verify.py` coordinates them with messaging, logging and callouts. The runs create lab resources and drain only their own broker entities before assertions. Use a dedicated local lab configuration when overriding `APIM_BASE` or `BROKER_BASE`.
 
 The source inventory and XML specimens are in [docs/policy-validation](../../docs/policy-validation/INVENTORY.md) and [tests/fixtures/policy_guides](../../tests/fixtures/policy_guides/README.md). Source hashes and adaptations distinguish preserved examples from local equivalents. AI/editor guides validate the resulting policies with local authoring and debug APIs. Advanced logging uses the body-preserving `ToHttpMessage` helper in place of the guide's C# LINQ serialization block.
 

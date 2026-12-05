@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.config import GatewayConfig, TenantAccessConfig
 from app.main import create_app
+from app.policy_format import as_azure_returns
 
 TENANT = {"X-Apim-Tenant-Key": "tenant"}
 ADMIN = "/apim/management"
@@ -71,7 +72,7 @@ def test_editor_save_read_edit_effective_policy_and_invalid_save_keeps_previous_
         endpoint = ADMIN + "/policies/api/authored"
         assert client.put(ADMIN + "/policies/gateway/global", headers=TENANT, json={"xml": parent}).status_code == 200
         assert client.put(endpoint, headers=TENANT, json={"xml": child}).status_code == 200
-        assert client.get(endpoint, headers=TENANT).json()["xml"] == child
+        assert client.get(endpoint, headers=TENANT).json()["xml"] == as_azure_returns(child)
         effective = client.get(endpoint, headers=TENANT, params={"effective": True}).json()["xml"]
         assert "<base" not in effective
         assert effective.index("parent") < effective.index("child")
@@ -83,7 +84,7 @@ def test_editor_save_read_edit_effective_policy_and_invalid_save_keeps_previous_
         assert client.post("/authored/echo", content=b"same").headers["x-received"] == "parent"
         bad = client.put(endpoint, headers=TENANT, json={"xml": "<policies><inbound>"})
         assert bad.status_code == 400
-        assert client.get(endpoint, headers=TENANT).json()["xml"] == edited
+        assert client.get(endpoint, headers=TENANT).json()["xml"] == as_azure_returns(edited)
         assert client.delete(ADMIN + "/apis/authored", headers=TENANT).status_code == 200
         assert client.get(endpoint, headers=TENANT).status_code == 404
 
@@ -132,12 +133,17 @@ def test_debug_scoped_credentials_effective_steps_variables_and_replay_keep_body
         assert replay.status_code == 200
         assert replay.json()["response"]["body_text"] == payload.decode()
         assert replay.json()["response"]["headers"]["x-received"] == "trace-value"
-        assert trace["status"] == replay.json()["trace"]["status"] == 200
-        assert any(
-            item.get("name") == "chosen" and item.get("value") == "trace-value"
-            for item in trace["policy_variable_writes"]
-        )
-        assert [item["step"] for item in trace["policy_steps"]][:2] == ["set-header", "forward-request"]
+        assert replay.json()["trace"]["status"] == 200
+        inbound = [(entry["source"], entry["data"]) for entry in trace["traceEntries"]["inbound"]]
+        assert (
+            "set-variable",
+            {"message": "Context variable was successfully set.", "name": "chosen", "value": "trace-value"},
+        ) in inbound
+        assert [entry["source"] for entry in trace["traceEntries"]["backend"]] == [
+            "request-forwarder",
+            "forward-request",
+        ]
+        assert trace["traceEntries"]["backend"][1]["data"]["response"]["status"]["code"] == 200
 
 
 def test_vscode_backend_and_header_prompt_routes_to_authored_backend() -> None:
@@ -154,7 +160,7 @@ def test_vscode_backend_and_header_prompt_routes_to_authored_backend() -> None:
         trace = client.post(
             ADMIN + "/gateways/managed/listTrace", headers=TENANT, json={"traceId": response.headers["Apim-Trace-Id"]}
         ).json()
-        assert trace["upstream_url"] == "http://authored-backend/echo"
+        assert trace["traceEntries"]["backend"][0]["data"]["request"]["url"] == "http://authored-backend/echo"
 
 
 def test_vscode_hundred_calls_per_minute_prompt_enforces_the_authored_limit() -> None:
@@ -188,7 +194,7 @@ def test_published_port_authoring_runner_assertions_exercise_gateway_and_restore
         results = run(client)
         assert set(results) == {"overview", "set_edit", "copilot", "vscode"}
         assert results["vscode"]["body_preserving_replay"] == "passed"
-        assert app.state.gateway_config.policies_xml == DEFAULT_GLOBAL_POLICY_XML
+        assert app.state.gateway_config.policies_xml == as_azure_returns(DEFAULT_GLOBAL_POLICY_XML)
         assert "policy-guide-authoring" not in app.state.gateway_config.apis
 
 
@@ -199,10 +205,10 @@ def test_read_save_global_policy_preserves_default_forwarding_but_not_explicit_s
         _author_api(client)
         endpoint = ADMIN + "/policies/gateway/global"
         original = client.get(endpoint, headers=TENANT).json()["xml"]
-        assert original == DEFAULT_GLOBAL_POLICY_XML
+        assert original == as_azure_returns(DEFAULT_GLOBAL_POLICY_XML)
         assert client.put(endpoint, headers=TENANT, json={"xml": original}).status_code == 200
         assert client.post("/authored/echo", content=b"still forwarded").content == b"still forwarded"
         explicit_empty = "<policies><inbound /><backend /><outbound /><on-error /></policies>"
         assert client.put(endpoint, headers=TENANT, json={"xml": explicit_empty}).status_code == 200
-        assert client.get(endpoint, headers=TENANT).json()["xml"] == explicit_empty
+        assert client.get(endpoint, headers=TENANT).json()["xml"] == as_azure_returns(explicit_empty)
         assert client.post("/authored/echo", content=b"not forwarded").content == b""

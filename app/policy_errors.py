@@ -27,6 +27,9 @@ from app.policy_catalogue import CATALOGUE
 # Policies whose deliberate refusal responses the docs list as predefined errors.
 ERROR_RESPONSE_POLICIES = frozenset(element.name for element in CATALOGUE if element.refusal_is_error)
 
+# context.LastError as a mapping; a live gateway leaves some properties null.
+LastError = dict[str, str | None]
+
 _KEBAB = re.compile(r"(?<!^)(?=[A-Z])")
 
 
@@ -38,21 +41,26 @@ def element_name(step: Any) -> str:
 def build_last_error(
     *,
     source: str,
-    reason: str = "",
+    reason: str | None = "",
     message: str = "",
-    scope: str = "",
+    scope: str | None = "",
     section: str = "",
-    path: str = "",
-    policy_id: str = "",
-) -> dict[str, str]:
-    """The one place a context.LastError dict is built."""
+    path: str | None = "",
+    policy_id: str | None = "",
+) -> LastError:
+    """The one place a context.LastError dict is built.
+
+    As a live gateway reports them (tests/fixtures/azure_capture/traces.jsonl):
+    Scope is the kind of scope alone, `operation` not `operation:<id>`, and
+    Path is null for a policy that is not nested in another.
+    """
     return {
         "Source": source,
         "Reason": reason,
         "Message": message,
-        "Scope": scope,
+        "Scope": scope.split(":", 1)[0] if scope else scope,
         "Section": section,
-        "Path": path,
+        "Path": path or None,
         "PolicyId": policy_id,
     }
 
@@ -72,7 +80,7 @@ _REASONS_BY_SOURCE: dict[str, list[tuple[str, str]]] = {
         ("issuer", "TokenIssuerNotAllowed"),
         ("expired", "TokenExpired"),
         ("missing required claim", "TokenClaimNotFound"),
-        ("claim", "TokenClaimValueNotAllowed"),
+        ("claim", "TokenClaimValueMismatch"),
         ("", "JwtInvalid"),
     ],
 }
@@ -98,6 +106,63 @@ def _refusal_message(body: bytes) -> str:
     return text
 
 
+_NAME_NOT_RESOLVED = (
+    "name or service not known",
+    "nodename nor servname",
+    "name resolution",
+    "getaddrinfo",
+    "no address",
+)
+
+
+class ForwardBodyError(Exception):
+    """The request body could not be produced for the backend, such as json-to-xml given invalid JSON."""
+
+
+def _connection_failure(exc: Exception | None) -> tuple[str | None, str]:
+    """Reason and Message a live gateway gave for a request it could not send."""
+    if isinstance(exc, ForwardBodyError):
+        return None, str(exc)
+    if isinstance(exc, httpx.TimeoutException):
+        return "Timeout", "Request to the backend service timed out"
+    text = str(exc).lower()
+    if any(marker in text for marker in _NAME_NOT_RESOLVED):
+        return "BackendConnectionFailure", "No such host is known."
+    request = getattr(exc, "_request", None)
+    if request is None:
+        return "BackendConnectionFailure", str(exc) or "Backend connection failure"
+    port = request.url.port or (443 if request.url.scheme == "https" else 80)
+    return "BackendConnectionFailure", f"LogError connecting to {request.url.host}:{port}"
+
+
+def connection_last_error(exc: Exception | None, *, policy: str, section: str) -> LastError:
+    """LastError for a request the gateway could not send, to a backend or from send-request.
+
+    A live gateway names the request forwarder as the source whichever policy
+    sent the request, repeats the policy's name as the path, and gives no scope
+    or policy ID (tests/fixtures/azure_capture/traces.jsonl).
+    """
+    reason, message = _connection_failure(exc)
+    return build_last_error(
+        source="request-forwarder",
+        reason=reason,
+        message=message,
+        scope=None,
+        section=section,
+        path=f"{policy}\\{policy}",
+        policy_id=None,
+    )
+
+
+class PolicyConnectionError(HTTPException):
+    """A policy could not send its request; carries the LastError to report."""
+
+    def __init__(self, exc: Exception, *, policy: str):
+        super().__init__(status_code=500, detail=f"{policy} failed: {exc}")
+        self.cause = exc
+        self.policy = policy
+
+
 def response_last_error(
     source: str,
     body: bytes,
@@ -108,7 +173,7 @@ def response_last_error(
     policy_id: str = "",
     reason: str | None = None,
     details: str | None = None,
-) -> dict[str, str] | None:
+) -> LastError | None:
     """LastError for a refusal response, or None when the response is not an error.
 
     A policy that knows its predefined Reason records it; otherwise the Reason is
@@ -130,6 +195,31 @@ def response_last_error(
     )
 
 
+_INT_PARSE = re.compile(r"invalid literal for int\(\) with base 10: '(.*)'$", re.S)
+
+
+def _dotnet_message(exc: Exception) -> str:
+    """What .NET says for the failures an expression most often hits, as a live gateway reports them."""
+    if isinstance(exc, KeyError):
+        dictionary = getattr(exc, "dictionary", "")
+        return (
+            f"The given key '{exc.args[0]}' was not present in the {dictionary + ' ' if dictionary else ''}dictionary."
+        )
+    text = str(exc)
+    if isinstance(exc, (TypeError, AttributeError)) and "NoneType" in text:
+        return "Object reference not set to an instance of an object."
+    parsed = _INT_PARSE.match(text)
+    if parsed:
+        return f"The input string '{parsed.group(1)}' was not in a correct format."
+    return text
+
+
+def _expression_failure(exc: Exception) -> str:
+    said = _dotnet_message(exc)
+    prefix = "Expression evaluation failed."
+    return said if said.startswith(prefix) else f"{prefix} {said}"
+
+
 def exception_last_error(
     exc: Exception,
     source: str,
@@ -138,7 +228,7 @@ def exception_last_error(
     section: str,
     path: str = "",
     policy_id: str = "",
-) -> tuple[int, dict[str, str]]:
+) -> tuple[int, LastError]:
     """Status code and LastError for an exception raised while a policy ran.
 
     HTTPException carries its own status (a misconfigured policy is a 500). Any
@@ -146,11 +236,14 @@ def exception_last_error(
     the docs name ExpressionValueEvaluationFailure. A timeout is Timeout. The
     docs list no other predefined reason, so the rest are left empty.
     """
+    if isinstance(exc, PolicyConnectionError):
+        return 500, connection_last_error(exc.cause, policy=exc.policy, section=section)
     if isinstance(exc, HTTPException):
         timed_out = isinstance(exc.__cause__, httpx.TimeoutException)
         return exc.status_code, build_last_error(
             source=source,
-            reason="Timeout" if timed_out else "",
+            # A live gateway leaves Reason null for a policy that fails outright.
+            reason="Timeout" if timed_out else None if exc.status_code == 500 else "",
             message=str(exc.detail),
             scope=scope,
             section=section,
@@ -160,7 +253,7 @@ def exception_last_error(
     return 500, build_last_error(
         source=source,
         reason="ExpressionValueEvaluationFailure",
-        message=str(exc),
+        message=_expression_failure(exc),
         scope=scope,
         section=section,
         path=path,

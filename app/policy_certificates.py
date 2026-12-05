@@ -13,7 +13,8 @@ from cryptography.x509.oid import NameOID
 from fastapi import HTTPException
 
 from app.certificate_security import verify_certificate
-from app.policy import PolicyNode
+from app.gateway_errors import gateway_error_body
+from app.policy import PolicyNode, ResponseSpec
 
 if TYPE_CHECKING:
     from xml.etree.ElementTree import Element
@@ -89,6 +90,15 @@ class ValidateClientCertificate(PolicyNode):
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None):
         config = runtime.gateway_config if runtime else None
         settings = config.client_certificate if config else None
+        if not req.variables.get("_client_certificate_pem") and not self.ignore_error:
+            # As a live gateway answered a call without a certificate (2026-12-05).
+            req.variables["_policy_error_reason"] = "ClientCertificateNotFound"
+            req.variables["_policy_error_detail"] = "Certificate not found."
+            return ResponseSpec(
+                status_code=401,
+                headers={"content-type": "application/json"},
+                body=gateway_error_body(401, "Client certificate missing"),
+            )
         try:
             if settings is None or not req.variables.get("_client_certificate_pem"):
                 raise ValueError("Client certificate is required")

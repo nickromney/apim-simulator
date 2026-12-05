@@ -88,7 +88,8 @@ def test_on_error_without_return_response_keeps_error_response_and_adds_headers(
     assert response.status_code == 403
     assert response.json() == {"statusCode": 403, "message": "denied"}
     assert response.headers["err-source"] == "check-header"
-    assert response.headers["err-message"] == "denied"
+    # LastError keeps the gateway's own account; the configured message is only what the caller is told.
+    assert response.headers["err-message"] == "Header x-required was not found in the request. Access denied."
     assert response.headers["err-section"] == "inbound"
     assert response.headers["err-status"] == "403"
     assert response.headers["err-scope"] != ""
@@ -238,27 +239,30 @@ def test_outbound_expression_failure_enters_on_error() -> None:
 
 
 @pytest.mark.parametrize(
-    ("refusal", "message"),
+    ("refusal", "reason", "message"),
     [
         (
             '<validate-status-code id="status" unspecified-status-code-action="prevent" />',
+            "StatusCodeNotDefined",
             "Response status code 200 is not allowed.",
         ),
         (
             '<validate-content id="content" unspecified-content-type-action="prevent" max-size="100" '
             'size-exceeded-action="prevent"><content type="application/json" validate-as="json" '
             'action="prevent" /></validate-content>',
+            "ContentTypeNotDefined",
             "Unspecified content type text/plain is not allowed.",
         ),
         (
             '<validate-headers id="headers" specified-header-action="ignore" '
             'unspecified-header-action="prevent"><header name="content-length" '
             'action="ignore" /></validate-headers>',
-            "Unspecified header content-type is not allowed.",
+            "ResponseHeaderNotDefined",
+            "Unspecified header Content-Type is not allowed.",
         ),
     ],
 )
-def test_outbound_validation_refusal_enters_on_error(refusal: str, message: str) -> None:
+def test_outbound_validation_refusal_enters_on_error(refusal: str, reason: str, message: str) -> None:
     """Outbound validation prevent errors jump to on-error with response details.
 
     https://learn.microsoft.com/en-us/azure/api-management/api-management-error-handling-policies
@@ -276,13 +280,16 @@ def test_outbound_validation_refusal_enters_on_error(refusal: str, message: str)
         response = client.get("/api/x")
 
     assert response.status_code == 502
-    assert response.text == "The request could not be processed due to an internal error. Contact the API owner."
+    assert response.json() == {
+        "statusCode": 502,
+        "message": "The request could not be processed due to an internal error. Contact the API owner.",
+    }
     assert response.headers["err-source"] in {"validate-status-code", "validate-content", "validate-headers"}
-    assert response.headers["err-reason"] == "Response not allowed"
+    assert response.headers["err-reason"] == reason
     assert response.headers["err-message"] == message
     assert response.headers["err-section"] == "outbound"
     assert response.headers["err-status"] == "502"
-    assert response.headers["err-scope"] == "route:on-error-test"
+    assert response.headers["err-scope"] == "route"  # the kind of scope alone, as a live gateway gives it
     assert response.headers["err-policy-id"] in {"status", "content", "headers"}
 
 
@@ -331,7 +338,7 @@ def test_outbound_validation_on_error_response_replaces_refusal() -> None:
 
 
 def test_last_error_reports_the_policy_reason_and_envelope_message() -> None:
-    """LastError carries the predefined Reason and the refusal's message, not its JSON body.
+    """LastError carries the predefined Reason and the gateway's own message, not the configured one.
 
     https://learn.microsoft.com/en-us/azure/api-management/api-management-error-handling-policies
     """
@@ -347,4 +354,4 @@ def test_last_error_reports_the_policy_reason_and_envelope_message() -> None:
 
     assert response.status_code == 403
     assert response.headers["err-reason"] == "HeaderValueNotAllowed"
-    assert response.headers["err-message"] == "nope"
+    assert response.headers["err-message"] == "Header x-required does not contain required value. Access denied."

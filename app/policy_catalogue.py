@@ -14,6 +14,7 @@ This module imports nothing from the gateway, so anything can import it.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 ALL_SECTIONS = ("inbound", "backend", "outbound", "on-error")
@@ -22,8 +23,8 @@ ALL_SECTIONS = ("inbound", "backend", "outbound", "on-error")
 @dataclass(frozen=True)
 class PolicyElement:
     name: str
-    # From the Usage section of each policy's Learn page, e.g.
-    # https://learn.microsoft.com/en-us/azure/api-management/validate-status-code-policy
+    # What a live service accepted on 2026-12-05 (tests/fixtures/azure_capture/placement.jsonl),
+    # and the Usage section of the policy's Learn page where that could not be tried.
     sections: tuple[str, ...] = ALL_SECTIONS
     # Other spellings that parse to the same node (the older azure-openai-* names).
     aliases: tuple[str, ...] = ()
@@ -32,6 +33,9 @@ class PolicyElement:
     refusal_is_error: bool = False
     # The attribute that names a backend by ID.
     backend_attribute: str | None = None
+    # The scopes that accept the element, from "global", "workspace", "product",
+    # "api" and "operation"; None when no scope has been seen to refuse it.
+    scopes: tuple[str, ...] | None = None
 
 
 CATALOGUE: tuple[PolicyElement, ...] = (
@@ -45,47 +49,55 @@ CATALOGUE: tuple[PolicyElement, ...] = (
     PolicyElement("set-variable"),
     PolicyElement("set-body"),
     PolicyElement("set-status"),
-    PolicyElement("set-method", sections=("inbound", "on-error")),
-    PolicyElement("set-query-parameter", sections=("inbound", "backend")),
-    PolicyElement("rewrite-uri", sections=("inbound",)),
+    PolicyElement("set-method"),
+    PolicyElement("set-query-parameter"),
+    PolicyElement("rewrite-uri", sections=("inbound", "backend")),
     PolicyElement("find-and-replace"),
-    PolicyElement("xml-to-json", sections=("inbound", "outbound", "on-error")),
-    PolicyElement("json-to-xml", sections=("inbound", "outbound", "on-error")),
+    PolicyElement("xml-to-json"),
+    PolicyElement("json-to-xml"),
     PolicyElement("return-response"),
     PolicyElement("mock-response", sections=("inbound", "outbound", "on-error")),
     # Access restriction
     PolicyElement("check-header", sections=("inbound",), refusal_is_error=True),
     PolicyElement("ip-filter", sections=("inbound",), refusal_is_error=True),
     PolicyElement("cors", sections=("inbound",), once_per_section=True),
-    PolicyElement("cross-domain", sections=("inbound",)),
-    PolicyElement("rate-limit", sections=("inbound",), once_per_section=True, refusal_is_error=True),
+    # A live gateway refuses it at API and operation scope (2026-12-05); the docs give global only.
+    PolicyElement("cross-domain", sections=("inbound",), scopes=("global",)),
+    PolicyElement(
+        "rate-limit",
+        sections=("inbound",),
+        once_per_section=True,
+        refusal_is_error=True,
+        scopes=("product", "api", "operation"),
+    ),
     PolicyElement("rate-limit-by-key", sections=("inbound",), refusal_is_error=True),
-    PolicyElement("quota", sections=("inbound",), once_per_section=True, refusal_is_error=True),
+    # Refused at global, API and operation scope; product scope is from the docs.
+    PolicyElement("quota", sections=("inbound",), once_per_section=True, refusal_is_error=True, scopes=("product",)),
     PolicyElement("quota-by-key", sections=("inbound",), refusal_is_error=True),
     PolicyElement("validate-jwt", sections=("inbound",), refusal_is_error=True),
-    PolicyElement("validate-azure-ad-token", sections=("inbound",)),
-    PolicyElement("validate-client-certificate", sections=("inbound",)),
+    PolicyElement("validate-azure-ad-token", sections=("inbound",), refusal_is_error=True),
+    PolicyElement("validate-client-certificate", sections=("inbound",), refusal_is_error=True),
     # Content validation
     PolicyElement("validate-content", sections=("inbound", "outbound", "on-error"), refusal_is_error=True),
     PolicyElement("validate-parameters", sections=("inbound",), once_per_section=True, refusal_is_error=True),
-    PolicyElement("validate-headers", refusal_is_error=True),
+    PolicyElement("validate-headers", sections=("outbound", "on-error"), once_per_section=True, refusal_is_error=True),
     PolicyElement(
         "validate-status-code", sections=("outbound", "on-error"), once_per_section=True, refusal_is_error=True
     ),
     # Backend authentication and routing
-    PolicyElement("authentication-basic"),
-    PolicyElement("authentication-certificate"),
-    PolicyElement("authentication-managed-identity"),
-    PolicyElement("set-backend-service", sections=("inbound", "backend"), backend_attribute="backend-id"),
+    PolicyElement("authentication-basic", sections=("inbound",), once_per_section=True),
+    PolicyElement("authentication-certificate", sections=("inbound",)),
+    PolicyElement("authentication-managed-identity", sections=("inbound", "outbound", "on-error")),
+    PolicyElement("set-backend-service", backend_attribute="backend-id"),
     PolicyElement("forward-request", sections=("backend",)),
     PolicyElement("send-request"),
     PolicyElement("send-one-way-request"),
     # Caching
     PolicyElement("cache-lookup", sections=("inbound",), once_per_section=True),
-    PolicyElement("cache-store", sections=("outbound",)),
-    PolicyElement("cache-lookup-value", once_per_section=True),
-    PolicyElement("cache-store-value", once_per_section=True),
-    PolicyElement("cache-remove-value", sections=("inbound", "backend", "outbound")),
+    PolicyElement("cache-store", sections=("outbound",), once_per_section=True),
+    PolicyElement("cache-lookup-value"),
+    PolicyElement("cache-store-value"),
+    PolicyElement("cache-remove-value"),
     # AI gateway
     PolicyElement(
         "llm-token-limit", sections=("inbound",), aliases=("azure-openai-token-limit",), refusal_is_error=True
@@ -112,18 +124,116 @@ CATALOGUE: tuple[PolicyElement, ...] = (
         once_per_section=True,
     ),
     # Logging and messaging
-    PolicyElement("emit-metric"),
+    PolicyElement("emit-metric", sections=("inbound", "outbound", "on-error")),
     PolicyElement("trace"),
     PolicyElement("log-to-eventhub"),
     PolicyElement("send-service-bus-message", sections=("inbound", "outbound", "on-error")),
 )
 
+_TAG = re.compile(r"<(/?)([A-Za-z][\w.-]*)")
+_NOT_IN_SCOPE = "Policy is not allowed in the specified scope"
+_NOT_IN_SECTION = "Policy is not allowed in this section"
+_ONCE = "Only one policy statement of this type is allowed per section"
+_CACHE_PAIR = "There has to be one-to-one correspondence between cache-lookup and cache-store statements."
+_ONE_BACKEND_POLICY = "backend section allows only one policy to be specified"
+_NOT_MARKUP = re.compile(r"<!--.*?-->|<!\[CDATA\[.*?\]\]>", re.S)
 _BY_TAG: dict[str, PolicyElement] = {tag: element for element in CATALOGUE for tag in (element.name, *element.aliases)}
 
 
 def policy_element(tag: str) -> PolicyElement | None:
     """The catalogue row for an element tag in any spelling, or None when it is not implemented."""
     return _BY_TAG.get(tag)
+
+
+@dataclass(frozen=True)
+class _Placed:
+    tag: str
+    element: PolicyElement
+    section: str
+    position: int
+
+
+def _refusal(xml: str, tag: str, position: int, reason: str) -> str:
+    """Azure's wording; the position is that of the element's name, counted from one."""
+    before = xml[:position]
+    line, column = before.count("\n") + 1, len(before) - (before.rfind("\n") + 1) + 1
+    return f"Error in element '{tag}' on line {line}, column {column}: {reason}"
+
+
+def _without_text(xml: str) -> str:
+    """Comments and CDATA blanked out, every position kept, so only real elements are seen."""
+    return _NOT_MARKUP.sub(lambda section: re.sub(r"[^\n]", " ", section.group()), xml)
+
+
+def _placed(xml: str) -> tuple[list[_Placed], dict[str, int]]:
+    """Each catalogued element with the section it is in, and where each section's name is."""
+    placed: list[_Placed] = []
+    sections: dict[str, int] = {}
+    current = None
+    for match in _TAG.finditer(xml):
+        closing, tag = match.group(1), match.group(2)
+        if tag in ALL_SECTIONS:
+            empty = xml[match.end() :].lstrip().startswith("/>")
+            current = None if closing or empty else tag
+            if not closing:
+                sections.setdefault(tag, match.start(2))
+        elif not closing and current is not None and tag in _BY_TAG:
+            placed.append(_Placed(tag, _BY_TAG[tag], current, match.start(2)))
+    return placed, sections
+
+
+def _unpaired_cache(placed: list[_Placed]) -> _Placed | None:
+    lookups = [item for item in placed if item.element.name == "cache-lookup"]
+    stores = [item for item in placed if item.element.name == "cache-store"]
+    return None if len(lookups) == len(stores) else (lookups or stores)[0]
+
+
+def _repeated(placed: list[_Placed]) -> _Placed | None:
+    seen: dict[tuple[str, str], _Placed] = {}
+    for item in placed:
+        first = seen.setdefault((item.element.name, item.section), item)
+        if first is not item and item.element.once_per_section:
+            return first
+    return None
+
+
+def scope_refusal(xml: str, scope: str) -> str | None:
+    """Azure's refusal of the first element this scope does not accept, or None."""
+    xml = _without_text(xml)
+    for item in _placed(xml)[0]:
+        if item.element.scopes is not None and scope not in item.element.scopes:
+            return _refusal(xml, item.tag, item.position, _NOT_IN_SCOPE)
+    return None
+
+
+def section_refusal(xml: str) -> str | None:
+    """Azure's refusal of a document for where an element is in it, or None.
+
+    In the order a live service was seen to report them: an element in a
+    section that does not allow it, one repeated in a section that takes it
+    once, and a cache-lookup without its cache-store.
+    """
+    xml = _without_text(xml)
+    placed, _sections = _placed(xml)
+    misplaced = next((item for item in placed if item.section not in item.element.sections), None)
+    for item, reason in (
+        (misplaced, _NOT_IN_SECTION),
+        (_repeated(placed), _ONCE),
+        (_unpaired_cache(placed), _CACHE_PAIR),
+    ):
+        if item is not None:
+            return _refusal(xml, item.tag, item.position, reason)
+    return None
+
+
+def crowded_backend_refusal(xml: str) -> str:
+    """Azure's refusal of a backend section that holds more than one policy."""
+    xml = _without_text(xml)
+    placed, sections = _placed(xml)
+    # A live service reported no position when the section included a fragment.
+    if any(item.section == "backend" and item.element.name == "include-fragment" for item in placed):
+        return f"Error in element 'backend' on line 0, column 0: {_ONE_BACKEND_POLICY}"
+    return _refusal(xml, "backend", sections.get("backend", 0), _ONE_BACKEND_POLICY)
 
 
 def backend_attribute(tag: str) -> str | None:

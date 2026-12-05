@@ -9,6 +9,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -48,6 +49,9 @@ from app.management_body import is_mask
 from app.named_values import validate_named_value_references
 from app.openapi_import import parse_api_import
 from app.policy import parse_policies_xml
+from app.policy_catalogue import crowded_backend_refusal, scope_refusal, section_refusal
+from app.policy_format import as_azure_returns
+from app.policy_rawxml import parse_policy_xml
 from app.resource_secrets import BACKEND_SECRETS, restore_secrets
 from app.security import OIDCVerifier
 from app.terraform_import import import_from_tofu_show_json
@@ -162,6 +166,65 @@ def _given_or_kept(body: Any, field: str, existing: Any) -> Any:
     if field in getattr(body, "model_fields_set", set()):
         return getattr(body, field)
     return getattr(existing, field, None) if existing is not None else None
+
+
+def _policy_entity(cfg: GatewayConfig, source: str) -> str:
+    """The Azure resource path of the policy a reference came from; other sources keep their own label."""
+    kind, _, name = source.removeprefix("policy at ").partition(" ")
+    api_id, _, operation_id = name.partition(":")
+    api = cfg.apis.get(api_id)
+    revision = (api.revision if api is not None else None) or "1"
+    paths = {
+        "API": f"/apis/{api_id};rev={revision}/policies/policy",
+        "operation": f"/apis/{api_id};rev={revision}/operations/{operation_id}/policies/policy",
+        "product": f"/products/{name}/policies/policy",
+        "gateway": "/policies/policy",
+    }
+    return paths.get(kind, source)
+
+
+def placement_refusal(xml: str, scope: str) -> str | None:
+    """Azure's refusal of a document for where its elements are, in the order a live service checks."""
+    if _backend_policies(xml) > 1:
+        return crowded_backend_refusal(xml)
+    return scope_refusal(xml, scope) or section_refusal(xml)
+
+
+def _backend_policies(xml: str) -> int:
+    try:
+        backend = parse_policy_xml(xml).find("backend")
+    except ElementTree.ParseError:
+        return 0
+    return 0 if backend is None else len(backend)
+
+
+# Policy scope names in management paths, as the catalogue names them. A raw route has no Azure scope.
+_AZURE_SCOPES = {
+    "gateway": "global",
+    "workspace": "workspace",
+    "product": "product",
+    "api": "api",
+    "operation": "operation",
+}
+
+
+def _refuse_duplicate_api_name(
+    cfg: GatewayConfig, api_id: str, name: str, version_set: str | None, workspace: str | None
+) -> None:
+    """Refuse a display name another API already has, whatever its case.
+
+    A live APIM answers 400 with this message (observed 2026-12-05). The
+    versions of one version set share a name, as do the revisions of one API.
+    """
+    source = cfg.apis[api_id].source_api_id if api_id in cfg.apis else None
+    for other_id, other in cfg.apis.items():
+        if other_id == api_id or other.name.lower() != name.lower() or other.workspace != workspace:
+            continue
+        if version_set is not None and other.api_version_set == version_set:
+            continue
+        if api_id in {other.source_api_id, *other.revisions} or other_id == source:
+            continue
+        raise HTTPException(status_code=400, detail=f"API with specified name '{name}' already exists")
 
 
 def _given_key(value: str | None) -> str | None:
@@ -411,6 +474,18 @@ class ManagementService:
             self._unlink_list_item(group.users, user_id)
         return self.persist_or_apply_config(cfg)
 
+    @staticmethod
+    def _subscription_owner(cfg: GatewayConfig, body: Any) -> str | None:
+        """The user a subscription is created for, as Azure's ownerId names one.
+
+        A subscription with no owner has none: a live APIM gives its callers a
+        null context.User, and refuses an owner it does not know (observed 2026-12-05).
+        """
+        owner = getattr(body, "owner_id", None)
+        if owner is not None and owner not in cfg.users:
+            raise HTTPException(status_code=400, detail="User not found")
+        return owner
+
     def create_subscription(self, cfg: GatewayConfig, body: Any) -> GatewayConfig:
         if self.find_subscription_by_id(cfg, body.id) is not None:
             raise HTTPException(status_code=409, detail="Subscription already exists")
@@ -429,7 +504,7 @@ class ManagementService:
                 api_id=getattr(body, "api_id", None),
                 all_apis=getattr(body, "all_apis", False),
                 service_scoped=getattr(body, "service_scoped", False),
-                created_by="management",
+                created_by=self._subscription_owner(cfg, body),
                 workspace=getattr(body, "workspace", None),
             )
         except ValueError as exc:
@@ -462,7 +537,11 @@ class ManagementService:
                 api_id=body.api_id,
                 all_apis=body.all_apis,
                 service_scoped=body.service_scoped,
-                created_by=current.created_by,
+                created_by=(
+                    self._subscription_owner(cfg, body)
+                    if "owner_id" in getattr(body, "model_fields_set", set())
+                    else current.created_by
+                ),
                 workspace=_owner_from_body(body, current),
             )
         except ValueError as exc:
@@ -584,9 +663,13 @@ class ManagementService:
                 ),
             )
 
-    def validate_policy_xml(self, cfg: GatewayConfig, xml: str | None) -> None:
+    def validate_policy_xml(self, cfg: GatewayConfig, xml: str | None, *, scope: str | None = None) -> None:
+        """Refuse a document the gateway could not run, or that its scope does not accept."""
         if xml is None:
             return
+        refusal = placement_refusal(xml, scope) if scope is not None else None
+        if refusal is not None:
+            raise HTTPException(status_code=400, detail=refusal)
         try:
             parse_policies_xml(
                 xml.strip() or EMPTY_POLICY_XML,
@@ -681,10 +764,10 @@ class ManagementService:
         if not documents and isinstance(target, GatewayConfig):
             # Reading then saving the implicit global document must preserve
             # the backend forwarding policy that runtime inheritance uses.
-            return DEFAULT_GLOBAL_POLICY_XML
+            return as_azure_returns(DEFAULT_GLOBAL_POLICY_XML)
         if len(documents) == 1:
-            return documents[0]
-        return effective_policy_xml(*([document] for document in documents))
+            return as_azure_returns(documents[0])
+        return as_azure_returns(effective_policy_xml(*([document] for document in documents)))
 
     def set_policy_xml(self, target: Any, xml: str) -> None:
         target.policies_xml = xml
@@ -704,7 +787,7 @@ class ManagementService:
     def plan_api_policy(self, cfg: GatewayConfig, scope_name: str, xml: str) -> dict[str, str]:
         target = self._api_scope(cfg, scope_name)
         cleaned = xml.strip() or EMPTY_POLICY_XML
-        self.validate_policy_xml(cfg, cleaned)
+        self.validate_policy_xml(cfg, cleaned, scope="api")
         staged = cfg.model_copy(deep=True)
         self.set_policy_xml(self._api_scope(staged, scope_name), cleaned)
         try:
@@ -740,7 +823,7 @@ class ManagementService:
             and if_match != self.policy_etag(scope_name, target)
         ):
             raise HTTPException(status_code=412, detail="The policy changed. Plan the change again before applying.")
-        self.validate_policy_xml(cfg, cleaned)
+        self.validate_policy_xml(cfg, cleaned, scope=_AZURE_SCOPES.get(scope_type.lower()))
         self.set_policy_xml(target, cleaned)
         return self.persist_or_apply_config(cfg)
 
@@ -890,8 +973,11 @@ class ManagementService:
 
     def upsert_api(self, cfg: GatewayConfig, api_id: str, body: Any) -> GatewayConfig:
         self.require_api_authoring_mode(cfg)
-        self.validate_policy_xml(cfg, body.policies_xml)
+        self.validate_policy_xml(cfg, body.policies_xml, scope="api")
         existing = cfg.apis.get(api_id)
+        _refuse_duplicate_api_name(
+            cfg, api_id, body.name or api_id, body.api_version_set, _owner_from_body(body, existing)
+        )
         api_config = ApiConfig(
             name=body.name or api_id,
             path=body.path,
@@ -1061,7 +1147,7 @@ class ManagementService:
     def upsert_api_operation(self, cfg: GatewayConfig, api_id: str, operation_id: str, body: Any) -> GatewayConfig:
         self.require_api_authoring_mode(cfg)
         api = self._get_api_or_404(cfg, api_id)
-        self.validate_policy_xml(cfg, body.policies_xml)
+        self.validate_policy_xml(cfg, body.policies_xml, scope="operation")
         existing = api.operations.get(operation_id)
         api.operations[operation_id] = OperationConfig(
             name=body.name or (existing.name if existing is not None else operation_id),
@@ -1246,7 +1332,14 @@ class ManagementService:
     def delete_policy_fragment(self, cfg: GatewayConfig, fragment_id: str) -> GatewayConfig:
         if fragment_id not in cfg.policy_fragments:
             raise HTTPException(status_code=404, detail="Policy fragment not found")
-        self._refuse_while_referenced(cfg, "policy_fragment", fragment_id, "Policy fragment")
+        from app.config_references import referrers
+
+        in_use_by = referrers(cfg, "policy_fragment", fragment_id)
+        if in_use_by:
+            # Azure answers 400 and lists each policy by its resource path (observed 2026-12-05).
+            entities = "".join(_policy_entity(cfg, source) + "\r\n" for source in in_use_by)
+            detail = f"The Policy Fragment '{fragment_id}' is used by the following entities:\r\n{entities}"
+            raise HTTPException(status_code=400, detail=detail)
         del cfg.policy_fragments[fragment_id]
         return self.persist_or_apply_config(cfg)
 

@@ -155,7 +155,10 @@ async def _callout_output(traced: bool) -> dict[str, Any]:
             "response_body": request.response_body.decode(),
             "response_headers": dict(request.response_headers or {}),
             "remaining_callout_body": request.variables["orders"].Body.AsString(),
-            "trace": asdict(trace) if trace else None,
+            # The listTrace entries carry clock readings, so they are left out of the frozen output.
+            "trace": {key: value for key, value in asdict(trace).items() if key not in {"entries", "started"}}
+            if trace
+            else None,
         }
 
 

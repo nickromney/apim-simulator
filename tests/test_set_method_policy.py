@@ -72,9 +72,8 @@ def test_set_method_allowed_sections_expression_and_custom_method(section: str) 
 
 
 @pytest.mark.parametrize("section", ["backend", "outbound"])
-def test_set_method_rejects_undocumented_sections(section: str) -> None:
-    with pytest.raises(HTTPException, match="set-method is not allowed"):
-        parse_policies_xml(f"<policies><{section}><set-method>POST</set-method></{section}></policies>")
+def test_set_method_is_accepted_in_every_section_as_a_live_apim_accepts_it(section: str) -> None:
+    parse_policies_xml(f"<policies><{section}><set-method>POST</set-method></{section}></policies>")
 
 
 @pytest.mark.parametrize(

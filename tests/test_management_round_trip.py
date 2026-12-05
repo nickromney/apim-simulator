@@ -30,6 +30,7 @@ from fastapi.testclient import TestClient
 
 from app.config import GatewayConfig, TenantAccessConfig
 from app.main import create_app
+from app.policy_format import as_azure_returns
 
 TENANT_HEADERS = {"X-Apim-Tenant-Key": "tenant-test"}
 MANAGEMENT = "/apim/management"
@@ -248,8 +249,12 @@ def _read(client: TestClient, resource: Resource) -> dict[str, Any]:
 
 def _drift(sent: dict[str, Any], read: dict[str, Any], write_only: frozenset[str] = frozenset()) -> dict[str, Any]:
     """Fields a declarative client would report as changed outside its control."""
+    # A policy document comes back in Azure's layout; a client compares it after the same normalisation.
+    expected = {key: as_azure_returns(value) if key == "xml" else value for key, value in sent.items()}
     return {
-        key: (value, read.get(key)) for key, value in sent.items() if key not in write_only and read.get(key) != value
+        key: (value, read.get(key))
+        for key, value in expected.items()
+        if key not in write_only and read.get(key) != value
     }
 
 
@@ -412,7 +417,7 @@ def test_updating_an_api_keeps_its_policy(client: TestClient) -> None:
 
     _put(client, f"{MANAGEMENT}/{API[0]}", {**API[1], "name": "Renamed"})
 
-    assert client.get(f"{MANAGEMENT}/policies/api/a1", headers=TENANT_HEADERS).json()["xml"] == custom
+    assert client.get(f"{MANAGEMENT}/policies/api/a1", headers=TENANT_HEADERS).json()["xml"] == as_azure_returns(custom)
 
 
 def test_updating_an_operation_keeps_its_policy_and_tags(client: TestClient) -> None:
@@ -425,7 +430,9 @@ def test_updating_an_operation_keeps_its_policy_and_tags(client: TestClient) -> 
 
     _put(client, f"{MANAGEMENT}/apis/a1/operations/o1", {"url_template": "/x", "name": "Renamed"})
 
-    assert client.get(f"{MANAGEMENT}/policies/operation/a1:o1", headers=TENANT_HEADERS).json()["xml"] == custom
+    assert client.get(f"{MANAGEMENT}/policies/operation/a1:o1", headers=TENANT_HEADERS).json()[
+        "xml"
+    ] == as_azure_returns(custom)
     assert client.get(f"{MANAGEMENT}/apis/a1/operations/o1", headers=TENANT_HEADERS).json()["tags"] == ["t1"]
 
 

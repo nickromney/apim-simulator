@@ -16,6 +16,18 @@ API = "policy-guide-authoring"
 UPSTREAM = os.environ.get("APIM_UPSTREAM_BASE_URL", "http://mock-backend:8080/api").rstrip("/")
 
 
+def _on_azure(client) -> bool:
+    """Whether this run is against a live APIM (see live.py) and not the simulator."""
+    return bool(getattr(client, "is_azure", False))
+
+
+def _entries(trace: dict, source: str) -> list:
+    """The data of every trace entry from one source, in the order listTrace returns them."""
+    return [
+        entry["data"] for section in trace["traceEntries"].values() for entry in section if entry["source"] == source
+    ]
+
+
 def _manage(client: httpx.Client, method: str, path: str, body=None):
     response = client.request(method, "/apim/management/" + path, headers=TENANT, json=body)
     response.raise_for_status()
@@ -50,14 +62,18 @@ def _overview(client: httpx.Client) -> dict:
     parent = '<policies><inbound><cross-domain><cross-domain-policy><allow-access-from domain="example.invalid" /></cross-domain-policy></cross-domain><find-and-replace from="initial" to="xyz" /></inbound><backend><forward-request /></backend></policies>'
     try:
         _save(client, parent, "gateway/global")
+        # Microsoft's sample puts cross-domain in an API policy; a live APIM accepts it at global scope only.
+        refused = client.put("/apim/management/policies/api/" + API, headers=TENANT, json={"xml": source})
+        assert refused.status_code == 400 and "not allowed in the specified scope" in refused.text
+        source = source.replace("<cross-domain />", "")
         _save(client, source)
         payload = b'{"text":"initial initial"}'
         plain = client.post(f"/{API}/echo", content=payload)
         traced = client.post(f"/{API}/echo", content=payload, headers={"Apim-Debug-Authorization": _token(client)})
         assert plain.status_code == traced.status_code == 200
-        assert plain.json()["body"] == traced.json()["body"] == '{"text":"abc abc"}'
+        assert plain.json()["body"] == traced.json()["body"] == '{"text":"abc abc"}', plain.text
         trace = _trace(client, traced)
-        assert trace["status"] == 200
+        assert _entries(trace, "forward-request")[-1]["response"]["status"]["code"] == 200
         adobe = client.get("/crossdomain.xml")
         assert adobe.status_code == 200 and 'domain="example.invalid"' in adobe.text
         suppressed = source.replace("<base />", "")
@@ -80,20 +96,25 @@ def _editor(client: httpx.Client) -> dict:
     try:
         _save(client, parent, "gateway/global")
         _save(client, child)
-        assert _manage(client, "GET", "policies/api/" + API)["xml"] == child
-        effective = _manage(client, "GET", f"policies/api/{API}?effective=true")["xml"]
-        assert "<base" not in effective and effective.index("parent") < effective.index("child")
+        # A saved policy comes back laid out one element to a line, with tabs and CRLF.
+        returned = '<policies>\r\n\t<inbound>\r\n\t\t<base />\r\n\t\t<set-header name="x-authored">\r\n\t\t\t<value>child</value>\r\n\t\t</set-header>\r\n\t</inbound>\r\n</policies>'
+        assert _manage(client, "GET", "policies/api/" + API)["xml"] == returned
+        if not _on_azure(client):  # the merged view is the simulator's own
+            effective = _manage(client, "GET", f"policies/api/{API}?effective=true")["xml"]
+            assert "<base" not in effective and effective.index("parent") < effective.index("child")
         assert client.post(f"/{API}/echo").json()["headers"]["x-authored"] == "child"
         edited = child.replace("<base />", "").replace("</set-header>", "</set-header><base />")
         _save(client, edited)
         assert client.post(f"/{API}/echo").json()["headers"]["x-authored"] == "parent"
         bad = client.put("/apim/management/policies/api/" + API, headers=TENANT, json={"xml": "<policies><inbound>"})
         assert bad.status_code == 400
-        assert _manage(client, "GET", "policies/api/" + API)["xml"] == edited
+        kept = _manage(client, "GET", "policies/api/" + API)["xml"]
+        assert "".join(line.strip() for line in kept.splitlines()) == edited
         specimen = Path(__file__).resolve().parents[2] / "tests/fixtures/policy_guides/set-edit-policies/example-01.xml"
         _save(client, specimen.read_text())
-        assert client.post(f"/{API}/echo", headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 200
-        assert client.post(f"/{API}/echo", headers={"X-Forwarded-For": "198.18.0.1"}).status_code == 403
+        if not _on_azure(client):  # a live gateway takes the caller's address from the connection alone
+            assert client.post(f"/{API}/echo", headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 200
+            assert client.post(f"/{API}/echo", headers={"X-Forwarded-For": "198.18.0.1"}).status_code == 403
         return {
             "source_ip_allow_deny": "passed",
             "save_read_edit": "passed",
@@ -127,24 +148,27 @@ def _vscode(client: httpx.Client) -> dict:
     assert plain.json()["body"] == traced.json()["body"] == payload.decode()
     assert traced.json()["headers"]["x-authored"] == "trace-value"
     trace = _trace(client, traced)
-    assert trace["upstream_url"] == UPSTREAM + "/echo"
+    assert _entries(trace, "request-forwarder")[0]["request"]["url"] == UPSTREAM + "/echo"
+    assert {"message": "Context variable was successfully set.", "name": "chosen", "value": "trace-value"} in _entries(
+        trace, "set-variable"
+    )
     assert any(
-        item.get("name") == "chosen" and item.get("value") == "trace-value" for item in trace["policy_variable_writes"]
+        item.get("header") == {"name": "x-authored", "value": "trace-value"} for item in _entries(trace, "set-header")
     )
-    assert any(item["step"] == "set-header" for item in trace["policy_steps"])
-    replay = _manage(
-        client,
-        "POST",
-        "replay",
-        {
-            "method": "POST",
-            "path": f"/{API}/echo",
-            "body_text": payload.decode(),
-            "headers": {"Apim-Debug-Authorization": token},
-        },
-    )
-    assert json.loads(replay["response"]["body_text"])["body"] == payload.decode()
-    assert replay["trace"]["status"] == 200
+    if not _on_azure(client):  # replay is the simulator's own
+        replay = _manage(
+            client,
+            "POST",
+            "replay",
+            {
+                "method": "POST",
+                "path": f"/{API}/echo",
+                "body_text": payload.decode(),
+                "headers": {"Apim-Debug-Authorization": token},
+            },
+        )
+        assert json.loads(replay["response"]["body_text"])["body"] == payload.decode()
+        assert replay["trace"]["status"] == 200
     key = "authoring-hundred-" + uuid4().hex
     _save(
         client,

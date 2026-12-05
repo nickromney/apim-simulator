@@ -98,10 +98,14 @@ def run(client: httpx.Client) -> dict:
             assert plain.json()[name]["metric"] == metric
             assert plain.json()[name]["from"] == "2026-01-01" and plain.json()[name]["to"] == "2026-01-31"
         trace = _manage(client, "POST", "gateways/managed/listTrace", {"traceId": traced.headers["Apim-Trace-Id"]})
-        writes = [entry for entry in trace["policy_variable_writes"] if entry["name"] in METRICS]
-        assert [entry["name"] for entry in writes] == list(METRICS)
-        assert all(entry["value"]["body_text"] for entry in writes)
-        assert not any(step["step"] == "forward-request" for step in trace["policy_steps"])
+        sent = [
+            entry["data"]["message"]
+            for entry in trace["traceEntries"]["inbound"]
+            if entry["source"] == "send-request" and "has been sent" in str(entry["data"].get("message"))
+        ]
+        assert [message.split("'")[3] for message in sent] == list(METRICS)
+        # The composed response is returned from inbound, so no backend section ran.
+        assert "backend" not in trace["traceEntries"]
         # ignore-error produces null on transport failure; guard it before body access.
         null_xml = '<policies><inbound><send-request mode="new" response-variable-name="tokenstate" ignore-error="true" timeout="1"><set-url>http://mock-backend:1/introspection</set-url><set-method>POST</set-method></send-request><choose><when condition="@(context.Variables[&quot;tokenstate&quot;] == null)"><return-response><set-status code="401" reason="Unauthorized" /><set-header name="WWW-Authenticate"><value>Bearer error="invalid_token"</value></set-header></return-response></when></choose></inbound><backend /><outbound /><on-error /></policies>'
         _manage(client, "PUT", "policies/api/" + identifier, {"xml": null_xml})

@@ -19,6 +19,7 @@ from app.config import (
     TenantAccessConfig,
 )
 from app.main import create_app
+from app.policy_format import as_azure_returns
 from app.urls import http_url
 
 TENANT_KEY = "local-dev-tenant-key"
@@ -225,7 +226,7 @@ def test_policy_get_and_set_round_trip(capsys: pytest.CaptureFixture[str], tmp_p
         assert initial_payload == {
             "scope_type": "api",
             "scope_name": "weather",
-            "xml": "<policies><inbound /><backend /><outbound /><on-error /></policies>",
+            "xml": as_azure_returns("<policies><inbound /><backend /><outbound /><on-error /></policies>"),
         }
 
         xml_via_flag = (
@@ -248,13 +249,13 @@ def test_policy_get_and_set_round_trip(capsys: pytest.CaptureFixture[str], tmp_p
         )
         assert exit_code == 0
         set_payload = json.loads(capsys.readouterr().out)
-        assert set_payload["xml"] == xml_via_flag
+        assert set_payload["xml"] == as_azure_returns(xml_via_flag)
 
         exit_code = main(
             ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "policy", "api", "weather"], transport=transport
         )
         assert exit_code == 0
-        assert json.loads(capsys.readouterr().out)["xml"] == xml_via_flag
+        assert json.loads(capsys.readouterr().out)["xml"] == as_azure_returns(xml_via_flag)
 
         xml_via_file = (
             '<policies><inbound><set-header name="x-test" exists-action="override">'
@@ -280,13 +281,13 @@ def test_policy_get_and_set_round_trip(capsys: pytest.CaptureFixture[str], tmp_p
         )
         assert exit_code == 0
         file_set_payload = json.loads(capsys.readouterr().out)
-        assert file_set_payload["xml"] == xml_via_file
+        assert file_set_payload["xml"] == as_azure_returns(xml_via_file)
 
         exit_code = main(
             ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "policy", "api", "weather"], transport=transport
         )
         assert exit_code == 0
-        assert json.loads(capsys.readouterr().out)["xml"] == xml_via_file
+        assert json.loads(capsys.readouterr().out)["xml"] == as_azure_returns(xml_via_file)
 
 
 def test_import_openapi_from_local_file(capsys: pytest.CaptureFixture[str]) -> None:

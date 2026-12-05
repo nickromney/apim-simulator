@@ -273,6 +273,7 @@ def project_api_version_set(
 
 
 def project_policy_fragment(config: GatewayConfig, fragment_id: str, xml: str) -> dict[str, Any]:
+    from app.policy_format import as_azure_returns
     from app.workspaces import fragment_owners
 
     owner = fragment_owners(config).get(fragment_id)
@@ -280,7 +281,7 @@ def project_policy_fragment(config: GatewayConfig, fragment_id: str, xml: str) -
         "id": fragment_id,
         "resource_id": nested_resource_id(config, "policy-fragments", fragment_id),
         **({"workspace": owner} if owner else {}),
-        "xml": xml,
+        "xml": as_azure_returns(xml),
     }
 
 

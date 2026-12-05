@@ -62,7 +62,12 @@ def test_overview_find_replace_runs_at_base_position_and_trace_preserves_bodies(
             headers={"X-Apim-Tenant-Key": "tenant"},
             json={"traceId": traced.headers["Apim-Trace-Id"]},
         ).json()
-        assert trace["status"] == 200
+        entries = [entry for section in trace["traceEntries"].values() for entry in section]
+        assert [entry["data"] for entry in entries if entry["source"] == "find-and-replace"][:2] == [
+            "String replacement policy was applied: `initial` => `xyz`.",
+            "String replacement policy was applied: `xyz` => `abc`.",
+        ]
+        assert entries[-1]["source"] == "transfer-response"
 
 
 @pytest.mark.parametrize("section", ["inbound", "backend", "outbound", "on-error"])

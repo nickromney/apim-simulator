@@ -27,8 +27,10 @@ Confirmed gaps fixed during validation:
 - `AsJwt()?.Subject` failed expression evaluation. The expression adapter now
   reads JWT subjects with null-safe access. JWT inspection alone does not
   authenticate a token; authentication remains a separate policy.
-- The guide's `request.Headers` alias was unavailable. It now resolves to the
-  request context.
+- The guide's `request.Headers` does not compile on a live gateway ("The name
+  'request' does not exist in the current context", observed 2026-12-05), and
+  the simulator refuses it the same way. The journey reads
+  `context.Request.Headers` instead.
 - The v2 token-bucket example previously used the classic sliding algorithm.
   Local configuration now selects either algorithm for subscription and
   keyed rate policies, including deferred increments.
@@ -56,6 +58,24 @@ Bandwidth exhaustion uses a smaller limit than the source's monthly example
 so a live check can exhaust it with a small body. The exact monthly source
 example is separately exercised unchanged by the regression suite. Counters
 belong to the local gateway process; these checks use one local gateway.
+
+Bandwidth accounting is not yet the same as a live service. Probes of a live
+gateway on 2026-12-05 (`bandwidth="1"`, one request, then repeats) showed:
+
+- A 2 KB request body answered by `return-response` in the inbound section was
+  never counted; the same body forwarded to a backend exhausted the quota. The
+  simulator counts the request body either way, so the journey forwards it.
+- Header bytes count: a forwarded request with no body and a 1.5 KB header
+  exhausted the quota. The simulator counts bodies only.
+- Bytes accumulate across calls: 247-byte responses were allowed three times and
+  refused on the fourth. The simulator rounds each call up to a whole kilobyte,
+  so it refuses the second.
+- The window did not start at the first call: `Retry-After` was 1 second on one
+  refusal and 285 on the next. The simulator starts the window at the first call
+  unless `first-period-start` is set.
+
+The refusal itself matches: HTTP 403 with
+`Out of bandwidth quota. Quota will be replenished in hh:mm:ss.`
 
 Run the full local guide lab through its Makefile. For a gateway already
 running, set `APIM_BASE` and `APIM_TENANT_KEY` and invoke

@@ -94,9 +94,8 @@ def test_transform_attributes_are_validated(policy: str, message: str) -> None:
         parse_policies_xml(f"<policies><inbound>{policy}</inbound></policies>")
 
 
-def test_transforms_are_not_allowed_in_backend() -> None:
-    with pytest.raises(HTTPException, match="not allowed in backend"):
-        parse_policies_xml('<policies><backend><xml-to-json kind="direct" apply="always" /></backend></policies>')
+def test_transforms_are_allowed_in_backend_as_a_live_apim_allows_them() -> None:
+    parse_policies_xml('<policies><backend><xml-to-json kind="direct" apply="always" /></backend></policies>')
 
 
 def _outbound(policy: str, body: bytes, content_type: str, accept: str | None = None) -> PolicyRequest:

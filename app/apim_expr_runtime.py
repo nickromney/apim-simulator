@@ -23,9 +23,18 @@ from urllib.parse import quote, quote_plus, unquote
 import jwt
 
 
+class MissingKey(KeyError):
+    """A dictionary lookup that failed, with the name .NET gives the dictionary in its message."""
+
+    def __init__(self, key: str, dictionary: str):
+        super().__init__(key)
+        self.dictionary = dictionary
+
+
 class ExpressionMap(dict[str, Any]):
-    def __init__(self, data: dict[str, Any] | None = None):
+    def __init__(self, data: dict[str, Any] | None = None, *, dictionary: str = ""):
         super().__init__()
+        self.dictionary = dictionary
         for key, value in (data or {}).items():
             self[str(key)] = value
 
@@ -36,7 +45,7 @@ class ExpressionMap(dict[str, Any]):
         for existing_key, value in self.items():
             if existing_key.lower() == lowered:
                 return value
-        raise KeyError(key)
+        raise MissingKey(key, self.dictionary)
 
     def get(self, key: object, default: Any = None) -> Any:
         # dict.get accepts any object as a key, so the override must too.
@@ -618,10 +627,6 @@ class _Context(Protocol):
 _SetOut = Callable[[str, object], None]
 
 
-def _bind_request(context: _Context, set_out: _SetOut) -> object:
-    return context.request
-
-
 def _bind_try_get_value(context: _Context, set_out: _SetOut) -> Callable[[ExpressionMap, str, str], bool]:
     def try_get_value(mapping: ExpressionMap, key: str, target: str) -> bool:
         exists = mapping.ContainsKey(key)
@@ -692,7 +697,6 @@ _SHARED_HELPERS: dict[str, object] = {
 }
 
 _BOUND_HELPERS: dict[str, Callable[[_Context, _SetOut], object]] = {
-    "request": _bind_request,
     "_try_get_value": _bind_try_get_value,
     "_try_parse_int32": _bind_try_parse(_INT32_RANGE),
     "_try_parse_int64": _bind_try_parse(_INT64_RANGE),

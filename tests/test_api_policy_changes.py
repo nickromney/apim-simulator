@@ -8,6 +8,7 @@ from app.config import ApiConfig, GatewayConfig, TenantAccessConfig
 from app.control_plane import ControlPlaneConfig
 from app.effective_policy import EMPTY_POLICY_XML
 from app.main import create_app
+from app.policy_format import as_azure_returns
 
 pytestmark = pytest.mark.contract("MGMT-API-POLICY-PLAN")
 
@@ -51,7 +52,7 @@ def test_preview_is_validated_and_does_not_persist(client, tmp_path):
     assert result["etag"] == before.headers["etag"]
     assert "-  <inbound><base /></inbound>" in result["diff"]
     assert "+  <inbound><set-header" in result["diff"]
-    assert client.get(ENDPOINT, headers=TENANT).json()["xml"] == ORIGINAL
+    assert client.get(ENDPOINT, headers=TENANT).json()["xml"] == as_azure_returns(ORIGINAL)
     assert (tmp_path / "apim.json").read_bytes() == original_disk
 
     noop = client.post(ENDPOINT, headers=TENANT, json={"xml": ORIGINAL})
@@ -60,7 +61,7 @@ def test_preview_is_validated_and_does_not_persist(client, tmp_path):
     assert noop.json()["etag"] == before.headers["etag"]
     invalid = client.post(ENDPOINT, headers=TENANT, json={"xml": "<policies><inbound>"})
     assert invalid.status_code == 400
-    assert client.get(ENDPOINT, headers=TENANT).json()["xml"] == ORIGINAL
+    assert client.get(ENDPOINT, headers=TENANT).json()["xml"] == as_azure_returns(ORIGINAL)
 
 
 def test_guarded_apply_rejects_stale_plan_and_unguarded_put_still_works(client, tmp_path):
@@ -76,11 +77,11 @@ def test_guarded_apply_rejects_stale_plan_and_unguarded_put_still_works(client, 
     assert stale.status_code == 412
     assert (tmp_path / "apim.json").read_bytes() == saved_disk
     readback = client.get(ENDPOINT, headers=TENANT)
-    assert readback.json()["xml"] == EDIT_A
+    assert readback.json()["xml"] == as_azure_returns(EDIT_A)
     assert readback.headers["etag"] == saved.headers["etag"]
     unguarded = client.put(ENDPOINT, headers=TENANT, json={"xml": EDIT_B})
     assert unguarded.status_code == 200
-    assert client.get(ENDPOINT, headers=TENANT).json()["xml"] == EDIT_B
+    assert client.get(ENDPOINT, headers=TENANT).json()["xml"] == as_azure_returns(EDIT_B)
     assert unguarded.headers["etag"] != saved.headers["etag"]
 
 
@@ -92,38 +93,38 @@ def test_scoped_reader_can_preview_but_not_write_or_access_other_api(client):
     other = "/apim/management/policies/api/payroll"
     assert client.post(other, headers=reader, json={"xml": EDIT_A}).status_code == 403
     assert client.post(other, headers=contributor, json={"xml": EDIT_A}).status_code == 403
-    assert client.get(ENDPOINT, headers=reader).json()["xml"] == ORIGINAL
+    assert client.get(ENDPOINT, headers=reader).json()["xml"] == as_azure_returns(ORIGINAL)
 
 
 def test_preview_reports_line_ending_only_changes(client):
     preview = client.post(ENDPOINT, headers=TENANT, json={"xml": ORIGINAL.replace("\n", "\r\n")})
     assert preview.status_code == 200
     assert preview.json()["diff"]
-    assert client.get(ENDPOINT, headers=TENANT).json()["xml"] == ORIGINAL
+    assert client.get(ENDPOINT, headers=TENANT).json()["xml"] == as_azure_returns(ORIGINAL)
 
 
 def test_etag_is_bound_to_api_id(client):
     other = "/apim/management/policies/api/payroll"
     orders = client.get(ENDPOINT, headers=TENANT)
     payroll = client.get(other, headers=TENANT)
-    assert orders.json()["xml"] == payroll.json()["xml"] == ORIGINAL
+    assert orders.json()["xml"] == payroll.json()["xml"] == as_azure_returns(ORIGINAL)
     assert orders.headers["etag"] != payroll.headers["etag"]
     response = client.put(other, headers={**TENANT, "If-Match": orders.headers["etag"]}, json={"xml": EDIT_A})
     assert response.status_code == 412
-    assert client.get(other, headers=TENANT).json()["xml"] == ORIGINAL
+    assert client.get(other, headers=TENANT).json()["xml"] == as_azure_returns(ORIGINAL)
 
 
 def test_absent_and_explicit_empty_policy_have_distinct_plans_and_etags(client):
     client.app.state.gateway_config.apis["orders"].policies_xml = None
     absent = client.get(ENDPOINT, headers=TENANT)
-    assert absent.json()["xml"] == EMPTY_POLICY_XML
+    assert absent.json()["xml"] == as_azure_returns(EMPTY_POLICY_XML)
     plan = client.post(ENDPOINT, headers=TENANT, json={"xml": EMPTY_POLICY_XML}).json()
     assert "+" + EMPTY_POLICY_XML in plan["diff"]
     assert plan["etag"] == absent.headers["etag"]
 
     saved = client.put(ENDPOINT, headers=TENANT, json={"xml": ""})
     assert saved.status_code == 200
-    assert saved.json()["xml"] == EMPTY_POLICY_XML
+    assert saved.json()["xml"] == as_azure_returns(EMPTY_POLICY_XML)
     assert saved.headers["etag"] != absent.headers["etag"]
     stale = client.put(ENDPOINT, headers={**TENANT, "If-Match": plan["etag"]}, json={"xml": EDIT_A})
     assert stale.status_code == 412

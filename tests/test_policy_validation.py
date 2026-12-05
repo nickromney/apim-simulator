@@ -105,12 +105,12 @@ def test_validate_content_max_size_and_unspecified_type() -> None:
     blocked = apply_inbound([doc], oversized)
     assert blocked is not None
     assert blocked.status_code == 400
-    assert b"exceeds the limit of 10 bytes" in blocked.body
+    assert b"Request body size 19 exceeds the configured limit of 10 bytes." in blocked.body
 
     wrong_type = _request(body=b"<xml />", headers={"content-type": "application/xml"})
     blocked = apply_inbound([doc], wrong_type)
     assert blocked is not None
-    assert blocked.body == b"Unspecified content type application/xml is not allowed."
+    assert json.loads(blocked.body)["message"] == "Unspecified content type application/xml is not allowed."
 
 
 @pytest.mark.contract("POLICY-VALIDATE-CONTENT")
@@ -155,9 +155,10 @@ def test_validate_content_records_apim_error_shape_and_generic_outbound_message(
     blocked = asyncio.run(apply_outbound_async([doc], req))
     assert blocked is not None
     assert blocked.status_code == 502
-    assert (
-        blocked.body.decode() == "The request could not be processed due to an internal error. Contact the API owner."
-    )
+    assert json.loads(blocked.body) == {
+        "statusCode": 502,
+        "message": "The request could not be processed due to an internal error. Contact the API owner.",
+    }
     assert req.variables["contentErrors"] == [
         {
             "Name": "application/json",
@@ -277,7 +278,7 @@ def test_validate_content_detects_size_errors_without_interrupting() -> None:
             "Name": "",
             "Type": "RequestBody",
             "ValidationRule": "SizeLimit",
-            "Details": "Request's body is 4 bytes long and it exceeds the configured limit of 2 bytes.",
+            "Details": "Request body size 4 exceeds the configured limit of 2 bytes.",
             "Action": "detect",
         }
     ]
@@ -468,9 +469,10 @@ def test_validate_content_reports_missing_api_schema() -> None:
     blocked = apply_inbound([doc], req, PolicyRuntime(gateway_config=config))
     assert blocked is not None
     assert blocked.status_code == 400
-    assert (
-        blocked.body.decode() == "The request could not be processed due to an internal error. Contact the API owner."
-    )
+    assert json.loads(blocked.body) == {
+        "statusCode": 400,
+        "message": "The request could not be processed due to an internal error. Contact the API owner.",
+    }
     assert req.variables["contentErrors"][0]["Type"] == "ApiSchema"
     assert req.variables["contentErrors"][0]["ValidationRule"] == ""
 
@@ -535,9 +537,10 @@ def test_validate_content_uses_response_schema_for_status_code() -> None:
     blocked = asyncio.run(apply_outbound_async([doc], req, PolicyRuntime(gateway_config=config)))
     assert blocked is not None
     assert blocked.status_code == 502
-    assert (
-        blocked.body.decode() == "The request could not be processed due to an internal error. Contact the API owner."
-    )
+    assert json.loads(blocked.body) == {
+        "statusCode": 502,
+        "message": "The request could not be processed due to an internal error. Contact the API owner.",
+    }
 
 
 def test_validate_parameters_validates_values_and_rejects_multiple_values() -> None:
@@ -635,7 +638,8 @@ def test_validate_parameters_requires_declared_parameters() -> None:
     blocked = apply_inbound([doc], missing, runtime)
     assert blocked is not None
     assert blocked.status_code == 400
-    assert b"x-required-header" in blocked.body
+    # Query parameters are checked before headers, as a live gateway reported them.
+    assert b"Required query parameter mode is missing" in blocked.body
 
     complete = _request(
         headers={"x-required-header": "1"},
@@ -699,7 +703,7 @@ def test_validate_parameters_does_not_exempt_unspecified_standard_headers() -> N
     req = _request(headers={"host": "example.test"}, variables=_operation_variables())
     blocked = apply_inbound([doc], req, runtime)
     assert blocked is not None
-    assert b"host" in blocked.body
+    assert b"Unspecified header Host is not allowed." in blocked.body
 
 
 def test_validate_parameters_records_detected_header_query_and_path_errors() -> None:
@@ -754,14 +758,15 @@ def test_validate_headers_rejects_unspecified_response_headers() -> None:
     blocked = asyncio.run(apply_outbound_async([doc], req, PolicyRuntime(gateway_config=config)))
     assert blocked is not None
     assert blocked.status_code == 502
-    assert (
-        blocked.body.decode() == "The request could not be processed due to an internal error. Contact the API owner."
-    )
+    assert json.loads(blocked.body) == {
+        "statusCode": 502,
+        "message": "The request could not be processed due to an internal error. Contact the API owner.",
+    }
     assert req.variables["headerErrors"][0] == {
         "Name": "x-extra",
         "Type": "ResponseHeader",
         "ValidationRule": "Unspecified",
-        "Details": "Unspecified header x-extra is not allowed.",
+        "Details": "Unspecified header X-Extra is not allowed.",
         "Action": "prevent",
     }
 
