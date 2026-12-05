@@ -459,13 +459,17 @@ The important shape is:
 Important nuance:
 
 - `subscription.required: false` disables the global subscription requirement
-- but if the API or operation belongs to a product where
+  for routes that do not belong to an API
+- an API requires a subscription key unless it says
+  `subscription_required: false`; Azure stores `true` for an API created
+  without the setting, and the simulator does the same
+- if the API or operation belongs to a product where
   `require_subscription: true`, it will still require a subscription key
 
 So if you want true JWT-only mode, do one of these:
 
-- do not attach the API or operation to a subscription-required product
-- or set `product.require_subscription: false`
+- set `subscription_required: false` on the API
+- or attach the API to a product with `require_subscription: false`
 
 The checked-in OIDC stack in this repo demonstrates the combined
 subscription-plus-JWT path. Use the JSON pattern above when you want a

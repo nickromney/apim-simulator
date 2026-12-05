@@ -28,6 +28,7 @@ def test_debug_credentials_are_scoped_expiring_and_do_not_change_bodies(monkeypa
         tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
         apis={
             key: ApiConfig(
+                subscription_required=False,
                 name=key,
                 path=key,
                 upstream_base_url="http://backend",
@@ -72,6 +73,7 @@ def test_unknown_debug_credentials_do_not_enable_tracing() -> None:
         allow_anonymous=True,
         apis={
             "sample": ApiConfig(
+                subscription_required=False,
                 name="Sample",
                 path="sample",
                 upstream_base_url="",

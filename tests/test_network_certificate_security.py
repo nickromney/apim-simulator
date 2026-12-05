@@ -103,6 +103,7 @@ def test_selected_api_version_checks_protocol_and_online_status(scheme, selector
         },
         apis={
             "original": ApiConfig(
+                subscription_required=False,
                 name="Original",
                 path="api",
                 upstream_base_url="http://backend",
@@ -111,6 +112,7 @@ def test_selected_api_version_checks_protocol_and_online_status(scheme, selector
                 operations={"health": OperationConfig(name="Health", url_template="/health")},
             ),
             "v1": ApiConfig(
+                subscription_required=False,
                 name="Secure version",
                 path="api",
                 upstream_base_url="http://backend",

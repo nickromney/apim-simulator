@@ -24,6 +24,7 @@ def test_operation_templates_match_complete_paths_and_prefer_literals() -> None:
         allow_anonymous=True,
         apis={
             "users": ApiConfig(
+                subscription_required=False,
                 name="Users",
                 path="users",
                 upstream_base_url=http_url("unused"),
@@ -75,6 +76,7 @@ def test_operation_paths_are_case_insensitive_and_ignore_trailing_slashes() -> N
         allow_anonymous=True,
         apis={
             "users": ApiConfig(
+                subscription_required=False,
                 name="Users",
                 path="Users",
                 upstream_base_url=http_url("upstream"),
@@ -118,6 +120,7 @@ def test_query_template_is_required_and_matched_parameters_reach_policies() -> N
         allow_anonymous=True,
         apis={
             "search": ApiConfig(
+                subscription_required=False,
                 name="Search",
                 path="search",
                 upstream_base_url=http_url("upstream/root"),
@@ -164,6 +167,7 @@ def test_wildcard_operation_captures_the_remaining_path() -> None:
         allow_anonymous=True,
         apis={
             "proxy": ApiConfig(
+                subscription_required=False,
                 name="Proxy",
                 path="proxy",
                 upstream_base_url=http_url("upstream"),
@@ -194,6 +198,7 @@ def test_api_without_operations_has_no_gateway_route() -> None:
         allow_anonymous=True,
         apis={
             "empty": ApiConfig(
+                subscription_required=False,
                 name="Empty",
                 path="empty",
                 upstream_base_url=http_url("upstream"),
@@ -223,6 +228,7 @@ def test_segment_versioning_matches_operations_after_the_version_segment() -> No
         },
         apis={
             "v1": ApiConfig(
+                subscription_required=False,
                 name="Public v1",
                 path="public",
                 upstream_base_url=http_url("v1"),
@@ -231,6 +237,7 @@ def test_segment_versioning_matches_operations_after_the_version_segment() -> No
                 operations={"health": OperationConfig(name="Health", method="GET", url_template="/health")},
             ),
             "v2": ApiConfig(
+                subscription_required=False,
                 name="Public v2",
                 path="public",
                 upstream_base_url=http_url("v2"),
@@ -340,6 +347,7 @@ def test_api_protocols_allow_forwarded_https_and_reject_disallowed_scheme() -> N
         allow_anonymous=True,
         apis={
             "secure": ApiConfig(
+                subscription_required=False,
                 name="Secure",
                 path="secure",
                 upstream_base_url=http_url("upstream"),

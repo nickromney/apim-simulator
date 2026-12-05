@@ -64,7 +64,12 @@ def _create(client, identifier, xml):
         client,
         "PUT",
         "apis/" + identifier,
-        {"name": identifier, "path": identifier, "upstream_base_url": "http://mock-backend:8080/api"},
+        {
+            "subscription_required": False,
+            "name": identifier,
+            "path": identifier,
+            "upstream_base_url": "http://mock-backend:8080/api",
+        },
     )
     _manage(
         client,

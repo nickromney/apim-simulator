@@ -92,6 +92,7 @@ def test_petstore_management_import_routes_and_preserves_repeated_array_query_va
             "/apim/management/apis/petstore/import",
             headers={"X-Apim-Tenant-Key": "tenant"},
             json={
+                "subscription_required": False,
                 "content_format": "swagger-json" if version == 2 else "openapi+json",
                 "content_value": _document(version),
                 "upstream_base_url": "http://petstore-backend/api",
@@ -150,6 +151,7 @@ def test_imported_integer_query_array_validates_every_item():
             "/apim/management/apis/arrays/import",
             headers={"X-Apim-Tenant-Key": "tenant"},
             json={
+                "subscription_required": False,
                 "content_format": "openapi+json",
                 "content_value": json.dumps(document),
                 "policies_xml": '<policies><inbound><validate-parameters specified-parameter-action="prevent" '
@@ -214,6 +216,7 @@ def test_default_response_is_fallback_for_status_and_content_validation(status, 
             "/apim/management/apis/fallback/import",
             headers={"X-Apim-Tenant-Key": "tenant"},
             json={
+                "subscription_required": False,
                 "content_format": "openapi+json",
                 "content_value": json.dumps(document),
                 "upstream_base_url": "http://fallback-backend",
@@ -256,6 +259,7 @@ def test_mock_response_prefers_exact_status_then_default_example(status, body):
             "/apim/management/apis/fallback/import",
             headers={"X-Apim-Tenant-Key": "tenant"},
             json={
+                "subscription_required": False,
                 "content_format": "openapi+json",
                 "content_value": json.dumps(document),
                 "policies_xml": f'<policies><inbound><mock-response status-code="{status}" '
@@ -277,6 +281,7 @@ def test_petstore_inline_array_mock_resolves_component_schema_items():
             "/apim/management/apis/petstore/import",
             headers={"X-Apim-Tenant-Key": "tenant"},
             json={
+                "subscription_required": False,
                 "content_format": "openapi+json",
                 "content_value": _document(3),
                 "policies_xml": '<policies><inbound><mock-response status-code="200" '

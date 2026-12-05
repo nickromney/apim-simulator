@@ -32,6 +32,7 @@ def _client(operations: dict[str, str]) -> TestClient:
         "subscription": {"required": False},
         "apis": {
             "probe": {
+                "subscription_required": False,
                 "name": "probe",
                 "path": "probe",
                 "upstream_base_url": "https://example.invalid",

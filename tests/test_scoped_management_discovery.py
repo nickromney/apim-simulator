@@ -18,6 +18,7 @@ def client(monkeypatch):
         ),
         apis={
             name: ApiConfig(
+                subscription_required=False,
                 name=name,
                 path=name,
                 upstream_base_url="https://backend.example.test",
@@ -113,6 +114,7 @@ def test_exact_api_ids_and_operation_policy_scope_over_asgi(monkeypatch):
         control_plane=ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False),
         apis={
             name: ApiConfig(
+                subscription_required=False,
                 name=name,
                 path="path-" + str(index),
                 upstream_base_url="https://backend.example.test",
@@ -179,6 +181,7 @@ def test_cli_signed_reader_and_contributor_against_real_management(monkeypatch, 
         control_plane=ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False),
         apis={
             name: ApiConfig(
+                subscription_required=False,
                 name=name,
                 path=name,
                 upstream_base_url="https://backend.example.test",

@@ -424,7 +424,8 @@ def test_empty_key_header_does_not_fall_through_to_query() -> None:
     """The query parameter is checked only if the header isn't present.
 
     https://learn.microsoft.com/en-us/azure/api-management/api-management-subscriptions
-    The docs don't say which 401 an empty value gets; the simulator treats it as a missing key.
+    The docs don't say which 401 an empty value gets. A live Developer-tier APIM
+    answers "invalid subscription key" (observed 2026-12-05).
     """
     cfg, route = _sub_cfg(anonymous=False, products={"paid": ProductConfig(name="paid")}, sub_products=["paid"])
     with pytest.raises(HTTPException) as exc:
@@ -432,7 +433,7 @@ def test_empty_key_header_does_not_fall_through_to_query() -> None:
             cfg, route, {"Ocp-Apim-Subscription-Key": "", "Authorization": "Bearer abc"}, "subscription-key=good"
         )
     assert exc.value.status_code == 401
-    assert "missing subscription key" in exc.value.detail
+    assert "invalid subscription key" in exc.value.detail
 
 
 def test_open_product_still_denies_a_valid_key_scoped_elsewhere() -> None:

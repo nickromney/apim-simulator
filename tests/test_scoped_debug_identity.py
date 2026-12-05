@@ -28,6 +28,7 @@ def debug_client(monkeypatch):
         ),
         apis={
             name: ApiConfig(
+                subscription_required=False,
                 name=name,
                 path=name,
                 upstream_base_url="https://backend.example.test",

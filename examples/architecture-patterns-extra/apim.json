@@ -22,6 +22,7 @@
     "compat-orders": {
       "name": "Normalized orders (anti-corruption facade)",
       "path": "orders",
+      "subscription_required": false,
       "backend": "order-adapter",
       "upstream_base_url": "http://order-adapter:8000",
       "upstream_path_prefix": "/api/orders",
@@ -33,6 +34,7 @@
     "tenant-a": {
       "name": "Tenant A stamp",
       "path": "tenants/a",
+      "subscription_required": false,
       "backend": "stamp-a",
       "upstream_base_url": "http://stamp-a:8000",
       "upstream_path_prefix": "/api",
@@ -43,6 +45,7 @@
     "tenant-b": {
       "name": "Tenant B stamp",
       "path": "tenants/b",
+      "subscription_required": false,
       "backend": "stamp-b",
       "upstream_base_url": "http://stamp-b:8000",
       "upstream_path_prefix": "/api",

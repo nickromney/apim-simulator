@@ -144,6 +144,14 @@ def _owner_from_body(body: Any, existing: Any) -> str | None:
     return getattr(existing, "workspace", None) if existing is not None else None
 
 
+def _imported_subscription_required(body: Any, existing: ApiConfig | None) -> bool:
+    """An import that does not say keeps an existing API's setting; a new API requires a subscription, as on Azure."""
+    stated = getattr(body, "subscription_required", None)
+    if stated is not None:
+        return stated
+    return existing.subscription_required if existing is not None else True
+
+
 def _given_or_kept(body: Any, field: str, existing: Any) -> Any:
     """The body's value for ``field`` if it names it, even as null; else the stored one.
 
@@ -855,6 +863,7 @@ class ManagementService:
             source_api_id=existing.source_api_id if existing is not None else None,
             is_current=existing.is_current if existing is not None else None,
             is_online=existing.is_online if existing is not None else None,
+            subscription_required=_imported_subscription_required(body, existing),
             subscription_header_names=(
                 body.subscription_header_names
                 if body.subscription_header_names is not None
@@ -902,6 +911,7 @@ class ManagementService:
             source_api_id=existing.source_api_id if existing is not None else None,
             is_current=existing.is_current if existing is not None else None,
             is_online=existing.is_online if existing is not None else None,
+            subscription_required=getattr(body, "subscription_required", True),
             subscription_header_names=body.subscription_header_names,
             subscription_query_param_names=body.subscription_query_param_names,
             policies_xml=_given_or_kept(body, "policies_xml", existing),

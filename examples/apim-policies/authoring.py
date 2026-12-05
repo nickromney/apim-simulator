@@ -28,7 +28,10 @@ def _save(client: httpx.Client, xml: str, scope: str = "api/" + API) -> None:
 
 def _create(client: httpx.Client) -> None:
     _manage(
-        client, "PUT", "apis/" + API, {"name": "Policy guide authoring", "path": API, "upstream_base_url": UPSTREAM}
+        client,
+        "PUT",
+        "apis/" + API,
+        {"subscription_required": False, "name": "Policy guide authoring", "path": API, "upstream_base_url": UPSTREAM},
     )
     _manage(client, "PUT", f"apis/{API}/operations/echo", {"name": "Echo", "method": "POST", "url_template": "/echo"})
 

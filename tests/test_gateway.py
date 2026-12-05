@@ -1218,6 +1218,7 @@ def test_full_model_operation_method_routing() -> None:
         allow_anonymous=True,
         apis={
             "api": ApiConfig(
+                subscription_required=False,
                 name="api",
                 path="api",
                 upstream_base_url=_http_url("unused"),
@@ -1287,6 +1288,7 @@ def test_full_model_api_and_operation_policies_stack() -> None:
         allow_anonymous=True,
         apis={
             "api": ApiConfig(
+                subscription_required=False,
                 name="api",
                 path="api",
                 upstream_base_url=_http_url("upstream"),
@@ -2268,6 +2270,7 @@ def test_management_resource_collections_expose_service_scoped_ids() -> None:
             tags={"featured": TagConfig(display_name="Featured")},
             apis={
                 "hello": ApiConfig(
+                    subscription_required=False,
                     name="hello",
                     path="hello",
                     upstream_base_url=_http_url("upstream"),
@@ -2485,6 +2488,7 @@ def test_management_api_schema_endpoints_and_put_preserve_imported_metadata() ->
             tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
             apis={
                 "weather": ApiConfig(
+                    subscription_required=False,
                     name="weather",
                     path="weather",
                     upstream_base_url=_http_url("weather-upstream"),
@@ -2547,6 +2551,7 @@ def test_management_api_schema_endpoints_and_put_preserve_imported_metadata() ->
             "/apim/management/apis/weather",
             headers=headers,
             json={
+                "subscription_required": False,
                 "name": "weather",
                 "path": "weather-v2",
                 "upstream_base_url": _http_url("weather-upstream-v2"),
@@ -2591,6 +2596,7 @@ def test_management_operation_mock_response_flow_uses_authored_response_example(
             tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
             apis={
                 "test-api": ApiConfig(
+                    subscription_required=False,
                     name="test-api",
                     path="test-api",
                     upstream_base_url=_http_url("upstream"),
@@ -2655,6 +2661,7 @@ def test_management_api_revision_and_release_endpoints_and_put_preserve_metadata
             tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
             apis={
                 "weather": ApiConfig(
+                    subscription_required=False,
                     name="weather",
                     path="weather",
                     upstream_base_url=_http_url("weather-upstream"),
@@ -2699,6 +2706,7 @@ def test_management_api_revision_and_release_endpoints_and_put_preserve_metadata
             "/apim/management/apis/weather",
             headers=headers,
             json={
+                "subscription_required": False,
                 "name": "weather",
                 "path": "weather-v2",
                 "upstream_base_url": _http_url("weather-upstream-v2"),
@@ -2765,6 +2773,7 @@ def test_management_api_import_openapi_endpoint_creates_routable_api() -> None:
             "/apim/management/apis/petstore/import",
             headers=headers,
             json={
+                "subscription_required": False,
                 "name": "Petstore",
                 "path": "store",
                 "content_format": "openapi+json",
@@ -2821,6 +2830,7 @@ def test_management_api_revision_and_release_crud_endpoints_work() -> None:
             tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
             apis={
                 "weather": ApiConfig(
+                    subscription_required=False,
                     name="weather",
                     path="weather",
                     upstream_base_url=_http_url("weather-upstream"),
@@ -2883,6 +2893,7 @@ def test_api_revisions_route_isolated_snapshots_and_release_promotes_revision() 
             tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
             apis={
                 "weather": ApiConfig(
+                    subscription_required=False,
                     name="weather",
                     path="weather",
                     upstream_base_url=_http_url("weather-v1"),
@@ -2952,7 +2963,7 @@ def test_api_revisions_route_isolated_snapshots_and_release_promotes_revision() 
         edited_current = client.put(
             "/apim/management/apis/weather",
             headers=headers,
-            json={"path": "weather", "upstream_base_url": _http_url("weather-v3")},
+            json={"subscription_required": False, "path": "weather", "upstream_base_url": _http_url("weather-v3")},
         )
         explicit_edited_current = client.get("/weather;rev=2/forecast")
         offline = client.put(
@@ -3002,7 +3013,12 @@ def test_creating_api_starts_with_current_revision_one() -> None:
         created = client.put(
             "/apim/management/apis/hello",
             headers=headers,
-            json={"name": "Hello", "path": "hello", "upstream_base_url": _http_url("hello-backend")},
+            json={
+                "subscription_required": False,
+                "name": "Hello",
+                "path": "hello",
+                "upstream_base_url": _http_url("hello-backend"),
+            },
         )
         operation = client.put(
             "/apim/management/apis/hello/operations/get-hello",
@@ -3032,6 +3048,7 @@ def test_explicit_revision_selects_versioned_api_and_does_not_fall_through_snaps
         if include_missing:
             operations["missing"] = OperationConfig(name="missing", method="GET", url_template="/missing")
         api = ApiConfig(
+            subscription_required=False,
             name=api_id,
             path="shared",
             upstream_base_url=_http_url(item_upstream),
@@ -3096,6 +3113,7 @@ def test_management_tag_crud_and_links_persist_without_parent_put_wiping_assignm
                 "products": {"starter": {"name": "Starter", "require_subscription": True}},
                 "apis": {
                     "weather": {
+                        "subscription_required": False,
                         "name": "weather",
                         "path": "weather",
                         "upstream_base_url": _http_url("weather-upstream"),
@@ -3120,7 +3138,12 @@ def test_management_tag_crud_and_links_persist_without_parent_put_wiping_assignm
         api_update = client.put(
             "/apim/management/apis/weather",
             headers=headers,
-            json={"name": "weather", "path": "weather-v2", "upstream_base_url": _http_url("weather-upstream-v2")},
+            json={
+                "subscription_required": False,
+                "name": "weather",
+                "path": "weather-v2",
+                "upstream_base_url": _http_url("weather-upstream-v2"),
+            },
         )
         product_update = client.put(
             "/apim/management/products/starter",
@@ -3381,6 +3404,7 @@ def test_management_crud_persists_api_authored_resources(tmp_path: Path, monkeyp
             "/apim/management/apis/weather",
             headers=headers,
             json={
+                "subscription_required": False,
                 "name": "weather",
                 "path": "weather",
                 "upstream_base_url": _http_url("weather-backend"),
@@ -4539,6 +4563,7 @@ def test_rate_limit_by_key_supports_context_subscription_id_expression() -> None
             ),
             apis={
                 "tutorial-api": ApiConfig(
+                    subscription_required=False,
                     name="Tutorial API",
                     path="tutorial-api",
                     upstream_base_url=_http_url("mock-backend:8080/api"),

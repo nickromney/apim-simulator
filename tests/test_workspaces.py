@@ -34,6 +34,7 @@ def _api(path: str, *, workspace: str | None = None, **extra: Any) -> dict[str, 
     api: dict[str, Any] = {
         "name": path,
         "path": path,
+        "subscription_required": False,
         "upstream_base_url": "http://upstream.test",
         "operations": {"get": {"name": "get", "method": "GET", "url_template": "/"}},
         **extra,
@@ -142,6 +143,8 @@ def _subscribed(scope: dict[str, Any], *, workspace: str | None) -> dict[str, An
         subscription["workspace"] = workspace
     payload = _config()
     payload["subscription"] = {"required": True, "subscriptions": {"team-key": subscription}}
+    for api in payload["apis"].values():
+        api["subscription_required"] = True
     payload["workspaces"]["orders"]["gateways"] = ["managed"]
     return payload
 
@@ -293,7 +296,12 @@ def test_management_api_manages_workspaces_end_to_end() -> None:
 
         api = client.put(
             "/apim/management/apis/team-api",
-            json={"path": "team", "upstream_base_url": "http://upstream.test", "workspace": "team"},
+            json={
+                "subscription_required": False,
+                "path": "team",
+                "upstream_base_url": "http://upstream.test",
+                "workspace": "team",
+            },
             headers=TENANT,
         )
         assert api.status_code == 200, api.text
@@ -308,7 +316,7 @@ def test_management_api_manages_workspaces_end_to_end() -> None:
         # A PUT that leaves the owner out keeps it.
         kept = client.put(
             "/apim/management/apis/team-api",
-            json={"path": "team", "upstream_base_url": "http://upstream.test"},
+            json={"subscription_required": False, "path": "team", "upstream_base_url": "http://upstream.test"},
             headers=TENANT,
         )
         assert kept.json()["workspace"] == "team"

@@ -34,6 +34,7 @@ def _client(inbound: str) -> TestClient:
         allow_anonymous=True,
         apis={
             "throttle": ApiConfig(
+                subscription_required=False,
                 name="Throttle",
                 path="throttle",
                 upstream_base_url="http://backend",
@@ -226,6 +227,7 @@ def test_keyed_bandwidth_quota_accounts_for_streaming_backend_response(condition
         proxy_streaming=True,
         apis={
             "stream": ApiConfig(
+                subscription_required=False,
                 name="Stream",
                 path="stream",
                 upstream_base_url="http://backend",

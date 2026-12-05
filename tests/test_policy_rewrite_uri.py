@@ -22,6 +22,7 @@ def _app_for_rewrite(
         allow_anonymous=True,
         apis={
             "store": ApiConfig(
+                subscription_required=False,
                 name="Store",
                 path="api",
                 upstream_base_url=http_url(upstream),

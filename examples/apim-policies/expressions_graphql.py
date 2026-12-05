@@ -23,7 +23,12 @@ def manage(client, method, path, body=None):
 
 
 def api(client, name, xml, method="GET"):
-    manage(client, "PUT", "apis/" + name, {"name": name, "path": name, "upstream_base_url": BACKEND})
+    manage(
+        client,
+        "PUT",
+        "apis/" + name,
+        {"subscription_required": False, "name": name, "path": name, "upstream_base_url": BACKEND},
+    )
     manage(client, "PUT", f"apis/{name}/operations/call", {"name": "Call", "method": method, "url_template": "/echo"})
     manage(client, "PUT", "policies/api/" + name, {"xml": xml})
 

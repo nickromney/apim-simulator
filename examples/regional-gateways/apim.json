@@ -12,6 +12,7 @@
     "orders": {
       "name": "Orders (regional routing)",
       "path": "orders",
+      "subscription_required": false,
       "upstream_base_url": "http://orders-westeurope:8080",
       "upstream_path_prefix": "/api/orders",
       "policies_xml": "<policies><inbound><base /><choose><when condition=\"@(&quot;West Europe&quot;.Equals(context.Deployment.Region, StringComparison.OrdinalIgnoreCase))\"><set-variable name=\"home-backend\" value=\"orders-eu\" /><set-variable name=\"other-backend\" value=\"orders-us\" /></when><otherwise><set-variable name=\"home-backend\" value=\"orders-us\" /><set-variable name=\"other-backend\" value=\"orders-eu\" /></otherwise></choose></inbound><backend><retry condition=\"@(context.Response != null &amp;&amp; context.Response.StatusCode == 503)\" count=\"1\" interval=\"0\" first-fast-retry=\"true\"><set-variable name=\"attempt\" value=\"@(context.Variables.GetValueOrDefault&lt;int&gt;(&quot;attempt&quot;, 0) + 1)\" /><set-backend-service backend-id=\"@((int)context.Variables[&quot;attempt&quot;] == 1 ? (string)context.Variables[&quot;home-backend&quot;] : (string)context.Variables[&quot;other-backend&quot;])\" /><forward-request /></retry></backend><outbound><base /><set-header name=\"x-apim-attempts\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault&lt;int&gt;(&quot;attempt&quot;, 0).ToString())</value></set-header></outbound><on-error><base /></on-error></policies>",

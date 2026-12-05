@@ -193,6 +193,8 @@ class ApiUpsert(ManagementBody):
     products: list[str] | None = Field(default_factory=list)
     api_version_set: str | None = None
     api_version: str | None = None
+    # As Azure: an API written without it requires a subscription.
+    subscription_required: bool = True
     subscription_header_names: list[str] | None = None
     subscription_query_param_names: list[str] | None = None
     policies_xml: str | None = None
@@ -236,6 +238,8 @@ class ApiImportRequest(ManagementBody):
     products: list[str] | None = None
     api_version_set: str | None = None
     api_version: str | None = None
+    # Omitted keeps an existing API's setting; a new API requires a subscription.
+    subscription_required: bool | None = None
     subscription_header_names: list[str] | None = None
     subscription_query_param_names: list[str] | None = None
     policies_xml: str | None = None

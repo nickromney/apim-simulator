@@ -29,6 +29,7 @@ def test_method_transform_reaches_backend_and_updates_context_and_trace() -> Non
         trace_allow_unauthenticated=True,
         apis={
             "sample": ApiConfig(
+                subscription_required=False,
                 name="Sample",
                 path="sample",
                 upstream_base_url="http://backend",
@@ -120,6 +121,7 @@ def test_on_error_observes_effective_method_and_can_change_it(connection_failure
         allow_anonymous=True,
         apis={
             "sample": ApiConfig(
+                subscription_required=False,
                 name="Sample",
                 path="sample",
                 upstream_base_url="http://backend",

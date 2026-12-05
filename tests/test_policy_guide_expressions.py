@@ -127,6 +127,7 @@ def test_documented_fragment_user_region_update_all_callers_and_delete_constrain
         policy_fragments={"context": fragment},
         apis={
             name: ApiConfig(
+                subscription_required=False,
                 name=name,
                 path=name,
                 upstream_base_url="http://backend",

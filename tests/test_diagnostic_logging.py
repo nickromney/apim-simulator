@@ -43,6 +43,7 @@ def _client(**diagnostic_overrides) -> TestClient:
         loggers={"appinsights": LoggerConfig(logger_type="applicationInsights")},
         apis={
             "orders": ApiConfig(
+                subscription_required=False,
                 name="Orders",
                 path="orders",
                 upstream_base_url="http://backend",

@@ -30,7 +30,12 @@ def create_api(
     operation_path="/echo",
     backend="http://mock-backend:8080/api",
 ):
-    manage(client, "PUT", "apis/" + identifier, {"name": identifier, "path": identifier, "upstream_base_url": backend})
+    manage(
+        client,
+        "PUT",
+        "apis/" + identifier,
+        {"subscription_required": False, "name": identifier, "path": identifier, "upstream_base_url": backend},
+    )
     manage(
         client,
         "PUT",

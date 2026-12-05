@@ -20,6 +20,7 @@
     "remote": {
       "name": "Remote-only API",
       "path": "remote",
+      "subscription_required": false,
       "upstream_base_url": "http://remote-backend:8080",
       "gateways": [
         "remote"

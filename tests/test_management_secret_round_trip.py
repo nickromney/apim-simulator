@@ -84,6 +84,7 @@ def _config() -> GatewayConfig:
             },
             "apis": {
                 "chat": {
+                    "subscription_required": False,
                     "name": "chat",
                     "path": "chat",
                     "upstream_base_url": "http://u.test",

@@ -100,6 +100,7 @@ def test_management_import_routes_query_templates_and_validates_nested_reference
             "/apim/management/apis/catalog/import",
             headers={"X-Apim-Tenant-Key": "tenant"},
             json={
+                "subscription_required": False,
                 "content_format": "openapi+json",
                 "content_value": json.dumps(spec),
                 "upstream_base_url": http_url("import-upstream"),
@@ -128,6 +129,7 @@ def test_reimport_refreshes_metadata_deletes_unmatched_operations_and_copies_pat
             allow_anonymous=True,
             apis={
                 "catalog": ApiConfig(
+                    subscription_required=False,
                     name="Catalog",
                     path="catalog",
                     upstream_base_url=http_url("existing"),
@@ -168,7 +170,11 @@ def test_reimport_copies_path_policy_when_required_query_metadata_changes() -> N
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            apis={"catalog": ApiConfig(name="Catalog", path="catalog", upstream_base_url=http_url("existing"))},
+            apis={
+                "catalog": ApiConfig(
+                    subscription_required=False, name="Catalog", path="catalog", upstream_base_url=http_url("existing")
+                )
+            },
             tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
         )
     )

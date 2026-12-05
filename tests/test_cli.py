@@ -40,6 +40,7 @@ def _management_config() -> GatewayConfig:
         tenant_access=TenantAccessConfig(enabled=True, primary_key=TENANT_KEY),
         apis={
             "weather": ApiConfig(
+                subscription_required=False,
                 name="weather",
                 path="weather",
                 upstream_base_url=http_url("upstream"),

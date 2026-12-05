@@ -13,6 +13,7 @@ def test_targeted_authoring_preserves_secret_metadata_and_policy(monkeypatch):
         named_values={"secret": {"display_name": "secret", "value": "hidden-value", "secret": True}},
         apis={
             "a": ApiConfig(
+                subscription_required=False,
                 name="a",
                 path="a",
                 upstream_base_url="http://backend",
@@ -71,6 +72,7 @@ def test_failure_paths_do_not_change_runtime_config(monkeypatch):
         named_values={"secret": {"value": "hidden-value", "secret": True}},
         apis={
             "a": ApiConfig(
+                subscription_required=False,
                 name="a",
                 path="a",
                 upstream_base_url="http://backend",
@@ -159,6 +161,7 @@ def test_mock_json_strings_round_trip_without_changing_legacy_examples(monkeypat
         tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
         apis={
             "a": ApiConfig(
+                subscription_required=False,
                 name="a",
                 path="a",
                 upstream_base_url="http://backend",
@@ -204,6 +207,7 @@ def test_mock_rejects_unreachable_direct_return(monkeypatch):
         tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
         apis={
             "a": ApiConfig(
+                subscription_required=False,
                 name="a",
                 path="a",
                 upstream_base_url="http://backend",

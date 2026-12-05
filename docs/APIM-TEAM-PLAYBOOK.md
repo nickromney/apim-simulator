@@ -122,7 +122,9 @@ Touch:
 
 Decide which pattern you want before you code:
 
-- JWT-only: `subscription.required: false` and no subscription-required product
+- JWT-only: the API says `subscription_required: false`, or belongs to a product
+  with `require_subscription: false`. An API that says neither requires a key,
+  as it does on Azure.
 - Subscription plus JWT: `subscription.required: true` and route attached to a
   subscription-required product
 

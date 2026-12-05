@@ -126,7 +126,7 @@ _SEGMENT = st.text(alphabet="abcxyz019", min_size=1, max_size=6)
 
 @pytest.fixture(scope="module")
 def keyed() -> Iterator[TestClient]:
-    def api(required: bool | None) -> ApiConfig:
+    def api(required: bool) -> ApiConfig:
         return ApiConfig(
             name="Shop",
             path=f"shop-{required}".lower(),
@@ -142,7 +142,7 @@ def keyed() -> Iterator[TestClient]:
                 "required": True,
                 "subscriptions": {"s": {"id": "s", "name": "s", "keys": {"primary": "good", "secondary": "good2"}}},
             },
-            "apis": {f"shop-{required}".lower(): api(required) for required in (None, True, False)},
+            "apis": {f"shop-{required}".lower(): api(required) for required in (True, False)},
         }
     )
     upstream = httpx.AsyncClient(transport=httpx.MockTransport(lambda _request: httpx.Response(200)))
@@ -150,7 +150,7 @@ def keyed() -> Iterator[TestClient]:
         yield client
 
 
-_KEY = st.sampled_from(["missing", "wrong-in-header", "wrong-in-query"])
+_KEY = st.sampled_from(["missing", "wrong-in-header", "empty-in-header", "wrong-in-query"])
 
 
 @_HTTP
@@ -159,7 +159,8 @@ def test_the_challenge_names_the_api_and_where_the_key_was_sent(
     keyed: TestClient, item: str, kind: str, key: str
 ) -> None:
     prefix = "/shop-true"
-    headers = {"Ocp-Apim-Subscription-Key": "wrong"} if key == "wrong-in-header" else {}
+    sent = {"wrong-in-header": "wrong", "empty-in-header": ""}
+    headers = {"Ocp-Apim-Subscription-Key": sent[key]} if key in sent else {}
     params = {"subscription-key": "wrong"} if key == "wrong-in-query" else {}
 
     refused = keyed.get(f"{prefix}/items/{item}/{kind}", headers=headers, params=params)
@@ -171,6 +172,9 @@ def test_the_challenge_names_the_api_and_where_the_key_was_sent(
     assert refused.headers["www-authenticate"] == (
         f'AzureApiManagementKey realm="http://testserver{prefix}",name="{name}",type="{kind_of_key}"'
     )
+    # A live APIM calls a key header sent empty an invalid key, not a missing one (observed 2026-12-05).
+    problem = "missing" if key == "missing" else "invalid"
+    assert refused.json()["message"].startswith(f"Access denied due to {problem} subscription key.")
 
 
 @_HTTP
@@ -201,6 +205,47 @@ def test_an_apis_own_setting_wins_and_an_unset_one_follows_the_gateway(gateway: 
 
     assert route_subscription_required(config, route) is (gateway if api is None else api)
     assert route_subscription_required(config, None) is gateway
+
+
+# --- An API imported without subscriptionRequired was left to the gateway-wide setting ---
+#
+# Azure stores true for an API created without the property (observed on a live
+# Developer-tier APIM, 2026-12-05).
+
+_STATED = st.sampled_from(["absent", True, False, "true", "false"])
+
+
+@given(_NAME, _STATED, st.sampled_from(["azurerm", "azapi"]))
+def test_an_imported_api_requires_a_subscription_unless_it_says_otherwise(
+    name: str, stated: bool | str, provider: str
+) -> None:
+    if provider == "azurerm":
+        values: dict[str, Any] = {"name": name, "path": name, "service_url": http_url("upstream")}
+        if stated != "absent":
+            values["subscription_required"] = stated
+        resource = {"type": "azurerm_api_management_api", "name": "api", "values": values}
+    else:
+        properties: dict[str, Any] = {
+            "type": "mcp",
+            "path": name,
+            "serviceUrl": http_url("upstream"),
+            "mcpProperties": {"endpoints": {"message": {"name": "message", "uriTemplate": "/mcp"}}},
+        }
+        if stated != "absent":
+            properties["subscriptionRequired"] = stated
+        resource = {
+            "type": "azapi_resource",
+            "name": "api",
+            "values": {
+                "type": "Microsoft.ApiManagement/service/apis@2025-09-01-preview",
+                "name": name,
+                "body": {"properties": properties},
+            },
+        }
+
+    config = config_from_tofu_show_json({"values": {"root_module": {"resources": [resource]}}})
+
+    assert config.apis[name].subscription_required is (stated not in {False, "false"})
 
 
 # --- 33f748d: any failed attempt tripped a breaker, whatever its rules said -----------

@@ -215,8 +215,8 @@ def _require_active_subscription(
 def route_subscription_required(config: GatewayConfig, route: RouteConfig | None) -> bool:
     """Whether the route's API requires a subscription.
 
-    An API's own subscriptionRequired wins; configs that never set it fall back
-    to the gateway-wide setting.
+    An API's own subscriptionRequired decides, and is true unless the API says
+    otherwise. A route that belongs to no API follows the gateway-wide setting.
     https://learn.microsoft.com/en-us/azure/api-management/api-management-subscriptions
     """
     if route is not None and route.subscription_required is not None:
@@ -233,10 +233,10 @@ def validate_subscription_key(
         return None
 
     provided = _get_subscription_key_optional(request, config, route)
-    if not provided:
-        # The docs are silent on an empty key value; it carries no key, so it
-        # reads as missing rather than invalid.
+    if provided is None:
         raise subscription_key_error(request, config, route, missing=True)
+    # A key header sent empty is a key that matches nothing: a live APIM answers
+    # "invalid subscription key", not "missing" (observed 2026-12-05).
 
     _require_active_subscription(request, config, route, provided)
 
@@ -253,7 +253,7 @@ def get_subscription_identity_optional(
         return None
 
     provided = _get_subscription_key_optional(request, config, route)
-    if not provided:
+    if provided is None:
         return None
 
     _require_active_subscription(request, config, route, provided)
@@ -283,7 +283,7 @@ def require_subscription_products(
     if _subscription_bypassed(request, config):
         return []
     provided = _get_subscription_key_optional(request, config, route)
-    if not provided:
+    if provided is None:
         raise subscription_key_error(request, config, route, missing=True)
 
     _require_active_subscription(request, config, route, provided)

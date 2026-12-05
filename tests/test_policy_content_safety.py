@@ -27,6 +27,7 @@ def _gateway(policy: str, handler) -> TestClient:
             "backends": {"safety": {"url": "http://safety.test", "header_credentials": {"api-key": "demo-key"}}},
             "apis": {
                 "chat": {
+                    "subscription_required": False,
                     "name": "chat",
                     "path": "chat",
                     "upstream_base_url": "http://model.test",
@@ -124,6 +125,7 @@ def test_refusal_matches_a_live_gateway_and_an_unreachable_service_fails_closed(
             "backends": {"safety": {"url": "http://safety.test"}},
             "apis": {
                 "chat": {
+                    "subscription_required": False,
                     "name": "chat",
                     "path": "chat",
                     "upstream_base_url": "http://model.test",
@@ -155,6 +157,7 @@ def test_an_on_error_section_that_does_nothing_leaves_the_refusal_as_it_was() ->
             "backends": {"safety": {"url": "http://safety.test"}},
             "apis": {
                 "chat": {
+                    "subscription_required": False,
                     "name": "chat",
                     "path": "chat",
                     "upstream_base_url": "http://model.test",

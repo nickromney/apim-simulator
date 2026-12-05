@@ -44,6 +44,7 @@ def _client(resolvers=None):
         tenant_access=TenantAccessConfig(enabled=True, primary_key="operator"),
         apis={
             "gql": ApiConfig(
+                subscription_required=False,
                 name="GraphQL",
                 path="graphql",
                 upstream_base_url="http://unused",

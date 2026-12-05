@@ -82,6 +82,7 @@ def _gateway(store, policy, monkeypatch, *, allowed_client_ids=("system-assigned
         allow_anonymous=True,
         apis={
             "messages": ApiConfig(
+                subscription_required=False,
                 name="Messages",
                 path="messages",
                 upstream_base_url="http://backend",

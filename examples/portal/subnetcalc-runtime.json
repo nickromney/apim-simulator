@@ -63,6 +63,7 @@
     "subnetcalc-simulator-comparison": {
       "name": "Subnet Calculator Simulator Comparison",
       "path": "subnetcalc-simulator-comparison",
+      "subscription_required": false,
       "upstream_base_url": "https://example.invalid/api/v1",
       "revision": "2",
       "revision_description": "Revision 2: clarify health operation description for simulator comparison",
@@ -198,6 +199,7 @@
     "subnetcalc-openapi": {
       "name": "Subnet Calculator",
       "path": "subnetcalc-openapi",
+      "subscription_required": false,
       "upstream_base_url": "https://example.invalid/api/v1",
       "revision": "1",
       "is_current": true,

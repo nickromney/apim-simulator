@@ -17,6 +17,7 @@ TOKEN = {"X-Apim-Gateway-Token": "gateway-token"}
 
 def _api(name: str, gateway_ids: list[str], *, policy: str | None = None) -> dict[str, Any]:
     return {
+        "subscription_required": False,
         "name": name,
         "path": name,
         "upstream_base_url": "http://backend.test",
@@ -195,7 +196,7 @@ def test_self_hosted_management_writes_are_refused() -> None:
         response = client.put(
             "/apim/management/apis/remote",
             headers={**TENANT, "Content-Type": "application/json"},
-            json={"path": "remote", "upstream_base_url": "http://backend.test"},
+            json={"subscription_required": False, "path": "remote", "upstream_base_url": "http://backend.test"},
         )
         assert response.status_code == 405
 
@@ -218,7 +219,16 @@ def test_snapshot_never_carries_management_credentials_and_records_a_heartbeat()
 
 def test_unassigned_api_gateways_are_not_serialized() -> None:
     config = GatewayConfig.model_validate(
-        {"apis": {"plain": {"name": "plain", "path": "plain", "upstream_base_url": "http://backend.test"}}}
+        {
+            "apis": {
+                "plain": {
+                    "subscription_required": False,
+                    "name": "plain",
+                    "path": "plain",
+                    "upstream_base_url": "http://backend.test",
+                }
+            }
+        }
     )
     assert config.apis["plain"].gateways is None
     assert "gateways" not in config.model_dump(mode="json")["apis"]["plain"]

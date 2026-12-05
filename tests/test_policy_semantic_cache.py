@@ -67,6 +67,7 @@ def _gateway(
             },
             "apis": {
                 "chat": {
+                    "subscription_required": False,
                     "name": "chat",
                     "path": "chat",
                     "upstream_base_url": "http://model.test",

@@ -22,7 +22,12 @@ def _author_api(client: TestClient) -> None:
         client.put(
             ADMIN + "/apis/authored",
             headers=TENANT,
-            json={"name": "Authored", "path": "authored", "upstream_base_url": "http://backend"},
+            json={
+                "subscription_required": False,
+                "name": "Authored",
+                "path": "authored",
+                "upstream_base_url": "http://backend",
+            },
         ).status_code
         == 200
     )

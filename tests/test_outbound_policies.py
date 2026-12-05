@@ -60,6 +60,7 @@ def _run(
         proxy_streaming=not cache,
         apis={
             "demo": ApiConfig(
+                subscription_required=False,
                 name="Demo",
                 path="api",
                 upstream_base_url="http://upstream",

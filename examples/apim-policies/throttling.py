@@ -58,6 +58,7 @@ def run(client: httpx.Client) -> dict:
             "PUT",
             route,
             {
+                "subscription_required": False,
                 "name": "Advanced throttling guide",
                 "path": api_id,
                 "upstream_base_url": "http://localhost:8000",

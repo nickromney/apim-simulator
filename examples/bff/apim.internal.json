@@ -9,6 +9,7 @@
     "domain": {
       "name": "Domain API",
       "path": "domain",
+      "subscription_required": false,
       "upstream_base_url": "http://shared-backend:8000",
       "upstream_path_prefix": "/api",
       "policies_xml": "<policies><inbound><check-header name=\"X-Service-Key\" failed-check-httpcode=\"401\" failed-check-error-message=\"Invalid service key\" ignore-case=\"false\"><value>bff-internal-demo-key</value></check-header></inbound><backend><forward-request /></backend><outbound /><on-error /></policies>",

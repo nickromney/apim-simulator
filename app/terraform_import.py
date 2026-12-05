@@ -576,6 +576,16 @@ def azapi_body(values: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
+def _api_subscription_required(value: Any) -> bool:
+    """An API's subscriptionRequired as Azure stores it: true unless the resource says false.
+
+    An API created without the property reads back with it set to true
+    (observed on a live Developer-tier APIM, 2026-12-05).
+    """
+    stated = _coerce_bool(value)
+    return True if stated is None else stated
+
+
 def _coerce_bool(value: Any) -> bool | None:
     if isinstance(value, bool):
         return value
@@ -1371,7 +1381,7 @@ def _import_api(res: TFResource, acc: _ImportAccumulator) -> None:
         source_api_id=source_api_id,
         is_current=revision_is_current,
         is_online=revision_is_online,
-        subscription_required=_coerce_bool(res.values.get("subscription_required")),
+        subscription_required=_api_subscription_required(res.values.get("subscription_required")),
         subscription_header_names=subscription_header_names,
         subscription_query_param_names=subscription_query_param_names,
         revisions={revision: revision_metadata},
@@ -1731,7 +1741,7 @@ def _import_azapi_mcp_api(res: TFResource, acc: _ImportAccumulator) -> None:
         upstream_base_url=upstream,
         backend=backend_id if backend else None,
         protocols=_string_list(properties.get("protocols")) or ["http", "https"],
-        subscription_required=_coerce_bool(properties.get("subscriptionRequired")),
+        subscription_required=_api_subscription_required(properties.get("subscriptionRequired")),
         operations=operations,
     )
     transport = str(mcp.get("transportType") or "streamable")

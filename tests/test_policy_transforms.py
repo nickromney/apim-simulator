@@ -28,6 +28,7 @@ def test_overview_find_replace_runs_at_base_position_and_trace_preserves_bodies(
         policies_xml=global_xml,
         apis={
             "sample": ApiConfig(
+                subscription_required=False,
                 name="Sample",
                 path="sample",
                 upstream_base_url="http://backend",
@@ -142,6 +143,7 @@ def test_unconfigured_global_crossdomain_endpoint_does_not_publish_api_policy() 
         allow_anonymous=True,
         apis={
             "sample": ApiConfig(
+                subscription_required=False,
                 name="Sample",
                 path="sample",
                 upstream_base_url="",
@@ -166,6 +168,7 @@ def test_standalone_status_and_body_customize_on_error_without_return_response()
         allow_anonymous=True,
         apis={
             "sample": ApiConfig(
+                subscription_required=False,
                 name="Sample",
                 path="sample",
                 upstream_base_url="http://backend",
@@ -189,6 +192,7 @@ def test_outbound_standalone_status_changes_status_and_keeps_streamed_body() -> 
         proxy_streaming=True,
         apis={
             "sample": ApiConfig(
+                subscription_required=False,
                 name="Sample",
                 path="sample",
                 upstream_base_url="http://backend",

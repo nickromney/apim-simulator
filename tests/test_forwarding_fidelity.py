@@ -293,6 +293,7 @@ def test_api_backend_without_base_does_not_inherit_default_forward_request() -> 
         allow_anonymous=True,
         apis={
             "api": ApiConfig(
+                subscription_required=False,
                 name="API",
                 path="api",
                 upstream_base_url="http://backend.example:8080",

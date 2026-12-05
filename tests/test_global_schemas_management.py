@@ -29,6 +29,7 @@ def _app():
         tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
         apis={
             "calc": ApiConfig(
+                subscription_required=False,
                 name="calc",
                 path="calc",
                 upstream_base_url="http://upstream",

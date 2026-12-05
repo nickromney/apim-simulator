@@ -67,7 +67,10 @@ class Resource:
         return f"{MANAGEMENT}/{self.path}"
 
 
-API = ("apis/a1", {"name": "A1", "path": "a1", "upstream_base_url": "http://backend.example"})
+API = (
+    "apis/a1",
+    {"subscription_required": False, "name": "A1", "path": "a1", "upstream_base_url": "http://backend.example"},
+)
 PRODUCT = ("products/p1", {"name": "P1"})
 LOGGER = ("loggers/log1", {"logger_type": "custom", "description": "local"})
 
@@ -90,6 +93,7 @@ RESOURCES: tuple[Resource, ...] = (
         "api",
         "apis/a1",
         {
+            "subscription_required": False,
             "name": "A1",
             "path": "a1",
             "upstream_base_url": "http://backend.example",

@@ -41,6 +41,7 @@ def test_imported_response_example_drives_gateway_mock_response() -> None:
             headers={"X-Apim-Tenant-Key": "test-tenant"},
             json={
                 "path": "inventory",
+                "subscription_required": False,
                 "content_format": "openapi+json",
                 "content_value": json.dumps(spec),
                 "policies_xml": '<policies><inbound><mock-response status-code="200" '
@@ -78,6 +79,7 @@ def test_imported_integer_enum_is_validated_as_an_integer() -> None:
             "/apim/management/apis/numbers/import",
             headers={"X-Apim-Tenant-Key": "test-tenant"},
             json={
+                "subscription_required": False,
                 "content_format": "openapi+json",
                 "content_value": json.dumps(spec),
                 "policies_xml": '<policies><inbound><validate-parameters specified-parameter-action="prevent" '

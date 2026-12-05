@@ -65,7 +65,13 @@ def _routing_config(templates: list[_Template]) -> GatewayConfig:
         )
         for index, parts in enumerate(templates)
     }
-    api = ApiConfig(name="Shop", path="shop", upstream_base_url=http_url("unused"), operations=operations)
+    api = ApiConfig(
+        subscription_required=False,
+        name="Shop",
+        path="shop",
+        upstream_base_url=http_url("unused"),
+        operations=operations,
+    )
     return GatewayConfig(allow_anonymous=True, apis={"shop": api})
 
 
@@ -126,7 +132,9 @@ def test_a_parameter_takes_exactly_one_segment(one_parameter: TestClient, tail: 
 
 @pytest.fixture(scope="module")
 def no_operations() -> Iterator[TestClient]:
-    api = ApiConfig(name="Empty", path="empty", upstream_base_url=http_url("unused"), operations={})
+    api = ApiConfig(
+        subscription_required=False, name="Empty", path="empty", upstream_base_url=http_url("unused"), operations={}
+    )
     with _client(GatewayConfig(allow_anonymous=True, apis={"empty": api})) as client:
         yield client
 
@@ -141,7 +149,11 @@ def test_an_api_with_no_operations_serves_nothing(no_operations: TestClient, pat
 def query_template() -> Iterator[TestClient]:
     operation = OperationConfig(name="Find", method="GET", url_template="/find?term={term}")
     api = ApiConfig(
-        name="Search", path="search", upstream_base_url=http_url("upstream"), operations={"find": operation}
+        subscription_required=False,
+        name="Search",
+        path="search",
+        upstream_base_url=http_url("upstream"),
+        operations={"find": operation},
     )
     with _client(GatewayConfig(allow_anonymous=True, apis={"search": api})) as client:
         yield client
@@ -173,7 +185,11 @@ def _rewrite_client(copy_unmatched: str | None) -> TestClient:
         name="Item", method="GET", url_template="/items/{id}/{kind}?filter={filter}", policies_xml=policy
     )
     api = ApiConfig(
-        name="Store", path="api", upstream_base_url=http_url("upstream/base"), operations={"item": operation}
+        subscription_required=False,
+        name="Store",
+        path="api",
+        upstream_base_url=http_url("upstream/base"),
+        operations={"item": operation},
     )
     return _client(GatewayConfig(allow_anonymous=True, apis={"store": api}))
 

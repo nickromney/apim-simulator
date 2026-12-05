@@ -123,9 +123,11 @@ def test_api_requiring_a_subscription_in_a_closed_product(key: str | None, statu
     assert _call(cfg, key).status_code == status
 
 
-def test_unset_subscription_required_keeps_the_gateway_wide_behaviour() -> None:
-    """Configs written before the field existed are served as they were."""
-    cfg = _config(subscription_required=None, products=[])
-    assert cfg.apis["weather"].subscription_required is None
-    assert "subscription_required" not in cfg.apis["weather"].model_dump()
-    assert _call(cfg, None).status_code == 200
+@pytest.mark.parametrize("global_required", [True, False])
+def test_an_api_that_leaves_subscription_required_out_requires_one(global_required: bool) -> None:
+    """Azure stores true for an API created without it (observed on a live APIM, 2026-12-05)."""
+    cfg = _config(subscription_required=None, products=[], global_required=global_required)
+    assert cfg.apis["weather"].subscription_required is True
+    assert cfg.apis["weather"].model_dump()["subscription_required"] is True
+    assert _call(cfg, None).status_code == 401
+    assert _call(cfg, "api-key").status_code == 200

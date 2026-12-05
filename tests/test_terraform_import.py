@@ -1329,7 +1329,8 @@ def test_import_maps_azapi_mcp_api_subscription_required() -> None:
     }
 
 
-def test_import_leaves_subscription_required_unset_when_terraform_omits_it() -> None:
+def test_an_imported_api_that_omits_subscription_required_requires_one() -> None:
+    """Azure stores subscriptionRequired as true for an API created without it (observed 2026-12-05)."""
     tf = _tf_json(
         [
             {
@@ -1340,4 +1341,4 @@ def test_import_leaves_subscription_required_unset_when_terraform_omits_it() -> 
             }
         ]
     )
-    assert config_from_tofu_show_json(tf).apis["weather"].subscription_required is None
+    assert config_from_tofu_show_json(tf).apis["weather"].subscription_required is True

@@ -1286,9 +1286,9 @@ class ApiConfig(BaseModel):
     is_online: bool | None = None
     # APIM's subscriptionRequired. True demands a key valid for this API (API-,
     # product-, all-APIs- or service-scoped); False serves calls with or without
-    # a key whatever its products require. None keeps the gateway-wide
-    # subscription.required setting for configs written before this field.
-    subscription_required: bool | None = Field(default=None, exclude_if=lambda value: value is None)
+    # a key whatever its products require. Left out, it is true: Azure stores
+    # true for an API created without it (observed on a live APIM, 2026-12-05).
+    subscription_required: bool = True
     subscription_header_names: list[str] | None = None
     subscription_query_param_names: list[str] | None = None
     policies_xml: str | None = None

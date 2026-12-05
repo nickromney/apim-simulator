@@ -19,6 +19,7 @@ def test_monitoring_diagnostics_activity_metrics_and_alert_transitions() -> None
         tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
         apis={
             "sample": ApiConfig(
+                subscription_required=False,
                 name="Sample",
                 path="sample",
                 upstream_base_url="",

@@ -61,6 +61,7 @@
     "status": {
       "name": "Service status",
       "path": "status",
+      "subscription_required": false,
       "upstream_base_url": "http://mock-backend:8080",
       "upstream_path_prefix": "/api",
       "operations": {
@@ -81,6 +82,7 @@
     "payroll": {
       "name": "Payroll",
       "path": "payroll",
+      "subscription_required": false,
       "upstream_base_url": "http://mock-backend:8080",
       "upstream_path_prefix": "/api",
       "workspace": "payroll",

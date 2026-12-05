@@ -65,6 +65,7 @@ def recovery_client():
         named_values={"private": NamedValueConfig(value="synthetic-storage-secret", secret=True)},
         apis={
             "first": ApiConfig(
+                subscription_required=False,
                 name="First",
                 path="first",
                 upstream_base_url="https://backend.example.test",
@@ -95,6 +96,7 @@ def test_management_persists_encrypted_config_and_load_restores_keys(tmp_path, m
             "/apim/management/apis/second",
             headers=contributor(),
             json={
+                "subscription_required": False,
                 "name": "Second",
                 "path": "second",
                 "upstream_base_url": "https://backend.example.test",

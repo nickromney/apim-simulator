@@ -14,6 +14,7 @@
     "routing": {
       "name": "Routing",
       "path": "route",
+      "subscription_required": false,
       "backend": "private-services",
       "upstream_base_url": "http://pattern-backends:8000",
       "upstream_path_prefix": "/api",
@@ -36,6 +37,7 @@
     "diagnostics": {
       "name": "Demo backend call counters",
       "path": "diagnostics",
+      "subscription_required": false,
       "backend": "private-services",
       "upstream_base_url": "http://pattern-backends:8000",
       "upstream_path_prefix": "/api",
@@ -51,6 +53,7 @@
     "offloading": {
       "name": "Policy offloading",
       "path": "offload",
+      "subscription_required": false,
       "backend": "private-services",
       "upstream_base_url": "http://pattern-backends:8000",
       "upstream_path_prefix": "/api",
@@ -66,6 +69,7 @@
     "gatekeeper": {
       "name": "Gatekeeper",
       "path": "guard",
+      "subscription_required": false,
       "backend": "private-services",
       "upstream_base_url": "http://pattern-backends:8000",
       "upstream_path_prefix": "/api",
@@ -81,6 +85,7 @@
     "aggregation": {
       "name": "Aggregation send-request fan-out",
       "path": "aggregate",
+      "subscription_required": false,
       "backend": "private-services",
       "upstream_base_url": "http://pattern-backends:8000",
       "upstream_path_prefix": "/api",
