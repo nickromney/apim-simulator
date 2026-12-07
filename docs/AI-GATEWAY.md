@@ -36,7 +36,25 @@ curl -s http://localhost:8000/openai/deployments/gpt-demo/chat/completions \
   -d '{"model":"gpt-demo","messages":[{"role":"user","content":"hello"}]}' | jq .usage
 ```
 
-Repeat the call and watch `x-apim-remaining-tokens` fall until the gateway
+The OpenAI SDK sends its `api_key` as `Authorization: Bearer <key>` and
+cannot send a subscription key header. The OpenAI-compatible API accepts
+that, because its configuration sets `"subscription_key_bearer": "enabled"`:
+
+```bash
+curl -s http://localhost:8000/llm/v1/chat/completions \
+  -H "Authorization: Bearer ai-team-alpha-key" \
+  -H "content-type: application/json" \
+  -d '{"model":"gpt-demo","messages":[{"role":"user","content":"hello"}]}' | jq .usage
+```
+
+The same header on the Azure OpenAI-shaped API returns `401`, because the
+setting is per API and off unless you turn it on. This matches Azure's
+`subscriptionKeyParameterNames.bearer`. The gateway reads the bearer value
+only when the request carries no key in the header or the query string, and
+does not validate it as a token. Keep the key in the header on any API whose
+`Authorization` header carries an access token.
+
+Repeat the first call and watch `x-apim-remaining-tokens` fall until the gateway
 returns `429` with `Retry-After`. Each subscription gets its own counter, so
 `ai-team-beta-key` keeps working after `ai-team-alpha-key` is throttled.
 

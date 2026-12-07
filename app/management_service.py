@@ -958,6 +958,10 @@ class ManagementService:
                 if body.subscription_query_param_names is not None
                 else (existing.subscription_query_param_names if existing else None)
             ),
+            subscription_key_bearer=(
+                getattr(body, "subscription_key_bearer", None)
+                or (existing.subscription_key_bearer if existing else None)
+            ),
             policies_xml=body.policies_xml
             if body.policies_xml is not None
             else (existing.policies_xml if existing else None),
@@ -1001,6 +1005,7 @@ class ManagementService:
             subscription_required=getattr(body, "subscription_required", True),
             subscription_header_names=body.subscription_header_names,
             subscription_query_param_names=body.subscription_query_param_names,
+            subscription_key_bearer=getattr(body, "subscription_key_bearer", None),
             policies_xml=_given_or_kept(body, "policies_xml", existing),
             tags=existing.tags if existing is not None else [],
             operations=existing.operations if existing is not None else {},

@@ -203,6 +203,7 @@ class ApiUpsert(ManagementBody):
     subscription_required: bool = True
     subscription_header_names: list[str] | None = None
     subscription_query_param_names: list[str] | None = None
+    subscription_key_bearer: Literal["enabled", "disabled"] | None = None
     policies_xml: str | None = None
     translate_required_query_parameters: Literal["template", "query"] = "template"
     gateways: list[str] = Field(default_factory=lambda: ["managed"])
@@ -248,6 +249,7 @@ class ApiImportRequest(ManagementBody):
     subscription_required: bool | None = None
     subscription_header_names: list[str] | None = None
     subscription_query_param_names: list[str] | None = None
+    subscription_key_bearer: Literal["enabled", "disabled"] | None = None
     policies_xml: str | None = None
     translate_required_query_parameters: Literal["template", "query"] = "template"
     workspace: str | None = None

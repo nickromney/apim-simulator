@@ -4,7 +4,7 @@ import json
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 from app.config import (
     ApiConfig,
@@ -172,6 +172,12 @@ def _subscription_key_parameter_names(values: dict[str, Any]) -> tuple[list[str]
     header = str(block.get("header") or "").strip() or None
     query = str(block.get("query") or "").strip() or None
     return ([header] if header else None, [query] if query else None)
+
+
+def _subscription_key_bearer(names: Any) -> Literal["enabled"] | None:
+    """Azure treats an omitted, empty or `disabled` bearer setting alike: off."""
+    value = names.get("bearer") if isinstance(names, dict) else None
+    return "enabled" if value == "enabled" else None
 
 
 def _backend_pool_members(values: dict[str, Any]) -> list[BackendPoolMemberConfig]:
@@ -1742,6 +1748,7 @@ def _import_azapi_mcp_api(res: TFResource, acc: _ImportAccumulator) -> None:
         backend=backend_id if backend else None,
         protocols=_string_list(properties.get("protocols")) or ["http", "https"],
         subscription_required=_api_subscription_required(properties.get("subscriptionRequired")),
+        subscription_key_bearer=_subscription_key_bearer(properties.get("subscriptionKeyParameterNames")),
         operations=operations,
     )
     transport = str(mcp.get("transportType") or "streamable")

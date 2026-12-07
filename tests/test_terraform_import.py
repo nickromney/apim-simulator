@@ -1330,6 +1330,48 @@ def test_import_maps_azapi_mcp_api_subscription_required() -> None:
     }
 
 
+def test_import_maps_azapi_bearer_subscription_key_setting() -> None:
+    """Only azapi can carry `subscriptionKeyParameterNames.bearer`; azurerm has no argument for it."""
+
+    def mcp_api(name: str, names: dict | None) -> dict:
+        properties = {
+            "type": "mcp",
+            "path": name,
+            "serviceUrl": http_url("mcp-server:8080"),
+            "mcpProperties": {"endpoints": {"message": {"name": "message", "uriTemplate": "/mcp"}}},
+        }
+        if names is not None:
+            properties["subscriptionKeyParameterNames"] = names
+        return {
+            "address": f"azapi_resource.{name}",
+            "type": "azapi_resource",
+            "name": name,
+            "values": {
+                "type": "Microsoft.ApiManagement/service/apis@2025-09-01-preview",
+                "name": name,
+                "body": {"properties": properties},
+            },
+        }
+
+    cfg = config_from_tofu_show_json(
+        _tf_json(
+            [
+                mcp_api("bearer-on", {"bearer": "enabled"}),
+                mcp_api("bearer-off", {"bearer": "disabled"}),
+                mcp_api("bearer-empty", {"bearer": ""}),
+                mcp_api("bearer-unset", None),
+            ]
+        )
+    )
+    assert {api_id: api.subscription_key_bearer for api_id, api in cfg.apis.items()} == {
+        "bearer-on": "enabled",
+        "bearer-off": None,
+        "bearer-empty": None,
+        "bearer-unset": None,
+    }
+    assert {route.api_id for route in cfg.routes if route.subscription_key_bearer} == {"bearer-on"}
+
+
 def test_an_imported_api_that_omits_subscription_required_requires_one() -> None:
     """Azure stores subscriptionRequired as true for an API created without it (observed 2026-12-05)."""
     tf = _tf_json(

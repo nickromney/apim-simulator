@@ -858,6 +858,8 @@ class RouteConfig(BaseModel):
     api_protocols: list[str] | None = Field(default=None, exclude=True, repr=False)
     subscription_header_names: list[str] | None = None
     subscription_query_param_names: list[str] | None = None
+    # Whether `Authorization: Bearer <key>` is read as a subscription key.
+    subscription_key_bearer: bool = Field(default=False, exclude_if=lambda value: not value)
     # The owning API's subscriptionRequired; None keeps the gateway-wide setting.
     subscription_required: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     authz: RouteAuthzConfig | None = None
@@ -1230,6 +1232,7 @@ def _operation_route(
         api_version=op.api_version or api.api_version,
         subscription_header_names=op.subscription_header_names or api.subscription_header_names,
         subscription_query_param_names=op.subscription_query_param_names or api.subscription_query_param_names,
+        subscription_key_bearer=api.subscription_key_bearer == "enabled",
         subscription_required=api.subscription_required,
         authz=op.authz,
         policies_xml_documents=policies,
@@ -1283,6 +1286,12 @@ class ApiConfig(BaseModel):
     subscription_required: bool = True
     subscription_header_names: list[str] | None = None
     subscription_query_param_names: list[str] | None = None
+    # APIM's subscriptionKeyParameterNames.bearer. "enabled" also accepts the key
+    # as `Authorization: Bearer <key>`, after the header and the query parameter.
+    # Left out, it is disabled, as on Azure.
+    subscription_key_bearer: Literal["enabled", "disabled"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     policies_xml: str | None = None
     tags: list[str] = Field(default_factory=list)
     operations: dict[str, OperationConfig] = Field(default_factory=dict)
