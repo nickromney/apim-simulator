@@ -1,0 +1,1010 @@
+"""The call and bandwidth limits.
+
+rate-limit, rate-limit-by-key, quota and quota-by-key, with their parsers and
+the deferred actions that count a call once its response is known.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+from xml.etree.ElementTree import Element
+
+from fastapi import HTTPException
+
+from app.apim_expr import is_apim_expression
+from app.policy_model import DeferredPolicyAction, PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec
+from app.policy_values import (
+    _is_deferred_expression,
+    _json_throttle_body,
+    _nonnegative_policy_int,
+    _pending_response_headers,
+    _policy_bool,
+    _policy_now,
+    _positive_policy_int,
+    _queue_response_header,
+    _record_step,
+    _record_variable_write,
+    _reject_unknown_attributes,
+    _static_policy_name,
+    _validated_policy_int,
+    render_policy_value,
+)
+from app.throttling_config import TokenBucket, token_bucket
+
+
+@dataclass(frozen=True)
+class ThrottleRule:
+    target_kind: str | None
+    target_name: str | None
+    target_id: str | None
+    calls: int | None
+    renewal_period: int
+    bandwidth: int | None = None
+
+
+@dataclass(frozen=True)
+class RateLimit(PolicyNode):
+    calls: int
+    renewal_period: int
+    retry_after_header_name: str | None = None
+    retry_after_variable_name: str | None = None
+    remaining_calls_header_name: str | None = None
+    remaining_calls_variable_name: str | None = None
+    total_calls_header_name: str | None = None
+    rules: tuple[ThrottleRule, ...] = ()
+
+    def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        store = req.variables.get("rate_limit_store")
+        key = _subscription_throttle_key(req, "rate-limit")
+        if not isinstance(store, dict):
+            return None
+
+        now = _policy_now(runtime)
+        rules = self._applicable_rules(req)
+        buckets: list[tuple[ThrottleRule, list[float] | TokenBucket, str]] = []
+        for rule in rules:
+            rule_key = _throttle_rule_key(key, rule)
+            # rate-limit rules always carry a call count; only quota rules may omit it.
+            rule_calls = rule.calls or 0
+            bucket = _configured_rate_limit_bucket(store, rule_key, runtime, now, rule_calls, rule.renewal_period)
+            _prune_rate_limit_bucket(bucket, now, rule.renewal_period)
+            if len(bucket) >= rule_calls:
+                remaining = max(0, rule_calls - len(bucket))
+                return _rate_limit_response(
+                    req,
+                    runtime,
+                    calls=rule_calls,
+                    retry_after=_rate_limit_retry_after(bucket, now, rule.renewal_period),
+                    remaining=remaining,
+                    retry_after_header_name=self.retry_after_header_name,
+                    retry_after_variable_name=self.retry_after_variable_name,
+                    remaining_calls_header_name=self.remaining_calls_header_name,
+                    remaining_calls_variable_name=self.remaining_calls_variable_name,
+                    total_calls_header_name=self.total_calls_header_name,
+                )
+            buckets.append((rule, bucket, rule_key))
+
+        for _, bucket, _ in buckets:
+            bucket.append(now)
+        root_bucket = buckets[0][1]
+        remaining = max(0, self.calls - len(root_bucket))
+        _publish_rate_counts(
+            req,
+            runtime,
+            remaining=remaining,
+            calls=self.calls,
+            remaining_calls_header_name=self.remaining_calls_header_name,
+            remaining_calls_variable_name=self.remaining_calls_variable_name,
+            total_calls_header_name=self.total_calls_header_name,
+        )
+        _record_step(runtime, "rate-limit", {"count": len(root_bucket), "remaining": remaining})
+        return None
+
+    def _applicable_rules(self, req: PolicyRequest) -> tuple[ThrottleRule, ...]:
+        root = ThrottleRule(None, None, None, self.calls, self.renewal_period)
+        return (root, *(rule for rule in self.rules if _throttle_rule_matches(rule, req)))
+
+
+@dataclass(frozen=True)
+class Quota(PolicyNode):
+    calls: int | None
+    renewal_period: int
+    bandwidth: int | None = None
+    rules: tuple[ThrottleRule, ...] = ()
+
+    def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        store = req.variables.get("quota_store")
+        key = _subscription_throttle_key(req, "quota")
+        # A quota is a product's, and a product is called with a subscription; no live call without one was seen.
+        if not isinstance(store, dict) or not req.variables.get("subscription_id"):
+            return None
+
+        now = _policy_now(runtime)
+        rules = self._applicable_rules(req)
+        entries: list[tuple[ThrottleRule, dict[str, Any], int | None, str]] = []
+        for rule in rules:
+            rule_key = _throttle_rule_key(key, rule)
+            entry, reset_at = _quota_window_state(
+                store,
+                rule_key,
+                now=now,
+                renewal_period=self.renewal_period if rule.target_kind is None else rule.renewal_period,
+                first_period_start=None,
+            )
+            if _quota_limit_exceeded(entry, rule):
+                return _quota_response(
+                    now=now,
+                    reset_at=reset_at,
+                    bandwidth_exceeded=_quota_bandwidth_exceeded(entry, rule),
+                )
+            entries.append((rule, entry, reset_at, rule_key))
+
+        for rule, entry, _, rule_key in entries:
+            if rule.calls is not None:
+                entry["count"] = int(entry.get("count") or 0) + 1
+            if rule.bandwidth is not None:
+                _queue_quota_finalization(req, runtime, rule, rule_key)
+        _record_step(runtime, "quota", {"count": entries[0][1].get("count", 0)})
+        return None
+
+    def _applicable_rules(self, req: PolicyRequest) -> tuple[ThrottleRule, ...]:
+        root = ThrottleRule(None, None, None, self.calls, self.renewal_period, self.bandwidth)
+        return (root, *(rule for rule in self.rules if _throttle_rule_matches(rule, req)))
+
+
+def _rate_period(value: str | None, req: PolicyRequest, runtime: PolicyRuntime | None) -> int:
+    period = _validated_policy_int(value, req, runtime, name="rate-limit-by-key renewal-period", minimum=1)
+    if period > 300:
+        raise HTTPException(status_code=500, detail="rate-limit-by-key renewal-period must be <= 300")
+    return period
+
+
+def _rate_limit_bucket(store: dict[str, Any], key: str) -> list[float]:
+    bucket = store.get(key)
+    if not isinstance(bucket, list):
+        bucket = []
+        store[key] = bucket
+    return bucket
+
+
+def _configured_rate_limit_bucket(
+    store: dict[str, Any], key: str, runtime: PolicyRuntime | None, now: float, calls: int, renewal_period: int
+) -> list[float] | TokenBucket:
+    if runtime and runtime.gateway_config and runtime.gateway_config.throttling.algorithm == "token-bucket":
+        return token_bucket(store, key, now=now, calls=calls, renewal_period=renewal_period)
+    return _rate_limit_bucket(store, key)
+
+
+def _prune_rate_limit_bucket(bucket: list[float] | TokenBucket, now: float, renewal_period: int) -> None:
+    if isinstance(bucket, TokenBucket):
+        return
+    threshold = now - renewal_period
+    while bucket and bucket[0] <= threshold:
+        bucket.pop(0)
+
+
+def _rate_limit_retry_after(bucket: list[float] | TokenBucket, now: float, renewal_period: int) -> int:
+    if isinstance(bucket, TokenBucket):
+        return bucket.retry_after()
+    if not bucket:
+        return renewal_period
+    earliest = bucket[0]
+    return max(1, math.ceil((earliest + renewal_period) - now))
+
+
+def _subscription_throttle_key(req: PolicyRequest, prefix: str) -> str:
+    """The counter for a subscription-scoped throttle.
+
+    Product, API and operation limits are applied independently
+    (https://learn.microsoft.com/en-us/azure/api-management/rate-limit-policy),
+    so the counter is keyed by the scope that authored the policy as well as by
+    the subscription. Callers without a subscription share one counter: a live
+    gateway refused the second such call to an operation limited to one (2026-12-05).
+    """
+    subscription_id = str(req.variables.get("subscription_id") or "")
+    scope = str(req.variables.get("_policy_scope") or "")
+    return f"{prefix}:{scope}:subscription:{subscription_id}"
+
+
+def _throttle_rule_key(base_key: str, rule: ThrottleRule) -> str:
+    if rule.target_kind is None:
+        return base_key
+    target = rule.target_id or rule.target_name or ""
+    return f"{base_key}:{rule.target_kind}:{target}"
+
+
+def _throttle_rule_matches(rule: ThrottleRule, req: PolicyRequest) -> bool:
+    if rule.target_kind is None:
+        return True
+    if rule.target_id is not None:
+        return str(req.variables.get(f"{rule.target_kind}_id") or "") == rule.target_id
+    values = (
+        req.variables.get(f"{rule.target_kind}_name"),
+        req.variables.get(f"{rule.target_kind}_id"),
+    )
+    return rule.target_name in {str(value) for value in values if value is not None}
+
+
+def _rate_limit_response(
+    req: PolicyRequest,
+    runtime: PolicyRuntime | None,
+    *,
+    calls: int,
+    retry_after: int,
+    remaining: int,
+    retry_after_header_name: str | None,
+    retry_after_variable_name: str | None,
+    remaining_calls_header_name: str | None,
+    remaining_calls_variable_name: str | None,
+    total_calls_header_name: str | None,
+) -> ResponseSpec:
+    if retry_after_variable_name:
+        req.variables[retry_after_variable_name] = retry_after
+        _record_variable_write(runtime, retry_after_variable_name, retry_after, "rate-limit")
+    if remaining_calls_variable_name:
+        req.variables[remaining_calls_variable_name] = remaining
+        _record_variable_write(runtime, remaining_calls_variable_name, remaining, "rate-limit")
+    headers = {
+        "content-type": "application/json",
+        (retry_after_header_name or "Retry-After").lower(): str(retry_after),
+    }
+    # A live gateway leaves the remaining-calls header off the 429 itself
+    # (observed 2026-12-04); only allowed calls carry it.
+    if remaining_calls_header_name:
+        _pending_response_headers(req).pop(remaining_calls_header_name.lower(), None)
+    if total_calls_header_name:
+        headers[total_calls_header_name.lower()] = str(calls)
+    req.variables["_policy_error_detail"] = "Rate limit is exceeded"  # LastError.Message has no retry time
+    message = f"Rate limit is exceeded. Try again in {retry_after} seconds."
+    return ResponseSpec(status_code=429, headers=headers, body=_json_throttle_body(429, message))
+
+
+def _publish_rate_counts(
+    req: PolicyRequest,
+    runtime: PolicyRuntime | None,
+    *,
+    remaining: int,
+    calls: int,
+    remaining_calls_header_name: str | None,
+    remaining_calls_variable_name: str | None,
+    total_calls_header_name: str | None,
+) -> None:
+    if remaining_calls_variable_name:
+        req.variables[remaining_calls_variable_name] = remaining
+        _record_variable_write(runtime, remaining_calls_variable_name, remaining, "rate-limit")
+    if remaining_calls_header_name:
+        _queue_response_header(req, remaining_calls_header_name, remaining)
+    if total_calls_header_name:
+        _queue_response_header(req, total_calls_header_name, calls)
+
+
+def _quota_limit_exceeded(entry: dict[str, Any], rule: ThrottleRule) -> bool:
+    if rule.calls is not None and int(entry.get("count") or 0) >= rule.calls:
+        return True
+    return _quota_bandwidth_exceeded(entry, rule)
+
+
+def _quota_bandwidth_exceeded(entry: dict[str, Any], rule: ThrottleRule) -> bool:
+    return rule.bandwidth is not None and int(entry.get("bandwidth") or 0) >= rule.bandwidth
+
+
+def _timespan(total_seconds: int) -> str:
+    """Seconds in .NET TimeSpan's default form: hh:mm:ss, prefixed by d. past a day.
+
+    The Learn error table shows the replenish time as xx:xx:xx; APIM renders a
+    .NET TimeSpan, which adds a day component once the interval passes 24 hours.
+    """
+    days, remainder = divmod(total_seconds, 86400)
+    hours, remainder = divmod(remainder, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    clock = f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+    return f"{days}.{clock}" if days else clock
+
+
+def _quota_response(*, now: float, reset_at: int | None, bandwidth_exceeded: bool) -> ResponseSpec:
+    retry_after = max(0, math.ceil(reset_at - now)) if reset_at is not None else 0
+    kind = "bandwidth" if bandwidth_exceeded else "call volume"
+    message = f"Out of {kind} quota. Quota will be replenished in {_timespan(retry_after)}."
+    return ResponseSpec(
+        status_code=403,
+        headers={"content-type": "application/json", "retry-after": str(retry_after)},
+        body=_json_throttle_body(403, message),
+    )
+
+
+def _quota_bandwidth_kilobytes(req: PolicyRequest) -> int:
+    # The Learn policy references define the unit but not the rounding rule;
+    # the simulator counts the request and response bodies in whole KB, rounding
+    # up so a non-empty partial kilobyte is not silently free.
+    total_bytes = len(req.body) + len(req.response_body)
+    return math.ceil(total_bytes / 1024) if total_bytes else 0
+
+
+def _queue_quota_finalization(
+    req: PolicyRequest,
+    runtime: PolicyRuntime | None,
+    rule: ThrottleRule,
+    key: str,
+) -> None:
+    if runtime is None:
+        return
+    runtime.deferred_actions.append(
+        QuotaDeferred(
+            key=key,
+            renewal_period=rule.renewal_period,
+            bandwidth=rule.bandwidth or 0,
+        )
+    )
+
+
+def _quota_window_state(
+    store: dict[str, Any],
+    key: str,
+    *,
+    now: float,
+    renewal_period: int,
+    first_period_start: str | None,
+) -> tuple[dict[str, Any], int | None]:
+    if renewal_period == 0:
+        entry = store.get(key)
+        if not isinstance(entry, dict):
+            entry = {"window_start": None, "count": 0, "bandwidth": 0}
+            store[key] = entry
+        return entry, None
+
+    if renewal_period < 0:
+        raise HTTPException(status_code=500, detail="quota renewal-period must be >= 0")
+
+    previous = store.get(key)
+    if first_period_start is None:
+        # The local subscription model has no creation timestamp. APIM anchors
+        # quota windows to that timestamp; first observation is the deterministic
+        # fallback until the model can carry the real subscription start.
+        anchor = float(previous.get("anchor", now)) if isinstance(previous, dict) else now
+    elif first_period_start != "0001-01-01T00:00:00Z":
+        anchor = datetime.strptime(first_period_start, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC).timestamp()
+    else:
+        anchor = 0.0
+
+    if now < anchor:
+        window_start = anchor
+    else:
+        window_index = int((now - anchor) // renewal_period)
+        window_start = anchor + (window_index * renewal_period)
+
+    entry = store.get(key)
+    if not isinstance(previous, dict) or previous.get("window_start") != window_start:
+        entry = {"window_start": window_start, "anchor": anchor, "count": 0, "bandwidth": 0}
+        store[key] = entry
+    else:
+        entry = previous
+
+    reset_at = int(window_start + renewal_period)
+    return entry, reset_at
+
+
+@dataclass(frozen=True)
+class QuotaDeferred(DeferredPolicyAction):
+    key: str
+    renewal_period: int
+    bandwidth: int
+
+    def finalize(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
+        store = req.variables.get("quota_store")
+        if not isinstance(store, dict):
+            return
+        entry, _ = _quota_window_state(
+            store,
+            self.key,
+            now=_policy_now(runtime),
+            renewal_period=self.renewal_period,
+            first_period_start=None,
+        )
+        entry["bandwidth"] = int(entry.get("bandwidth") or 0) + _quota_bandwidth_kilobytes(req)
+        _record_step(
+            runtime,
+            "quota",
+            {"deferred": True, "bandwidth": entry["bandwidth"], "key": self.key},
+        )
+
+
+@dataclass(frozen=True)
+class RateLimitByKeyDeferred(DeferredPolicyAction):
+    calls: str
+    renewal_period: str
+    counter_key: str
+    increment_condition: str | None
+    increment_count: str | None
+    retry_after_header_name: str | None
+    retry_after_variable_name: str | None
+    remaining_calls_header_name: str | None
+    remaining_calls_variable_name: str | None
+    total_calls_header_name: str | None
+
+    def finalize(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
+        store = req.variables.get("rate_limit_store")
+        if not isinstance(store, dict):
+            return
+        calls = _positive_policy_int(self.calls, req, runtime, name="rate-limit-by-key calls")
+        renewal_period = _rate_period(self.renewal_period, req, runtime)
+        counter_key = render_policy_value(self.counter_key, req, runtime)
+        now = _policy_now(runtime)
+        bucket = _configured_rate_limit_bucket(
+            store, f"rate-limit-by-key:{counter_key}", runtime, now, calls, renewal_period
+        )
+        _prune_rate_limit_bucket(bucket, now, renewal_period)
+        should_increment = _policy_bool(self.increment_condition, req, runtime, default=True)
+        increment = _nonnegative_policy_int(
+            self.increment_count, req, runtime, name="rate-limit-by-key increment-count"
+        )
+        if should_increment and increment:
+            bucket.extend([now] * increment)
+        remaining = max(0, calls - len(bucket))
+        if self.remaining_calls_variable_name:
+            req.variables[self.remaining_calls_variable_name] = remaining
+            _record_variable_write(runtime, self.remaining_calls_variable_name, remaining, "rate-limit-by-key")
+        if self.remaining_calls_header_name:
+            _queue_response_header(req, self.remaining_calls_header_name, remaining)
+        if self.total_calls_header_name:
+            _queue_response_header(req, self.total_calls_header_name, calls)
+        _record_step(
+            runtime,
+            "rate-limit-by-key",
+            {
+                "counter_key": counter_key,
+                "deferred": True,
+                "count": len(bucket),
+                "remaining": remaining,
+            },
+        )
+
+
+def _claim_quota_key_increment(
+    req: PolicyRequest, counter_key: str, *, variable_name: str = "_quota_by_key_incremented"
+) -> bool:
+    """True the first time this request increments a quota-by-key counter.
+
+    https://learn.microsoft.com/en-us/azure/api-management/quota-by-key-policy
+    says a key shared by several policies is incremented only once per request.
+    """
+    claimed = req.__dict__.setdefault(variable_name, set())
+    if counter_key in claimed:
+        return False
+    claimed.add(counter_key)
+    return True
+
+
+@dataclass(frozen=True)
+class QuotaByKeyDeferred(DeferredPolicyAction):
+    calls: int
+    renewal_period: int
+    counter_key: str
+    increment_condition: str | None
+    increment_count: str | None
+    first_period_start: str | None
+    bandwidth: int | None = None
+
+    def finalize(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
+        store = req.variables.get("quota_store")
+        if not isinstance(store, dict):
+            return
+        renewal_period = self.renewal_period
+        counter_key = render_policy_value(self.counter_key, req, runtime)
+        now = _policy_now(runtime)
+        entry, _ = _quota_window_state(
+            store,
+            f"quota-by-key:{counter_key}",
+            now=now,
+            renewal_period=renewal_period,
+            first_period_start=self.first_period_start,
+        )
+        should_increment = _policy_bool(self.increment_condition, req, runtime, default=True)
+        increment = _nonnegative_policy_int(self.increment_count, req, runtime, name="quota-by-key increment-count")
+        if self.calls > 0 and should_increment and increment and _claim_quota_key_increment(req, counter_key):
+            entry["count"] = int(entry.get("count") or 0) + increment
+        if (
+            self.bandwidth is not None
+            and should_increment
+            and _claim_quota_key_increment(req, counter_key, variable_name="_quota_by_key_bandwidth_incremented")
+        ):
+            entry["bandwidth"] = int(entry.get("bandwidth") or 0) + _quota_bandwidth_kilobytes(req)
+        _record_step(
+            runtime,
+            "quota-by-key",
+            {
+                "counter_key": counter_key,
+                "deferred": True,
+                "count": int(entry.get("count") or 0),
+                "bandwidth": int(entry.get("bandwidth") or 0),
+            },
+        )
+
+
+@dataclass(frozen=True)
+class RateLimitByKey(PolicyNode):
+    calls: str
+    renewal_period: str
+    counter_key: str
+    increment_condition: str | None = None
+    increment_count: str | None = None
+    retry_after_header_name: str | None = None
+    retry_after_variable_name: str | None = None
+    remaining_calls_header_name: str | None = None
+    remaining_calls_variable_name: str | None = None
+    total_calls_header_name: str | None = None
+
+    def _defer(self, req: PolicyRequest, runtime: PolicyRuntime | None) -> None:
+        """Queue the increment for after the response is known."""
+        if runtime is None:
+            return
+        runtime.deferred_actions.append(
+            RateLimitByKeyDeferred(
+                calls=self.calls,
+                renewal_period=self.renewal_period,
+                counter_key=self.counter_key,
+                increment_condition=self.increment_condition,
+                increment_count=self.increment_count,
+                retry_after_header_name=self.retry_after_header_name,
+                retry_after_variable_name=self.retry_after_variable_name,
+                remaining_calls_header_name=self.remaining_calls_header_name,
+                remaining_calls_variable_name=self.remaining_calls_variable_name,
+                total_calls_header_name=self.total_calls_header_name,
+            )
+        )
+
+    def _publish_counts(self, req: PolicyRequest, runtime: PolicyRuntime | None, *, remaining: int, calls: int) -> None:
+        """Expose the remaining and total call counts where they were asked for."""
+        if self.remaining_calls_variable_name:
+            req.variables[self.remaining_calls_variable_name] = remaining
+            _record_variable_write(runtime, self.remaining_calls_variable_name, remaining, "rate-limit-by-key")
+        if self.remaining_calls_header_name:
+            _queue_response_header(req, self.remaining_calls_header_name, remaining)
+        if self.total_calls_header_name:
+            _queue_response_header(req, self.total_calls_header_name, calls)
+
+    def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        """Count this call against a keyed bucket, or refuse it.
+
+        When the increment depends on the response, the counting is deferred and
+        this stage only checks whether the bucket is already full.
+        """
+        store = req.variables.get("rate_limit_store")
+        if not isinstance(store, dict):
+            return None
+        calls = _positive_policy_int(self.calls, req, runtime, name="rate-limit-by-key calls")
+        renewal_period = _rate_period(self.renewal_period, req, runtime)
+        counter_key = render_policy_value(self.counter_key, req, runtime)
+
+        now = _policy_now(runtime)
+        bucket = _configured_rate_limit_bucket(
+            store, f"rate-limit-by-key:{counter_key}", runtime, now, calls, renewal_period
+        )
+        _prune_rate_limit_bucket(bucket, now, renewal_period)
+
+        if _is_deferred_expression(self.increment_condition) or _is_deferred_expression(self.increment_count):
+            if len(bucket) >= calls:
+                return self._limit_response(
+                    req,
+                    runtime,
+                    calls=calls,
+                    retry_after=_rate_limit_retry_after(bucket, now, renewal_period),
+                    remaining=0,
+                )
+            self._defer(req, runtime)
+            _record_step(
+                runtime,
+                "rate-limit-by-key",
+                {
+                    "counter_key": counter_key,
+                    "deferred": True,
+                    "count": len(bucket),
+                    "remaining": max(0, calls - len(bucket)),
+                },
+            )
+            return None
+
+        should_increment = _policy_bool(self.increment_condition, req, runtime, default=True)
+        increment = _nonnegative_policy_int(
+            self.increment_count, req, runtime, name="rate-limit-by-key increment-count"
+        )
+        would_exceed = should_increment and len(bucket) + increment > calls
+        if should_increment and increment and not would_exceed:
+            bucket.extend([now] * increment)
+
+        remaining = max(0, calls - len(bucket))
+        self._publish_counts(req, runtime, remaining=remaining, calls=calls)
+        _record_step(
+            runtime,
+            "rate-limit-by-key",
+            {"counter_key": counter_key, "count": len(bucket), "remaining": remaining},
+        )
+        if would_exceed:
+            return self._limit_response(
+                req,
+                runtime,
+                calls=calls,
+                retry_after=_rate_limit_retry_after(bucket, now, renewal_period),
+                remaining=remaining,
+            )
+        return None
+
+    def _limit_response(
+        self,
+        req: PolicyRequest,
+        runtime: PolicyRuntime | None,
+        *,
+        calls: int,
+        retry_after: int,
+        remaining: int,
+    ) -> ResponseSpec:
+        header_name = self.retry_after_header_name or "Retry-After"
+        if self.retry_after_variable_name:
+            req.variables[self.retry_after_variable_name] = retry_after
+            _record_variable_write(runtime, self.retry_after_variable_name, retry_after, "rate-limit-by-key")
+        if self.remaining_calls_variable_name:
+            req.variables[self.remaining_calls_variable_name] = remaining
+            _record_variable_write(runtime, self.remaining_calls_variable_name, remaining, "rate-limit-by-key")
+        headers = {"content-type": "application/json", header_name.lower(): str(retry_after)}
+        # No remaining-calls header on the 429: see _rate_limit_response.
+        if self.remaining_calls_header_name:
+            _pending_response_headers(req).pop(self.remaining_calls_header_name.lower(), None)
+        if self.total_calls_header_name:
+            headers[self.total_calls_header_name.lower()] = str(calls)
+        req.variables["_policy_error_detail"] = "Rate limit is exceeded"  # LastError.Message has no retry time
+        message = f"Rate limit is exceeded. Try again in {retry_after} seconds."
+        return ResponseSpec(status_code=429, headers=headers, body=_json_throttle_body(429, message))
+
+
+@dataclass(frozen=True)
+class QuotaByKey(PolicyNode):
+    calls: int
+    renewal_period: int
+    counter_key: str
+    increment_condition: str | None = None
+    increment_count: str | None = None
+    first_period_start: str | None = None
+    bandwidth: int | None = None
+
+    def _defer(self, req: PolicyRequest, runtime: PolicyRuntime | None) -> None:
+        if self.bandwidth is not None:
+            req.variables["_policy_response_buffering_required"] = True
+        if runtime is not None:
+            runtime.deferred_actions.append(
+                QuotaByKeyDeferred(
+                    calls=self.calls,
+                    renewal_period=self.renewal_period,
+                    counter_key=self.counter_key,
+                    increment_condition=self.increment_condition,
+                    increment_count=self.increment_count,
+                    first_period_start=self.first_period_start,
+                    bandwidth=self.bandwidth,
+                )
+            )
+
+    def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        store = req.variables.get("quota_store")
+        if not isinstance(store, dict):
+            return None
+        calls = self.calls
+        renewal_period = self.renewal_period
+        counter_key = render_policy_value(self.counter_key, req, runtime)
+        now = _policy_now(runtime)
+        entry, reset_at = _quota_window_state(
+            store,
+            f"quota-by-key:{counter_key}",
+            now=now,
+            renewal_period=renewal_period,
+            first_period_start=self.first_period_start,
+        )
+        current = int(entry.get("count") or 0)
+        already_counted = counter_key in req.__dict__.get("_quota_by_key_incremented", set())
+        bandwidth_exceeded = self.bandwidth is not None and int(entry.get("bandwidth") or 0) >= self.bandwidth
+        if bandwidth_exceeded:
+            return _quota_response(now=now, reset_at=reset_at, bandwidth_exceeded=True)
+        if _is_deferred_expression(self.increment_condition) or _is_deferred_expression(self.increment_count):
+            if calls > 0 and current >= calls and not already_counted:
+                return _quota_response(now=now, reset_at=reset_at, bandwidth_exceeded=False)
+            self._defer(req, runtime)
+            _record_step(runtime, "quota-by-key", {"counter_key": counter_key, "deferred": True, "count": current})
+            return None
+
+        should_increment = _policy_bool(self.increment_condition, req, runtime, default=True)
+        increment = _nonnegative_policy_int(self.increment_count, req, runtime, name="quota-by-key increment-count")
+        would_exceed = calls > 0 and should_increment and not already_counted and current + increment > calls
+        if (
+            calls > 0
+            and should_increment
+            and increment
+            and not would_exceed
+            and _claim_quota_key_increment(req, counter_key)
+        ):
+            current += increment
+            entry["count"] = current
+        _record_step(runtime, "quota-by-key", {"counter_key": counter_key, "count": current})
+        if would_exceed:
+            return _quota_response(now=now, reset_at=reset_at, bandwidth_exceeded=False)
+        if self.bandwidth is not None:
+            self._defer(req, runtime)
+        return None
+
+
+def _static_positive_int(
+    el: Element,
+    name: str,
+    policy_name: str,
+    *,
+    required: bool = True,
+    maximum: int | None = None,
+) -> int | None:
+    value = el.attrib.get(name)
+    if value is None:
+        if required:
+            raise HTTPException(status_code=500, detail=f"{policy_name} requires {name}")
+        return None
+    if is_apim_expression(value):
+        raise HTTPException(status_code=500, detail=f"{policy_name} {name} does not allow policy expressions")
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=f"{policy_name} {name} must be an integer") from exc
+    if number <= 0:
+        raise HTTPException(status_code=500, detail=f"{policy_name} {name} must be > 0")
+    if maximum is not None and number > maximum:
+        raise HTTPException(status_code=500, detail=f"{policy_name} {name} must be <= {maximum}")
+    return number
+
+
+def _static_period(
+    el: Element,
+    policy_name: str,
+    *,
+    minimum: int = 1,
+    allow_zero: bool = False,
+    maximum: int | None = None,
+) -> int:
+    value = el.attrib.get("renewal-period")
+    if value is None:
+        raise HTTPException(status_code=500, detail=f"{policy_name} requires renewal-period")
+    if is_apim_expression(value):
+        raise HTTPException(status_code=500, detail=f"{policy_name} renewal-period does not allow policy expressions")
+    try:
+        period = int(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=f"{policy_name} renewal-period must be an integer") from exc
+    if (period == 0 and allow_zero) or period >= minimum:
+        if maximum is None or period <= maximum:
+            return period
+    if maximum is not None:
+        raise HTTPException(
+            status_code=500, detail=f"{policy_name} renewal-period must be between {minimum} and {maximum}"
+        )
+    raise HTTPException(status_code=500, detail=f"{policy_name} renewal-period must be >= {minimum}")
+
+
+def _throttle_target(
+    el: Element,
+    kind: str,
+    policy_name: str,
+    *,
+    allow_bandwidth: bool,
+) -> tuple[str | None, str | None]:
+    allowed = {"name", "id", "calls", "renewal-period"}
+    if allow_bandwidth:
+        allowed.add("bandwidth")
+    _reject_unknown_attributes(
+        el,
+        allowed,
+        policy_name,
+    )
+    target_id = (el.attrib.get("id") or "").strip() or None
+    target_name = (el.attrib.get("name") or "").strip() or None
+    if target_id is None and target_name is None:
+        raise HTTPException(status_code=500, detail=f"{policy_name} {kind} requires name or id")
+    return target_name, target_id
+
+
+def _rate_limit_nested_rules(el: Element) -> tuple[ThrottleRule, ...]:
+    rules: list[ThrottleRule] = []
+    for api in el:
+        if api.tag != "api":
+            raise HTTPException(status_code=500, detail=f"rate-limit unsupported child element: {api.tag}")
+        api_name, api_id = _throttle_target(api, "api", "rate-limit", allow_bandwidth=False)
+        api_calls = _static_positive_int(api, "calls", "rate-limit", maximum=None)
+        api_period = _static_period(api, "rate-limit", maximum=300)
+        rules.append(ThrottleRule("api", api_name, api_id, api_calls or 0, api_period))
+        for operation in api:
+            if operation.tag != "operation":
+                raise HTTPException(status_code=500, detail=f"rate-limit unsupported child element: {operation.tag}")
+            operation_name, operation_id = _throttle_target(operation, "operation", "rate-limit", allow_bandwidth=False)
+            operation_calls = _static_positive_int(operation, "calls", "rate-limit", maximum=None)
+            operation_period = _static_period(operation, "rate-limit", maximum=300)
+            rules.append(
+                ThrottleRule("operation", operation_name, operation_id, operation_calls or 0, operation_period)
+            )
+    return tuple(rules)
+
+
+def _parse_rate_limit(el: Element) -> RateLimit:
+    _reject_unknown_attributes(
+        el,
+        {
+            "id",
+            "calls",
+            "renewal-period",
+            "retry-after-header-name",
+            "retry-after-variable-name",
+            "remaining-calls-header-name",
+            "remaining-calls-variable-name",
+            "total-calls-header-name",
+        },
+        "rate-limit",
+    )
+    calls = _static_positive_int(el, "calls", "rate-limit") or 0
+    renewal = _static_period(el, "rate-limit", maximum=300)
+    names = {
+        name: _static_policy_name(el, name, "rate-limit")
+        for name in (
+            "retry-after-header-name",
+            "retry-after-variable-name",
+            "remaining-calls-header-name",
+            "remaining-calls-variable-name",
+            "total-calls-header-name",
+        )
+    }
+    return RateLimit(
+        calls=calls,
+        renewal_period=renewal,
+        retry_after_header_name=names["retry-after-header-name"],
+        retry_after_variable_name=names["retry-after-variable-name"],
+        remaining_calls_header_name=names["remaining-calls-header-name"],
+        remaining_calls_variable_name=names["remaining-calls-variable-name"],
+        total_calls_header_name=names["total-calls-header-name"],
+        rules=_rate_limit_nested_rules(el),
+    )
+
+
+def _quota_nested_rules(el: Element) -> tuple[ThrottleRule, ...]:
+    rules: list[ThrottleRule] = []
+    for api in el:
+        if api.tag != "api":
+            raise HTTPException(status_code=500, detail=f"quota unsupported child element: {api.tag}")
+        api_name, api_id = _throttle_target(api, "api", "quota", allow_bandwidth=True)
+        api_calls = _static_positive_int(api, "calls", "quota", required=False)
+        api_bandwidth = _static_positive_int(api, "bandwidth", "quota", required=False)
+        if api_calls is None and api_bandwidth is None:
+            raise HTTPException(status_code=500, detail="quota api requires calls or bandwidth")
+        api_period = _static_period(api, "quota", allow_zero=True)
+        rules.append(ThrottleRule("api", api_name, api_id, api_calls, api_period, api_bandwidth))
+        for operation in api:
+            if operation.tag != "operation":
+                raise HTTPException(status_code=500, detail=f"quota unsupported child element: {operation.tag}")
+            operation_name, operation_id = _throttle_target(operation, "operation", "quota", allow_bandwidth=True)
+            operation_calls = _static_positive_int(operation, "calls", "quota", required=False)
+            operation_bandwidth = _static_positive_int(operation, "bandwidth", "quota", required=False)
+            if operation_calls is None and operation_bandwidth is None:
+                raise HTTPException(status_code=500, detail="quota operation requires calls or bandwidth")
+            operation_period = _static_period(operation, "quota", allow_zero=True)
+            rules.append(
+                ThrottleRule(
+                    "operation", operation_name, operation_id, operation_calls, operation_period, operation_bandwidth
+                )
+            )
+    return tuple(rules)
+
+
+def _parse_quota(el: Element) -> Quota:
+    _reject_unknown_attributes(el, {"id", "calls", "bandwidth", "renewal-period"}, "quota")
+    calls = _static_positive_int(el, "calls", "quota", required=False)
+    bandwidth = _static_positive_int(el, "bandwidth", "quota", required=False)
+    if calls is None and bandwidth is None:
+        raise HTTPException(status_code=500, detail="quota requires calls or bandwidth")
+    renewal = _static_period(el, "quota", allow_zero=True)
+    return Quota(calls=calls, bandwidth=bandwidth, renewal_period=renewal, rules=_quota_nested_rules(el))
+
+
+def _parse_rate_limit_by_key(el: Element) -> RateLimitByKey:
+    _reject_unknown_attributes(
+        el,
+        {
+            "id",
+            "calls",
+            "renewal-period",
+            "increment-condition",
+            "increment-count",
+            "counter-key",
+            "retry-after-header-name",
+            "retry-after-variable-name",
+            "remaining-calls-header-name",
+            "remaining-calls-variable-name",
+            "total-calls-header-name",
+        },
+        "rate-limit-by-key",
+    )
+    calls = (el.attrib.get("calls") or "").strip()
+    renewal_period = (el.attrib.get("renewal-period") or "").strip()
+    counter_key = (el.attrib.get("counter-key") or "").strip()
+    if not calls:
+        raise HTTPException(status_code=500, detail="rate-limit-by-key requires calls")
+    if not renewal_period:
+        raise HTTPException(status_code=500, detail="rate-limit-by-key requires renewal-period")
+    if not counter_key:
+        raise HTTPException(status_code=500, detail="rate-limit-by-key requires counter-key")
+    if not is_apim_expression(calls):
+        _static_positive_int(el, "calls", "rate-limit-by-key")
+    if not is_apim_expression(renewal_period):
+        _static_period(el, "rate-limit-by-key", maximum=300)
+    names = {
+        name: _static_policy_name(el, name, "rate-limit-by-key")
+        for name in (
+            "retry-after-header-name",
+            "retry-after-variable-name",
+            "remaining-calls-header-name",
+            "remaining-calls-variable-name",
+            "total-calls-header-name",
+        )
+    }
+    return RateLimitByKey(
+        calls=calls,
+        renewal_period=renewal_period,
+        counter_key=counter_key,
+        increment_condition=el.attrib.get("increment-condition"),
+        increment_count=el.attrib.get("increment-count"),
+        retry_after_header_name=names["retry-after-header-name"],
+        retry_after_variable_name=names["retry-after-variable-name"],
+        remaining_calls_header_name=names["remaining-calls-header-name"],
+        remaining_calls_variable_name=names["remaining-calls-variable-name"],
+        total_calls_header_name=names["total-calls-header-name"],
+    )
+
+
+def _parse_quota_by_key(el: Element) -> QuotaByKey:
+    _reject_unknown_attributes(
+        el,
+        {
+            "id",
+            "calls",
+            "bandwidth",
+            "renewal-period",
+            "increment-condition",
+            "increment-count",
+            "counter-key",
+            "first-period-start",
+        },
+        "quota-by-key",
+    )
+    calls = (el.attrib.get("calls") or "").strip()
+    bandwidth = (el.attrib.get("bandwidth") or "").strip()
+    renewal_period = (el.attrib.get("renewal-period") or "").strip()
+    counter_key = (el.attrib.get("counter-key") or "").strip()
+    if not calls and not bandwidth:
+        raise HTTPException(status_code=500, detail="quota-by-key requires calls or bandwidth")
+    if not renewal_period:
+        raise HTTPException(status_code=500, detail="quota-by-key requires renewal-period")
+    if not counter_key:
+        raise HTTPException(status_code=500, detail="quota-by-key requires counter-key")
+    calls_value = _static_positive_int(el, "calls", "quota-by-key", required=False)
+    bandwidth_value = _static_positive_int(el, "bandwidth", "quota-by-key", required=False)
+    renewal_value = _static_period(el, "quota-by-key", allow_zero=True, minimum=300)
+    first_period_start = el.attrib.get("first-period-start") or "0001-01-01T00:00:00Z"
+    if first_period_start:
+        try:
+            datetime.strptime(first_period_start, "%Y-%m-%dT%H:%M:%SZ")
+        except ValueError as exc:
+            raise HTTPException(status_code=500, detail="quota-by-key first-period-start must be UTC ISO-8601") from exc
+    return QuotaByKey(
+        calls=calls_value or 0,
+        renewal_period=renewal_value,
+        counter_key=counter_key,
+        increment_condition=el.attrib.get("increment-condition"),
+        increment_count=el.attrib.get("increment-count"),
+        first_period_start=first_period_start,
+        bandwidth=bandwidth_value,
+    )
+
+
+def _rate_limit_key(req: PolicyRequest) -> str | None:
+    """Return the subscription counter key used by the subscription rate policy."""
+    return _subscription_throttle_key(req, "rate-limit")
