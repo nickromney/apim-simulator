@@ -62,6 +62,13 @@ def _check_config_file() -> None:
     if not os.getenv("APIM_CONFIG_PATH", "").strip():
         return
     from app.config import ConfigFileError, load_config
+    from app.management_gateway import ManagementGatewaySettings
+
+    try:
+        if ManagementGatewaySettings.from_env() is not None:
+            return  # A router loads no configuration of its own.
+    except ValueError as exc:
+        sys.exit(f"apim-simulator did not start. {exc}")
 
     try:
         load_config()
