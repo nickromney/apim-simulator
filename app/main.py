@@ -47,7 +47,7 @@ from app.request_pipeline import (
     cached_gateway_response,
     execute_gateway_request,
 )
-from app.security import OIDCVerifier, authenticate_request, require_admin, require_tenant_access
+from app.security import OIDCVerifier, authenticate_request, require_admin, require_tenant_access, shared_keys_allowed
 from app.telemetry import (
     ObservabilityRuntime,
     configure_observability,
@@ -425,7 +425,11 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
         trace_store: dict[str, Any] = request.app.state.trace_store
         entry = trace_store.get(trace_id)
         api_id = entry.get("api_id") if entry is not None else None
-        if (cfg.tenant_access.enabled or cfg.control_plane.enabled) and not cfg.trace_allow_unauthenticated:
+        # An admin token guards traces even when they may be read unauthenticated.
+        # With shared keys off, a signed identity takes its place.
+        signed_instead = bool(cfg.admin_token) and not shared_keys_allowed(cfg)
+        management_on = cfg.tenant_access.enabled or cfg.control_plane.enabled
+        if management_on and (signed_instead or not cfg.trace_allow_unauthenticated):
             require_tenant_access(request, permission="debug", api_id=api_id)
         elif cfg.admin_token:
             require_admin(request)

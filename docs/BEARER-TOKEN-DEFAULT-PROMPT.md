@@ -77,9 +77,6 @@ Each step should be one commit that passes `make local-ci`.
 - **An existing config with only `tenant_access`.** After step 3 it would lose management
   access. Stop at load with a message naming the setting to change; do not fail later
   with a bare 403.
-- **`tenant_access.enabled: false` with keys still present.** When `control_plane` is
-  enabled and tenant keys are allowed, `require_tenant_access` accepts those keys without
-  checking `enabled`. Confirm with a failing test, then fix it.
 - **Config recovery.** `app/security_recovery.py` treats turning tenant keys back on as a
   weakening and compares `control_plane` settings. Changing defaults must not block
   restoring an older backup without a clear reason.
@@ -88,8 +85,8 @@ Each step should be one commit that passes `make local-ci`.
   Azure resource. Check that Azure still has it before removing anything.
 - **`/apim/reload`, tracing and replay** need the `operate` and `debug` permissions. Check
   each client's token has the role it needs, and no more.
-- **The admin token** (`x-apim-admin-token`) is accepted in the same branch as tenant
-  keys. Decide what happens to it and say so; do not drop it by accident.
+- **The admin token** (`x-apim-admin-token`) follows tenant keys: turning
+  `allow_legacy_tenant_keys` off refuses both.
 - **Subscription keys are not part of this.** They are how Azure callers reach APIs today.
 
 ## Done when

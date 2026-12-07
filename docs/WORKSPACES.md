@@ -215,7 +215,9 @@ These routes need a platform-level identity. With signed operator identities
 on, an operator whose grants are scoped to one workspace cannot create, change
 or delete workspaces or gateways. A grant with `workspace_id` covers the APIs
 that workspace owns, in addition to any listed in
-`control_plane.workspace_apis`.
+`control_plane.workspace_apis`. Moving an API into, out of or between workspaces,
+or creating one inside a workspace, needs a role that covers the whole service.
+Saving or releasing a revision never changes its API's workspace.
 
 ## How this differs from Azure
 
