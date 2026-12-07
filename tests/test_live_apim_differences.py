@@ -482,7 +482,7 @@ def test_gateway_errors_answer_as_a_live_apim_answered_them(monkeypatch: pytest.
 
     import jwt.api_jwt
 
-    import app.policy
+    import app.policy_jwt
 
     class Captured(datetime.datetime):
         @classmethod
@@ -490,7 +490,7 @@ def test_gateway_errors_answer_as_a_live_apim_answered_them(monkeypatch: pytest.
             return datetime.datetime(*CAPTURED_AT, tzinfo=tz)
 
     monkeypatch.setattr(jwt.api_jwt, "datetime", Captured)
-    monkeypatch.setattr(app.policy, "datetime", Captured)
+    monkeypatch.setattr(app.policy_jwt, "datetime", Captured)
     monkeypatch.setattr("app.policy.retry_sleep", _no_sleep, raising=False)
     rows = _captured_rows()
     gateway = create_app(
