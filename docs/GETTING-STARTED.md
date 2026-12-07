@@ -20,7 +20,7 @@ There are two browser interfaces and one gateway:
 
 | Address | Use it for |
 | --- | --- |
-| [localhost:8000](http://localhost:8000/api/echo) | Sending API requests to the gateway |
+| [localhost:8000](http://localhost:8000/) | Sending API requests to the gateway; opened in a browser, it lists these addresses and a call to try |
 | [localhost:8000/apim/portal](http://localhost:8000/apim/portal#getting-started) | Discovering APIs and obtaining a consumer subscription key |
 | [localhost:3007](http://localhost:3007) | Managing APIs and inspecting traces as an operator |
 
@@ -36,6 +36,8 @@ curl -i 'http://localhost:8000/api/echo?lesson=getting-started'
 
 The mock backend echoes what it received. This route allows anonymous access: you have proved that a request can pass through the gateway to the backend, without supplying a credential.
 
+To watch requests arrive one line each, start the stack with `APIM_LOG_FORMAT=text make up` and follow it with `make logs`. Each line has the time, method, path, status and duration, and a refused call says why. Without the setting the log is JSON.
+
 ## 3. Reach the subscription gate
 
 ```bash
@@ -48,7 +50,7 @@ curl -i http://localhost:8000/demo/echo
 
 Open [the developer portal](http://localhost:8000/apim/portal#getting-started).
 
-1. In **Portal identity**, keep **Demo Developer (demo-dev)** selected. The status should say **Demo access**. This local fixture does not require sign-in; leave **Portal token** empty.
+1. Next to **Viewing as**, keep **Demo Developer (demo-dev)** selected. This local fixture has no sign-in.
 2. In **Product catalog**, find **API learning demo**, marked **subscription required**. It contains the **Subscription demo** API.
 3. Choose **Request subscription** once.
 4. In **My subscriptions**, find the new subscription and check its state is **active**. Its **Primary key** is the consumer credential you will use for this product.
@@ -95,7 +97,7 @@ Keep your active subscription selected. In Scalar's request editor for **Echo** 
 
 Open [the operator console](http://localhost:3007):
 
-1. Choose **Use local demo settings**, or **Load Local Demo** under **Configure connection**. Either one connects, and the console reconnects to the local demo when you reload the page. These settings use the default fixture's local management tenant key, which is separate from your consumer key. If you are already connected, the connection panel is available under **Connected** → **Manage**.
+1. Choose **Connect to simulator**. The console reconnects to the local demo when you reload the page. It uses the default fixture's local management tenant key, which is separate from your consumer key. If you are already connected, the connection panel is available under **Connected** → **Manage**.
 2. Choose **Request traces**. The list updates every few seconds while it is open.
 3. In the **Trace Ledger**, select the successful **Subscription demo:Echo** route. Expand **Raw trace JSON** to match the `trace_id` to the response header you copied.
 4. Inspect the selected route, upstream URL, response status and policy steps. The upstream should be `http://mock-backend:8080/api/echo` and the forwarding attempt count should be `1` in the raw trace.

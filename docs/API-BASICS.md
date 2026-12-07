@@ -2,7 +2,7 @@
 
 An API is an agreement between programs: what a caller can ask for, what it must send, and how to interpret the result. This lesson uses an HTTP API. APIs can also use other protocols; JSON is one possible representation, not the definition of an API.
 
-This is an unofficial community simulator, independent of Microsoft. You need Docker and this repository, but no Azure account. Run `make up` from the repository root. The [address guide](LOCAL-ADDRESSES.md) explains each local surface.
+This is an unofficial simulator, independent of Microsoft. You need Docker and this repository, but no Azure account. Run `make up` from the repository root. The [address guide](LOCAL-ADDRESSES.md) explains each local surface.
 
 For the exact first-run clicks and checkpoints, follow the [getting-started journey](GETTING-STARTED.md). This lesson explains the request and access model behind those steps.
 

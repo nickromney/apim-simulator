@@ -24,4 +24,4 @@ Named values support separate display names and automatic reference updates. Set
 
 Management and trace output keep secret masking according to the simulator's existing conventions. An operator with policy authoring access can still emit the secret in a gateway header, as the source sample demonstrates.
 
-GraphQL SQL and Cosmos data sources appear as links in the guide; its executable resolver samples use HTTP data sources. HTTP schema/resolver/query behavior is what this evidence establishes.
+GraphQL SQL and Cosmos data sources appear as links in the guide; its executable resolver samples use HTTP data sources. HTTP schema/resolver/query behaviour is what this evidence establishes.

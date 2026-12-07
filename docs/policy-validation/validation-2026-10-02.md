@@ -12,7 +12,7 @@ Python gateway tests provide additional boundary and failure-path coverage.
 
 ## Outcomes
 
-| Guide | Verified local behavior |
+| Guide | Verified local behaviour |
 |---|---|
 | Policies overview | Inheritance ordering, replacement, base suppression, cross-domain file, identical traced/untraced bodies |
 | Set/edit | Management save/read/update, effective ordering, atomic invalid-save rejection and source IP allow/deny |
@@ -52,7 +52,7 @@ explicit local configuration. The same companion container supplies reference
 introspection and a secret store with separate administrator and reader roles.
 
 The AI/editor guides use local management authoring and debugging APIs. The
-resulting policy behavior is tested; no Azure CLI emulator, VS Code extension
+resulting policy behaviour is tested; no Azure CLI emulator, VS Code extension
 or Copilot service integration is introduced. Trace inspection and replay are
 the local debugging equivalent.
 

@@ -17,7 +17,8 @@ page.on('pageerror', (error) => errors.push(error.message));
 try {
   await page.goto(baseURL + '/apim/portal');
   await expect(page.locator('#key-select option')).toHaveCount(2);
-  await expect(page.locator('#identity-status')).toHaveText('Demo access');
+  await expect(page.locator('#user-label')).toHaveText('Viewing as');
+  await expect(page.locator('#portal-token')).toBeHidden();
   await expect(page.locator('#portal-sign-out')).toBeHidden();
   for (const width of [390, 679, 1048]) {
     await page.setViewportSize({width, height:903});

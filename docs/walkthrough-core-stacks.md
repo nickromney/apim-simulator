@@ -753,7 +753,7 @@ jq -n --argjson listed "$listed" --argjson refused "$refused" \
 ```
 
 ## Edge HTTP
-`make up-edge` terminates through the nginx edge proxy on `edge.apim.127.0.0.1.sslip.io:8088` and verifies forwarded-host behavior before the request reaches APIM and the MCP backend.
+`make up-edge` terminates through the nginx edge proxy on `edge.apim.127.0.0.1.sslip.io:8088` and verifies forwarded-host behaviour before the request reaches APIM and the MCP backend.
 
 ```bash
 set -euo pipefail

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import time
 from collections.abc import Callable
 from typing import Any, Literal
 
@@ -1045,13 +1046,16 @@ def _build_policy_router(*, require_management_plane: Callable[[], ManagementSer
 
         transport = httpx.ASGITransport(app=request.app)
         async with httpx.AsyncClient(transport=transport, base_url="https://apim-replay.local") as replay_client:
+            started = time.perf_counter()
             response = await replay_client.request(
                 body.method.upper(),
                 path,
-                params=body.query,
+                # HTTPX drops a query already in the path when params is given, even when empty.
+                params=httpx.QueryParams(path.partition("?")[2]).merge(body.query) if body.query else None,
                 headers=headers,
                 content=content,
             )
+            elapsed_ms = round((time.perf_counter() - started) * 1000, 3)
 
         trace_id = response.headers.get("x-apim-trace-id")
         decoded = _decode_body(response.content)
@@ -1063,6 +1067,7 @@ def _build_policy_router(*, require_management_plane: Callable[[], ManagementSer
                 "body_text": decoded["text"],
                 "body_base64": decoded["base64"],
             },
+            "elapsed_ms": elapsed_ms,
             "trace_id": trace_id,
             "trace": request.app.state.trace_store.get(trace_id) if trace_id else None,
         }
@@ -1380,7 +1385,13 @@ def _build_portal_router(*, require_management_plane: Callable[[], ManagementSer
     async def portal_page(request: Request) -> HTMLResponse:
         cfg: GatewayConfig = request.app.state.gateway_config
         _require_portal_enabled(cfg)
-        return HTMLResponse(render_portal_page(cfg.portal_content.published, user_header=cfg.portal.user_header))
+        return HTMLResponse(
+            render_portal_page(
+                cfg.portal_content.published,
+                user_header=cfg.portal.user_header,
+                gateway_url=str(request.base_url).rstrip("/"),
+            )
+        )
 
     @router.get("/apim/portal/users")
     async def portal_list_users(request: Request, response: Response) -> dict[str, Any]:

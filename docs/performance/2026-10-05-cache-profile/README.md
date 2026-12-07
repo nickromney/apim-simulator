@@ -1,6 +1,6 @@
 # Local cache profile, 2026-10-05
 
-This is a fresh measurement and correctness baseline before considering further optimization. No production gateway behavior changes in this PR. Synthetic HTTPX ASGI and MockTransport requests stay in memory; these results make no Azure or remote-runtime performance claim.
+This is a fresh measurement and correctness baseline before considering further optimization. No production gateway behaviour changes in this PR. Synthetic HTTPX ASGI and MockTransport requests stay in memory; these results make no Azure or remote-runtime performance claim.
 
 The `cached` condition retains the existing bounded `_compile_expression`, `_path_segments`, and `_matches_api_path` LRU wrappers. `uncached` bypasses exactly those three wrappers through their `__wrapped__` functions. Request-local routing reuse remains enabled in both conditions. The context clears original caches at entry and exit and restores wrappers after exceptions. Each process asserts it imported this checkout's app.
 

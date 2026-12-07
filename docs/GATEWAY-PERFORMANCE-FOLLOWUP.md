@@ -3,7 +3,7 @@
 This report records up to three additional optimization iterations on
 4 October 2026, following the changes in [the initial report](GATEWAY-PERFORMANCE.md).
 The starting source revision is `36cacd6`. Each lever is profiled, checked
-against unchanged behavior oracles, measured, and committed separately.
+against unchanged behaviour oracles, measured, and committed separately.
 The combined varying-ID workload confirms 59.3% more throughput and 34.7%
 lower p95 latency beyond that starting point.
 

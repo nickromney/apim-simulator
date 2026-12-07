@@ -6,6 +6,7 @@ import {
   reasonText,
   relativeTime,
   statusClass,
+  statusMark,
   stepMessage,
   timelineSections,
   timelineSpan,
@@ -76,4 +77,10 @@ test("entries are grouped under the sections a request passes through, in that o
     ],
   );
   assert.equal(timelineSpan(sections), 14);
+});
+
+test("a status says what it means without colour", () => {
+  assert.equal(new Set([200, 304, 404, 500].map((status) => statusMark(status).symbol)).size, 4);
+  for (const status of [404, 500]) assert.match(statusMark(status).meaning, /^Error/);
+  assert.equal(statusMark(200).meaning, "Success");
 });

@@ -5,7 +5,7 @@ OpenTelemetry (OTEL) and need the local working model quickly.
 
 Start with [APIs before APIM](API-BASICS.md) for a ten-minute request/response
 lesson and [the local address map](LOCAL-ADDRESSES.md) for the gateway, operator
-console and consumer portal. This simulator is an unofficial community project,
+console and consumer portal. This simulator is an unofficial personal project,
 independent of Microsoft.
 
 It gives you a practical path to:

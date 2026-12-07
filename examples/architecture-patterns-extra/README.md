@@ -42,9 +42,9 @@ The next tenant A call shows the isolated result: its pool is open, while tenant
 
 The simulator demonstrates selected API routing, backend-pool selection, a local circuit-breaker state transition, and a real adapter service making an HTTP request to a legacy service. The adapter—not APIM—owns domain mapping. Stamp services represent separate tenants and canaries locally; APIM routes to them using configured API paths and named pools.
 
-This is not an Azure deployment. The local Compose networks and containers do not prove Azure VNet/private endpoint boundaries, Azure Front Door global routing, Cosmos DB tenant-to-stamp lookup or replication, APIM multi-region behavior, Azure workload identity, managed-service SLAs, or production stamp provisioning and rollout. The sample routes tenants through explicit path prefixes and does not perform a live tenant-map lookup. The pool circuit breaker is simulator behavior, not an Azure resource guarantee. Each local backend container has its own CPU and memory limit to demonstrate bounded resource use, but Compose limits do not prove production capacity isolation or Azure scaling behavior.
+This is not an Azure deployment. The local Compose networks and containers do not prove Azure VNet/private endpoint boundaries, Azure Front Door global routing, Cosmos DB tenant-to-stamp lookup or replication, APIM multi-region behaviour, Azure workload identity, managed-service SLAs, or production stamp provisioning and rollout. The sample routes tenants through explicit path prefixes and does not perform a live tenant-map lookup. The pool circuit breaker is simulator behaviour, not an Azure resource guarantee. Each local backend container has its own CPU and memory limit to demonstrate bounded resource use, but Compose limits do not prove production capacity isolation or Azure scaling behaviour.
 
-Focused behavior tests:
+Focused behaviour tests:
 
 ```bash
 make -C examples/architecture-patterns-extra test

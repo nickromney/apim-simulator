@@ -2,7 +2,7 @@
 
 Reviewed the eleven Microsoft Learn tutorials on 2026-10-02. The intended
 outcome is to rehearse the workflows locally; Azure-hosted services describe
-the behavior to simulate, rather than exclusions from the simulator.
+the behaviour to simulate, rather than exclusions from the simulator.
 
 The first live run found stale assumptions about HTTP OpenAPI servers,
 rate-limit bodies, correlation response headers, and revision snapshots.

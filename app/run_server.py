@@ -81,6 +81,8 @@ def main() -> None:
         port=int(os.getenv("PORT", "8000")),
         access_log=False,
         proxy_headers=False,
+        # httptools, if something installs it, accepts requests with no Host or two; h11 refuses them.
+        http="h11",
     )
 
 

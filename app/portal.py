@@ -10,7 +10,6 @@ the public portal through the operator editor.
 
 from __future__ import annotations
 
-import os
 from html import escape
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -28,7 +27,8 @@ from app.config import (
     SubscriptionState,
     UserConfig,
 )
-from app.portal_customization import PortalSite
+from app.portal_customization import PortalPage, PortalSite
+from app.site_chrome import SITE_CSS, operator_console_url, site_footer, site_header
 
 
 def require_portal_user(cfg: GatewayConfig, user_id: str | None) -> UserConfig:
@@ -252,11 +252,11 @@ PORTAL_HTML = r"""<!doctype html>
   }
   * { box-sizing: border-box; }
   body { margin:0; font-family:var(--portal-body-font); color:var(--ink); background:var(--bg); line-height:1.5; }
-  main { max-width:1200px; margin:auto; padding:2rem 1.5rem 4rem; }
+  main { max-width:1200px; margin:auto; padding:.75rem 1.5rem 2rem; }
   h1, h2, h3 { font-family:var(--portal-heading-font); }
   h1 { font-size:1.8rem; letter-spacing:-.035em; margin:0; }
-  .lede { color:var(--muted); margin:.5rem 0 2rem; max-width:70ch; }
-  section { background:var(--panel); border:1px solid var(--line); border-radius:2px; padding:1.5rem; margin-bottom:1.25rem; }
+  .lede { color:var(--muted); margin:.25rem 0 1rem; max-width:70ch; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:2px; padding:1rem 1.25rem; margin-bottom:.75rem; }
   h2 { margin:0 0 1rem; font-size:1.1rem; letter-spacing:-.015em; }
   label { display:flex; flex-direction:column; gap:.4rem; font-size:.85rem; color:var(--muted); min-width:0; }
   input, select, button { font:inherit; min-height:42px; padding:.55rem .75rem; border-radius:2px; border:1px solid var(--line); background:var(--panel); color:var(--ink); }
@@ -265,7 +265,13 @@ PORTAL_HTML = r"""<!doctype html>
   button.secondary { background:transparent; color:var(--accent); }
   button:disabled { opacity:.45; cursor:default; }
   :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-  .identity-grid { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:1.5rem; align-items:end; }
+  section.identity { padding:.4rem 1.25rem; }
+  .identity-grid { display:flex; flex-wrap:wrap; gap:.4rem 1.25rem; align-items:center; }
+  .identity-grid .status { margin:0; }
+  .identity-user { flex-direction:row; align-items:center; white-space:nowrap; }
+  .identity-user select, .token-entry :is(input,button) { width:auto; min-height:34px; padding:.25rem .5rem; }
+  .token-entry label { flex-direction:row; align-items:center; white-space:nowrap; }
+  [hidden] { display:none !important; }
   .token-entry { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:.75rem; align-items:end; }
   .section-description { color:var(--muted); font-size:.9rem; margin:-.5rem 0 1rem; }
   .product { border-top:1px solid var(--line); padding:1rem 0; }
@@ -290,55 +296,50 @@ PORTAL_HTML = r"""<!doctype html>
   .status { color:var(--muted); font-size:.9rem; margin:.75rem 0 0; }
   .status:empty { display:none; }
   .empty-reference { border:1px dashed var(--line); padding:2rem; text-align:center; color:var(--muted); }
-  @media(max-width:720px) { .identity-grid { grid-template-columns:1fr; } .tryit-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media(max-width:720px) { .token-entry { grid-template-columns:1fr; } .tryit-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   @media(max-width:480px) { main { padding:1.25rem .75rem; } section { padding:1rem; } .tryit-grid,.reference-toolbar { grid-template-columns:1fr; } }
 html[data-theme="dark"] { color-scheme:dark; --bg:#111827; --panel:#1f2937; --ink:#f3f4f6; --muted:#c4cbd5; --line:#4b5563; --accent:#60a5fa; }
 html[data-theme="light"] { color-scheme:light; }
 html[data-theme="dark"] input,html[data-theme="dark"] select { background:var(--panel);color:var(--ink); }
 html[data-theme="dark"] button { color:var(--portal-button-ink,#111827); }
-.masthead { display:flex;align-items:center;gap:24px;flex-wrap:wrap;background:#087e78;color:white;padding:12px 18px;min-height:56px; }
-.masthead strong { font-size:16px;font-weight:600;line-height:20px;letter-spacing:0; }
-.masthead nav { display:flex;align-items:center;gap:16px;margin:0;flex-wrap:wrap; }
-.masthead nav a,.masthead label { color:white;font-size:14px;line-height:20px; }
-.masthead label { flex-direction:row;align-items:center;gap:8px;margin:0; }
-.masthead select { width:auto;height:32px;min-height:32px;padding:4px 8px;font:inherit; }
-.project-notice { flex:1 1 100%;color:rgba(255,255,255,.86);font-size:12px;line-height:1.4; }
-.surface-guide { margin:.5rem 0 1.5rem;padding:.75rem 1rem;border-left:3px solid var(--accent);background:var(--panel);font-size:.9rem; }
-.surface-guide code { font-size:.9em; }
-#getting-started { margin:1.5rem 0;padding:1.25rem;background:var(--panel);border:1px solid var(--line);font-size:.9rem;line-height:1.5; }
-#getting-started summary { cursor:pointer;font-size:1rem;font-weight:600; }
+html[data-theme="dark"] button.secondary { color:var(--accent); }
+.surface-guide { padding:.6rem 1.25rem; }
+.surface-guide ol { display:flex;flex-wrap:wrap;gap:.25rem 2rem;margin:0;padding:0;list-style:none;font-size:.9rem; }
+.surface-guide strong { white-space:nowrap; }
+.surface-guide a { margin-left:.4rem;color:var(--accent);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere; }
+#getting-started { margin:0 0 .75rem;padding:.6rem 1.25rem;background:var(--panel);border:1px solid var(--line);font-size:.9rem;line-height:1.5; }
+#getting-started summary { cursor:pointer;font-weight:600; }
 #getting-started ol { padding-left:1.25rem; }
 #getting-started li { margin:.5rem 0; }
 #getting-started p { margin-bottom:0; }
-@media(max-width:760px) { .masthead strong { flex-basis:100%; } }
 </style>
 </head>
 <body>
-  <header class="masthead"><strong>APIM Simulator - developer portal</strong><nav aria-label="Applications"><a href="/apim/portal" aria-current="page">Developer portal</a><a href="__OPERATOR_URL__">Console</a><label>Appearance <select id="theme-select"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></nav><small class="project-notice">Unofficial community project. Not affiliated with, endorsed by, or supported by Microsoft; behavior may differ from Azure API Management.</small></header>
-  <script src="/apim/portal/assets/theme.js"></script>
+  __SITE_HEADER__
 <main data-portal-user-header="__PORTAL_USER_HEADER__">
   <h1>Developer Portal</h1>
   <p class="lede">
-    Browse published products, request a subscription, and try API calls against the local simulator.
     This is the adapted local stand-in for the Azure developer portal's consumer workflows.
   </p>
 
-  <section>
-    <h2>Portal identity</h2>
-    <p class="section-description" id="identity-description">Choose a local demo user or supply a signed portal token.</p>
-    <div class="identity-grid"><div class="token-entry">
+  <section class="identity">
+    <h2 class="visually-hidden">Who you are in the portal</h2>
+    <div class="identity-grid">
+    <label class="identity-user"><span id="user-label">Viewing as</span>
+      <select id="user-select"></select>
+    </label>
+    <div class="token-entry" id="token-entry" hidden>
     <label>Portal token
       <input id="portal-token" type="password" autocomplete="off" placeholder="Paste a signed portal token" />
     </label>
     <button id="portal-sign-in" type="button">Use token</button><button id="portal-sign-out" type="button" hidden>Sign out</button>
-    </div><label><span id="user-label">Demo user</span>
-      <select id="user-select"></select>
-    </label>
-    </div><p class="status" id="identity-status"></p>
+    </div>
+    <p class="status" id="identity-status"></p>
+    </div>
     <p class="status" id="user-status" role="status"></p>
   </section>
 
-  <details open id="getting-started">
+  <details id="getting-started">
     <summary>Getting started</summary>
     <ol>
       <li>In the <a href="#product-catalog">Product catalog</a>, choose a published product marked <strong>subscription required</strong>.</li>
@@ -632,10 +633,14 @@ html[data-theme="dark"] button { color:var(--portal-button-ink,#111827); }
     if (generation !== state.identityGeneration) return;
     const signed = payload.authentication === 'signed-jwt';
     document.getElementById('portal-sign-out').hidden = !signed;
-    document.getElementById('user-label').textContent = signed ? 'Verified user' : 'Demo user';
-    document.getElementById('identity-description').textContent = signed
-      ? 'Your portal access is verified by the supplied token.' : 'Local demo access uses the selected configured user. No sign-in is required.';
-    document.getElementById('identity-status').textContent = signed ? 'Token identity verified.' : 'Demo access';
+    document.getElementById('user-label').textContent = signed ? 'Signed in as' : 'Viewing as';
+    // With portal sign-in switched off the gateway ignores a token, so there is nowhere to paste one.
+    document.getElementById('token-entry').hidden = payload.authentication === 'demo';
+    const showUser = () => {
+      document.getElementById('identity-status').textContent = signed
+        ? 'Your products and subscription keys are below.'
+        : 'No sign-in. Pick another user to see their products and subscription keys.';
+    };
     select.disabled = signed;
     select.replaceChildren();
     for (const user of payload.users) {
@@ -647,7 +652,8 @@ html[data-theme="dark"] button { color:var(--portal-button-ink,#111827); }
       return;
     }
     state.user = select.value;
-    select.onchange = () => { state.user = select.value; void refresh(); };
+    showUser();
+    select.onchange = () => { state.user = select.value; showUser(); void refresh(); };
     document.getElementById("try-send").onclick = () => void tryIt();
     await refresh();
   }
@@ -665,7 +671,6 @@ html[data-theme="dark"] button { color:var(--portal-button-ink,#111827); }
     document.getElementById('user-status').textContent = '';
     document.getElementById('user-label').textContent = 'User';
     document.getElementById('identity-status').textContent = 'Signed out';
-    document.getElementById('identity-description').textContent = 'Supply a portal token to verify your identity.';
     clearPortalData();
   };
   window.addEventListener('apim-theme-change', () => {
@@ -689,12 +694,16 @@ html[data-theme="dark"] button { color:var(--portal-button-ink,#111827); }
     ++state.identityGeneration;
     state.user = "";
     document.getElementById('portal-sign-out').hidden = true;
-    document.getElementById('identity-status').textContent = 'No verified identity';
+    document.getElementById('token-entry').hidden = false;
+    document.getElementById('identity-status').textContent = 'Not signed in';
     document.getElementById("user-status").textContent = error.message;
     clearPortalData();
   }
+  // A link to the steps opens them.
+  if (globalThis.location?.hash === '#getting-started') document.getElementById('getting-started').open = true;
   void boot().catch(showIdentityError);
 </script>
+__SITE_FOOTER__
 </body>
 </html>
 """
@@ -714,7 +723,33 @@ def _portal_image_url(site: PortalSite, url: str) -> str:
     return f"data:{media.content_type};base64,{media.content_base64}" if media else url
 
 
-def render_portal_page(site: PortalSite, *, user_header: str, slug: str = "home") -> str:
+def _surface_guide(gateway_url: str) -> str:
+    """The three local addresses, each a link, with what it is for and which key it takes."""
+
+    def item(number: int, title: str, url: str, use: str) -> str:
+        link = escape(url, quote=True)
+        return f'<li title="{use}"><strong>{number}. {title}</strong><a href="{link}">{link}</a></li>'
+
+    return (
+        '<section class="surface-guide" aria-labelledby="surfaces">'
+        '<h2 id="surfaces" class="visually-hidden">Three addresses</h2><ol>'
+        + item(1, "Gateway", gateway_url, "Call APIs here, with a subscription key.")
+        + item(2, "Portal", gateway_url + "/apim/portal", "Find APIs and get a subscription key. You are here.")
+        + item(3, "Console", operator_console_url(), "Manage APIs and read traces, with a tenant key.")
+        + "</ol></section>"
+    )
+
+
+def _page_heading(page: PortalPage) -> str:
+    """What the operator wrote. The unedited home page repeats the header's link, so only a screen reader gets it."""
+    if page == PortalSite().pages[0]:
+        return f'<h1 class="visually-hidden">{escape(page.title)}</h1>'
+    return f'<h1>{escape(page.title)}</h1><p class="lede" style="white-space:pre-wrap">{escape(page.content)}</p>'
+
+
+def render_portal_page(
+    site: PortalSite, *, user_header: str, slug: str = "home", gateway_url: str = "http://localhost:8000"
+) -> str:
     """Render only a selected immutable snapshot; all editable text is escaped."""
     page = next((page for page in site.pages if page.slug == slug), None)
     if page is None:
@@ -729,27 +764,19 @@ def render_portal_page(site: PortalSite, *, user_header: str, slug: str = "home"
         else ""
     )
     navigation = f'<nav aria-label="Portal pages">{logo}{links}</nav>' if len(site.pages) > 1 or logo else ""
-    surface_guide = (
-        '<p class="surface-guide"><strong>How the local surfaces fit:</strong> with default ports, the gateway is '
-        "<code>localhost:8000</code>, this consumer portal is <code>localhost:8000/apim/portal</code>, and the "
-        "operator console is a separate app at <code>localhost:3007</code>. Portal user access and API subscription "
-        "keys are separate from management tenant keys, which belong in the operator console.</p>"
-    )
-    content = (
-        f'<h1>{escape(page.title)}</h1><p class="lede" style="white-space:pre-wrap">{escape(page.content)}</p>'
-        + surface_guide
-    )
+    surface_guide = _surface_guide(gateway_url)
+    content = _page_heading(page) + surface_guide
     html = PORTAL_HTML.replace("__PORTAL_USER_HEADER__", escape(user_header, quote=True)).replace(
         "<title>APIM Simulator Developer Portal</title>",
         f"<title>APIM Simulator - developer portal | {escape(site.site_title)}</title>",
     )
     start = html.index("  <h1>Developer Portal</h1>")
-    end = html.index("  <section>", start)
+    end = html.index("  <section", start)
     html = html[:start] + navigation + content + html[end:]
     # Additional pages share branding and navigation, while the home page retains
     # the discovery, subscription, and try-it widgets.
     if slug != "home":
-        html = html[: html.index("  <section>")] + "</main></body></html>"
+        html = html[: html.index('  <section class="identity">')] + "</main>" + site_footer() + "</body></html>"
     dark = "--panel:#242424;--ink:#f4efe4;--muted:#d4cfc4;--line:#777;" if site.theme == "dark" else ""
     background = (
         "#181818"
@@ -775,8 +802,10 @@ def render_portal_page(site: PortalSite, *, user_header: str, slug: str = "home"
         f"--portal-body-font:{PORTAL_FONTS[site.body_font]};--portal-heading-font:{PORTAL_FONTS[site.heading_font]};"
         f"--portal-button-radius:{PORTAL_BUTTON_RADII[site.button_radius]};{outline}}}"
         f"nav{{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem}}"
-        f"nav a{{color:var(--accent)}}.masthead nav a{{color:white}}{image}</style>"
+        f"nav a{{color:var(--accent)}}{image}{SITE_CSS}</style>"
     )
-    return html.replace(
-        "__OPERATOR_URL__", escape(os.getenv("OPERATOR_CONSOLE_URL", "http://localhost:3007"), quote=True)
-    ).replace("</head>", style + "</head>")
+    return (
+        html.replace("__SITE_HEADER__", site_header("portal"))
+        .replace("__SITE_FOOTER__", site_footer())
+        .replace("</head>", style + "</head>")
+    )

@@ -29,7 +29,7 @@ resources, or alternative management engine.
 ## Decisions
 
 Use the existing CLI and management APIs because they already connect operator
-intent to application behavior. Keep preview offline to make failed or absent
+intent to application behaviour. Keep preview offline to make failed or absent
 runtime setup inexpensive. Report replay as `execute` because it can affect
 backends and runtime state. Preserve authored input in previews so they are
 reviewable; keep credentials out and document sensitive body handling.

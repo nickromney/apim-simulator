@@ -2,7 +2,7 @@
 
 The [agent operating model](AGENT-SYSTEM.md) maps this scope to code ownership and the local control/verification loop.
 
-This is an unofficial, independent community project. It is not affiliated with,
+This is an unofficial, independent personal project. It is not affiliated with,
 endorsed by, or supported by Microsoft. The default local examples need no Azure
 account or cloud resources. Azure comparison runs are separately opt-in.
 
@@ -10,8 +10,8 @@ This repository is not trying to clone all of Azure API Management. It is a loca
 
 The project promises fidelity only for a named feature subset. Read
 [FIDELITY-CONTRACTS.md](FIDELITY-CONTRACTS.md) with the contract matrix before
-relying on a behavior. Contracts use `supported` for a documentation-backed
-subset, `adapted` when local behavior intentionally differs from APIM, and
+relying on a behaviour. Contracts use `supported` for a documentation-backed
+subset, `adapted` when local behaviour intentionally differs from APIM, and
 `unsupported` for features outside the project.
 
 ## Supported Now

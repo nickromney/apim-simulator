@@ -45,7 +45,7 @@ repeats authoring and tutorial 6 verify creates temporary debug credentials.
 
 The client interfaces use local tenant authentication and IDs. They reproduce the
 tutorial outcomes rather than ARM authentication, Azure CLI or editor extension
-behavior. Petstore 3.0.4 support is a documented local extension to Microsoft's
+behaviour. Petstore 3.0.4 support is a documented local extension to Microsoft's
 currently documented OpenAPI 3.0.3 import subset. The checked-in public documents
 are unchanged; an explicit local backend URL routes their calls to the mock service.
 

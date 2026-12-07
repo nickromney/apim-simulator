@@ -68,7 +68,7 @@ curl -X PUT \
 ```
 
 The template response reports `"customized": true`. Delete it to restore the
-built-in default, matching Azure’s DELETE reset behavior:
+built-in default, matching Azure’s DELETE reset behaviour:
 
 ```bash
 curl -X DELETE \
@@ -135,7 +135,7 @@ All endpoints below require the tenant key.
 | Notifications cover the full APIM service lifecycle | Wired locally: portal request, subscription activation/approval, rejection, publisher recipients, developer mail, and BCC |
 | Azure can retain service configuration | The outbox is process memory and is lost when the gateway restarts; config edits are persisted only when `APIM_CONFIG_PATH` is set |
 
-The resource names and reset behavior are based on Microsoft’s
+The resource names and reset behaviour are based on Microsoft’s
 [notification](https://learn.microsoft.com/en-us/rest/api/apimanagement/notification),
 [recipient email](https://learn.microsoft.com/en-us/rest/api/apimanagement/notification-recipient-email),
 and [email template](https://learn.microsoft.com/en-us/rest/api/apimanagement/email-template)

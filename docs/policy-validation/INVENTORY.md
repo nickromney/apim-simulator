@@ -115,7 +115,7 @@ table is implemented.
 The send-request guide's dashboard composition is tracked explicitly. Its source
 passes `fromDate` to both backend parameters, and its complete XML includes
 unclosed variable tags and stray quotation marks. The local adaptation repairs
-markup and replaces hosts, checks the original repeated-date behavior, then
+markup and replaces hosts, checks the original repeated-date behaviour, then
 refines the authored policy to pass `toDate`. Its four callout bodies must
 remain available under tracing, and a null response from a refused introspection
 connection denies access with 401 and a Bearer challenge. Both published-port
