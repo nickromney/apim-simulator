@@ -1,3 +1,12 @@
+"""Run the policies in a document, section by section.
+
+This is also the import path for everything in the policy modules: the names
+below that this module does not use are here so `from app.policy import X`
+keeps working. To patch one in a test, patch it in the module that uses it.
+"""
+
+# ruff: noqa: F401 - re-exports, see above
+
 from __future__ import annotations
 
 import asyncio
@@ -51,198 +60,66 @@ from app.named_values import (
 from app.policy_catalogue import CATALOGUE, policy_element
 from app.policy_errors import PolicyConnectionError, element_name
 from app.policy_expr_types import element_type_error
+from app.policy_model import (
+    Always,
+    BooleanConstant,
+    Condition,
+    DeferredPolicyAction,
+    ExpressionCondition,
+    HeaderEquals,
+    HeaderStartsWith,
+    MethodIs,
+    MultiValueMap,
+    NoOp,
+    PathStartsWith,
+    PolicyDocument,
+    PolicyNode,
+    PolicyRequest,
+    PolicyRuntime,
+    PolicyTraceCollector,
+    QueryEquals,
+    ResponseSpec,
+    _annotate_policy_node,
+    parse_condition,
+)
 from app.policy_rawxml import parse_policy_xml
+from app.policy_values import (
+    _header_ci,
+    _is_deferred_expression,
+    _json_error_response,
+    _json_throttle_body,
+    _nonnegative_policy_int,
+    _pending_response_headers,
+    _policy_bool,
+    _policy_float,
+    _policy_int,
+    _policy_now,
+    _policy_value_or_empty,
+    _policy_values,
+    _positive_policy_int,
+    _queue_response_header,
+    _record_entry,
+    _record_expression,
+    _record_jwt_validation,
+    _record_send_request,
+    _record_step,
+    _record_variable_write,
+    _reject_unknown_attributes,
+    _request_headers,
+    _request_query,
+    _required_attr,
+    _response_header_target,
+    _static_policy_name,
+    _stringify_policy_value,
+    _text_or_empty,
+    _trace_safe_value,
+    _validated_policy_int,
+    apply_pending_response_headers,
+    evaluate_policy_value,
+    render_policy_value,
+)
 from app.throttling_config import TokenBucket, token_bucket
 from app.workspaces import backend_visible_to_api
-
-
-@dataclass(frozen=True)
-class ResponseSpec:
-    status_code: int
-    headers: dict[str, str] | MultiValueMap
-    body: bytes = b""
-    media_type: str | None = None
-    # ASGI's http.response.start has no reason-phrase field; retain the APIM
-    # value for direct policy consumers while the live server selects its
-    # standard phrase.
-    reason: str | None = None
-
-
-class MultiValueMap(MutableMapping[str, str]):
-    """Case-insensitive HTTP collection retaining every value.
-
-    APIM exposes headers and query values as ``string[]``. Policy code still
-    needs a convenient scalar view for existing gateway plumbing, so indexing
-    and ``get`` return the APIM comma-joined representation while expressions
-    use ``as_dict_lists`` and see the underlying arrays.
-    """
-
-    def __init__(self, values: MutableMapping[str, Any] | dict[str, Any] | None = None):
-        self._values: dict[str, tuple[str, list[str]]] = {}
-        # Lowered name -> the spelling it is stored under. __setitem__ and
-        # __delitem__ are the only writers of either dict; keep it that way.
-        self._stored: dict[str, str] = {}
-        for key, value in (values or {}).items():
-            self[key] = value
-
-    def _stored_key(self, key: str) -> str | None:
-        return self._stored.get(str(key).lower())
-
-    def __getitem__(self, key: str) -> str:
-        stored = self._stored_key(key)
-        if stored is None:
-            raise KeyError(key)
-        return ",".join(self._values[stored][1])
-
-    def __setitem__(self, key: str, value: Any) -> None:
-        name = str(key)
-        stored = self._stored_key(name) or name
-        values = value if isinstance(value, (list, tuple)) else [value]
-        self._values[stored] = (stored, [str(item) for item in values])
-        self._stored[stored.lower()] = stored
-
-    def __delitem__(self, key: str) -> None:
-        stored = self._stored_key(key)
-        if stored is None:
-            raise KeyError(key)
-        del self._values[stored]
-        del self._stored[stored.lower()]
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(self._values)
-
-    def __len__(self) -> int:
-        return len(self._values)
-
-    @overload
-    def get_list(self, key: str) -> list[str] | None: ...
-
-    @overload
-    def get_list(self, key: str, default: list[str]) -> list[str]: ...
-
-    @overload
-    def get_list(self, key: str, default: None) -> list[str] | None: ...
-
-    def get_list(self, key: str, default: list[str] | None = None) -> list[str] | None:
-        stored = self._stored_key(key)
-        if stored is None:
-            return default
-        return list(self._values[stored][1])
-
-    def set_list(self, key: str, values: list[str]) -> None:
-        self[key] = values
-
-    def as_dict_lists(self) -> dict[str, list[str]]:
-        return {name: list(values) for name, (_, values) in self._values.items()}
-
-    def as_pairs(self) -> list[tuple[str, str]]:
-        return [(name, value) for name, (_, values) in self._values.items() for value in values]
-
-    def as_header_pairs(self) -> list[tuple[str, str]]:
-        separate = {
-            "cookie",
-            "date",
-            "expires",
-            "if-modified-since",
-            "if-unmodified-since",
-            "last-modified",
-            "proxy-authenticate",
-            "retry-after",
-            "set-cookie",
-            "user-agent",
-            "warning",
-            "www-authenticate",
-        }
-        pairs: list[tuple[str, str]] = []
-        for name, (_, values) in self._values.items():
-            if name.lower() in separate:
-                pairs.extend((name, value) for value in values)
-            else:
-                pairs.append((name, ",".join(values)))
-        return pairs
-
-    def copy(self) -> MultiValueMap:
-        return MultiValueMap(self.as_dict_lists())
-
-
-@dataclass(init=False)
-class PolicyRequest:
-    method: str
-    path: str
-    query: MultiValueMap
-    headers: MultiValueMap
-    variables: dict[str, Any]
-    body: bytes = b""
-    response_status_code: int | None = None
-    response_headers: MutableMapping[str, str] | None = None
-    response_body: bytes = b""
-    response_media_type: str | None = None
-    # Which policy section is executing. Policies that act on "the message"
-    # (set-body, validate-content) act on the response in outbound.
-    section: str = "inbound"
-
-    def __init__(
-        self,
-        method: str,
-        path: str,
-        query: MutableMapping[str, Any],
-        headers: MutableMapping[str, Any],
-        variables: dict[str, Any],
-        body: bytes = b"",
-        response_status_code: int | None = None,
-        response_headers: MutableMapping[str, str] | None = None,
-        response_body: bytes = b"",
-        response_media_type: str | None = None,
-        section: str = "inbound",
-    ) -> None:
-        self.method = method
-        self.path = path
-        # Callers may pass plain dicts; the request always holds multi-value maps.
-        self.query = query if isinstance(query, MultiValueMap) else MultiValueMap(query)
-        self.headers = headers if isinstance(headers, MultiValueMap) else MultiValueMap(headers)
-        self.variables = variables
-        self.body = body
-        self.response_status_code = response_status_code
-        self.response_headers = response_headers
-        self.response_body = response_body
-        self.response_media_type = response_media_type
-        self.section = section
-
-    @property
-    def in_outbound(self) -> bool:
-        return self.section in {"outbound", "on-error"}
-
-
-@dataclass
-class PolicyTraceCollector:
-    steps: list[dict[str, Any]] = field(default_factory=list)
-    variable_writes: list[dict[str, Any]] = field(default_factory=list)
-    jwt_validations: list[dict[str, Any]] = field(default_factory=list)
-    send_requests: list[dict[str, Any]] = field(default_factory=list)
-    selected_backend: dict[str, Any] | None = None
-    # What listTrace returns: entries in Azure's shape, in the order they happened.
-    entries: list[dict[str, Any]] = field(default_factory=list)
-    started: float = field(default_factory=time.perf_counter)
-
-
-@dataclass
-class PolicyRuntime:
-    gateway_config: GatewayConfig | None = None
-    policy_named_values_resolved: bool = False
-    http_client: httpx.AsyncClient | None = None
-    timeout_seconds: float = 30.0
-    trace: PolicyTraceCollector | None = None
-    openid_cache: dict[str, tuple[float, dict[str, Any], dict[str, Any]]] = field(default_factory=dict)
-    response_cache: dict[str, Any] = field(default_factory=dict)
-    value_cache: dict[str, Any] = field(default_factory=dict)
-    backend_variable_initializers: list[tuple[str, Any]] = field(default_factory=list)
-    deferred_actions: list[Any] = field(default_factory=list)
-    llm_metric_emitter: Any = None
-    background_tasks: set[asyncio.Task] = field(default_factory=set)
-    custom_metric_emitter: Any = None
-    tls_client_pool: Any = None
-    clock: Callable[[], float] | None = None
-    sleep: Callable[[float], Awaitable[None]] | None = None
 
 
 def issue_local_managed_identity_token(
@@ -285,123 +162,6 @@ class ResponseCachePolicyContext:
     downstream_caching_type: str
     must_revalidate: bool
     allow_private_response_caching: bool
-
-
-class DeferredPolicyAction:
-    def finalize(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:  # pragma: no cover
-        raise NotImplementedError
-
-
-class Condition:
-    def __call__(self, req: PolicyRequest) -> bool:  # pragma: no cover
-        raise NotImplementedError
-
-
-@dataclass(frozen=True)
-class Always(Condition):
-    def __call__(self, req: PolicyRequest) -> bool:
-        return True
-
-
-@dataclass(frozen=True)
-class BooleanConstant(Condition):
-    value: bool
-
-    def __call__(self, req: PolicyRequest) -> bool:
-        return self.value
-
-
-@dataclass(frozen=True)
-class HeaderEquals(Condition):
-    name: str
-    value: str
-
-    def __call__(self, req: PolicyRequest) -> bool:
-        return req.headers.get(self.name, "") == self.value
-
-
-@dataclass(frozen=True)
-class HeaderStartsWith(Condition):
-    name: str
-    prefix: str
-
-    def __call__(self, req: PolicyRequest) -> bool:
-        return req.headers.get(self.name, "").startswith(self.prefix)
-
-
-@dataclass(frozen=True)
-class QueryEquals(Condition):
-    name: str
-    value: str
-
-    def __call__(self, req: PolicyRequest) -> bool:
-        return req.query.get(self.name, "") == self.value
-
-
-@dataclass(frozen=True)
-class MethodIs(Condition):
-    method: str
-
-    def __call__(self, req: PolicyRequest) -> bool:
-        return req.method.upper() == self.method.upper()
-
-
-@dataclass(frozen=True)
-class PathStartsWith(Condition):
-    prefix: str
-
-    def __call__(self, req: PolicyRequest) -> bool:
-        return req.path.startswith(self.prefix)
-
-
-@dataclass(frozen=True)
-class ExpressionCondition(Condition):
-    expression: str
-
-    def __call__(self, req: PolicyRequest) -> bool:
-        return evaluate_apim_condition(self.expression, build_expression_context(req))
-
-
-def parse_condition(expr: str | None) -> Condition:
-    """Parse a `<when condition="...">` expression.
-
-    A condition is required. An `@`-prefixed one is a policy expression
-    evaluated at request time, and the choose policy also accepts the Boolean
-    constants true and false. The old simulator-only comparison mini-language
-    is rejected.
-    """
-    if expr is None or not expr.strip():
-        raise HTTPException(status_code=500, detail="choose when requires condition")
-
-    expr = expr.strip()
-    if expr.lower() in {"true", "false"}:
-        return BooleanConstant(value=expr.lower() == "true")
-    if expr.startswith("@"):
-        return ExpressionCondition(expression=expr)
-    raise HTTPException(status_code=500, detail=f"Unsupported policy condition: {expr}")
-
-
-class PolicyNode:
-    def apply(
-        self, req: PolicyRequest, runtime: PolicyRuntime | None = None
-    ) -> ResponseSpec | None:  # pragma: no cover
-        raise NotImplementedError
-
-    async def apply_async(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
-        return self.apply(req, runtime)
-
-
-def _annotate_policy_node(node: PolicyNode, *, policy_id: str | None, path: str) -> PolicyNode:
-    """Attach parser metadata without changing the public node dataclasses."""
-    object.__setattr__(node, "_policy_id", policy_id or "")
-    object.__setattr__(node, "_policy_path", path)
-    return node
-
-
-@dataclass(frozen=True)
-class NoOp(PolicyNode):
-    def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
-        return None
 
 
 _SET_HEADER_ACTIONS = {"override", "skip", "append", "delete"}
@@ -1094,15 +854,6 @@ async def retry_sleep(runtime: PolicyRuntime | None, seconds: float) -> None:
     await sleeper(seconds)
 
 
-def _json_error_response(status_code: int, message: str) -> ResponseSpec:
-    """APIM's JSON error envelope, as the other policies in this module return."""
-    return ResponseSpec(
-        status_code=status_code,
-        headers={"content-type": "application/json"},
-        body=_json_throttle_body(status_code, message),
-    )
-
-
 @dataclass(frozen=True)
 class CheckHeader(PolicyNode):
     """Require a request header, optionally with one of a set of values.
@@ -1226,13 +977,6 @@ def _cors_origin_key(value: str) -> str:
     if not parts.scheme or not parts.hostname:
         return text
     return f"{parts.scheme}://{parts.hostname}:{port or _CORS_DEFAULT_PORTS.get(parts.scheme, 0)}"
-
-
-def _header_ci(headers: Mapping[str, str], name: str) -> str | None:
-    for key, value in headers.items():
-        if key.lower() == name:
-            return value
-    return None
 
 
 @dataclass(frozen=True)
@@ -1455,156 +1199,11 @@ class Quota(PolicyNode):
         return (root, *(rule for rule in self.rules if _throttle_rule_matches(rule, req)))
 
 
-def _request_headers(req: PolicyRequest) -> MultiValueMap:
-    return req.headers
-
-
-def _request_query(req: PolicyRequest) -> MultiValueMap:
-    return req.query
-
-
-def _response_header_target(req: PolicyRequest) -> MutableMapping[str, str]:
-    if req.response_headers is not None:
-        return req.response_headers
-    return req.headers
-
-
-def _pending_response_headers(req: PolicyRequest) -> dict[str, str]:
-    pending = req.variables.get("_pending_response_headers")
-    if isinstance(pending, dict):
-        return pending
-    pending = {}
-    req.variables["_pending_response_headers"] = pending
-    return pending
-
-
-def _queue_response_header(req: PolicyRequest, name: str, value: Any) -> None:
-    _pending_response_headers(req)[name.lower()] = _stringify_policy_value(value)
-
-
-def apply_pending_response_headers(req: PolicyRequest, headers: MutableMapping[str, str]) -> None:
-    pending = req.variables.get("_pending_response_headers")
-    if not isinstance(pending, dict):
-        return
-    for name, value in pending.items():
-        headers[name.lower()] = str(value)
-
-
-def _policy_bool(
-    value: Any,
-    req: PolicyRequest,
-    runtime: PolicyRuntime | None = None,
-    *,
-    default: bool = False,
-) -> bool:
-    if value is None:
-        return default
-    if isinstance(value, bool):
-        return value
-    resolved = evaluate_policy_value(value, req, runtime)
-    if isinstance(resolved, bool):
-        return resolved
-    text = _stringify_policy_value(resolved).strip().lower()
-    if text in {"true", "1", "yes"}:
-        return True
-    if text in {"false", "0", "no", ""}:
-        return False
-    return default
-
-
-def _policy_int(
-    value: Any,
-    req: PolicyRequest,
-    runtime: PolicyRuntime | None = None,
-    *,
-    default: int = 0,
-) -> int:
-    if value is None:
-        return default
-    if isinstance(value, bool):
-        return int(value)
-    if isinstance(value, (int, float)):
-        return int(value)
-    resolved = evaluate_policy_value(value, req, runtime)
-    if isinstance(resolved, bool):
-        return int(resolved)
-    if isinstance(resolved, (int, float)):
-        return int(resolved)
-    text = _stringify_policy_value(resolved).strip()
-    if not text:
-        return default
-    return int(float(text))
-
-
-def _validated_policy_int(
-    value: str | None,
-    req: PolicyRequest,
-    runtime: PolicyRuntime | None,
-    *,
-    name: str,
-    minimum: int,
-) -> int:
-    try:
-        number = _policy_int(value, req, runtime, default=0)
-    except (TypeError, ValueError) as exc:
-        raise HTTPException(status_code=500, detail=f"{name} must be an integer") from exc
-    if number < minimum:
-        raise HTTPException(status_code=500, detail=f"{name} must be >= {minimum}")
-    return number
-
-
-def _positive_policy_int(value: str | None, req: PolicyRequest, runtime: PolicyRuntime | None, *, name: str) -> int:
-    return _validated_policy_int(value, req, runtime, name=name, minimum=1)
-
-
-def _nonnegative_policy_int(
-    value: str | None,
-    req: PolicyRequest,
-    runtime: PolicyRuntime | None,
-    *,
-    name: str,
-    default: int = 1,
-) -> int:
-    return _validated_policy_int(value or str(default), req, runtime, name=name, minimum=0)
-
-
 def _rate_period(value: str | None, req: PolicyRequest, runtime: PolicyRuntime | None) -> int:
     period = _validated_policy_int(value, req, runtime, name="rate-limit-by-key renewal-period", minimum=1)
     if period > 300:
         raise HTTPException(status_code=500, detail="rate-limit-by-key renewal-period must be <= 300")
     return period
-
-
-def _policy_float(
-    value: str | None,
-    req: PolicyRequest,
-    runtime: PolicyRuntime | None = None,
-    *,
-    default: float = 0.0,
-) -> float:
-    if value is None:
-        return default
-    resolved = evaluate_policy_value(value, req, runtime)
-    if isinstance(resolved, bool):
-        return float(resolved)
-    if isinstance(resolved, (int, float)):
-        return float(resolved)
-    text = _stringify_policy_value(resolved).strip()
-    if not text:
-        return default
-    try:
-        return float(text)
-    except ValueError as exc:
-        raise HTTPException(status_code=500, detail=f"Invalid numeric policy value: {text}") from exc
-
-
-def _is_deferred_expression(value: str | None) -> bool:
-    return value is not None and is_apim_expression(value)
-
-
-def _policy_now(runtime: PolicyRuntime | None) -> float:
-    """Read the runtime clock, falling back to wall time for normal requests."""
-    return runtime.clock() if runtime is not None and runtime.clock is not None else time.time()
 
 
 def _normalize_cache_caching_type(caching_type: str | None) -> tuple[str, bool]:
@@ -1771,10 +1370,6 @@ def _throttle_rule_matches(rule: ThrottleRule, req: PolicyRequest) -> bool:
         req.variables.get(f"{rule.target_kind}_id"),
     )
     return rule.target_name in {str(value) for value in values if value is not None}
-
-
-def _json_throttle_body(status_code: int, message: str) -> bytes:
-    return gateway_error_body(status_code, message)
 
 
 def _rate_limit_response(
@@ -5258,125 +4853,6 @@ class SendRequest(PolicyNode):
         return None
 
 
-@dataclass(frozen=True)
-class PolicyDocument:
-    inbound: list[PolicyNode]
-    backend: list[PolicyNode]
-    outbound: list[PolicyNode]
-    on_error: list[PolicyNode]
-    sections_present: frozenset[str] = frozenset()
-    named_values_resolved: bool = False
-    # Where the document was authored (global, product:<id>, api:<id>,
-    # operation:<api>/<op>). Subscription throttles count per scope.
-    scope: str = ""
-
-
-def _stringify_policy_value(value: Any) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, bytes):
-        return value.decode("utf-8", errors="replace")
-    if isinstance(value, float) and value.is_integer() and abs(value) < 1e15:
-        # C# prints a whole double without a fraction: 1.0 is "1".
-        return str(int(value))
-    return str(value)
-
-
-def _trace_safe_value(runtime: PolicyRuntime | None, value: Any) -> Any:
-    if isinstance(value, JwtValue):
-        value = {
-            "type": "jwt",
-            "subject": value.Subject,
-            "issuer": value.Issuer,
-            "audiences": value.Audiences,
-            "claims": sorted(value.Claims.keys()),
-        }
-    elif isinstance(value, CalloutResponse):
-        value = {
-            "type": "response",
-            "status_code": value.StatusCode,
-            "reason": value.ReasonPhrase,
-            "headers": dict(value.Headers),
-            "body_text": value.Body.AsString(preserve_content=True)[:512],
-        }
-    if runtime and runtime.gateway_config:
-        return mask_secret_data(value, runtime.gateway_config)
-    return value
-
-
-def _record_step(runtime: PolicyRuntime | None, step: str, detail: dict[str, Any]) -> None:
-    if runtime is None or runtime.trace is None:
-        return
-    runtime.trace.steps.append({"step": step, **_trace_safe_value(runtime, detail)})
-
-
-def _record_variable_write(runtime: PolicyRuntime | None, name: str, value: Any, source: str) -> None:
-    if runtime is None or runtime.trace is None:
-        return
-    runtime.trace.variable_writes.append({"name": name, "source": source, "value": _trace_safe_value(runtime, value)})
-
-
-def _record_entry(runtime: PolicyRuntime | None, req: PolicyRequest, source: str, data: Any) -> None:
-    """Add an entry in Azure's listTrace shape; `data` comes from a builder in app.trace_entries."""
-    if runtime is None or runtime.trace is None:
-        return
-    safe = _trace_safe_value(runtime, data)
-    runtime.trace.entries.append(trace_entries.entry(runtime.trace.started, req.section, source, safe))
-
-
-def _record_expression(
-    runtime: PolicyRuntime | None, req: PolicyRequest, source: str, template: str, value: Any
-) -> None:
-    """Record that an `@(...)` expression gave a string, as Azure does before the policy's own entry."""
-    text = (template or "").strip()
-    if isinstance(value, str) and text.startswith("@(") and text.endswith(")"):
-        _record_entry(runtime, req, source, trace_entries.expression_evaluated(text[2:-1], value))
-
-
-def _record_send_request(runtime: PolicyRuntime | None, payload: dict[str, Any]) -> None:
-    if runtime is None or runtime.trace is None:
-        return
-    runtime.trace.send_requests.append(_trace_safe_value(runtime, payload))
-
-
-def _record_jwt_validation(runtime: PolicyRuntime | None, payload: dict[str, Any]) -> None:
-    if runtime is None or runtime.trace is None:
-        return
-    runtime.trace.jwt_validations.append(_trace_safe_value(runtime, payload))
-
-
-def evaluate_policy_value(template: str, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> Any:
-    source = template or ""
-    if runtime and runtime.gateway_config and not runtime.policy_named_values_resolved:
-        source = resolve_named_values_in_text(source, runtime.gateway_config)
-    return evaluate_apim_expression(source, build_expression_context(req)) if is_apim_expression(source) else source
-
-
-def render_policy_value(template: str, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> str:
-    return _stringify_policy_value(evaluate_policy_value(template, req, runtime))
-
-
-def _text_or_empty(el: Element | None) -> str:
-    if el is None or el.text is None:
-        return ""
-    return el.text.strip()
-
-
-def _policy_value_or_empty(el: Element) -> str:
-    attr_value = el.attrib.get("value")
-    if attr_value is not None:
-        return attr_value.strip()
-    value_el = el.find("value")
-    if value_el is not None:
-        return _text_or_empty(value_el)
-    return _text_or_empty(el)
-
-
-def _policy_values(el: Element) -> tuple[str, ...]:
-    values = tuple(_text_or_empty(item) for item in el.findall("value"))
-    return values or (_policy_value_or_empty(el),)
-
-
 def _parse_exists_action(el: Element, policy_name: str) -> str:
     action = el.attrib.get("exists-action", "override").strip()
     if not is_apim_expression(action) and action.lower() not in _SET_HEADER_ACTIONS:
@@ -5510,13 +4986,6 @@ def _parse_mock_response(el: Element) -> MockResponse:
     return MockResponse(status_code=status_code, content_type=content_type)
 
 
-def _required_attr(el: Element, name: str, policy_name: str) -> str:
-    value = el.attrib.get(name)
-    if value is None or not value.strip():
-        raise HTTPException(status_code=500, detail=f"{policy_name} requires {name}")
-    return value
-
-
 def _parse_check_header(el: Element) -> CheckHeader:
     _reject_unknown_attributes(
         el, {"id", "name", "failed-check-httpcode", "failed-check-error-message", "ignore-case"}, "check-header"
@@ -5589,19 +5058,6 @@ def _parse_ip_filter(el: Element) -> IpFilter:
     if not ranges:
         raise HTTPException(status_code=500, detail="ip-filter requires an address or address-range")
     return IpFilter(action=action, ranges=ranges)
-
-
-def _reject_unknown_attributes(el: Element, allowed: set[str], policy_name: str) -> None:
-    unknown = sorted(set(el.attrib) - allowed)
-    if unknown:
-        raise HTTPException(status_code=500, detail=f"{policy_name} unsupported attribute: {unknown[0]}")
-
-
-def _static_policy_name(el: Element, name: str, policy_name: str) -> str | None:
-    value = el.attrib.get(name)
-    if value is not None and is_apim_expression(value):
-        raise HTTPException(status_code=500, detail=f"{policy_name} {name} does not allow policy expressions")
-    return value.strip() if value is not None else None
 
 
 def _static_positive_int(

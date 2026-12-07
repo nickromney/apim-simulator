@@ -1,0 +1,339 @@
+"""What a policy is and what it runs against.
+
+The request, the runtime and its trace, the parsed document, and the bases that
+every policy, condition and deferred action extends. Nothing here knows about a
+particular policy element, so every other policy module can import it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Awaitable, Callable, Iterator, MutableMapping
+from dataclasses import dataclass, field
+from typing import Any, overload
+
+import httpx
+from fastapi import HTTPException
+
+from app.apim_expr import build_expression_context, evaluate_apim_condition
+from app.config import GatewayConfig
+
+
+@dataclass(frozen=True)
+class ResponseSpec:
+    status_code: int
+    headers: dict[str, str] | MultiValueMap
+    body: bytes = b""
+    media_type: str | None = None
+    # ASGI's http.response.start has no reason-phrase field; retain the APIM
+    # value for direct policy consumers while the live server selects its
+    # standard phrase.
+    reason: str | None = None
+
+
+class MultiValueMap(MutableMapping[str, str]):
+    """Case-insensitive HTTP collection retaining every value.
+
+    APIM exposes headers and query values as ``string[]``. Policy code still
+    needs a convenient scalar view for existing gateway plumbing, so indexing
+    and ``get`` return the APIM comma-joined representation while expressions
+    use ``as_dict_lists`` and see the underlying arrays.
+    """
+
+    def __init__(self, values: MutableMapping[str, Any] | dict[str, Any] | None = None):
+        self._values: dict[str, tuple[str, list[str]]] = {}
+        # Lowered name -> the spelling it is stored under. __setitem__ and
+        # __delitem__ are the only writers of either dict; keep it that way.
+        self._stored: dict[str, str] = {}
+        for key, value in (values or {}).items():
+            self[key] = value
+
+    def _stored_key(self, key: str) -> str | None:
+        return self._stored.get(str(key).lower())
+
+    def __getitem__(self, key: str) -> str:
+        stored = self._stored_key(key)
+        if stored is None:
+            raise KeyError(key)
+        return ",".join(self._values[stored][1])
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        name = str(key)
+        stored = self._stored_key(name) or name
+        values = value if isinstance(value, (list, tuple)) else [value]
+        self._values[stored] = (stored, [str(item) for item in values])
+        self._stored[stored.lower()] = stored
+
+    def __delitem__(self, key: str) -> None:
+        stored = self._stored_key(key)
+        if stored is None:
+            raise KeyError(key)
+        del self._values[stored]
+        del self._stored[stored.lower()]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._values)
+
+    def __len__(self) -> int:
+        return len(self._values)
+
+    @overload
+    def get_list(self, key: str) -> list[str] | None: ...
+
+    @overload
+    def get_list(self, key: str, default: list[str]) -> list[str]: ...
+
+    @overload
+    def get_list(self, key: str, default: None) -> list[str] | None: ...
+
+    def get_list(self, key: str, default: list[str] | None = None) -> list[str] | None:
+        stored = self._stored_key(key)
+        if stored is None:
+            return default
+        return list(self._values[stored][1])
+
+    def set_list(self, key: str, values: list[str]) -> None:
+        self[key] = values
+
+    def as_dict_lists(self) -> dict[str, list[str]]:
+        return {name: list(values) for name, (_, values) in self._values.items()}
+
+    def as_pairs(self) -> list[tuple[str, str]]:
+        return [(name, value) for name, (_, values) in self._values.items() for value in values]
+
+    def as_header_pairs(self) -> list[tuple[str, str]]:
+        separate = {
+            "cookie",
+            "date",
+            "expires",
+            "if-modified-since",
+            "if-unmodified-since",
+            "last-modified",
+            "proxy-authenticate",
+            "retry-after",
+            "set-cookie",
+            "user-agent",
+            "warning",
+            "www-authenticate",
+        }
+        pairs: list[tuple[str, str]] = []
+        for name, (_, values) in self._values.items():
+            if name.lower() in separate:
+                pairs.extend((name, value) for value in values)
+            else:
+                pairs.append((name, ",".join(values)))
+        return pairs
+
+    def copy(self) -> MultiValueMap:
+        return MultiValueMap(self.as_dict_lists())
+
+
+@dataclass(init=False)
+class PolicyRequest:
+    method: str
+    path: str
+    query: MultiValueMap
+    headers: MultiValueMap
+    variables: dict[str, Any]
+    body: bytes = b""
+    response_status_code: int | None = None
+    response_headers: MutableMapping[str, str] | None = None
+    response_body: bytes = b""
+    response_media_type: str | None = None
+    # Which policy section is executing. Policies that act on "the message"
+    # (set-body, validate-content) act on the response in outbound.
+    section: str = "inbound"
+
+    def __init__(
+        self,
+        method: str,
+        path: str,
+        query: MutableMapping[str, Any],
+        headers: MutableMapping[str, Any],
+        variables: dict[str, Any],
+        body: bytes = b"",
+        response_status_code: int | None = None,
+        response_headers: MutableMapping[str, str] | None = None,
+        response_body: bytes = b"",
+        response_media_type: str | None = None,
+        section: str = "inbound",
+    ) -> None:
+        self.method = method
+        self.path = path
+        # Callers may pass plain dicts; the request always holds multi-value maps.
+        self.query = query if isinstance(query, MultiValueMap) else MultiValueMap(query)
+        self.headers = headers if isinstance(headers, MultiValueMap) else MultiValueMap(headers)
+        self.variables = variables
+        self.body = body
+        self.response_status_code = response_status_code
+        self.response_headers = response_headers
+        self.response_body = response_body
+        self.response_media_type = response_media_type
+        self.section = section
+
+    @property
+    def in_outbound(self) -> bool:
+        return self.section in {"outbound", "on-error"}
+
+
+@dataclass
+class PolicyTraceCollector:
+    steps: list[dict[str, Any]] = field(default_factory=list)
+    variable_writes: list[dict[str, Any]] = field(default_factory=list)
+    jwt_validations: list[dict[str, Any]] = field(default_factory=list)
+    send_requests: list[dict[str, Any]] = field(default_factory=list)
+    selected_backend: dict[str, Any] | None = None
+    # What listTrace returns: entries in Azure's shape, in the order they happened.
+    entries: list[dict[str, Any]] = field(default_factory=list)
+    started: float = field(default_factory=time.perf_counter)
+
+
+@dataclass
+class PolicyRuntime:
+    gateway_config: GatewayConfig | None = None
+    policy_named_values_resolved: bool = False
+    http_client: httpx.AsyncClient | None = None
+    timeout_seconds: float = 30.0
+    trace: PolicyTraceCollector | None = None
+    openid_cache: dict[str, tuple[float, dict[str, Any], dict[str, Any]]] = field(default_factory=dict)
+    response_cache: dict[str, Any] = field(default_factory=dict)
+    value_cache: dict[str, Any] = field(default_factory=dict)
+    backend_variable_initializers: list[tuple[str, Any]] = field(default_factory=list)
+    deferred_actions: list[Any] = field(default_factory=list)
+    llm_metric_emitter: Any = None
+    background_tasks: set[asyncio.Task] = field(default_factory=set)
+    custom_metric_emitter: Any = None
+    tls_client_pool: Any = None
+    clock: Callable[[], float] | None = None
+    sleep: Callable[[float], Awaitable[None]] | None = None
+
+
+class DeferredPolicyAction:
+    def finalize(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:  # pragma: no cover
+        raise NotImplementedError
+
+
+class Condition:
+    def __call__(self, req: PolicyRequest) -> bool:  # pragma: no cover
+        raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class Always(Condition):
+    def __call__(self, req: PolicyRequest) -> bool:
+        return True
+
+
+@dataclass(frozen=True)
+class BooleanConstant(Condition):
+    value: bool
+
+    def __call__(self, req: PolicyRequest) -> bool:
+        return self.value
+
+
+@dataclass(frozen=True)
+class HeaderEquals(Condition):
+    name: str
+    value: str
+
+    def __call__(self, req: PolicyRequest) -> bool:
+        return req.headers.get(self.name, "") == self.value
+
+
+@dataclass(frozen=True)
+class HeaderStartsWith(Condition):
+    name: str
+    prefix: str
+
+    def __call__(self, req: PolicyRequest) -> bool:
+        return req.headers.get(self.name, "").startswith(self.prefix)
+
+
+@dataclass(frozen=True)
+class QueryEquals(Condition):
+    name: str
+    value: str
+
+    def __call__(self, req: PolicyRequest) -> bool:
+        return req.query.get(self.name, "") == self.value
+
+
+@dataclass(frozen=True)
+class MethodIs(Condition):
+    method: str
+
+    def __call__(self, req: PolicyRequest) -> bool:
+        return req.method.upper() == self.method.upper()
+
+
+@dataclass(frozen=True)
+class PathStartsWith(Condition):
+    prefix: str
+
+    def __call__(self, req: PolicyRequest) -> bool:
+        return req.path.startswith(self.prefix)
+
+
+@dataclass(frozen=True)
+class ExpressionCondition(Condition):
+    expression: str
+
+    def __call__(self, req: PolicyRequest) -> bool:
+        return evaluate_apim_condition(self.expression, build_expression_context(req))
+
+
+def parse_condition(expr: str | None) -> Condition:
+    """Parse a `<when condition="...">` expression.
+
+    A condition is required. An `@`-prefixed one is a policy expression
+    evaluated at request time, and the choose policy also accepts the Boolean
+    constants true and false. The old simulator-only comparison mini-language
+    is rejected.
+    """
+    if expr is None or not expr.strip():
+        raise HTTPException(status_code=500, detail="choose when requires condition")
+
+    expr = expr.strip()
+    if expr.lower() in {"true", "false"}:
+        return BooleanConstant(value=expr.lower() == "true")
+    if expr.startswith("@"):
+        return ExpressionCondition(expression=expr)
+    raise HTTPException(status_code=500, detail=f"Unsupported policy condition: {expr}")
+
+
+class PolicyNode:
+    def apply(
+        self, req: PolicyRequest, runtime: PolicyRuntime | None = None
+    ) -> ResponseSpec | None:  # pragma: no cover
+        raise NotImplementedError
+
+    async def apply_async(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        return self.apply(req, runtime)
+
+
+def _annotate_policy_node(node: PolicyNode, *, policy_id: str | None, path: str) -> PolicyNode:
+    """Attach parser metadata without changing the public node dataclasses."""
+    object.__setattr__(node, "_policy_id", policy_id or "")
+    object.__setattr__(node, "_policy_path", path)
+    return node
+
+
+@dataclass(frozen=True)
+class NoOp(PolicyNode):
+    def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        return None
+
+
+@dataclass(frozen=True)
+class PolicyDocument:
+    inbound: list[PolicyNode]
+    backend: list[PolicyNode]
+    outbound: list[PolicyNode]
+    on_error: list[PolicyNode]
+    sections_present: frozenset[str] = frozenset()
+    named_values_resolved: bool = False
+    # Where the document was authored (global, product:<id>, api:<id>,
+    # operation:<api>/<op>). Subscription throttles count per scope.
+    scope: str = ""
