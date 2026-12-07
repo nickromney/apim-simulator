@@ -160,6 +160,25 @@ def smoke_openai_compat_quota_headers() -> None:
     )
 
 
+def bearer_chat(path: str, key: str) -> httpx.Response:
+    headers = {"content-type": "application/json", "authorization": f"Bearer {key}"}
+    payload = {"model": "gpt-demo", "messages": [{"role": "user", "content": "hello"}]}
+    with httpx.Client(timeout=15.0) as client:
+        return client.post(f"{GATEWAY_BASE_URL}{path}", headers=headers, json=payload)
+
+
+def smoke_bearer_subscription_key() -> None:
+    """The OpenAI SDK sends its api_key as a bearer value; only the compat API reads it."""
+    accepted = bearer_chat(COMPAT_CHAT_PATH, SUBSCRIPTION_KEY)
+    require(accepted.status_code == 200, f"expected 200 for a bearer key, got {accepted.status_code}: {accepted.text}")
+    wrong = bearer_chat(COMPAT_CHAT_PATH, "not-a-key")
+    require(wrong.status_code == 401, f"expected 401 for a wrong bearer key, got {wrong.status_code}")
+    require("invalid subscription key" in wrong.text, f"expected the invalid-key message, got: {wrong.text}")
+    not_enabled = bearer_chat(CHAT_PATH, SUBSCRIPTION_KEY)
+    require(not_enabled.status_code == 401, f"expected 401 where bearer is off, got {not_enabled.status_code}")
+    require("missing subscription key" in not_enabled.text, f"expected the missing-key message: {not_enabled.text}")
+
+
 def smoke_streaming_passthrough() -> None:
     headers = {"content-type": "application/json", "api-key": SECOND_SUBSCRIPTION_KEY}
     payload = {
@@ -183,6 +202,7 @@ def main() -> int:
     tripped_at = smoke_token_limit_429()
     smoke_counter_isolation()
     smoke_openai_compat_quota_headers()
+    smoke_bearer_subscription_key()
     smoke_streaming_passthrough()
 
     print("ai gateway smoke passed")
@@ -193,6 +213,7 @@ def main() -> int:
     print(f"- llm-token-limit tripped 429 after {tripped_at} follow-up requests")
     print("- second subscription kept its own token counter: 200")
     print("- token-quota headers present on OpenAI-compatible API")
+    print("- bearer subscription key: 200 on the OpenAI-compatible API, 401 where it is off")
     print("- SSE streaming passthrough: 200 with [DONE]")
     return 0
 

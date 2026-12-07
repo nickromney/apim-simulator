@@ -198,6 +198,13 @@ def _get_subscription_key_optional(
         provided = request.query_params.get(query_name)
         if provided:
             return provided
+    if route is not None and route.subscription_key_bearer:
+        # Last, and only when no other source supplied a key: a wrong key in the
+        # header or the query is not retried with the bearer value. The value is
+        # matched as an opaque key; nothing validates it as a token.
+        scheme, _, value = request.headers.get("authorization", "").partition(" ")
+        if scheme.lower() == "bearer" and value.strip():
+            return value.strip()
     return None
 
 

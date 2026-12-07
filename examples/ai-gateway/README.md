@@ -17,6 +17,9 @@ make smoke-ai
 - `POST /v1/messages` — Anthropic Messages API shape (mock backend only)
 - Subscription keys `ai-team-alpha-key` and `ai-team-beta-key` each get their
   own token counters; the `api-key` header works as a subscription key header
+- The OpenAI-compatible API also accepts the key as
+  `Authorization: Bearer <key>`, which is how the OpenAI SDK sends its
+  `api_key`. The other APIs do not: the setting is per API and off by default
 - The Azure OpenAI-shaped API load-balances across two mock deployments via
   the `llm-pool` backend; `x-apim-backend-id` shows the member that served
   each call

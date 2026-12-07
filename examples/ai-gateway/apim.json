@@ -120,6 +120,7 @@
     "openai-compat-api": {
       "name": "OpenAI-compatible passthrough (mock)",
       "path": "llm/v1",
+      "subscription_key_bearer": "enabled",
       "upstream_base_url": "http://llm-backend:8000",
       "upstream_path_prefix": "/v1",
       "backend": "llm-backend",
