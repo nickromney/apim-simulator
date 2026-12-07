@@ -71,7 +71,10 @@ export function RequestList({
                   Open trace
                 </button>
               ) : (
-                <span className="request-untraced" title="Send the x-apim-trace: true header to record a trace">
+                <span
+                  className="request-untraced"
+                  title="Send a debug token in the Apim-Debug-Authorization header, or use the Test tab, to record a trace"
+                >
                   not traced
                 </span>
               )}

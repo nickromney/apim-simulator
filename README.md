@@ -579,19 +579,39 @@ For reproducible asset maintenance, see [the Scalar integration notes](docs/SCAL
 
 ### Request tracing
 
-To capture APIM-style per-request detail:
+As on Azure, the gateway traces a call only when it carries a debug token for that API. Sign in as the demo local client, then ask for a token; it lasts up to an hour:
+
+```bash
+TOKEN=$(curl -fsS -X POST http://localhost:8000/apim/oauth2/v2.0/token \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
+
+DEBUG_TOKEN=$(curl -fsS -X POST \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"apiId":"default","purposes":["tracing"]}' \
+  http://localhost:8000/apim/management/gateways/managed/listDebugCredentials |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
+```
+
+Use the ID of the API you want to trace in place of `default`. Send the call with the token:
 
 ```bash
 curl -i \
-  -H "x-apim-trace: true" \
+  -H "Apim-Debug-Authorization: $DEBUG_TOKEN" \
   http://localhost:8000/api/echo
 ```
 
-Read the `x-apim-trace-id` response header, then inspect:
+Read the `Apim-Trace-Id` response header, then inspect:
 
 ```bash
-curl http://localhost:8000/apim/trace/<trace-id>
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/apim/trace/<trace-id>
 ```
+
+`POST /apim/management/gateways/managed/listTrace` with `{"traceId":"<trace-id>"}`
+returns the same trace in Azure's shape. Calls sent from the operator console's
+**Test** tab are traced without any of this.
 
 ## Examples and Client Artifacts
 

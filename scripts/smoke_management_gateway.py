@@ -68,12 +68,30 @@ def check_gateway_traffic(client: httpx.Client) -> None:
 
 
 def check_trace_recorded_on_serving(client: httpx.Client) -> None:
-    routed = expect(
-        client.get(f"{ROUTER_BASE_URL}/api/echo", headers={"x-apim-trace": "true"}), 200, "traced request via router"
+    router = management_headers(ROUTER_BASE_URL)
+    minted = expect(
+        client.post(
+            f"{ROUTER_BASE_URL}/apim/management/gateways/managed/listDebugCredentials",
+            headers=router,
+            json={"apiId": "default", "purposes": ["tracing"]},
+        ),
+        200,
+        "debug token via router",
     )
-    trace_id = routed.headers.get("x-apim-trace-id")
-    require(bool(trace_id), "traced request via router returned no x-apim-trace-id")
-    expect(client.get(f"{SERVING_BASE_URL}/apim/trace/{trace_id}"), 200, "trace lookup on serving gateway")
+    routed = expect(
+        client.get(f"{ROUTER_BASE_URL}/api/echo", headers={"Apim-Debug-Authorization": minted.json()["token"]}),
+        200,
+        "traced request via router",
+    )
+    trace_id = routed.headers.get("Apim-Trace-Id")
+    require(bool(trace_id), "traced request via router returned no Apim-Trace-Id")
+    untraced = expect(client.get(f"{ROUTER_BASE_URL}/api/echo", headers={"x-apim-trace": "true"}), 200, "plain request")
+    require("Apim-Trace-Id" not in untraced.headers, "a call without a debug token was traced")
+    serving = management_headers(SERVING_BASE_URL)
+    expect(
+        client.get(f"{SERVING_BASE_URL}/apim/trace/{trace_id}", headers=serving), 200, "trace lookup on serving gateway"
+    )
+    expect(client.get(f"{SERVING_BASE_URL}/apim/trace/{trace_id}"), 401, "trace lookup without sign-in")
     print(f"ok  trace {trace_id} for the routed request is stored on the serving gateway")
 
 

@@ -133,24 +133,29 @@ JSON
 )" >/dev/null
 
 echo "Sending traced sample traffic"
+DEBUG_TOKEN="$(apim_debug_token "$APIM_API_ID")"
+if [[ -z "$DEBUG_TOKEN" ]]; then
+  echo "The gateway issued no debug token for API '$APIM_API_ID'." >&2
+  exit 1
+fi
 capture_http_request \
   -H "Ocp-Apim-Subscription-Key: $APIM_SUBSCRIPTION_KEY" \
-  -H "x-apim-trace: true" \
+  -H "Apim-Debug-Authorization: $DEBUG_TOKEN" \
   -H "x-correlation-id: $TRACE_ONE" \
   "$APIM_BASE/$APIM_API_PATH/health"
 captured_expect_summary \
   '{"status_code":200,"trace_id_present":true}' \
-  'summary = {"status_code": status, "trace_id_present": bool(headers.get("x-apim-trace-id"))}'
+  'summary = {"status_code": status, "trace_id_present": bool(headers.get("apim-trace-id"))}'
 echo
 
 capture_http_request \
   -H "Ocp-Apim-Subscription-Key: $APIM_SUBSCRIPTION_KEY" \
-  -H "x-apim-trace: true" \
+  -H "Apim-Debug-Authorization: $DEBUG_TOKEN" \
   -H "x-correlation-id: $TRACE_TWO" \
   "$APIM_BASE/$APIM_API_PATH/echo"
 captured_expect_summary \
   '{"status_code":200,"trace_id_present":true}' \
-  'summary = {"status_code": status, "trace_id_present": bool(headers.get("x-apim-trace-id"))}'
+  'summary = {"status_code": status, "trace_id_present": bool(headers.get("apim-trace-id"))}'
 echo
 APIM_BASE="$APIM_BASE" APIM_CLIENT_ID="$APIM_CLIENT_ID" APIM_CLIENT_SECRET="$APIM_CLIENT_SECRET" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
   tutorial_python "$ROOT_DIR/examples/apim-tutorials/workflows.py" monitoring setup

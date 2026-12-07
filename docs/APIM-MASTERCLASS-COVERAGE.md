@@ -26,7 +26,7 @@ equivalent.
 | 12 | Scopes, `<base />`, `context.Deployment.Region`, `cache-lookup`/`cache-store` | Covered | Policy scopes and effective-policy view; local cache |
 | 13 | `find-and-replace`, conditional field removal, `set-header` delete, header and query from `context` | Covered | Those policies, plus `context.Product?.Name`, which is null-safe after this review |
 | 13 | `xml-to-json` | Adapted | Added after this review: [XML-JSON-TRANSFORMS.md](XML-JSON-TRANSFORMS.md) |
-| 13 | Trace in the test console | Covered | `x-apim-trace: true`, `/apim/trace/{id}`, operator console traces |
+| 13 | Trace in the test console | Covered | Debug token in `Apim-Debug-Authorization`, `listTrace`, `/apim/trace/{id}`, operator console traces |
 | 14 | Named values, secrets, Key Vault references, `{{name}}` in policy | Covered | Named values with local Key Vault overrides |
 | 15 | `mock-response` from an example | Covered | `mock-response` with authored examples |
 | 16 | Webhook through `send-one-way-request` | Covered | `send-one-way-request` |

@@ -87,28 +87,27 @@ curl -i http://localhost:8000/demo/echo \
 
 ## 7. See what the gateway did
 
-Keep your active subscription selected. In Scalar's request editor for **Echo** (open **Test Request** if needed):
-
-1. In the request editor's **Headers** section, enter `x-apim-trace` in the empty **Key** field and `true` in **Value**. Ensure the row's checkbox is checked.
-2. Choose **Send**. Expect `200` again: tracing observes the call without changing its access requirements.
-3. In the response, expand **Response Headers** and copy **X-Apim-Trace-Id**. This identifies the portal request you just sent.
-
-**Checkpoint:** the same successful Scalar call has a trace ID. Requests are only traced when you opt in; the earlier calls without that header do not appear in the trace list.
+As on Azure, the gateway traces a call only for someone signed in to manage it. The operator console's **Test** tab does this for you, as the **Test** tab in the Azure portal does.
 
 Open [the operator console](http://localhost:3007):
 
 1. Choose **Connect to simulator**. The console reconnects to the local demo when you reload the page. It signs in as the default fixture's local client (`local-dev-client`), which is separate from your consumer key. If you are already connected, the connection panel is available under **Connected** → **Manage**.
-2. Choose **Request traces**. The list updates every few seconds while it is open.
-3. In the **Trace Ledger**, select the successful **Subscription demo:Echo** route. Expand **Raw trace JSON** to match the `trace_id` to the response header you copied.
-4. Inspect the selected route, upstream URL, response status and policy steps. The upstream should be `http://mock-backend:8080/api/echo` and the forwarding attempt count should be `1` in the raw trace.
+2. Select the **Subscription demo** API and its **Echo** operation, then choose **Test**.
+3. Paste your active key into **Subscription key** and choose **Send request**. Expect `200` again: tracing observes the call without changing its access requirements.
+4. Read the timeline under the response. It shows the selected route, the upstream URL and each policy step. The upstream should be `http://mock-backend:8080/api/echo`.
+5. Choose **Request traces**. The list updates every few seconds while it is open. In the **Trace Ledger**, select the same call and expand **Raw trace JSON**; note its `trace_id`. The forwarding attempt count should be `1`.
+
+**Checkpoint:** the console call has a trace; the earlier Scalar calls appear under **Requests** but have no trace, because they carried no debug token.
 
 You can also read that trace directly:
 
 ```bash
-curl 'http://localhost:8000/apim/trace/<trace-id>'
+curl -H "Authorization: Bearer $TOKEN" 'http://localhost:8000/apim/trace/<trace-id>'
 ```
 
-The missing-key `401` from step 6 does not create a trace entry: the subscription gate runs before policy tracing starts. The basic fixture permits local reads of captured traces. Trace permissions vary in other fixtures, and traces may include demo headers and bodies.
+`$TOKEN` is a management bearer token; [Debug your APIs](tutorials/apim-get-started/06-debug-your-apis.md) shows how to get one and how to trace a call from a terminal.
+
+The missing-key `401` from step 6 does not create a trace entry: the subscription gate runs before policy tracing starts. Traces may include demo headers and bodies, which is why reading one needs sign-in.
 
 **Checkpoint:** you can explain both outcomes: the allowed call's trace shows the echo backend; the rejected call stopped at the subscription gate before that stage. A status code tells you the result; a captured trace explains the stages the request reached.
 
@@ -121,7 +120,7 @@ The missing-key `401` from step 6 does not create a trace entry: the subscriptio
 | Key dropdown is empty | The request succeeded, a subscription is listed under the same demo user, and its state is **active**. Reload the portal if needed. |
 | Selected key still returns `401` | The selected subscription is active, the route is `/demo/echo`, and the Scalar request includes `Ocp-Apim-Subscription-Key`. Reopen **Test Request** after changing the key. |
 | Console connection fails | **Load Local Demo** targets the default `8000` gateway. For another slot, correct **Gateway base URL** before **Connect**. |
-| No request trace appears | Send with `x-apim-trace: true`; the open trace list picks it up within a few seconds. Traces are in memory and disappear on a gateway restart. |
+| No request trace appears | Send the call from the console's **Test** tab, or with a debug token; the open trace list picks it up within a few seconds. Traces are in memory and disappear on a gateway restart. |
 
 ## Finish, then choose the next question
 
