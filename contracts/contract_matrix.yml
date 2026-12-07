@@ -314,7 +314,7 @@ contracts:
   - id: POLICY-SET-HEADER
     status: supported
     surface: policy
-    module: app/policy.py
+    module: app/policy_rewrite.py
     doc_refs:
       - docs/SCOPE.md#supported-now
       - docs/CAPABILITY-MATRIX.md#policies
@@ -326,7 +326,7 @@ contracts:
   - id: POLICY-RETURN-RESPONSE
     status: supported
     surface: policy
-    module: app/policy.py
+    module: app/policy_response.py
     doc_refs:
       - docs/SCOPE.md#supported-now
       - docs/CAPABILITY-MATRIX.md#policies
@@ -338,7 +338,7 @@ contracts:
   - id: POLICY-INCLUDE-FRAGMENT
     status: supported
     surface: policy
-    module: app/policy.py
+    module: app/policy_parser.py
     doc_refs:
       - docs/SCOPE.md#supported-now
       - docs/CAPABILITY-MATRIX.md#policies
@@ -364,7 +364,7 @@ contracts:
   - id: POLICY-EMIT-METRIC
     status: adapted
     surface: policy
-    module: app/policy.py
+    module: app/policy_llm.py
     doc_refs:
       - docs/SCOPE.md#supported-now
       - docs/CAPABILITY-MATRIX.md#policies
@@ -376,7 +376,7 @@ contracts:
   - id: POLICY-VALIDATE-CONTENT
     status: adapted
     surface: policy
-    module: app/policy.py
+    module: app/policy_validation.py
     doc_refs:
       - docs/SCOPE.md#supported-now
       - docs/CAPABILITY-MATRIX.md#policies
@@ -388,7 +388,7 @@ contracts:
   - id: POLICY-VALIDATE-PARAMETERS
     status: adapted
     surface: policy
-    module: app/policy.py
+    module: app/policy_validation.py
     doc_refs:
       - docs/SCOPE.md#supported-now
       - docs/CAPABILITY-MATRIX.md#policies
@@ -400,7 +400,7 @@ contracts:
   - id: POLICY-VALIDATE-STATUS-CODE
     status: adapted
     surface: policy
-    module: app/policy.py
+    module: app/policy_validation.py
     doc_refs:
       - docs/SCOPE.md#supported-now
       - docs/CAPABILITY-MATRIX.md#policies
@@ -442,7 +442,7 @@ contracts:
   - id: POLICY-LLM-TOKEN-LIMIT
     status: adapted
     surface: policy
-    module: app/policy.py
+    module: app/policy_llm.py
     doc_refs:
       - docs/SCOPE.md#supported-now
       - docs/AI-GATEWAY.md#llm-token-limit
@@ -486,7 +486,7 @@ contracts:
   - id: POLICY-LLM-EMIT-TOKEN-METRIC
     status: adapted
     surface: policy
-    module: app/policy.py
+    module: app/policy_llm.py
     doc_refs:
       - docs/SCOPE.md#supported-now
       - docs/AI-GATEWAY.md#llm-emit-token-metric
@@ -572,7 +572,7 @@ contracts:
   - id: POLICY-RETRY
     status: adapted
     surface: policy
-    module: app/policy.py
+    module: app/policy_flow.py
     doc_refs:
       - docs/RETRY-POLICY.md
       - https://learn.microsoft.com/en-us/azure/api-management/retry-policy

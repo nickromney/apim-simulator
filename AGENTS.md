@@ -23,7 +23,7 @@ Use this file for durable, concise guidance for coding agents in this repository
 - Add a root compose stack as a row in the root Makefile's `STACKS` table; it generates `up-`, `logs-` and `compose-config-<name>` and their help lines.
 - When forwarding a transformed body or assembling a callout/resolver request, let HTTPX recalculate Content-Length; do not copy the incoming length.
 - Trace serialization must preserve request and callout bodies; enabling tracing must not change policy results.
-- When patching `app/policy.py`, include its containing policy/helper context; repeated `PolicyRequest` constructors have different variable-sharing semantics.
+- When patching `app/policy.py` or a module it re-exports, include its containing policy/helper context; repeated `PolicyRequest` constructors have different variable-sharing semantics.
 - Keep example XML in Microsoft's documented element order; the local parser can accept orders Azure rejects.
 - Parse policy and fragment XML with `app.policy_rawxml.parse_policy_xml`, not `ElementTree.fromstring`: Terraform `xml_content` arrives as `rawxml` with unescaped `&&`, `<` and quotes inside expressions.
 - Keep the `uv` and `deps` stages of every uv-based example Dockerfile identical to the root `Dockerfile`, so all Python images share one venv layer; `tests/test_container_hardening.py` enforces it. Copy runtime files without `--chown` and compile bytecode serially with hash invalidation.
