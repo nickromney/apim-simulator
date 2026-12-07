@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 import secrets
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -65,7 +66,7 @@ def authorize_debug(request: Request, api_id: str | None) -> bool:
     if credential["expires_at"] <= time.time():
         request.state.debug_response_header = ("Apim-Debug-Authorization-Expired", credential["expires_at_iso"])
         return False
-    if credential["api_id"] != api_id:
+    if not credential.get("any_api") and credential["api_id"] != api_id:
         request.state.debug_response_header = ("Apim-Debug-Authorization-WrongAPI", "Credential belongs to another API")
         return False
     request.state.debug_authorized = True
@@ -85,6 +86,24 @@ def _mint_credentials(request: Request, api_id: str, duration: int) -> dict[str,
     token = secrets.token_urlsafe(32)
     store[token] = {"api_id": api_id, "expires_at": expiry, "expires_at_iso": expires_at}
     return {"token": token, "expiresAt": expires_at}
+
+
+@contextmanager
+def replay_credential(app: Any) -> Generator[str]:
+    """A credential for one replayed call, to any route. Azure's test console traces its own calls the same way."""
+    store = app.state.debug_credentials
+    expiry = time.time() + 60
+    token = secrets.token_urlsafe(32)
+    store[token] = {
+        "api_id": None,
+        "any_api": True,
+        "expires_at": expiry,
+        "expires_at_iso": datetime.fromtimestamp(expiry, UTC).isoformat(),
+    }
+    try:
+        yield token
+    finally:
+        store.pop(token, None)
 
 
 def build_debug_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:

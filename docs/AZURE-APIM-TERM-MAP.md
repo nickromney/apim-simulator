@@ -185,11 +185,17 @@ Operationally:
 
 In Azure APIM, trace and diagnostic tooling help you explain gateway behaviour.
 
-In this repo, the APIM-shaped trace surface is:
+In Azure APIM, you ask the management API for a debug token
+(`listDebugCredentials`), send it in `Apim-Debug-Authorization`, and read the
+trace with `listTrace`. The `Ocp-Apim-Trace` header is no longer supported.
 
-- request header: `x-apim-trace: true`
-- response header: `x-apim-trace-id`
-- lookup endpoint: `/apim/trace/{id}`
+In this repo, the trace surface is the same, with one local addition:
+
+- debug token: `POST /apim/management/gateways/managed/listDebugCredentials`
+- request header: `Apim-Debug-Authorization: <token>`
+- response header: `Apim-Trace-Id`
+- Azure-shaped trace: `POST /apim/management/gateways/managed/listTrace`
+- local, fuller trace: `/apim/trace/{id}`
 
 Use this when:
 

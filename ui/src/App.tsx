@@ -159,9 +159,7 @@ class ManagementResponseError extends Error {
     super(message);
   }
 }
-const defaultHeaders = `{
-  "x-apim-trace": "true"
-}`;
+const defaultHeaders = "{}";
 function storedConnection(): { baseUrl: string; localDemo: boolean } {
   try {
     return parseConnection(window.localStorage.getItem(STORAGE_KEY), localDemoDefaults.baseUrl);
@@ -408,12 +406,12 @@ function App() {
   const [importDirty, setImportDirty] = useState(false);
   const [testPathParams, setTestPathParams] = useState<Record<string, string>>({});
   const [testQuery, setTestQuery] = useState<Record<string, string>>({});
-  const [testHeaders, setTestHeaders] = useState<Record<string, string>>({ "x-apim-trace": "true" });
+  const [testHeaders, setTestHeaders] = useState<Record<string, string>>({});
   const [testBody, setTestBody] = useState("");
   const [testSubscriptionKey, setTestSubscriptionKey] = useState("");
   const [manualMethod, setManualMethod] = useState("GET");
   const [manualPath, setManualPath] = useState("/api/health");
-  const [manualHeaders, setManualHeaders] = useState(`{"x-apim-trace":"true"}`);
+  const [manualHeaders, setManualHeaders] = useState("{}");
   const [manualBody, setManualBody] = useState("");
   const [replayResult, setReplayResult] = useState<ReplayResult | null>(null);
   const [previousResponse, setPreviousResponse] = useState<ReplayResponse | null>(null);
@@ -432,7 +430,6 @@ function App() {
   const selectedOperation = selectedApi?.operations.find((operation) => operation.id === selectedOperationId) ?? null;
   const testPath =
     selectedApi && selectedOperation ? operationTestPath(selectedApi.path, selectedOperation.url_template) : "";
-  const traceExamplePath = testPath || "/api/echo";
   const testParameters = useMemo(
     () => (selectedOperation ? operationTestParameters(selectedOperation) : null),
     [selectedOperation],
@@ -1654,7 +1651,7 @@ function App() {
     try {
       headers = JSON.parse(manualHeaders || "{}");
     } catch {
-      return setStatusMessage('Headers must be JSON, such as {"x-apim-trace": "true"}.');
+      return setStatusMessage('Headers must be JSON, such as {"x-correlation-id": "demo"}.');
     }
     await sendReplay({ method: manualMethod, path: manualPath, headers, body_text: manualBody || undefined });
   }
@@ -3302,12 +3299,12 @@ function App() {
                 ))}
                 {traces.length === 0 ? (
                   <li className="empty">
-                    No traces captured yet. The gateway records a call only when it carries the{" "}
-                    <code>x-apim-trace: true</code> header, as the <strong>Test</strong> tab's calls do. From a
-                    terminal:
+                    No traces captured yet. The gateway traces every call sent from the <strong>Test</strong> tab. A
+                    call from elsewhere is traced when it carries a debug token in the{" "}
+                    <code>Apim-Debug-Authorization</code> header, as on Azure. Get a token for one API, valid for up to
+                    an hour, with your management bearer token:
                     <code className="empty-command">
-                      curl -H "x-apim-trace: true" {baseUrl.replace(/\/$/, "")}
-                      {traceExamplePath}
+                      {`curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"apiId":"<api-id>","purposes":["tracing"]}' ${baseUrl.replace(/\/$/, "")}/apim/management/gateways/managed/listDebugCredentials`}
                     </code>
                     A call refused for a missing subscription key is not recorded. This list updates by itself while it
                     is open.

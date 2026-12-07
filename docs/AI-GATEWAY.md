@@ -101,7 +101,7 @@ are accepted. Instead of Application Insights, token counts feed the OTEL counte
 dimension — so any OTEL-enabled stack (for example `make up-otel`) can chart
 token spend immediately.
 
-Every gateway trace (`x-apim-trace: true`) also records
+Every gateway trace (a call sent with a debug token) also records
 `llm-token-limit`/`llm-emit-token-metric` steps with the counted tokens,
 which is the quickest way to see the policies work.
 
@@ -161,8 +161,9 @@ ask "What is the time off policy?"   # nothing: a miss, answered by the model
 ask "What is the time-off policy?"   # x-apim-semantic-cache: hit, and its -score
 ```
 
-Add `-H "x-apim-trace: true"` to see the `llm-semantic-cache-lookup` step with
-its score, or the closest score on a miss.
+Trace the call with a debug token for the API (see
+[Debug your APIs](tutorials/apim-get-started/06-debug-your-apis.md)) to see the `llm-semantic-cache-lookup` step with its
+score, or the closest score on a miss.
 
 The lookup policy (inbound):
 

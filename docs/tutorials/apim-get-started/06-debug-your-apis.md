@@ -21,19 +21,52 @@ The `TOKEN=` command signs in as the demo local client. The token lasts an hour.
 These commands assume `tutorial-api` and `tutorial-key` already exist. If not,
 run steps 1 and 2 first or use `./docs/tutorials/apim-get-started/tutorial02.sh --setup`.
 
-Request a trace:
+Azure API Management traces a call only when it carries a debug token for
+that API; the old `Ocp-Apim-Trace` header is no longer supported. The simulator
+works the same way.
+
+Get a debug token for `tutorial-api`. It lasts up to an hour:
+
+```bash
+DEBUG_TOKEN=$(curl -fsS -X POST \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"apiId":"tutorial-api","purposes":["tracing"],"credentialsExpireAfter":"PT1H"}' \
+  "$APIM_BASE/apim/management/gateways/managed/listDebugCredentials" |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
+```
+
+Call the API with the token in `Apim-Debug-Authorization`:
 
 ```bash
 curl -i \
   -H "Ocp-Apim-Subscription-Key: tutorial-key" \
-  -H "x-apim-trace: true" \
+  -H "Apim-Debug-Authorization: $DEBUG_TOKEN" \
   "$APIM_BASE/tutorial-api/health"
 ```
 
-Copy the `x-apim-trace-id` response header, then inspect the trace:
+Copy the `Apim-Trace-Id` response header, then read the trace in the shape
+Azure returns:
 
 ```bash
-curl -sS "$APIM_BASE/apim/trace/<trace-id>"
+curl -sS -X POST \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"traceId":"<trace-id>"}' \
+  "$APIM_BASE/apim/management/gateways/managed/listTrace"
+```
+
+The reply has `serviceName`, `traceId` and `traceEntries`, with one list for
+each policy section that ran (`inbound`, `backend`, `outbound`, `on-error`).
+Each entry names its `source`, such as `set-header` or `request-forwarder`,
+with a `timestamp`, the time `elapsed` and its `data`. Policies whose Azure trace
+wording has not been recorded add no entry, so the list can be shorter than Azure's.
+
+The simulator also keeps its own fuller view of the same call, with the
+response status, upstream URL and every policy step:
+
+```bash
+curl -sS -H "Authorization: Bearer $TOKEN" "$APIM_BASE/apim/trace/<trace-id>"
 ```
 
 You can also browse recent traces:
@@ -43,7 +76,10 @@ curl -sS -H "Authorization: Bearer $TOKEN" \
   "$APIM_BASE/apim/management/traces"
 ```
 
-The trace includes the response status, upstream URL, and policy execution steps.
+A token for another API, or an expired one, does not change the gateway's
+answer. The response carries `Apim-Debug-Authorization-WrongAPI` or
+`Apim-Debug-Authorization-Expired` instead of a trace ID. Debug tokens are held
+in memory, last at most an hour, and are removed before the call reaches the backend.
 
 ## Run the scripted exercise
 
@@ -54,26 +90,12 @@ To set up and verify the exercise with a script, run:
 ./docs/tutorials/apim-get-started/tutorial06.sh --verify
 ```
 
-Setup sends a traced health request. Verification checks the stored trace for
+Setup gets a debug token and sends a traced health request. Verification checks the stored trace for
 an HTTP 200 response and the upstream URL `http://mock-backend:8080/api/health`.
 
-## API-scoped debug credentials
+## Tracing without a token
 
-To request and retrieve a trace with an API-scoped debug credential:
-
-1. POST to `/apim/management/gateways/managed/listDebugCredentials` with your bearer
-   token and `{"apiId":"tutorial-api","purposes":["tracing"],"credentialsExpireAfter":"PT1H"}`.
-2. Call the gateway with the returned token in `Apim-Debug-Authorization`.
-3. Read `Apim-Trace-Id`, then POST `{"traceId":"<returned-id>"}` to
-   `/apim/management/gateways/managed/listTrace` with your bearer token.
-
-The reply has the shape Azure returns: `serviceName`, `traceId` and `traceEntries`,
-with one list for each policy section that ran (`inbound`, `backend`, `outbound`,
-`on-error`). Each entry names its `source`, such as `set-header` or `request-forwarder`,
-with a `timestamp`, the time `elapsed` and its `data`. Policies whose Azure trace
-wording has not been recorded add no entry, so the list can be shorter than Azure's.
-
-A credential for another API or an expired credential produces debug response headers
-without changing the gateway result. Debug tokens are temporary,
-in memory, bounded to one hour, and removed from forwarded backend headers.
-The existing `x-apim-trace` flow remains available for local compatibility.
+A local config can set `trace_allow_unauthenticated` to trace any call that
+sends `x-apim-trace: true` and to serve `/apim/trace/<trace-id>` without
+sign-in. It is off by default and has no Azure equivalent, so use it only for
+throwaway local stacks.

@@ -233,7 +233,8 @@ rows retain the older labels so the matrix remains easy to scan.
 | Feature | Simulator | Terraform Resource | Notes |
 |---------|-----------|-------------------|-------|
 | Correlation ID | Yes | - | `X-Correlation-Id` header |
-| Trace header | Yes | - | `X-Apim-Trace: true` |
+| Debug credentials | Yes | - | `listDebugCredentials`, `Apim-Debug-Authorization`, `Apim-Trace-Id`, `listTrace` |
+| Trace header | Local only | - | `X-Apim-Trace: true`, only with `trace_allow_unauthenticated`; Azure has retired its `Ocp-Apim-Trace` header |
 | Trace lookup | Yes | - | `/apim/trace/{id}` |
 | Trace summaries | Yes | - | `/apim/management/traces` |
 | Logger resources | Partial | `azurerm_api_management_logger` | Imported and exposed read-only; sink configuration is descriptive only |

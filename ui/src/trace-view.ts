@@ -149,14 +149,15 @@ export function timelineSpan(sections: TimelineSection[]): number {
 }
 
 // Set by the client that sends the call again, or describing a connection that is gone.
-const NOT_RESENT = /^(host|connection|content-length|transfer-encoding|accept-encoding|x-forwarded-.*|x-apim-trace)$/i;
+const NOT_RESENT =
+  /^(host|connection|content-length|transfer-encoding|accept-encoding|x-forwarded-.*|x-apim-trace|apim-debug-authorization)$/i;
 
 /** A listed call as a request to send again. Only a traced call recorded its query and headers. */
 export function resendRequest(
   item: RequestItem,
   entries: TraceEntry[],
 ): { request: { method: string; path: string; headers: Record<string, string> }; complete: boolean } {
-  const headers: Record<string, string> = { "x-apim-trace": "true" };
+  const headers: Record<string, string> = {};
   const received = entries
     .filter((entry) => entry.section === "inbound")
     .map((entry) => record(record(entry.data)?.request))

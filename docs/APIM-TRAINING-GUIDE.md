@@ -663,24 +663,15 @@ make export-todo-har
 
 Use this when you need to understand what APIM did for a specific request.
 
-Ask APIM to trace a request:
+As on Azure, the gateway traces a call only when it carries a debug token for
+that API:
 
-```bash
-curl -i \
-  -H "x-apim-trace: true" \
-  -H "Ocp-Apim-Subscription-Key: todo-demo-key" \
-  http://localhost:8000/api/health
-```
+1. Sign in to the management API and ask for a debug token for the API.
+2. Send the call with the token in `Apim-Debug-Authorization`.
+3. Read `Apim-Trace-Id` from the response and fetch the trace.
 
-Look for the response header:
-
-- `x-apim-trace-id`
-
-Then fetch the trace:
-
-```bash
-curl http://localhost:8000/apim/trace/<trace-id>
-```
+[Debug your APIs](tutorials/apim-get-started/06-debug-your-apis.md) has the commands. They need a stack with management
+sign-in, such as `make up`; the todo stack has none, so use Grafana there.
 
 Use this when:
 

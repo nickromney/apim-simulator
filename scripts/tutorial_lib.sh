@@ -187,6 +187,14 @@ apim_auth_header() {
   printf 'Authorization: Bearer %s\n' "$token"
 }
 
+# A debug token that traces calls to one API for up to an hour, from Azure's listDebugCredentials operation.
+apim_debug_token() {
+  local response
+  response="$(management_post "/apim/management/gateways/managed/listDebugCredentials" \
+    "{\"apiId\":\"$1\",\"purposes\":[\"tracing\"],\"credentialsExpireAfter\":\"PT1H\"}")" || return 1
+  printf '%s\n' "$response" | sed -n 's/.*"token" *: *"\([^"]*\)".*/\1/p'
+}
+
 # Print the readable token request for a tutorial step. It names the variables and never expands the secret or a token.
 print_token_request() {
   # shellcheck disable=SC2016  # the variables are for the reader to expand

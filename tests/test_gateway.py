@@ -3731,6 +3731,36 @@ def test_management_replay_returns_response_and_trace() -> None:
     assert payload["trace"]["route"] == "r1"
 
 
+def test_management_replay_traces_without_the_public_trace_header() -> None:
+    received: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        received.append(req)
+        return httpx.Response(200, json={"ok": True})
+
+    app = create_app(
+        config=GatewayConfig(
+            allow_anonymous=True,
+            control_plane=ControlPlaneConfig(enabled=True),
+            trace_enabled=True,
+            proxy_streaming=False,
+            routes=[RouteConfig(name="r1", path_prefix="/api", upstream_base_url=_http_url("upstream"))],
+        ),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+
+    with TestClient(app) as client:
+        replay = client.post("/apim/management/replay", headers=OPERATOR, json={"method": "GET", "path": "/api/health"})
+        public = client.get("/api/health", headers={"x-apim-trace": "true"})
+
+    payload = replay.json()
+    assert payload["trace_id"] and payload["trace"]["route"] == "r1"
+    assert payload["response"]["headers"]["apim-trace-id"] == payload["trace_id"]
+    assert "apim-debug-authorization" not in received[0].headers
+    assert not app.state.debug_credentials
+    assert "x-apim-trace-id" not in public.headers
+
+
 def test_management_replay_rejects_invalid_base64() -> None:
     app = create_app(config=GatewayConfig(control_plane=ControlPlaneConfig(enabled=True)))
 

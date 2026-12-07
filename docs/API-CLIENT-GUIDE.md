@@ -194,13 +194,7 @@ not committed; generate it locally (it is written to
 make export-todo-har
 ```
 
-Use the APIM trace endpoint when you need per-request gateway detail:
-
-```bash
-curl -i \
-  -H "x-apim-trace: true" \
-  -H "Ocp-Apim-Subscription-Key: todo-demo-key" \
-  http://localhost:8000/api/health
-```
-
-Then fetch the trace with the returned `x-apim-trace-id`.
+For per-request gateway detail, trace the call with a debug token, as on
+Azure. The todo stack has no management sign-in, so follow
+[Debug your APIs](tutorials/apim-get-started/06-debug-your-apis.md) on the default stack (`make up`), or use the
+OTEL dashboard from `make up-todo-otel`.

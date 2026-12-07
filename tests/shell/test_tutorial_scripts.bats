@@ -354,7 +354,13 @@ PY
       response_headers+=("x-version: v2")
     fi
     ;;
+  "http://localhost:8000/apim/management/gateways/managed/listDebugCredentials")
+    response_body='{"token":"debug-token","expiresAt":"2099-01-01T00:00:00+00:00"}'
+    ;;
   "http://localhost:8000/apim/trace/$trace_debug_id")
+    if ! has_header "Authorization: Bearer test-token"; then
+      response_status=401
+    fi
     response_body='{"correlation_id":"tutorial06-health","status":200,"upstream_url":"http://mock-backend:8080/api/health"}'
     ;;
   "http://localhost:8000/apim/management/traces")
@@ -371,18 +377,18 @@ PY
     ;;
   "http://localhost:8000/tutorial-api/echo")
     response_body='{"ok":true,"method":"GET","path":"/api/echo","body":""}'
-    if has_header "x-apim-trace: true"; then
+    if has_header "Apim-Debug-Authorization: debug-token"; then
       correlation="$(header_value "x-correlation-id")"
       response_headers+=("x-correlation-id: $correlation")
-      response_headers+=("x-apim-trace-id: trace-$correlation")
+      response_headers+=("Apim-Trace-Id: trace-$correlation")
     fi
     ;;
   "http://localhost:8000/tutorial-api/health")
-    if has_header "x-apim-trace: true"; then
+    if has_header "Apim-Debug-Authorization: debug-token"; then
       correlation="$(header_value "x-correlation-id")"
       response_body='{"status":"ok","path":"/api/health"}'
       response_headers+=("x-correlation-id: $correlation")
-      response_headers+=("x-apim-trace-id: trace-$correlation")
+      response_headers+=("Apim-Trace-Id: trace-$correlation")
     elif has_header "Ocp-Apim-Subscription-Key: tutorial-key"; then
       policy_mode=""
       if [[ -f "$policy_file" ]]; then

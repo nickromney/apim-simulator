@@ -30,16 +30,24 @@ Setup creates `tutorial-api` and the subscription key `tutorial-key`.
 
 ## Trace a request
 
-Send a request through the gateway with tracing enabled.
+Get a debug token for `tutorial-api`, then send a request that carries it. The
+gateway traces only calls with a debug token, as Azure does.
 
 ```bash
+DEBUG_TOKEN=$(curl -fsS -X POST \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"apiId":"tutorial-api","purposes":["tracing"]}' \
+  "$APIM_BASE/apim/management/gateways/managed/listDebugCredentials" |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
+
 curl -i -sS -H "Ocp-Apim-Subscription-Key: tutorial-key" \
-  -H "x-apim-trace: true" \
+  -H "Apim-Debug-Authorization: $DEBUG_TOKEN" \
   -H "x-correlation-id: monitor-health" \
   "$APIM_BASE/tutorial-api/health"
 ```
 
-The response has HTTP 200, an `x-apim-trace-id` header, and a JSON body with
+The response has HTTP 200, an `Apim-Trace-Id` header, and a JSON body with
 `"status": "ok"`. List recent traces and look for `monitor-health` in
 `correlation_id`.
 

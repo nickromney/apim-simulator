@@ -60,8 +60,9 @@ PY
     'summary = {"matching_traces": len([item for item in data.get("items", []) if item.get("correlation_id") == "'"$TRACE_CORRELATION_ID"'"])}'
 
   echo
-  echo '$ curl -sS "'"$APIM_BASE"'/apim/trace/<trace-id>"'
-  trace_response="$(curl -fsS "$APIM_BASE/apim/trace/$TRACE_ID")"
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  echo '$ curl -sS -H "Authorization: Bearer $TOKEN" "'"$APIM_BASE"'/apim/trace/<trace-id>"'
+  trace_response="$(management_get "/apim/trace/$TRACE_ID")"
   json_expect_summary \
     "$trace_response" \
     "{\"correlation_id\":\"$TRACE_CORRELATION_ID\",\"status\":200,\"upstream_url\":\"http://mock-backend:8080/api/health\"}" \
@@ -144,15 +145,22 @@ management_post "/apim/management/subscriptions" "$(cat <<JSON
 JSON
 )" >/dev/null
 
-echo "Requesting a trace-enabled call"
+echo "Requesting a debug token for API '$APIM_API_ID'"
+DEBUG_TOKEN="$(apim_debug_token "$APIM_API_ID")"
+if [[ -z "$DEBUG_TOKEN" ]]; then
+  echo "The gateway issued no debug token for API '$APIM_API_ID'." >&2
+  exit 1
+fi
+
+echo "Requesting a traced call"
 capture_http_request \
   -H "Ocp-Apim-Subscription-Key: $APIM_SUBSCRIPTION_KEY" \
-  -H "x-apim-trace: true" \
+  -H "Apim-Debug-Authorization: $DEBUG_TOKEN" \
   -H "x-correlation-id: $TRACE_CORRELATION_ID" \
   "$APIM_BASE/$APIM_API_PATH/health"
 captured_expect_summary \
   '{"status_code":200,"trace_id_present":true}' \
-  'summary = {"status_code": status, "trace_id_present": bool(headers.get("x-apim-trace-id"))}'
+  'summary = {"status_code": status, "trace_id_present": bool(headers.get("apim-trace-id"))}'
 
 TRACE_ID="$(CAPTURE_HEADERS="$CAPTURE_HEADERS" tutorial_python - <<'PY'
 import os
@@ -161,7 +169,7 @@ for line in os.environ["CAPTURE_HEADERS"].splitlines():
     if ":" not in line:
         continue
     name, value = line.split(":", 1)
-    if name.strip().lower() == "x-apim-trace-id":
+    if name.strip().lower() == "apim-trace-id":
         print(value.strip())
         break
 PY

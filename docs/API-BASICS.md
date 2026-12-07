@@ -99,13 +99,30 @@ The gateway can enforce a route's scope or role requirement. The backend still o
 
 ```bash
 curl -i http://localhost:8000/route-that-does-not-exist
-curl -i -H 'x-apim-trace: true' http://localhost:8000/api/echo
 ```
 
-The first request should return `404`. The second should return `200` and an `x-apim-trace-id` header. Copy its value into:
+This should return `404`. To see why a call was answered the way it was, trace it. As on Azure, the gateway traces a call only when it carries a debug token for that API. Sign in as the demo local client, ask for a token, and send it with the call:
 
 ```bash
-curl 'http://localhost:8000/apim/trace/<trace-id>'
+TOKEN=$(curl -fsS -X POST http://localhost:8000/apim/oauth2/v2.0/token \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
+
+DEBUG_TOKEN=$(curl -fsS -X POST \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"apiId":"default","purposes":["tracing"]}' \
+  http://localhost:8000/apim/management/gateways/managed/listDebugCredentials |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
+
+curl -i -H "Apim-Debug-Authorization: $DEBUG_TOKEN" http://localhost:8000/api/echo
+```
+
+The last request should return `200` and an `Apim-Trace-Id` header. Copy its value into:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" 'http://localhost:8000/apim/trace/<trace-id>'
 ```
 
 Find the selected route, backend and policy steps in the trace. A gateway rejection can happen before a backend call. A status code alone is insufficient to locate the failure; use the trace and backend observations. Traces can contain request bodies and headers: use demo data.

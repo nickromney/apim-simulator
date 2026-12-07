@@ -50,6 +50,7 @@ from app.config import (
     UserConfig,
 )
 from app.control_plane import api_visible_in_collection
+from app.debug_credentials import replay_credential
 from app.diagnostic_logging import api_diagnostic_key, validate_diagnostic
 from app.email_notification_management import build_email_notification_router
 from app.management_body import ManagementBody
@@ -1043,7 +1044,6 @@ def _build_policy_router(*, require_management_plane: Callable[[], ManagementSer
             raise HTTPException(status_code=400, detail="Replay path must target gateway routes")
 
         headers = dict(body.headers)
-        headers.setdefault("x-apim-trace", "true")
         content = b""
         if body.body_base64 is not None:
             try:
@@ -1054,17 +1054,20 @@ def _build_policy_router(*, require_management_plane: Callable[[], ManagementSer
             content = body.body_text.encode("utf-8")
 
         transport = httpx.ASGITransport(app=request.app)
-        async with httpx.AsyncClient(transport=transport, base_url="https://apim-replay.local") as replay_client:
-            started = time.perf_counter()
-            response = await replay_client.request(
-                body.method.upper(),
-                path,
-                # HTTPX drops a query already in the path when params is given, even when empty.
-                params=httpx.QueryParams(path.partition("?")[2]).merge(body.query) if body.query else None,
-                headers=headers,
-                content=content,
-            )
-            elapsed_ms = round((time.perf_counter() - started) * 1000, 3)
+        with replay_credential(request.app) as debug_token:
+            if not any(name.lower() == "apim-debug-authorization" for name in headers):
+                headers["Apim-Debug-Authorization"] = debug_token
+            async with httpx.AsyncClient(transport=transport, base_url="https://apim-replay.local") as replay_client:
+                started = time.perf_counter()
+                response = await replay_client.request(
+                    body.method.upper(),
+                    path,
+                    # HTTPX drops a query already in the path when params is given, even when empty.
+                    params=httpx.QueryParams(path.partition("?")[2]).merge(body.query) if body.query else None,
+                    headers=headers,
+                    content=content,
+                )
+                elapsed_ms = round((time.perf_counter() - started) * 1000, 3)
 
         trace_id = response.headers.get("x-apim-trace-id")
         decoded = _decode_body(response.content)
