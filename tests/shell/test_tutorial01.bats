@@ -10,7 +10,8 @@ setup() {
   export OPENAPI_SOURCE="$BATS_TEST_TMPDIR/mock-openapi.json"
   printf '{}\n' >"$OPENAPI_SOURCE"
   export APIM_BASE="http://localhost:18000"
-  export APIM_TENANT_KEY="test-tenant-key"
+  export APIM_CLIENT_ID="test-client"
+  export APIM_CLIENT_SECRET="test-client-secret"
   export APIM_API_ID="tutorial-api"
   export APIM_API_NAME="Tutorial API"
   export APIM_API_PATH="tutorial-api"
@@ -36,6 +37,9 @@ for ((i = 0; i < ${#args[@]}; i++)); do
 done
 exec >"$out"
 case "$*" in
+  *"/apim/oauth2/v2.0/token"*)
+    printf '{"token_type":"Bearer","expires_in":3600,"access_token":"test-token"}\n'
+    ;;
   *"/apim/health"*)
     printf '{"status":"healthy"}\n'
     ;;
@@ -153,7 +157,7 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" != *"docker compose"* ]]
   [[ "$output" != *"${REPO_ROOT}/scripts/import_openapi.py"* ]]
-  [[ "$output" == *"curl -fsS -H X-Apim-Tenant-Key: test-tenant-key http://localhost:18000/apim/management/apis/tutorial-api"* ]]
+  [[ "$output" == *"curl -fsS -H Authorization: Bearer test-token http://localhost:18000/apim/management/apis/tutorial-api"* ]]
   [[ "$output" == *"curl -fsS http://localhost:18000/tutorial-api/health"* ]]
   [[ "$output" == *"curl -fsS http://localhost:18000/tutorial-api/echo"* ]]
   [[ "$output" == *"curl -fsS http://localhost:18000/petstore/pet/findByStatus?status=pending"* ]]

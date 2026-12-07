@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.security import require_tenant_access
+from app.security import require_management_access
 from app.security_settings import SecurityGovernanceConfig
 
 POLICY_SOURCE = "https://learn.microsoft.com/en-us/azure/api-management/policy-reference"
@@ -215,13 +215,13 @@ def build_security_governance_router(*, require_management_plane: Callable) -> A
 
     @router.get("/apim/management/security/governance")
     async def read(request: Request) -> dict:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config
         return {"settings": cfg.security_governance.model_dump(), "findings": governance_findings(cfg)}
 
     @router.put("/apim/management/security/governance")
     async def update(body: SecurityGovernanceConfig, request: Request) -> dict:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         cfg.security_governance = body
         updated = require_management_plane().persist_or_apply_config(cfg)
@@ -229,7 +229,7 @@ def build_security_governance_router(*, require_management_plane: Callable) -> A
 
     @router.get("/apim/management/security/posture")
     async def posture(request: Request) -> dict:
-        require_tenant_access(request)
+        require_management_access(request)
         sink = getattr(request.app.state, "security_audit_sink", None)
         observed = sink.observed_paths() if sink else {}
         return {

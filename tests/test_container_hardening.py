@@ -491,7 +491,7 @@ def test_gitleaks_config_allows_known_demo_credentials() -> None:
     config = (REPO_ROOT / ".gitleaks.toml").read_text()
     assert "[extend]" in config
     assert "useDefault = true" in config
-    for marker in ("local-dev-tenant-key", "todo-demo-key", "mcp-demo-key", "tutorial-key", "demo-password"):
+    for marker in ("local-dev-client-secret", "todo-demo-key", "mcp-demo-key", "tutorial-key", "demo-password"):
         assert marker in config
     assert "examples/edge/certs/edge\\.apim\\.127\\.0\\.0\\.1\\.sslip\\.io\\.key" in config
 

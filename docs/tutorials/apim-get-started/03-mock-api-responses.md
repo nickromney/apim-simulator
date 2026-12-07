@@ -22,13 +22,18 @@ From the repo root:
 
 ```bash
 export APIM_BASE=http://localhost:8000
-export APIM_TENANT_KEY=local-dev-tenant-key
+TOKEN=$(curl -fsS -X POST "$APIM_BASE/apim/oauth2/v2.0/token" \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
 ```
+
+The `TOKEN=` command signs in as the demo local client. The token lasts an hour. A `401` response means it has expired or the gateway restarted: run that command again to get a new one.
 
 Create a blank API with a placeholder backend:
 
 ```bash
-curl -sS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -sS -X PUT -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   "$APIM_BASE/apim/management/apis/mock-only" \
   --data '{"name":"Mock Only","path":"mock-only","upstream_base_url":"http://example.invalid"}'
@@ -37,7 +42,7 @@ curl -sS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
 Add an operation with an authored example response:
 
 ```bash
-curl -sS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -sS -X PUT -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   "$APIM_BASE/apim/management/apis/mock-only/operations/test-call" \
   --data '{"name":"Test call","method":"GET","url_template":"/test","responses":[{"status_code":200,"representations":[{"content_type":"application/json","examples":[{"name":"ok","value":{"sampleField":"test"}}]}]}]}'
@@ -46,7 +51,7 @@ curl -sS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
 Enable native `mock-response` on the operation:
 
 ```bash
-curl -sS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -sS -X PUT -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   "$APIM_BASE/apim/management/policies/operation/mock-only:test-call" \
   --data '{"xml":"<policies><inbound><mock-response status-code=\"200\" content-type=\"application/json\" /></inbound><backend /><outbound /><on-error /></policies>"}'

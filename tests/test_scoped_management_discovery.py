@@ -1,8 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 from test_control_plane_identity import KEY, token
 
-from app.config import ApiConfig, GatewayConfig, OperationConfig, TenantAccessConfig
+from app.config import ApiConfig, GatewayConfig, OperationConfig
 from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.policy_format import as_azure_returns
@@ -13,10 +14,7 @@ def client(monkeypatch):
     monkeypatch.setenv("APIM_CONTROL_PLANE_SIGNING_KEY", KEY)
     monkeypatch.delenv("APIM_CONFIG_PATH", raising=False)
     cfg = GatewayConfig(
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
-        control_plane=ControlPlaneConfig(
-            enabled=True, allow_legacy_tenant_keys=True, workspace_apis={"team": ["orders", "inventory"]}
-        ),
+        control_plane=ControlPlaneConfig(enabled=True, workspace_apis={"team": ["orders", "inventory"]}),
         apis={
             name: ApiConfig(
                 subscription_required=False,
@@ -65,18 +63,12 @@ def test_discovery_unions_grants_and_handles_empty_and_unknown_scope(client):
         assert ids(client.get("/apim/management/apis", headers=auth(apim_grants=[grant]))) == set()
 
 
-def test_global_and_legacy_credentials_keep_full_inventory(client):
-    for headers in (auth(roles=["reader"]), auth(roles=["contributor"]), {"X-Apim-Tenant-Key": "tenant"}):
+def test_service_wide_roles_keep_full_inventory(client):
+    for headers in (auth(roles=["reader"]), auth(roles=["contributor"])):
         assert ids(client.get("/apim/management/apis", headers=headers)) == {"orders", "inventory", "payroll"}
-    assert client.get("/apim/management/apis").status_code == 403
+    assert client.get("/apim/management/apis").status_code == 401
     assert client.get("/apim/management/apis", headers=auth(roles=["content-editor"])).status_code == 403
     assert client.get("/apim/management/apis", headers={"Authorization": "Bearer invalid"}).status_code == 401
-    assert (
-        client.get(
-            "/apim/management/apis", headers={"Authorization": "Bearer invalid", "X-Apim-Tenant-Key": "tenant"}
-        ).status_code
-        == 401
-    )
 
 
 def test_reader_and_contributor_policy_and_operation_permissions(client):
@@ -99,7 +91,7 @@ def test_reader_and_contributor_policy_and_operation_permissions(client):
     assert client.put(own_operation, headers=contributor, json=operation).status_code == 200
     assert client.get(own_policy, headers=reader).json()["xml"] == as_azure_returns(policy["xml"])
     assert client.get(own_operation, headers=reader).status_code == 200
-    assert client.get(other_operation, headers={"X-Apim-Tenant-Key": "tenant"}).status_code == 404
+    assert client.get(other_operation, headers=OPERATOR).status_code == 404
 
 
 def test_exact_api_ids_and_operation_policy_scope_over_asgi(monkeypatch):
@@ -112,7 +104,7 @@ def test_exact_api_ids_and_operation_policy_scope_over_asgi(monkeypatch):
     monkeypatch.delenv("APIM_CONFIG_PATH", raising=False)
     other_api_ids = ("%6frders", "orders;rev=2", "orders?other", "orders#other", "orders\t")
     cfg = GatewayConfig(
-        control_plane=ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False),
+        control_plane=ControlPlaneConfig(enabled=True),
         apis={
             name: ApiConfig(
                 subscription_required=False,
@@ -169,7 +161,8 @@ def test_cli_signed_reader_and_contributor_against_real_management(monkeypatch, 
     from app.cli import main
 
     monkeypatch.setenv("APIM_CONTROL_PLANE_SIGNING_KEY", KEY)
-    monkeypatch.delenv("APIM_TENANT_KEY", raising=False)
+    for name in ("APIM_CLIENT_ID", "APIM_CLIENT_SECRET", "APIM_BEARER_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
 
     def return_body(body):
         return (
@@ -179,7 +172,7 @@ def test_cli_signed_reader_and_contributor_against_real_management(monkeypatch, 
 
     cfg = GatewayConfig(
         allow_anonymous=True,
-        control_plane=ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False),
+        control_plane=ControlPlaneConfig(enabled=True),
         apis={
             name: ApiConfig(
                 subscription_required=False,

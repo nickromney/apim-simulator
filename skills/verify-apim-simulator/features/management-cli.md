@@ -1,6 +1,6 @@
 # Management API and CLI
 
-Operators inspect and change the simulated service through `/apim/management/...` with `X-Apim-Tenant-Key`, or through `python -m app.cli` (apimsim). The CLI covers status, APIs, products, subscriptions, policies, traces and replay.
+Operators inspect and change the simulated service through `/apim/management/...` with `Authorization: Bearer <token>`, or through `python -m app.cli` (apimsim). The CLI covers status, APIs, products, subscriptions, policies, traces and replay.
 
 ## Sub-features
 
@@ -11,7 +11,7 @@ Operators inspect and change the simulated service through `/apim/management/...
 
 ## How to get to it (user POV)
 
-- `uv run --extra dev python -m app.cli --base-url http://127.0.0.1:8700 --tenant-key local-dev-tenant-key <command>`
+- `uv run --extra dev python -m app.cli --base-url http://127.0.0.1:8700 --client-id local-dev-client --client-secret local-dev-client-secret <command>`
 
 ## Driving it with control.sh
 
@@ -25,5 +25,5 @@ Preconditions:
 
 ## Gotchas
 
-- Hello stacks have no `tenant_access`, so management calls fail there by design.
+- Hello stacks have no `control_plane` local clients, so management calls fail there by design.
 - `cli commands` lists each command's effect without network access. Use it to tell read commands from write commands.

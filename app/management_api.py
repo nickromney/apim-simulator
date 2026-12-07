@@ -101,7 +101,7 @@ from app.resource_projection import (
     project_workspace,
     project_workspace_gateway,
 )
-from app.security import require_tenant_access
+from app.security import require_management_access
 from app.workspaces import control_plane_with_owned_apis
 
 logger = logging.getLogger("apim-simulator")
@@ -422,7 +422,7 @@ def _require_api_owner_write(request: Request, cfg: GatewayConfig, api_id: str, 
     """Choosing an API's workspace opens that workspace's secrets to it, so it needs a service-wide role."""
     existing = cfg.apis.get(api_id)
     if owner_from_body(body, existing) != getattr(existing, "workspace", None):
-        require_tenant_access(request, permission="write", global_only=True)
+        require_management_access(request, permission="write", global_only=True)
 
 
 def _summary_payload(cfg: GatewayConfig, request: Request | None = None) -> dict[str, Any]:
@@ -574,7 +574,7 @@ def _build_service_router(*, require_management_plane: Callable[[], ManagementSe
 
     @router.get("/apim/management/status")
     async def management_status(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         service = project_service(cfg, trace_store=request.app.state.trace_store)
         return {
@@ -589,13 +589,13 @@ def _build_service_router(*, require_management_plane: Callable[[], ManagementSe
 
     @router.get("/apim/management/service")
     async def management_service(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return _masked(cfg, project_service(cfg, trace_store=request.app.state.trace_store))
 
     @router.get("/apim/management/summary")
     async def management_summary(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return _summary_payload(cfg, request)
 
@@ -603,7 +603,7 @@ def _build_service_router(*, require_management_plane: Callable[[], ManagementSe
     async def get_service_artifacts(request: Request, response: Response) -> dict[str, Any]:
         from app.service_artifacts import export_service_artifact, service_etag
 
-        require_tenant_access(request, permission="read", global_only=True)
+        require_management_access(request, permission="read", global_only=True)
         cfg = request.app.state.gateway_config
         result = export_service_artifact(cfg)
         response.headers["ETag"] = service_etag(cfg)
@@ -613,7 +613,7 @@ def _build_service_router(*, require_management_plane: Callable[[], ManagementSe
     async def plan_service_artifacts(request: Request, response: Response) -> dict[str, Any]:
         from app.service_artifacts import plan_service_artifact
 
-        require_tenant_access(request, permission="read", global_only=True)
+        require_management_access(request, permission="read", global_only=True)
         body = await _read_service_artifact_request(request)
         result = plan_service_artifact(require_management_plane(), request.app.state.gateway_config, body)
         response.headers["ETag"] = result["etag"]
@@ -623,7 +623,7 @@ def _build_service_router(*, require_management_plane: Callable[[], ManagementSe
     async def put_service_artifacts(request: Request, response: Response) -> dict[str, Any]:
         from app.service_artifacts import reviewed_etag, service_etag, stage_service_artifact
 
-        require_tenant_access(request, permission="write", global_only=True)
+        require_management_access(request, permission="write", global_only=True)
         match = request.headers.get("if-match")
         if match is None:
             raise HTTPException(428, "If-Match is required")
@@ -651,7 +651,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.get("/apim/management/apis")
     async def list_apis(request: Request) -> list[dict[str, Any]]:
-        grants = require_tenant_access(request, api_collection=True)
+        grants = require_management_access(request, api_collection=True)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [
             _masked(cfg, project_api(cfg, api_id, api))
@@ -661,14 +661,14 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.get("/apim/management/apis/{api_id}")
     async def get_api(api_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         api = _get_api_or_404(cfg, api_id)
         return _masked(cfg, project_api(cfg, api_id, api))
 
     @router.get("/apim/management/apis/{api_id}/artifacts")
     async def get_api_artifacts(api_id: str, request: Request, response: Response) -> dict[str, Any]:
-        require_tenant_access(request, permission="read", api_id=api_id)
+        require_management_access(request, permission="read", api_id=api_id)
         cfg = request.app.state.gateway_config
         result = export_artifact(cfg, api_id)
         response.headers["ETag"] = artifact_etag(cfg, api_id)
@@ -678,7 +678,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
     async def plan_api_artifacts(
         api_id: str, request: Request, response: Response, body: ApiArtifactRequest
     ) -> dict[str, Any]:
-        require_tenant_access(request, permission="read", api_id=api_id)
+        require_management_access(request, permission="read", api_id=api_id)
         plan = plan_artifact(require_management_plane(), request.app.state.gateway_config, api_id, body)
         response.headers["ETag"] = plan["etag"]
         return plan
@@ -687,7 +687,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
     async def put_api_artifacts(
         api_id: str, request: Request, response: Response, body: ApiArtifactRequest
     ) -> dict[str, Any]:
-        require_tenant_access(request, permission="write", api_id=api_id)
+        require_management_access(request, permission="write", api_id=api_id)
         cfg = request.app.state.gateway_config
         match = request.headers.get("if-match")
         if match is None:
@@ -702,7 +702,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.post("/apim/management/apis/{api_id}/import")
     async def import_api(api_id: str, request: Request, body: ApiImportRequest) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         _require_api_owner_write(request, cfg, api_id, body)
         updated, imported = require_management_plane().import_api(cfg, api_id, body)
@@ -719,7 +719,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.put("/apim/management/apis/{api_id}")
     async def upsert_api(api_id: str, request: Request, body: ApiUpsert) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         _require_api_owner_write(request, cfg, api_id, body)
         updated = require_management_plane().upsert_api(cfg, api_id, body)
@@ -728,14 +728,14 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.delete("/apim/management/apis/{api_id}")
     async def delete_api(api_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_api(cfg, api_id)
         return {"deleted": True, "api_id": api_id, "remaining": len(updated.apis)}
 
     @router.get("/apim/management/operations")
     async def list_operations(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         operations: list[dict[str, Any]] = []
         for api_id, api in cfg.apis.items():
@@ -745,7 +745,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.get("/apim/management/apis/{api_id}/operations")
     async def list_api_operations(api_id: str, request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         api = _get_api_or_404(cfg, api_id)
         return [
@@ -755,7 +755,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.get("/apim/management/apis/{api_id}/schemas")
     async def list_api_schemas(api_id: str, request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         api = _get_api_or_404(cfg, api_id)
         return [
@@ -765,7 +765,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.get("/apim/management/apis/{api_id}/revisions")
     async def list_api_revisions(api_id: str, request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         api = _get_api_or_404(cfg, api_id)
         return [
@@ -775,7 +775,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.get("/apim/management/apis/{api_id}/revisions/{revision_id}")
     async def get_api_revision(api_id: str, revision_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         revision = _get_api_revision_or_404(cfg, api_id, revision_id)
         return _masked(cfg, project_api_revision(cfg, api_id, revision_id, revision))
@@ -784,7 +784,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
     async def upsert_api_revision(
         api_id: str, revision_id: str, request: Request, body: ApiRevisionUpsert
     ) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_api_revision(cfg, api_id, revision_id, body)
         stored = _get_api_revision_or_404(updated, api_id, revision_id)
@@ -792,7 +792,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.delete("/apim/management/apis/{api_id}/revisions/{revision_id}")
     async def delete_api_revision(api_id: str, revision_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_api_revision(cfg, api_id, revision_id)
         return {
@@ -804,7 +804,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.get("/apim/management/apis/{api_id}/releases")
     async def list_api_releases(api_id: str, request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         api = _get_api_or_404(cfg, api_id)
         return [
@@ -814,7 +814,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.get("/apim/management/apis/{api_id}/releases/{release_id}")
     async def get_api_release(api_id: str, release_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         release = _get_api_release_or_404(cfg, api_id, release_id)
         return _masked(cfg, project_api_release(cfg, api_id, release_id, release))
@@ -823,7 +823,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
     async def upsert_api_release(
         api_id: str, release_id: str, request: Request, body: ApiReleaseUpsert
     ) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_api_release(cfg, api_id, release_id, body)
         stored = _get_api_release_or_404(updated, api_id, release_id)
@@ -831,7 +831,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.delete("/apim/management/apis/{api_id}/releases/{release_id}")
     async def delete_api_release(api_id: str, release_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_api_release(cfg, api_id, release_id)
         return {
@@ -843,7 +843,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.get("/apim/management/apis/{api_id}/tags")
     async def list_api_tags(api_id: str, request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         api = _get_api_or_404(cfg, api_id)
         return [
@@ -852,7 +852,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.get("/apim/management/apis/{api_id}/tags/{tag_id}")
     async def get_api_tag(api_id: str, tag_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         api = _get_api_or_404(cfg, api_id)
         if tag_id not in api.tags:
@@ -861,35 +861,35 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.put("/apim/management/apis/{api_id}/tags/{tag_id}")
     async def put_api_tag(api_id: str, tag_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().link_api_tag(cfg, api_id, tag_id)
         return _masked(updated, project_api_tag_link(updated, api_id, tag_id, updated.tags[tag_id]))
 
     @router.delete("/apim/management/apis/{api_id}/tags/{tag_id}")
     async def delete_api_tag(api_id: str, tag_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         require_management_plane().unlink_api_tag(cfg, api_id, tag_id)
         return {"deleted": True, "api_id": api_id, "tag_id": tag_id}
 
     @router.get("/apim/management/apis/{api_id}/schemas/{schema_id}")
     async def get_api_schema(api_id: str, schema_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         schema = _get_api_schema_or_404(cfg, api_id, schema_id)
         return _masked(cfg, project_api_schema(cfg, api_id, schema_id, schema))
 
     @router.get("/apim/management/apis/{api_id}/operations/{operation_id}")
     async def get_api_operation(api_id: str, operation_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         operation = _get_operation_or_404(cfg, api_id, operation_id)
         return _masked(cfg, project_operation(cfg, api_id, operation_id, operation))
 
     @router.get("/apim/management/apis/{api_id}/operations/{operation_id}/tags")
     async def list_api_operation_tags(api_id: str, operation_id: str, request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         operation = _get_operation_or_404(cfg, api_id, operation_id)
         return [
@@ -899,7 +899,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.get("/apim/management/apis/{api_id}/operations/{operation_id}/tags/{tag_id}")
     async def get_api_operation_tag(api_id: str, operation_id: str, tag_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         operation = _get_operation_or_404(cfg, api_id, operation_id)
         if tag_id not in operation.tags:
@@ -911,7 +911,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.put("/apim/management/apis/{api_id}/operations/{operation_id}/tags/{tag_id}")
     async def put_api_operation_tag(api_id: str, operation_id: str, tag_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().link_operation_tag(cfg, api_id, operation_id, tag_id)
         return _masked(
@@ -921,7 +921,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.delete("/apim/management/apis/{api_id}/operations/{operation_id}/tags/{tag_id}")
     async def delete_api_operation_tag(api_id: str, operation_id: str, tag_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         require_management_plane().unlink_operation_tag(cfg, api_id, operation_id, tag_id)
         return {"deleted": True, "api_id": api_id, "operation_id": operation_id, "tag_id": tag_id}
@@ -930,7 +930,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
     async def upsert_api_operation(
         api_id: str, operation_id: str, request: Request, body: OperationUpsert
     ) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_api_operation(cfg, api_id, operation_id, body)
         operation = _get_operation_or_404(updated, api_id, operation_id)
@@ -938,7 +938,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
     @router.delete("/apim/management/apis/{api_id}/operations/{operation_id}")
     async def delete_api_operation(api_id: str, operation_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_api_operation(cfg, api_id, operation_id)
         return {
@@ -970,7 +970,7 @@ def _build_policy_router(*, require_management_plane: Callable[[], ManagementSer
         effective: bool = False,
         product_id: str | None = None,
     ) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         target = _policy_scope_target(cfg, scope_type, scope_name)
         if effective:
@@ -995,7 +995,7 @@ def _build_policy_router(*, require_management_plane: Callable[[], ManagementSer
     async def management_plan_api_policy(
         scope_name: str, request: Request, response: Response, body: PolicyUpdate
     ) -> dict[str, str]:
-        require_tenant_access(request, permission="read", api_id=scope_name)
+        require_management_access(request, permission="read", api_id=scope_name)
         plan = require_management_plane().plan_api_policy(request.app.state.gateway_config, scope_name, body.xml)
         response.headers["ETag"] = plan["etag"]
         return plan
@@ -1008,7 +1008,7 @@ def _build_policy_router(*, require_management_plane: Callable[[], ManagementSer
         response: Response,
         body: PolicyUpdate,
     ) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         manager = require_management_plane()
         updated = manager.put_policy(cfg, scope_type, scope_name, body.xml, if_match=request.headers.get("if-match"))
@@ -1023,21 +1023,21 @@ def _build_policy_router(*, require_management_plane: Callable[[], ManagementSer
 
     @router.delete("/apim/management/policies/{scope_type}/{scope_name:path}")
     async def management_delete_policy(scope_type: str, scope_name: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         require_management_plane().delete_policy(cfg, scope_type, scope_name, if_match=request.headers.get("if-match"))
         return {"deleted": True, "scope_type": scope_type, "scope_name": scope_name}
 
     @router.get("/apim/management/traces")
     async def management_traces(request: Request, limit: int = 50) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         trace_store: dict[str, Any] = request.app.state.trace_store
         items = sorted(trace_store.values(), key=lambda item: item.get("created_at", ""), reverse=True)
         return {"items": items[: max(1, min(limit, 200))]}
 
     @router.post("/apim/management/replay")
     async def management_replay(request: Request, body: ReplayRequestBody) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         path = body.path if body.path.startswith("/") else f"/{body.path}"
         if path.startswith("/apim/management") or path.startswith("/apim/admin"):
             raise HTTPException(status_code=400, detail="Replay path must target gateway routes")
@@ -1107,20 +1107,20 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.get("/apim/management/products")
     async def list_products(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [_masked(cfg, project_product(cfg, product_id, product)) for product_id, product in cfg.products.items()]
 
     @router.get("/apim/management/products/{product_id}")
     async def get_product(product_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         product = _get_product_or_404(cfg, product_id)
         return _masked(cfg, project_product(cfg, product_id, product))
 
     @router.get("/apim/management/products/{product_id}/artifacts")
     async def get_product_artifacts(product_id: str, request: Request, response: Response) -> dict[str, Any]:
-        require_tenant_access(request, permission="read", global_only=True)
+        require_management_access(request, permission="read", global_only=True)
         cfg = request.app.state.gateway_config
         result = export_product_artifact(cfg, product_id)
         response.headers["ETag"] = product_etag(cfg, product_id)
@@ -1128,7 +1128,7 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.post("/apim/management/products/{product_id}/artifacts")
     async def plan_product_artifacts(product_id: str, request: Request, response: Response) -> dict[str, Any]:
-        require_tenant_access(request, permission="read", global_only=True)
+        require_management_access(request, permission="read", global_only=True)
         body = await _read_product_artifact_request(request)
         result = plan_product_artifact(require_management_plane(), request.app.state.gateway_config, product_id, body)
         response.headers["ETag"] = result["etag"]
@@ -1136,7 +1136,7 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.put("/apim/management/products/{product_id}/artifacts")
     async def put_product_artifacts(product_id: str, request: Request, response: Response) -> dict[str, Any]:
-        require_tenant_access(request, permission="write", global_only=True)
+        require_management_access(request, permission="write", global_only=True)
         match = request.headers.get("if-match")
         if match is None:
             raise HTTPException(428, "If-Match is required")
@@ -1152,7 +1152,7 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.put("/apim/management/products/{product_id}")
     async def upsert_product(product_id: str, request: Request, body: ProductUpsert) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_product(cfg, product_id, body)
         product = _get_product_or_404(updated, product_id)
@@ -1160,14 +1160,14 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.delete("/apim/management/products/{product_id}")
     async def delete_product(product_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_product(cfg, product_id)
         return {"deleted": True, "product_id": product_id, "remaining": len(updated.products)}
 
     @router.get("/apim/management/products/{product_id}/apis/{api_id}")
     async def get_product_api_link(product_id: str, api_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         require_management_plane().get_product_api_link(cfg, product_id, api_id)
         return {"product_id": product_id, "api_id": api_id, "products": cfg.apis[api_id].products}
@@ -1176,21 +1176,21 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
     async def link_product_api(
         product_id: str, api_id: str, request: Request, body: ProductApiLinkPut | None = None
     ) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().link_product_api(cfg, product_id, api_id)
         return {"product_id": product_id, "api_id": api_id, "products": updated.apis[api_id].products}
 
     @router.delete("/apim/management/products/{product_id}/apis/{api_id}")
     async def unlink_product_api(product_id: str, api_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().unlink_product_api(cfg, product_id, api_id)
         return {"product_id": product_id, "api_id": api_id, "products": updated.apis[api_id].products}
 
     @router.get("/apim/management/products/{product_id}/groups")
     async def list_product_groups(product_id: str, request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         product = _get_product_or_404(cfg, product_id)
         return [
@@ -1200,7 +1200,7 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.get("/apim/management/products/{product_id}/groups/{group_id}")
     async def get_product_group(product_id: str, group_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         product = _get_product_or_404(cfg, product_id)
         if group_id not in product.groups:
@@ -1209,21 +1209,21 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.put("/apim/management/products/{product_id}/groups/{group_id}")
     async def put_product_group(product_id: str, group_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().link_product_group(cfg, product_id, group_id)
         return _masked(updated, project_product_group_link(updated, product_id, group_id, updated.groups[group_id]))
 
     @router.delete("/apim/management/products/{product_id}/groups/{group_id}")
     async def delete_product_group(product_id: str, group_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         require_management_plane().unlink_product_group(cfg, product_id, group_id)
         return {"deleted": True, "product_id": product_id, "group_id": group_id}
 
     @router.get("/apim/management/products/{product_id}/tags")
     async def list_product_tags(product_id: str, request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         product = _get_product_or_404(cfg, product_id)
         return [
@@ -1233,7 +1233,7 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.get("/apim/management/products/{product_id}/tags/{tag_id}")
     async def get_product_tag(product_id: str, tag_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         product = _get_product_or_404(cfg, product_id)
         if tag_id not in product.tags:
@@ -1242,34 +1242,34 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.put("/apim/management/products/{product_id}/tags/{tag_id}")
     async def put_product_tag(product_id: str, tag_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().link_product_tag(cfg, product_id, tag_id)
         return _masked(updated, project_product_tag_link(updated, product_id, tag_id, updated.tags[tag_id]))
 
     @router.delete("/apim/management/products/{product_id}/tags/{tag_id}")
     async def delete_product_tag(product_id: str, tag_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         require_management_plane().unlink_product_tag(cfg, product_id, tag_id)
         return {"deleted": True, "product_id": product_id, "tag_id": tag_id}
 
     @router.get("/apim/management/tags")
     async def list_tags(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [_masked(cfg, project_tag(cfg, tag_id, tag)) for tag_id, tag in cfg.tags.items()]
 
     @router.get("/apim/management/tags/{tag_id}")
     async def get_tag(tag_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         tag = _get_tag_or_404(cfg, tag_id)
         return _masked(cfg, project_tag(cfg, tag_id, tag))
 
     @router.put("/apim/management/tags/{tag_id}")
     async def upsert_tag(tag_id: str, request: Request, body: TagUpsert) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_tag(cfg, tag_id, body)
         tag = _get_tag_or_404(updated, tag_id)
@@ -1277,7 +1277,7 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.delete("/apim/management/tags/{tag_id}")
     async def delete_tag(tag_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_tag(cfg, tag_id)
         return {"deleted": True, "tag_id": tag_id, "remaining": len(updated.tags)}
@@ -1291,7 +1291,7 @@ def _build_subscriptions_router(*, require_management_plane: Callable[[], Manage
 
     @router.get("/apim/management/subscriptions")
     async def list_subscriptions(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [
             _masked(cfg, project_subscription(cfg, config_key, subscription))
@@ -1300,7 +1300,7 @@ def _build_subscriptions_router(*, require_management_plane: Callable[[], Manage
 
     @router.get("/apim/management/subscriptions/{subscription_id}")
     async def get_subscription(subscription_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         entry = cfg.subscription.find_entry(subscription_id)
         if entry is None:
@@ -1310,7 +1310,7 @@ def _build_subscriptions_router(*, require_management_plane: Callable[[], Manage
 
     @router.post("/apim/management/subscriptions")
     async def create_subscription(request: Request, body: SubscriptionUpsert) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         manager = require_management_plane()
         updated = manager.create_subscription(cfg, body)
@@ -1322,7 +1322,7 @@ def _build_subscriptions_router(*, require_management_plane: Callable[[], Manage
 
     @router.put("/apim/management/subscriptions/{subscription_id}")
     async def put_subscription(subscription_id: str, request: Request, body: SubscriptionPut) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         manager = require_management_plane()
         upsert = SubscriptionUpsert(id=subscription_id, **body.model_dump(exclude_unset=True))
@@ -1335,7 +1335,7 @@ def _build_subscriptions_router(*, require_management_plane: Callable[[], Manage
 
     @router.patch("/apim/management/subscriptions/{subscription_id}")
     async def update_subscription(request: Request, subscription_id: str, body: SubscriptionUpdate) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         manager = require_management_plane()
         updated = manager.update_subscription(cfg, subscription_id, body)
@@ -1347,7 +1347,7 @@ def _build_subscriptions_router(*, require_management_plane: Callable[[], Manage
 
     @router.delete("/apim/management/subscriptions/{subscription_id}")
     async def delete_subscription(subscription_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_subscription(cfg, subscription_id)
         return {
@@ -1360,7 +1360,7 @@ def _build_subscriptions_router(*, require_management_plane: Callable[[], Manage
     async def management_rotate_subscription_key(
         subscription_id: str, request: Request, key: str = "secondary"
     ) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         manager = require_management_plane()
         updated, new_key = manager.rotate_subscription_key(cfg, subscription_id, key)
@@ -1473,20 +1473,20 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
 
     @router.get("/apim/management/backends")
     async def list_backends(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [_masked(cfg, project_backend(cfg, backend_id, backend)) for backend_id, backend in cfg.backends.items()]
 
     @router.get("/apim/management/backends/{backend_id}")
     async def get_backend(backend_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         backend = _get_backend_or_404(cfg, backend_id)
         return _masked(cfg, project_backend(cfg, backend_id, backend))
 
     @router.put("/apim/management/backends/{backend_id}")
     async def upsert_backend(backend_id: str, request: Request, body: BackendUpsert) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_backend(cfg, backend_id, body)
         backend = _get_backend_or_404(updated, backend_id)
@@ -1494,14 +1494,14 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
 
     @router.delete("/apim/management/backends/{backend_id}")
     async def delete_backend(backend_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_backend(cfg, backend_id)
         return {"deleted": True, "backend_id": backend_id, "remaining": len(updated.backends)}
 
     @router.get("/apim/management/named-values")
     async def list_named_values(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [
             _masked(cfg, project_named_value(cfg, named_value_id, named_value))
@@ -1510,27 +1510,27 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
 
     @router.get("/apim/management/named-values/{named_value_id}")
     async def get_named_value(named_value_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         named_value = _get_named_value_or_404(cfg, named_value_id)
         return _masked(cfg, project_named_value(cfg, named_value_id, named_value))
 
     @router.get("/apim/management/loggers")
     async def list_loggers(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [_masked(cfg, project_logger(cfg, logger_id, logger)) for logger_id, logger in cfg.loggers.items()]
 
     @router.get("/apim/management/loggers/{logger_id}")
     async def get_logger(logger_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         logger_entry = _get_logger_or_404(cfg, logger_id)
         return _masked(cfg, project_logger(cfg, logger_id, logger_entry))
 
     @router.get("/apim/management/diagnostics")
     async def list_diagnostics(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [
             _masked(cfg, project_diagnostic(cfg, diagnostic_id, diagnostic))
@@ -1539,24 +1539,24 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
 
     @router.get("/apim/management/diagnostics/{diagnostic_id}")
     async def get_diagnostic(diagnostic_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         diagnostic = _get_diagnostic_or_404(cfg, diagnostic_id)
         return _masked(cfg, project_diagnostic(cfg, diagnostic_id, diagnostic))
 
     @router.put("/apim/management/diagnostics/{diagnostic_id}")
     async def upsert_diagnostic(diagnostic_id: str, request: Request, body: DiagnosticUpsert) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         return _write_diagnostic(request, require_management_plane(), diagnostic_id, diagnostic_id, None, body)
 
     @router.delete("/apim/management/diagnostics/{diagnostic_id}")
     async def delete_diagnostic(diagnostic_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         return _remove_diagnostic(request, require_management_plane(), diagnostic_id)
 
     @router.get("/apim/management/apis/{api_id}/diagnostics")
     async def list_api_diagnostics(api_id: str, request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         _get_api_or_404(cfg, api_id)
         return [
@@ -1567,7 +1567,7 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
 
     @router.get("/apim/management/apis/{api_id}/diagnostics/{diagnostic_id}")
     async def get_api_diagnostic(api_id: str, diagnostic_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         _get_api_or_404(cfg, api_id)
         key = api_diagnostic_key(api_id, diagnostic_id)
@@ -1577,20 +1577,20 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
     async def upsert_api_diagnostic(
         api_id: str, diagnostic_id: str, request: Request, body: DiagnosticUpsert
     ) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         _get_api_or_404(request.app.state.gateway_config, api_id)
         key = api_diagnostic_key(api_id, diagnostic_id)
         return _write_diagnostic(request, require_management_plane(), key, diagnostic_id, api_id, body)
 
     @router.delete("/apim/management/apis/{api_id}/diagnostics/{diagnostic_id}")
     async def delete_api_diagnostic(api_id: str, diagnostic_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         _get_api_or_404(request.app.state.gateway_config, api_id)
         return _remove_diagnostic(request, require_management_plane(), api_diagnostic_key(api_id, diagnostic_id))
 
     @router.put("/apim/management/named-values/{named_value_id}")
     async def upsert_named_value(named_value_id: str, request: Request, body: NamedValueUpsert) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_named_value(cfg, named_value_id, body)
         named_value = _get_named_value_or_404(updated, named_value_id)
@@ -1598,7 +1598,7 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
 
     @router.get("/apim/management/schemas")
     async def list_global_schemas(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [
             _masked(cfg, project_global_schema(cfg, schema_id, schema))
@@ -1607,7 +1607,7 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
 
     @router.get("/apim/management/schemas/{schema_id}")
     async def get_global_schema(schema_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         schema = cfg.global_schemas.get(schema_id)
         if schema is None:
@@ -1616,21 +1616,21 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
 
     @router.put("/apim/management/schemas/{schema_id}")
     async def upsert_global_schema(schema_id: str, request: Request, body: GlobalSchemaUpsert) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_global_schema(cfg, schema_id, body)
         return _masked(updated, project_global_schema(updated, schema_id, updated.global_schemas[schema_id]))
 
     @router.delete("/apim/management/schemas/{schema_id}")
     async def delete_global_schema(schema_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_global_schema(cfg, schema_id)
         return {"deleted": True, "schema_id": schema_id, "remaining": len(updated.global_schemas)}
 
     @router.delete("/apim/management/named-values/{named_value_id}")
     async def delete_named_value(named_value_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_named_value(cfg, named_value_id)
         return {"deleted": True, "named_value_id": named_value_id, "remaining": len(updated.named_values)}
@@ -1644,7 +1644,7 @@ def _build_versioning_router(*, require_management_plane: Callable[[], Managemen
 
     @router.get("/apim/management/api-version-sets")
     async def list_api_version_sets(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [
             _masked(cfg, project_api_version_set(cfg, version_set_id, version_set))
@@ -1653,7 +1653,7 @@ def _build_versioning_router(*, require_management_plane: Callable[[], Managemen
 
     @router.get("/apim/management/api-version-sets/{version_set_id}")
     async def get_api_version_set(version_set_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         version_set = cfg.api_version_sets.get(version_set_id)
         if version_set is None:
@@ -1664,7 +1664,7 @@ def _build_versioning_router(*, require_management_plane: Callable[[], Managemen
     async def upsert_api_version_set(
         version_set_id: str, request: Request, body: ApiVersionSetUpsert
     ) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_api_version_set(cfg, version_set_id, body)
         return _masked(
@@ -1674,14 +1674,14 @@ def _build_versioning_router(*, require_management_plane: Callable[[], Managemen
 
     @router.delete("/apim/management/api-version-sets/{version_set_id}")
     async def delete_api_version_set(version_set_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_api_version_set(cfg, version_set_id)
         return {"deleted": True, "version_set_id": version_set_id, "remaining": len(updated.api_version_sets)}
 
     @router.get("/apim/management/policy-fragments")
     async def list_policy_fragments(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [
             _masked(cfg, project_policy_fragment(cfg, fragment_id, xml))
@@ -1690,7 +1690,7 @@ def _build_versioning_router(*, require_management_plane: Callable[[], Managemen
 
     @router.get("/apim/management/policy-fragments/{fragment_id}")
     async def get_policy_fragment(fragment_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         xml = cfg.policy_fragments.get(fragment_id)
         if xml is None:
@@ -1699,14 +1699,14 @@ def _build_versioning_router(*, require_management_plane: Callable[[], Managemen
 
     @router.put("/apim/management/policy-fragments/{fragment_id}")
     async def upsert_policy_fragment(fragment_id: str, request: Request, body: PolicyFragmentUpsert) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_policy_fragment(cfg, fragment_id, body.xml)
         return _masked(updated, project_policy_fragment(updated, fragment_id, updated.policy_fragments[fragment_id]))
 
     @router.delete("/apim/management/policy-fragments/{fragment_id}")
     async def delete_policy_fragment(fragment_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_policy_fragment(cfg, fragment_id)
         return {"deleted": True, "fragment_id": fragment_id, "remaining": len(updated.policy_fragments)}
@@ -1736,26 +1736,26 @@ def _build_workspaces_router(*, require_management_plane: Callable[[], Managemen
 
     @router.get("/apim/management/workspaces")
     async def list_workspaces(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request, global_only=True)
+        require_management_access(request, global_only=True)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [project_workspace(cfg, workspace_id, workspace) for workspace_id, workspace in cfg.workspaces.items()]
 
     @router.get("/apim/management/workspaces/{workspace_id}")
     async def get_workspace(workspace_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request, global_only=True)
+        require_management_access(request, global_only=True)
         cfg: GatewayConfig = request.app.state.gateway_config
         return project_workspace(cfg, workspace_id, _workspace_or_404(cfg, workspace_id))
 
     @router.put("/apim/management/workspaces/{workspace_id}")
     async def upsert_workspace(workspace_id: str, request: Request, body: WorkspaceUpsert) -> dict[str, Any]:
-        require_tenant_access(request, global_only=True)
+        require_management_access(request, global_only=True)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_workspace(cfg, workspace_id, body)
         return project_workspace(updated, workspace_id, updated.workspaces[workspace_id])
 
     @router.delete("/apim/management/workspaces/{workspace_id}")
     async def delete_workspace(workspace_id: str, request: Request, delete_resources: bool = False) -> dict[str, Any]:
-        require_tenant_access(request, global_only=True)
+        require_management_access(request, global_only=True)
         cfg = _config_for_management_write(request)
         updated, removed = require_management_plane().delete_workspace(
             cfg, workspace_id, delete_resources=delete_resources
@@ -1769,7 +1769,7 @@ def _build_workspaces_router(*, require_management_plane: Callable[[], Managemen
 
     @router.get("/apim/management/workspace-gateways")
     async def list_workspace_gateways(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request, global_only=True)
+        require_management_access(request, global_only=True)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [
             project_workspace_gateway(cfg, gateway_id, gateway)
@@ -1778,7 +1778,7 @@ def _build_workspaces_router(*, require_management_plane: Callable[[], Managemen
 
     @router.get("/apim/management/workspace-gateways/{gateway_id}")
     async def get_workspace_gateway(gateway_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request, global_only=True)
+        require_management_access(request, global_only=True)
         cfg: GatewayConfig = request.app.state.gateway_config
         return project_workspace_gateway(cfg, gateway_id, _gateway_or_404(cfg, gateway_id))
 
@@ -1786,14 +1786,14 @@ def _build_workspaces_router(*, require_management_plane: Callable[[], Managemen
     async def upsert_workspace_gateway(
         gateway_id: str, request: Request, body: WorkspaceGatewayUpsert
     ) -> dict[str, Any]:
-        require_tenant_access(request, global_only=True)
+        require_management_access(request, global_only=True)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_workspace_gateway(cfg, gateway_id, body)
         return project_workspace_gateway(updated, gateway_id, updated.workspace_gateways[gateway_id])
 
     @router.delete("/apim/management/workspace-gateways/{gateway_id}")
     async def delete_workspace_gateway(gateway_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request, global_only=True)
+        require_management_access(request, global_only=True)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_workspace_gateway(cfg, gateway_id)
         return {"deleted": True, "gateway_id": gateway_id, "remaining": len(updated.workspace_gateways)}
@@ -1807,20 +1807,20 @@ def _build_identity_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.get("/apim/management/users")
     async def list_users(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [_masked(cfg, project_user(cfg, user_id, user)) for user_id, user in cfg.users.items()]
 
     @router.get("/apim/management/users/{user_id}")
     async def get_user(user_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         user = _get_user_or_404(cfg, user_id)
         return _masked(cfg, project_user(cfg, user_id, user))
 
     @router.put("/apim/management/users/{user_id}")
     async def upsert_user(user_id: str, request: Request, body: UserUpsert) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_user(cfg, user_id, body)
         user = _get_user_or_404(updated, user_id)
@@ -1828,20 +1828,20 @@ def _build_identity_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.delete("/apim/management/users/{user_id}")
     async def delete_user(user_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_user(cfg, user_id)
         return {"deleted": True, "user_id": user_id, "remaining": len(updated.users)}
 
     @router.get("/apim/management/groups")
     async def list_groups(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [_masked(cfg, project_group(cfg, group_id, group)) for group_id, group in cfg.groups.items()]
 
     @router.get("/apim/management/groups/{group_id}/users")
     async def list_group_users(group_id: str, request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         group = _get_group_or_404(cfg, group_id)
         return [
@@ -1851,7 +1851,7 @@ def _build_identity_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.get("/apim/management/groups/{group_id}/users/{user_id}")
     async def get_group_user(group_id: str, user_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         group = _get_group_or_404(cfg, group_id)
         if user_id not in group.users:
@@ -1860,28 +1860,28 @@ def _build_identity_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.put("/apim/management/groups/{group_id}/users/{user_id}")
     async def put_group_user(group_id: str, user_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().link_group_user(cfg, group_id, user_id)
         return _masked(updated, project_group_user_link(updated, group_id, user_id, updated.users[user_id]))
 
     @router.delete("/apim/management/groups/{group_id}/users/{user_id}")
     async def delete_group_user(group_id: str, user_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         require_management_plane().unlink_group_user(cfg, group_id, user_id)
         return {"deleted": True, "group_id": group_id, "user_id": user_id}
 
     @router.get("/apim/management/groups/{group_id}")
     async def get_group(group_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         group = _get_group_or_404(cfg, group_id)
         return _masked(cfg, project_group(cfg, group_id, group))
 
     @router.put("/apim/management/groups/{group_id}")
     async def upsert_group(group_id: str, request: Request, body: GroupUpsert) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().upsert_group(cfg, group_id, body)
         group = _get_group_or_404(updated, group_id)
@@ -1889,7 +1889,7 @@ def _build_identity_router(*, require_management_plane: Callable[[], ManagementS
 
     @router.delete("/apim/management/groups/{group_id}")
     async def delete_group(group_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = _config_for_management_write(request)
         updated = require_management_plane().delete_group(cfg, group_id)
         return {"deleted": True, "group_id": group_id, "remaining": len(updated.groups)}
@@ -1903,7 +1903,7 @@ def _build_imports_router(*, require_management_plane: Callable[[], ManagementSe
 
     @router.post("/apim/management/import/tofu-show")
     async def import_tofu_show_json(request: Request, tf: dict[str, Any]) -> dict:
-        require_tenant_access(request)
+        require_management_access(request)
         current = _config_for_management_write(request)
         result = require_management_plane().import_tofu_show(current, tf)
         imported = result.config

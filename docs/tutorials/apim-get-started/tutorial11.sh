@@ -32,7 +32,7 @@ verify_tutorial() {
       return 1
     fi
   done
-  APIM_BASE="$APIM_BASE" APIM_TENANT_KEY="$APIM_TENANT_KEY" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
+  APIM_BASE="$APIM_BASE" APIM_CLIENT_ID="$APIM_CLIENT_ID" APIM_CLIENT_SECRET="$APIM_CLIENT_SECRET" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
     tutorial_python "$ROOT_DIR/examples/apim-tutorials/workflows.py" catalog verify
   echo "Verifying exported inventory inputs"
   expected_summary="$(EXPORT_PATH="$APIM_EXPORT_DIR/summary.json" tutorial_python - <<'PYCODE'
@@ -57,7 +57,9 @@ print(json.dumps({"api_ids": sorted(item.get("id") for item in data),
 PYCODE
 )"
 
-  echo '$ curl -sS -H "X-Apim-Tenant-Key: '"$APIM_TENANT_KEY"'" "'"$APIM_BASE"'/apim/management/summary"'
+  print_token_request
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  echo '$ curl -sS -H "Authorization: Bearer $TOKEN" "'"$APIM_BASE"'/apim/management/summary"'
   summary_response="$(management_get "/apim/management/summary")"
   json_expect_summary \
     "$summary_response" \
@@ -65,7 +67,8 @@ PYCODE
     'summary = {"api_ids": sorted(item.get("id") for item in data.get("apis", [])), "counts": {key: (data.get("service") or {}).get("counts", {}).get(key) for key in ["api_releases", "api_revisions", "api_version_sets", "apis", "products", "subscriptions"]}}'
 
   echo
-  echo '$ curl -sS -H "X-Apim-Tenant-Key: '"$APIM_TENANT_KEY"'" "'"$APIM_BASE"'/apim/management/apis"'
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  echo '$ curl -sS -H "Authorization: Bearer $TOKEN" "'"$APIM_BASE"'/apim/management/apis"'
   apis_response="$(management_get "/apim/management/apis")"
   json_expect_summary \
     "$apis_response" \
@@ -168,7 +171,7 @@ management_get "/apim/management/apis" >"$APIM_EXPORT_DIR/apis.json"
 echo "Wrote $APIM_EXPORT_DIR/summary.json"
 echo "Wrote $APIM_EXPORT_DIR/apis.json"
 echo
-APIM_BASE="$APIM_BASE" APIM_TENANT_KEY="$APIM_TENANT_KEY" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
+APIM_BASE="$APIM_BASE" APIM_CLIENT_ID="$APIM_CLIENT_ID" APIM_CLIENT_SECRET="$APIM_CLIENT_SECRET" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
   tutorial_python "$ROOT_DIR/examples/apim-tutorials/workflows.py" catalog setup
 
 echo "Setup complete. Run ./docs/tutorials/apim-get-started/tutorial11.sh --verify to validate the exported inventory inputs."

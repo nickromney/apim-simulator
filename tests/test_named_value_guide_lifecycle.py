@@ -5,8 +5,10 @@ import json
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import GatewayConfig, KeyVaultNamedValueConfig, NamedValueConfig, RouteConfig, TenantAccessConfig
+from app.config import GatewayConfig, KeyVaultNamedValueConfig, NamedValueConfig, RouteConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.named_values import resolve_named_value
 
@@ -14,7 +16,7 @@ from app.named_values import resolve_named_value
 def test_display_name_rename_updates_policies_and_live_resolution():
     cfg = GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="operator"),
+        control_plane=ControlPlaneConfig(enabled=True),
         named_values={"identifier": NamedValueConfig(display_name="Before", value="one")},
         routes=[
             RouteConfig(
@@ -37,19 +39,14 @@ def test_display_name_rename_updates_policies_and_live_resolution():
         assert client.get("/named").status_code == 200
         response = client.put(
             "/apim/management/named-values/identifier",
-            headers={"X-Apim-Tenant-Key": "operator"},
+            headers=OPERATOR,
             json={"display_name": "After", "value": "two"},
         )
         assert response.status_code == 200, response.text
         assert response.json()["display_name"] == "After"
         assert "{{After}}" in client.app.state.gateway_config.routes[0].policies_xml
         assert client.get("/named").status_code == 200
-        assert (
-            client.delete(
-                "/apim/management/named-values/identifier", headers={"X-Apim-Tenant-Key": "operator"}
-            ).status_code
-            == 409
-        )
+        assert client.delete("/apim/management/named-values/identifier", headers=OPERATOR).status_code == 409
     assert [request.headers["Named"] for request in calls] == ["one", "two"]
 
 

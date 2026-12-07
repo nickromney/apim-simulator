@@ -10,12 +10,14 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import ApiConfig, GatewayConfig, LoggerConfig, OperationConfig, TenantAccessConfig
+from app.config import ApiConfig, GatewayConfig, LoggerConfig, OperationConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.policy import parse_policies_xml
 
-TENANT = {"X-Apim-Tenant-Key": "diag-key"}
+TENANT = OPERATOR
 
 _POLICY = """\
 <policies>
@@ -39,7 +41,7 @@ def _client(**diagnostic_overrides) -> TestClient:
     cfg = GatewayConfig(
         allow_anonymous=True,
         proxy_streaming=False,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="diag-key"),
+        control_plane=ControlPlaneConfig(enabled=True),
         loggers={"appinsights": LoggerConfig(logger_type="applicationInsights")},
         apis={
             "orders": ApiConfig(
@@ -177,7 +179,7 @@ def test_invalid_diagnostics_are_rejected(path: str, body: dict, message: str) -
     client.__exit__(None, None, None)
 
 
-def test_no_diagnostic_means_no_telemetry_and_writes_need_the_tenant_key() -> None:
+def test_no_diagnostic_means_no_telemetry_and_writes_need_a_token() -> None:
     client = _client(sampling_percentage=100)
     assert client.delete("/apim/management/diagnostics/applicationinsights", headers=TENANT).status_code == 200
     client.get("/orders/1")

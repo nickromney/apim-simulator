@@ -6,9 +6,9 @@ The browser UI uses a compact Azure APIM-inspired layout with separate API and o
 
 ## Connect
 
-Start the simulator with its management plane enabled, then open the UI. Enter the gateway base URL, choose **Signed operator token**, paste a JWT from the configured local operator issuer, and choose **Connect**. The console sends `Authorization: Bearer ...`; the gateway verifies the signature, expiry and permissions. Choose **Local tenant key** for stacks that explicitly permit that mode. **Load Local Demo** connects to the default local stack in one click.
+Start the simulator with its management plane enabled, then open the UI. Enter the gateway base URL, choose **Local client** and enter a Client ID and Client secret from `control_plane.local_clients`, or choose **Signed operator token** and paste a token you already hold, then choose **Connect**. A local client's credentials are exchanged for a token at `/apim/oauth2/v2.0/token`. The console sends `Authorization: Bearer ...`; the gateway verifies the signature, expiry and permissions. **Load Local Demo** connects to the default local stack in one click.
 
-Credential fields are masked and kept in memory. Only the gateway URL is saved; saving settings also removes old saved tenant credentials. Reloading requires entering credentials again, except for the local demo, which reconnects by itself. A 401 clears the active credential and opens the connection panel so you can enter a fresh token or key and reconnect.
+Credential fields are masked and kept in memory. Only the gateway URL is saved; saving settings also removes any previously saved credentials. Reloading requires entering credentials again, except for the local demo, which reconnects by itself. A 401 clears the active credential and opens the connection panel so you can sign in again (a token lasts an hour by default, and stops working if the gateway restarts without `APIM_CONTROL_PLANE_SIGNING_KEY`) and reconnect.
 
 Reader and operator tokens can connect without access to subscription secrets:
 when the full summary is forbidden, the console loads permitted API, service,

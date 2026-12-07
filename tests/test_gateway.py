@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from jwt.algorithms import RSAAlgorithm
+from management_auth import OPERATOR
 from starlette.requests import Request
 
 import app.main as app_main
@@ -55,11 +56,11 @@ from app.config import (
     SubscriptionKeyPair,
     SubscriptionState,
     TagConfig,
-    TenantAccessConfig,
     TrustedClientCertificateConfig,
     UserConfig,
     load_config,
 )
+from app.control_plane import ControlPlaneConfig
 from app.main import _cached_gateway_response, create_app
 from app.policy import PolicyRequest, PolicyRuntime
 from app.policy_format import as_azure_returns
@@ -138,7 +139,7 @@ def test_gateway_errors_use_apim_envelope_without_changing_management_errors() -
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant-key"),
+            control_plane=ControlPlaneConfig(enabled=True),
         )
     )
 
@@ -149,8 +150,8 @@ def test_gateway_errors_use_apim_envelope_without_changing_management_errors() -
     assert gateway_error.status_code == 404
     assert gateway_error.json() == {"statusCode": 404, "message": "Resource not found"}
     assert gateway_error.headers["content-type"] == "application/json"
-    assert management_error.status_code == 403
-    assert management_error.json() == {"detail": "Forbidden"}
+    assert management_error.status_code == 401
+    assert management_error.json() == {"detail": "A signed bearer token is required"}
 
 
 def test_request_body_limit_returns_gateway_envelope() -> None:
@@ -210,7 +211,7 @@ def test_root_hint_lists_builtin_entrypoints() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="local-dev-tenant-key"),
+            control_plane=ControlPlaneConfig(enabled=True),
             routes=[
                 RouteConfig(
                     name="r1", path_prefix="/api", upstream_base_url=_http_url("upstream"), upstream_path_prefix="/api"
@@ -231,7 +232,8 @@ def test_root_hint_lists_builtin_entrypoints() -> None:
         "management": {
             "enabled": True,
             "status_path": "/apim/management/status",
-            "required_header": "X-Apim-Tenant-Key",
+            "required_header": "Authorization: Bearer <token>",
+            "token_path": None,
         },
         "operator_console": {
             "url": _http_url("localhost:3007"),
@@ -1906,7 +1908,7 @@ def test_submitted_subscription_key_is_rejected_until_approved_via_management_pl
     config = GatewayConfig(
         allow_anonymous=False,
         oidc=OIDCConfig(issuer=issuer, audience=audience, jwks=jwks),
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="t1", secondary_key="t2"),
+        control_plane=ControlPlaneConfig(enabled=True),
         products={"p1": ProductConfig(name="p1", approval_required=True)},
         subscription=SubscriptionConfig(
             required=True,
@@ -1951,7 +1953,7 @@ def test_submitted_subscription_key_is_rejected_until_approved_via_management_pl
         approved = client.patch(
             "/apim/management/subscriptions/sub1",
             json={"state": "active"},
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
         )
         assert approved.status_code == 200
         assert approved.json()["state"] == "active"
@@ -1968,7 +1970,7 @@ def test_submitted_subscription_key_is_rejected_until_approved_via_management_pl
         rejected = client.patch(
             "/apim/management/subscriptions/sub1",
             json={"state": "rejected"},
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
         )
         assert rejected.status_code == 200
 
@@ -2010,7 +2012,7 @@ def test_rotate_subscription_key_updates_gateway_lookup() -> None:
                 )
             },
         ),
-        admin_token="adm",
+        control_plane=ControlPlaneConfig(enabled=True),
         routes=[
             RouteConfig(
                 name="r1",
@@ -2025,8 +2027,8 @@ def test_rotate_subscription_key_updates_gateway_lookup() -> None:
     app = create_app(config=config, http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     with TestClient(app) as client:
         rotated = client.post(
-            "/apim/admin/subscriptions/sub1/rotate?key=secondary",
-            headers={"X-Apim-Admin-Token": "adm"},
+            "/apim/management/subscriptions/sub1/rotate?key=secondary",
+            headers=OPERATOR,
         )
         assert rotated.status_code == 200
         new_key = rotated.json()["new_key"]
@@ -2041,11 +2043,11 @@ def test_rotate_subscription_key_updates_gateway_lookup() -> None:
         assert resp.status_code == 200
 
 
-@pytest.mark.contract("MGMT-TENANT-KEY")
-def test_management_plane_requires_tenant_key() -> None:
+@pytest.mark.contract("MGMT-SIGNED-TOKEN")
+def test_management_plane_requires_a_signed_token() -> None:
     config = GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="t1", secondary_key="t2"),
+        control_plane=ControlPlaneConfig(enabled=True),
         routes=[
             RouteConfig(
                 name="r1",
@@ -2058,10 +2060,10 @@ def test_management_plane_requires_tenant_key() -> None:
     app = create_app(config=config)
     with TestClient(app) as client:
         resp = client.get("/apim/management/status")
-        assert resp.status_code == 403
-        assert resp.json() == {"detail": "Forbidden"}
+        assert resp.status_code == 401
+        assert resp.json() == {"detail": "A signed bearer token is required"}
 
-        ok = client.get("/apim/management/status", headers={"X-Apim-Tenant-Key": "t1"})
+        ok = client.get("/apim/management/status", headers=OPERATOR)
         assert ok.status_code == 200
 
 
@@ -2079,7 +2081,7 @@ def test_shipped_example_configs_enable_management_plane(monkeypatch: pytest.Mon
         cfg = load_config()
         app = create_app(config=cfg)
         with TestClient(app) as client:
-            resp = client.get("/apim/management/status", headers={"X-Apim-Tenant-Key": "local-dev-tenant-key"})
+            resp = client.get("/apim/management/status", headers=OPERATOR)
         assert resp.status_code == 200, path.name
 
 
@@ -2095,7 +2097,7 @@ def test_management_plane_rotate_subscription_key_updates_gateway_lookup() -> No
     config = GatewayConfig(
         allow_anonymous=False,
         oidc=OIDCConfig(issuer=issuer, audience=audience, jwks=jwks),
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="t1", secondary_key="t2"),
+        control_plane=ControlPlaneConfig(enabled=True),
         products={"p1": ProductConfig(name="p1")},
         subscription=SubscriptionConfig(
             required=True,
@@ -2123,7 +2125,7 @@ def test_management_plane_rotate_subscription_key_updates_gateway_lookup() -> No
     with TestClient(app) as client:
         rotated = client.post(
             "/apim/management/subscriptions/sub1/rotate?key=secondary",
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
         )
         assert rotated.status_code == 200
         new_key = rotated.json()["new_key"]
@@ -2185,7 +2187,7 @@ def test_management_summary_lists_routes_and_gateway_scope() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             routes=[
                 RouteConfig(
                     name="r1",
@@ -2198,7 +2200,7 @@ def test_management_summary_lists_routes_and_gateway_scope() -> None:
     )
 
     with TestClient(app) as client:
-        resp = client.get("/apim/management/summary", headers={"X-Apim-Tenant-Key": "t1"})
+        resp = client.get("/apim/management/summary", headers=OPERATOR)
 
     assert resp.status_code == 200
     payload = resp.json()
@@ -2213,7 +2215,7 @@ def test_management_resource_collections_expose_service_scoped_ids() -> None:
         config=GatewayConfig(
             service={"name": "team-sim", "display_name": "Team Simulator"},
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             products={
                 "starter": ProductConfig(
                     name="Starter", require_subscription=True, groups=["admins"], tags=["featured"]
@@ -2317,7 +2319,7 @@ def test_management_resource_collections_expose_service_scoped_ids() -> None:
     )
 
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
         service = client.get("/apim/management/service", headers=headers)
         summary = client.get("/apim/management/summary", headers=headers)
         apis = client.get("/apim/management/apis", headers=headers)
@@ -2437,7 +2439,7 @@ def test_management_logger_and_diagnostic_endpoints_are_read_only_and_descriptiv
         config=GatewayConfig(
             service={"name": "team-sim", "display_name": "Team Simulator"},
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             loggers={
                 "appinsights": LoggerConfig(
                     logger_type="application_insights",
@@ -2467,7 +2469,7 @@ def test_management_logger_and_diagnostic_endpoints_are_read_only_and_descriptiv
     )
 
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
         logger_resp = client.get("/apim/management/loggers/appinsights", headers=headers)
         diagnostic_resp = client.get("/apim/management/diagnostics/applicationinsights", headers=headers)
 
@@ -2486,7 +2488,7 @@ def test_management_api_schema_endpoints_and_put_preserve_imported_metadata() ->
         config=GatewayConfig(
             service={"name": "team-sim", "display_name": "Team Simulator"},
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             apis={
                 "weather": ApiConfig(
                     subscription_required=False,
@@ -2544,7 +2546,7 @@ def test_management_api_schema_endpoints_and_put_preserve_imported_metadata() ->
     )
 
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
 
         list_schemas = client.get("/apim/management/apis/weather/schemas", headers=headers)
         get_schema = client.get("/apim/management/apis/weather/schemas/WeatherResponse", headers=headers)
@@ -2594,7 +2596,7 @@ def test_management_operation_mock_response_flow_uses_authored_response_example(
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             apis={
                 "test-api": ApiConfig(
                     subscription_required=False,
@@ -2612,7 +2614,7 @@ def test_management_operation_mock_response_flow_uses_authored_response_example(
     )
 
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
         upsert_operation = client.put(
             "/apim/management/apis/test-api/operations/test-call",
             headers=headers,
@@ -2659,7 +2661,7 @@ def test_management_api_revision_and_release_endpoints_and_put_preserve_metadata
         config=GatewayConfig(
             service={"name": "team-sim", "display_name": "Team Simulator"},
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             apis={
                 "weather": ApiConfig(
                     subscription_required=False,
@@ -2697,7 +2699,7 @@ def test_management_api_revision_and_release_endpoints_and_put_preserve_metadata
     )
 
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
 
         list_revisions = client.get("/apim/management/apis/weather/revisions", headers=headers)
         get_revision = client.get("/apim/management/apis/weather/revisions/2", headers=headers)
@@ -2762,14 +2764,14 @@ def test_management_api_import_openapi_endpoint_creates_routable_api() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             apis={},
         ),
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
 
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
         imported = client.post(
             "/apim/management/apis/petstore/import",
             headers=headers,
@@ -2796,13 +2798,13 @@ def test_management_api_version_set_crud_endpoints_work_for_api_authored_configs
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             apis={},
         )
     )
 
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
         created = client.put(
             "/apim/management/api-version-sets/public",
             headers=headers,
@@ -2828,7 +2830,7 @@ def test_management_api_revision_and_release_crud_endpoints_work() -> None:
         config=GatewayConfig(
             service={"name": "team-sim", "display_name": "Team Simulator"},
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             apis={
                 "weather": ApiConfig(
                     subscription_required=False,
@@ -2841,7 +2843,7 @@ def test_management_api_revision_and_release_crud_endpoints_work() -> None:
     )
 
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
         first_revision = client.put(
             "/apim/management/apis/weather/revisions/1",
             headers=headers,
@@ -2891,7 +2893,7 @@ def test_api_revisions_route_isolated_snapshots_and_release_promotes_revision() 
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             apis={
                 "weather": ApiConfig(
                     subscription_required=False,
@@ -2906,7 +2908,7 @@ def test_api_revisions_route_isolated_snapshots_and_release_promotes_revision() 
     )
 
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
         invalid_revision = client.put(
             "/apim/management/apis/weather/revisions/2",
             headers=headers,
@@ -3002,7 +3004,7 @@ def test_creating_api_starts_with_current_revision_one() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
         ),
         http_client=httpx.AsyncClient(
             transport=httpx.MockTransport(lambda _request: httpx.Response(200, json={"ok": True}))
@@ -3010,7 +3012,7 @@ def test_creating_api_starts_with_current_revision_one() -> None:
     )
 
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
         created = client.put(
             "/apim/management/apis/hello",
             headers=headers,
@@ -3110,7 +3112,7 @@ def test_management_tag_crud_and_links_persist_without_parent_put_wiping_assignm
             {
                 "service": {"name": "tag-sim", "display_name": "Tag Simulator"},
                 "allow_anonymous": True,
-                "tenant_access": {"enabled": True, "primary_key": "t1"},
+                "control_plane": {"enabled": True},
                 "products": {"starter": {"name": "Starter", "require_subscription": True}},
                 "apis": {
                     "weather": {
@@ -3129,7 +3131,7 @@ def test_management_tag_crud_and_links_persist_without_parent_put_wiping_assignm
 
     app = create_app()
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
 
         created_tag = client.put("/apim/management/tags/featured", headers=headers, json={"display_name": "Featured"})
         api_link = client.put("/apim/management/apis/weather/tags/featured", headers=headers)
@@ -3221,7 +3223,7 @@ def test_management_group_crud_and_product_group_links_persist_without_product_p
             {
                 "service": {"name": "group-sim", "display_name": "Group Simulator"},
                 "allow_anonymous": True,
-                "tenant_access": {"enabled": True, "primary_key": "t1"},
+                "control_plane": {"enabled": True},
                 "products": {"starter": {"name": "Starter", "require_subscription": True}},
                 "groups": {},
             }
@@ -3232,7 +3234,7 @@ def test_management_group_crud_and_product_group_links_persist_without_product_p
 
     app = create_app()
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
 
         created_group = client.put(
             "/apim/management/groups/developers",
@@ -3290,7 +3292,7 @@ def test_management_user_crud_and_group_user_links_persist_without_group_put_wip
             {
                 "service": {"name": "user-sim", "display_name": "User Simulator"},
                 "allow_anonymous": True,
-                "tenant_access": {"enabled": True, "primary_key": "t1"},
+                "control_plane": {"enabled": True},
                 "users": {},
                 "groups": {"developers": {"id": "developers", "name": "Developers"}},
             }
@@ -3301,7 +3303,7 @@ def test_management_user_crud_and_group_user_links_persist_without_group_put_wip
 
     app = create_app()
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
 
         created_user = client.put(
             "/apim/management/users/alice",
@@ -3365,7 +3367,7 @@ def test_management_crud_persists_api_authored_resources(tmp_path: Path, monkeyp
             {
                 "service": {"name": "persisted-sim", "display_name": "Persisted Simulator"},
                 "allow_anonymous": True,
-                "tenant_access": {"enabled": True, "primary_key": "t1"},
+                "control_plane": {"enabled": True},
                 "products": {},
                 "backends": {},
                 "named_values": {},
@@ -3379,7 +3381,7 @@ def test_management_crud_persists_api_authored_resources(tmp_path: Path, monkeyp
 
     app = create_app()
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
 
         product = client.put(
             "/apim/management/products/starter",
@@ -3471,7 +3473,7 @@ def test_management_delete_product_uses_management_plane_and_removes_assignments
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             products={"starter": ProductConfig(name="Starter", require_subscription=True)},
             subscription=SubscriptionConfig(
                 subscriptions={
@@ -3487,7 +3489,7 @@ def test_management_delete_product_uses_management_plane_and_removes_assignments
     )
 
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
         deleted = client.delete("/apim/management/products/starter", headers=headers)
         subscription = client.get("/apim/management/subscriptions/demo", headers=headers)
 
@@ -3501,13 +3503,13 @@ def test_management_subscription_crud_endpoints_delegate_through_management_plan
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             products={"starter": ProductConfig(name="Starter", require_subscription=True)},
         )
     )
 
     with TestClient(app) as client:
-        headers = {"X-Apim-Tenant-Key": "t1"}
+        headers = OPERATOR
         created = client.post(
             "/apim/management/subscriptions",
             headers=headers,
@@ -3542,14 +3544,14 @@ def test_management_subscription_payload_exposes_api_scope() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
         )
     )
 
     with TestClient(app) as client:
         response = client.post(
             "/apim/management/subscriptions",
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
             json={"id": "api-sub", "name": "API", "scope": "api", "api_id": "weather"},
         )
 
@@ -3576,7 +3578,7 @@ def test_platform_style_mounted_config_allows_jwt_requests(tmp_path: Path, monke
             {
                 "allow_anonymous": False,
                 "oidc": {"issuer": issuer, "audience": audience, "jwks": jwks},
-                "tenant_access": {"enabled": True, "primary_key": "platform-tenant"},
+                "control_plane": {"enabled": True},
                 "products": {
                     "subnet-calculator": {
                         "name": "Subnet Calculator",
@@ -3618,7 +3620,7 @@ def test_platform_style_mounted_config_allows_jwt_requests(tmp_path: Path, monke
     with TestClient(app) as client:
         health = client.get("/apim/health")
         startup = client.get("/apim/startup")
-        status = client.get("/apim/management/status", headers={"X-Apim-Tenant-Key": "platform-tenant"})
+        status = client.get("/apim/management/status", headers=OPERATOR)
         ok = client.get(
             "/api/health",
             headers={
@@ -3646,7 +3648,7 @@ def test_management_policy_get_put_updates_route_policy_in_memory() -> None:
 
     config = GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+        control_plane=ControlPlaneConfig(enabled=True),
         routes=[
             RouteConfig(
                 name="r1",
@@ -3664,13 +3666,13 @@ def test_management_policy_get_put_updates_route_policy_in_memory() -> None:
 
     app = create_app(config=config, http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     with TestClient(app) as client:
-        current = client.get("/apim/management/policies/route/r1", headers={"X-Apim-Tenant-Key": "t1"})
+        current = client.get("/apim/management/policies/route/r1", headers=OPERATOR)
         assert current.status_code == 200
         assert current.json()["xml"] == as_azure_returns(policy_xml)
 
         updated = client.put(
             "/apim/management/policies/route/r1",
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
             json={
                 "xml": """\
 <policies>
@@ -3699,7 +3701,7 @@ def test_management_replay_returns_response_and_trace() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             trace_enabled=True,
             trace_allow_unauthenticated=True,
             proxy_streaming=False,
@@ -3718,7 +3720,7 @@ def test_management_replay_returns_response_and_trace() -> None:
     with TestClient(app) as client:
         replay = client.post(
             "/apim/management/replay",
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
             json={"method": "GET", "path": "/api/health", "query": {"mode": "debug"}},
         )
 
@@ -3730,12 +3732,12 @@ def test_management_replay_returns_response_and_trace() -> None:
 
 
 def test_management_replay_rejects_invalid_base64() -> None:
-    app = create_app(config=GatewayConfig(tenant_access=TenantAccessConfig(enabled=True, primary_key="t1")))
+    app = create_app(config=GatewayConfig(control_plane=ControlPlaneConfig(enabled=True)))
 
     with TestClient(app) as client:
         replay = client.post(
             "/apim/management/replay",
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
             json={"method": "POST", "path": "/api/health", "body_base64": "!!!!"},
         )
 
@@ -3768,7 +3770,7 @@ def test_management_replay_uses_https_replay_base_url(monkeypatch: pytest.Monkey
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             trace_enabled=True,
             trace_allow_unauthenticated=True,
             proxy_streaming=False,
@@ -3787,7 +3789,7 @@ def test_management_replay_uses_https_replay_base_url(monkeypatch: pytest.Monkey
     with TestClient(app) as client:
         replay = client.post(
             "/apim/management/replay",
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
             json={"method": "GET", "path": "/api/health", "query": {"mode": "debug"}},
         )
 
@@ -4139,7 +4141,7 @@ def test_reload_endpoint_reloads_config() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            admin_token="reload-test-admin",
+            control_plane=ControlPlaneConfig(enabled=True),
             routes=[
                 RouteConfig(
                     name="default",
@@ -4151,18 +4153,17 @@ def test_reload_endpoint_reloads_config() -> None:
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"ok": True}))),
     )
     with TestClient(app) as client:
-        resp = client.post("/apim/reload", headers={"X-Apim-Admin-Token": "reload-test-admin"})
+        resp = client.post("/apim/reload", headers=OPERATOR)
         assert resp.status_code == 200
         assert resp.json()["status"] == "reloaded"
         assert "routes" in resp.json()
 
 
-def test_reload_requires_admin_token_when_configured() -> None:
-    """Reload endpoint requires admin token when configured."""
+def test_reload_requires_a_token() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            admin_token="secret-admin-token",
+            control_plane=ControlPlaneConfig(enabled=True),
             routes=[
                 RouteConfig(
                     name="default",
@@ -4176,10 +4177,10 @@ def test_reload_requires_admin_token_when_configured() -> None:
     with TestClient(app) as client:
         # Without token - should fail
         resp = client.post("/apim/reload")
-        assert resp.status_code == 403
+        assert resp.status_code == 401
 
         # With correct token - should succeed
-        resp = client.post("/apim/reload", headers={"X-Apim-Admin-Token": "secret-admin-token"})
+        resp = client.post("/apim/reload", headers=OPERATOR)
         assert resp.status_code == 200
         assert resp.json()["status"] == "reloaded"
 

@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, Query, Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.security import require_tenant_access
+from app.security import require_management_access
 from app.security_settings import SecurityObservabilityConfig
 
 
@@ -196,7 +196,7 @@ def build_security_monitoring_router() -> APIRouter:
 
     @router.get("/apim/management/security/events")
     async def events(request: Request, limit: int = Query(100, ge=1, le=1000), after: int = Query(0, ge=0)) -> dict:
-        require_tenant_access(request)
+        require_management_access(request)
         sink = getattr(request.app.state, "security_audit_sink", None)
         return {
             "events": sink.events(limit=limit, after=after) if sink else [],
@@ -205,7 +205,7 @@ def build_security_monitoring_router() -> APIRouter:
 
     @router.get("/apim/management/security/threats")
     async def threats(request: Request) -> dict:
-        require_tenant_access(request)
+        require_management_access(request)
         sink = getattr(request.app.state, "security_audit_sink", None)
         return {"findings": sink.threats() if sink else []}
 

@@ -141,7 +141,7 @@ class PortalContentConfig(BaseModel):
 def build_portal_customization_router(*, require_management_plane: Callable[[], Any]) -> APIRouter:  # noqa: C901 - route declarations; see docs/complexity.md
     # Imports here avoid a config -> persisted model -> config cycle.
     from app.portal import render_portal_page
-    from app.security import require_tenant_access
+    from app.security import require_management_access
 
     router = APIRouter()
 
@@ -150,13 +150,13 @@ def build_portal_customization_router(*, require_management_plane: Callable[[], 
         if not cfg.portal.enabled:
             raise HTTPException(status_code=404, detail="Portal is not enabled")
         if operator:
-            require_tenant_access(request)
+            require_management_access(request)
         return cfg
 
     @router.get("/apim/portal/editor", response_class=HTMLResponse)
     async def editor(request: Request) -> HTMLResponse:
         config(request)
-        # The login shell has no draft data; every data endpoint requires a tenant key.
+        # The login shell has no draft data; every data endpoint requires a bearer token.
         page = PORTAL_EDITOR_HTML.replace("__SITE_CSS__", SITE_CSS).replace("__SITE_HEADER__", site_header("editor"))
         return HTMLResponse(page.replace("__SITE_FOOTER__", site_footer()))
 
@@ -241,7 +241,7 @@ def build_portal_customization_router(*, require_management_plane: Callable[[], 
     return router
 
 
-PORTAL_EDITOR_HTML = """<!doctype html>
+PORTAL_EDITOR_HTML = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Developer Portal Editor</title>
 <style>
@@ -253,7 +253,9 @@ h1{font-size:1.7rem}main label{display:block;margin:.7rem 0}input,select,textare
 main button{background:var(--accent);color:var(--button-ink);cursor:pointer;margin:.3rem}textarea{min-height:130px}iframe{width:100%;height:560px;border:1px solid var(--line)}.row{display:flex;gap:1rem;flex-wrap:wrap}
 __SITE_CSS__
 </style></head><body>__SITE_HEADER__<main><h1 class="visually-hidden">Developer Portal Editor</h1>
-<section><h2>Operator access</h2><label>Tenant key<input id="tenant-key" type="password" autocomplete="off"></label>
+<section><h2>Operator access</h2><div class="row"><label>Client ID<input id="client-id" autocomplete="off" spellcheck="false"></label>
+<label>Client secret<input id="client-secret" type="password" autocomplete="off"></label></div>
+<label>or paste a signed operator token<input id="operator-token" type="password" autocomplete="off" spellcheck="false"></label>
 <button id="load">Open saved draft</button><a href="/apim/portal" target="_blank" rel="noopener">View published portal</a></section>
 <section id="settings" hidden><h2>Brand and styles</h2>
 <h3>Media library</h3><label>Upload image (PNG, JPEG, or WebP; up to 2 MiB)<input id="media-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
@@ -285,9 +287,28 @@ const siteFields = [
 ];
 const byId = id => document.getElementById(id);
 const status = message => { byId('status').textContent = message; };
+let issued = null, issuing = null;
+for (const id of ['client-id', 'client-secret']) byId(id).oninput = () => { issued = null; issuing = null; };
+async function fetchToken() {
+  const id = byId('client-id').value.trim(), secret = byId('client-secret').value;
+  if (!id || !secret) throw new Error('Enter a client ID and client secret, or paste a signed operator token.');
+  issuing ??= (async () => {
+    const response = await fetch('/apim/oauth2/v2.0/token', {method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams({grant_type: 'client_credentials', client_id: id, client_secret: secret})});
+    if (response.status === 404) throw new Error('This gateway has no token endpoint. Paste a signed operator token instead.');
+    if (response.status === 401) throw new Error('The client ID or client secret was rejected.');
+    if (!response.ok) throw new Error('Token request failed: ' + response.status + '.');
+    issued = (await response.json()).access_token;
+  })().finally(() => { issuing = null; });
+  await issuing; return issued;
+}
 async function api(path, options = {}) {
-  const response = await fetch('/apim/portal/editor/' + path, {...options,
-    headers: {'X-Apim-Tenant-Key': byId('tenant-key').value, 'Content-Type':'application/json'}});
+  const pasted = byId('operator-token').value.trim().replace(/^Bearer\s+/i, '');
+  const send = async token => fetch('/apim/portal/editor/' + path, {...options,
+    headers: {'Authorization': 'Bearer ' + token, 'Content-Type':'application/json'}});
+  let response = await send(pasted || issued || await fetchToken());
+  if (response.status === 401 && !pasted) { issued = null; response = await send(await fetchToken()); }
   if (!response.ok) { const data = await response.json(); throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)); }
   return response;
 }

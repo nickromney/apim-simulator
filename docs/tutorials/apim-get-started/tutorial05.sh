@@ -27,7 +27,7 @@ EOF
 }
 
 verify_tutorial() {
-  APIM_BASE="$APIM_BASE" APIM_TENANT_KEY="$APIM_TENANT_KEY" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
+  APIM_BASE="$APIM_BASE" APIM_CLIENT_ID="$APIM_CLIENT_ID" APIM_CLIENT_SECRET="$APIM_CLIENT_SECRET" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
     tutorial_python "$ROOT_DIR/examples/apim-tutorials/workflows.py" monitoring verify
   echo "Verifying observability surfaces"
 
@@ -39,7 +39,9 @@ verify_tutorial() {
     'summary = {"database": data.get("database")}'
 
   echo
-  echo '$ curl -sS -H "X-Apim-Tenant-Key: '"$APIM_TENANT_KEY"'" "'"$APIM_BASE"'/apim/management/traces"'
+  print_token_request
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  echo '$ curl -sS -H "Authorization: Bearer $TOKEN" "'"$APIM_BASE"'/apim/management/traces"'
   traces_response="$(management_get "/apim/management/traces")"
   json_expect_summary \
     "$traces_response" \
@@ -150,7 +152,7 @@ captured_expect_summary \
   '{"status_code":200,"trace_id_present":true}' \
   'summary = {"status_code": status, "trace_id_present": bool(headers.get("x-apim-trace-id"))}'
 echo
-APIM_BASE="$APIM_BASE" APIM_TENANT_KEY="$APIM_TENANT_KEY" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
+APIM_BASE="$APIM_BASE" APIM_CLIENT_ID="$APIM_CLIENT_ID" APIM_CLIENT_SECRET="$APIM_CLIENT_SECRET" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
   tutorial_python "$ROOT_DIR/examples/apim-tutorials/workflows.py" monitoring setup
 
 echo "Setup complete. Run ./docs/tutorials/apim-get-started/tutorial05.sh --verify to validate the observability surfaces."

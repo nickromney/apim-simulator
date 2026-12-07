@@ -23,9 +23,7 @@ def debug_client(monkeypatch):
         allow_anonymous=True,
         trace_enabled=True,
         subscription=SubscriptionConfig(required=False),
-        control_plane=ControlPlaneConfig(
-            enabled=True, allow_legacy_tenant_keys=False, workspace_apis={"team-a": ["first"]}
-        ),
+        control_plane=ControlPlaneConfig(enabled=True, workspace_apis={"team-a": ["first"]}),
         apis={
             name: ApiConfig(
                 subscription_required=False,

@@ -9,6 +9,7 @@ from xml.sax.saxutils import escape
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.apim_expr import build_expression_context, evaluate_apim_expression
 from app.config import (
@@ -21,9 +22,9 @@ from app.config import (
     Subscription,
     SubscriptionConfig,
     SubscriptionKeyPair,
-    TenantAccessConfig,
     UserConfig,
 )
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.policy import PolicyRequest
 
@@ -110,7 +111,7 @@ def test_documented_fragment_user_region_update_all_callers_and_delete_constrain
     xml = '<policies><inbound><include-fragment fragment-id="context" /><base /></inbound><backend><base /></backend><outbound><base /></outbound></policies>'
     cfg = GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="operator"),
+        control_plane=ControlPlaneConfig(enabled=True),
         service=ServiceMetadataConfig(region="local-region"),
         users={"alice": UserConfig(id="alice")},
         subscription=SubscriptionConfig(
@@ -142,7 +143,7 @@ def test_documented_fragment_user_region_update_all_callers_and_delete_constrain
         for name in ["first", "second"]:
             assert client.get("/" + name, headers={"Ocp-Apim-Subscription-Key": "demo"}).status_code == 200
         assert [r.headers["x-request-context-data"] for r in calls] == ["alice,local-region"] * 2
-        key = {"X-Apim-Tenant-Key": "operator"}
+        key = OPERATOR
         update = client.put(
             "/apim/management/policy-fragments/context",
             headers=key,
@@ -245,11 +246,9 @@ def test_role_filter_prompt_outcome_uses_policy_expression():
     ],
 )
 def test_unused_fragment_rejects_documented_authoring_constraints(xml):
-    cfg = GatewayConfig(allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="operator"))
+    cfg = GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True))
     with _client(cfg, []) as client:
-        response = client.put(
-            "/apim/management/policy-fragments/invalid", headers={"X-Apim-Tenant-Key": "operator"}, json={"xml": xml}
-        )
+        response = client.put("/apim/management/policy-fragments/invalid", headers=OPERATOR, json={"xml": xml})
     assert response.status_code == 400
 
 
@@ -257,12 +256,12 @@ def test_five_guide_journey_helper_contract(monkeypatch):
     import importlib.util
     import json
 
-    monkeypatch.setenv("APIM_TENANT_KEY", "operator")
     spec = importlib.util.spec_from_file_location(
         "expressions_graphql", "examples/apim-policies/expressions_graphql.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "client_headers", lambda client: OPERATOR)
 
     def backend(request):
         path = request.url.path
@@ -276,7 +275,7 @@ def test_five_guide_journey_helper_contract(monkeypatch):
             return httpx.Response(200, json={"id": path.rsplit("/", 1)[-1], "title": "Local blog"})
         return httpx.Response(200, json={"headers": dict(request.headers), "body": request.content.decode()})
 
-    cfg = GatewayConfig(allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="operator"))
+    cfg = GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True))
     with TestClient(
         create_app(config=cfg, http_client=httpx.AsyncClient(transport=httpx.MockTransport(backend)))
     ) as client:

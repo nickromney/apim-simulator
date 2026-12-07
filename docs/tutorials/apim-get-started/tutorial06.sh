@@ -27,11 +27,13 @@ EOF
 }
 
 verify_tutorial() {
-  APIM_BASE="$APIM_BASE" APIM_TENANT_KEY="$APIM_TENANT_KEY" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
+  APIM_BASE="$APIM_BASE" APIM_CLIENT_ID="$APIM_CLIENT_ID" APIM_CLIENT_SECRET="$APIM_CLIENT_SECRET" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
     tutorial_python "$ROOT_DIR/examples/apim-tutorials/workflows.py" debug verify
   echo "Verifying stored trace details"
 
-  echo '$ curl -sS -H "X-Apim-Tenant-Key: '"$APIM_TENANT_KEY"'" "'"$APIM_BASE"'/apim/management/traces"'
+  print_token_request
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  echo '$ curl -sS -H "Authorization: Bearer $TOKEN" "'"$APIM_BASE"'/apim/management/traces"'
   traces_response="$(management_get "/apim/management/traces")"
   TRACE_ID="$(ACTUAL_JSON="$traces_response" TRACE_CORRELATION_ID="$TRACE_CORRELATION_ID" tutorial_python - <<'PY'
 import json
@@ -170,7 +172,7 @@ if [[ -z "$TRACE_ID" ]]; then
   exit 1
 fi
 echo
-APIM_BASE="$APIM_BASE" APIM_TENANT_KEY="$APIM_TENANT_KEY" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
+APIM_BASE="$APIM_BASE" APIM_CLIENT_ID="$APIM_CLIENT_ID" APIM_CLIENT_SECRET="$APIM_CLIENT_SECRET" APIM_API_ID="$APIM_API_ID" APIM_API_PATH="$APIM_API_PATH" APIM_SUBSCRIPTION_KEY="$APIM_SUBSCRIPTION_KEY" \
   tutorial_python "$ROOT_DIR/examples/apim-tutorials/workflows.py" debug setup
 
 echo "Setup complete. Run ./docs/tutorials/apim-get-started/tutorial06.sh --verify to validate the stored trace."

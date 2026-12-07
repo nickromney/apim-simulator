@@ -88,14 +88,14 @@ def _mint_credentials(request: Request, api_id: str, duration: int) -> dict[str,
 
 
 def build_debug_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:
-    from app.security import require_tenant_access
+    from app.security import require_management_access
 
     router = APIRouter()
 
     @router.post("/apim/management/gateways/{gateway_id}/listDebugCredentials")
     async def credentials(gateway_id: str, body: DebugRequest, request: Request) -> dict[str, str]:
         api_id = body.apiId.rsplit("/apis/", 1)[-1].split(";rev=", 1)[0]
-        require_tenant_access(request, permission="debug", api_id=api_id)
+        require_management_access(request, permission="debug", api_id=api_id)
         if gateway_id != "managed":
             raise HTTPException(status_code=404, detail="Gateway not found")
         if api_id not in request.app.state.gateway_config.apis:
@@ -106,7 +106,7 @@ def build_debug_router(*, require_management_plane: Callable[[], ManagementServi
     async def trace(gateway_id: str, body: TraceRequest, request: Request) -> dict[str, Any]:
         entry = request.app.state.trace_store.get(body.traceId)
         api_id = entry.get("api_id") if entry is not None else None
-        require_tenant_access(request, permission="debug", api_id=api_id)
+        require_management_access(request, permission="debug", api_id=api_id)
         if gateway_id != "managed":
             raise HTTPException(status_code=404, detail="Gateway not found")
         if entry is None:

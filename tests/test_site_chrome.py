@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import GatewayConfig, PortalConfig, TenantAccessConfig
+from app.config import GatewayConfig, PortalConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.portal import render_portal_page
 from app.portal_customization import PortalPage, PortalSite
@@ -17,9 +18,7 @@ ROOT = Path(__file__).parent.parent
 
 @pytest.fixture
 def client():
-    cfg = GatewayConfig(
-        portal=PortalConfig(enabled=True), tenant_access=TenantAccessConfig(enabled=True, primary_key="t")
-    )
+    cfg = GatewayConfig(portal=PortalConfig(enabled=True), control_plane=ControlPlaneConfig(enabled=True))
     with TestClient(create_app(config=cfg), base_url="http://gateway.test:8100") as test_client:
         yield test_client
 

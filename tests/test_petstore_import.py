@@ -6,8 +6,10 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import GatewayConfig, TenantAccessConfig
+from app.config import GatewayConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.openapi_import import parse_api_import
 
@@ -82,15 +84,13 @@ def test_petstore_management_import_routes_and_preserves_repeated_array_query_va
         return httpx.Response(200, json={"query": request.url.params.multi_items()})
 
     app = create_app(
-        config=GatewayConfig(
-            allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant")
-        ),
+        config=GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True)),
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
     with TestClient(app) as client:
         imported = client.post(
             "/apim/management/apis/petstore/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={
                 "subscription_required": False,
                 "content_format": "swagger-json" if version == 2 else "openapi+json",
@@ -143,13 +143,11 @@ def test_imported_integer_query_array_validates_every_item():
             }
         },
     }
-    app = create_app(
-        config=GatewayConfig(allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"))
-    )
+    app = create_app(config=GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True)))
     with TestClient(app) as client:
         response = client.post(
             "/apim/management/apis/arrays/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={
                 "subscription_required": False,
                 "content_format": "openapi+json",
@@ -206,15 +204,13 @@ def test_default_response_is_fallback_for_status_and_content_validation(status, 
         },
     }
     app = create_app(
-        config=GatewayConfig(
-            allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant")
-        ),
+        config=GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True)),
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(status, json=body))),
     )
     with TestClient(app) as client:
         imported = client.post(
             "/apim/management/apis/fallback/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={
                 "subscription_required": False,
                 "content_format": "openapi+json",
@@ -251,13 +247,11 @@ def test_mock_response_prefers_exact_status_then_default_example(status, body):
             }
         },
     }
-    app = create_app(
-        config=GatewayConfig(allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"))
-    )
+    app = create_app(config=GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True)))
     with TestClient(app) as client:
         imported = client.post(
             "/apim/management/apis/fallback/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={
                 "subscription_required": False,
                 "content_format": "openapi+json",
@@ -273,13 +267,11 @@ def test_mock_response_prefers_exact_status_then_default_example(status, body):
 
 
 def test_petstore_inline_array_mock_resolves_component_schema_items():
-    app = create_app(
-        config=GatewayConfig(allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"))
-    )
+    app = create_app(config=GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True)))
     with TestClient(app) as client:
         imported = client.post(
             "/apim/management/apis/petstore/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={
                 "subscription_required": False,
                 "content_format": "openapi+json",

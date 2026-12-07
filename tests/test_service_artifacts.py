@@ -4,6 +4,7 @@ import json
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 from test_control_plane_identity import KEY, token
 
 from app.config import (
@@ -22,7 +23,7 @@ pytestmark = pytest.mark.contract("MGMT-SERVICE-ARTIFACT-PROMOTION")
 
 PATH = "/apim/management/service/artifacts"
 FRAGMENT_PATH = "/apim/management/policy-fragments/shared"
-HEADERS = {"X-Apim-Tenant-Key": "service-test-key"}
+HEADERS = OPERATOR
 FRAGMENT = "<set-header name='x-region' exists-action='override'><value>{{RegionLabel}}</value></set-header>"
 POLICY = "<policies><outbound><base /><include-fragment fragment-id='shared' /></outbound></policies>"
 OTHER_POLICY = "<policies><inbound><base /></inbound></policies>"
@@ -34,9 +35,7 @@ OVERRIDES = {
 
 
 def gateway(**settings):
-    return GatewayConfig.model_validate(
-        {"allow_anonymous": True, "tenant_access": {"enabled": True, "primary_key": "service-test-key"}, **settings}
-    )
+    return GatewayConfig.model_validate({"allow_anonymous": True, "control_plane": {"enabled": True}, **settings})
 
 
 def api(name, products, backend=None):
@@ -192,7 +191,7 @@ def test_apply_rechecks_etag_after_streaming_request_body(source, artifact):
 
 def test_bundle_requires_service_access_and_preserves_product_links(source, artifact, monkeypatch):
     monkeypatch.setenv("APIM_CONTROL_PLANE_SIGNING_KEY", KEY)
-    source.control_plane = ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False)
+    source.control_plane = ControlPlaneConfig(enabled=True)
     reader = {"Authorization": "Bearer " + token(roles=["reader"])}
     writer = {"Authorization": "Bearer " + token(roles=["contributor"])}
     scoped = {"Authorization": "Bearer " + token(apim_grants=[{"role": "contributor", "api_ids": ["catalog"]}])}

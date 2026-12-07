@@ -19,7 +19,7 @@ from app.config import (
 from app.effective_policy import EMPTY_POLICY_XML
 from app.named_values import mask_secret_data
 from app.resource_projection import project_operation
-from app.security import require_tenant_access
+from app.security import require_management_access
 
 if TYPE_CHECKING:
     from app.management_service import ManagementService
@@ -118,7 +118,7 @@ def build_operation_authoring_router(*, require_management_plane: Callable[[], M
     def target(
         request: Request, api_id: str, operation_id: str
     ) -> tuple[GatewayConfig, ManagementService, OperationConfig]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         manager = require_management_plane()
         manager.require_api_authoring_mode(cfg)

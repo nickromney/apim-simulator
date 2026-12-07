@@ -5,9 +5,14 @@
   },
   "allowed_origins": ["http://localhost:3007"],
   "allow_anonymous": true,
-  "tenant_access": {
+  "control_plane": {
     "enabled": true,
-    "primary_key": "local-dev-tenant-key"
+    "local_clients": {
+      "local-dev-client": {
+        "secret": "local-dev-client-secret",
+        "roles": ["contributor"]
+      }
+    }
   },
   "products": {
     "starter-usage-plan": {

@@ -12,7 +12,7 @@ from app.management_service import ManagementService
 from app.named_values import mask_secret_data
 from app.resource_projection import project_logger
 from app.resource_secrets import LOGGER_SECRETS, restore_secrets
-from app.security import require_tenant_access
+from app.security import require_management_access
 
 
 class LoggerUpsert(ManagementBody, LoggerConfig):
@@ -35,7 +35,7 @@ def build_logger_authoring_router(*, require_management_plane: Callable[[], Mana
 
     @router.put("/apim/management/loggers/{logger_id}")
     async def upsert(logger_id: str, body: LoggerUpsert, request: Request) -> dict:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         existing = cfg.loggers.get(logger_id)
         stored = existing.model_dump(mode="json") if existing is not None else None
@@ -50,7 +50,7 @@ def build_logger_authoring_router(*, require_management_plane: Callable[[], Mana
 
     @router.delete("/apim/management/loggers/{logger_id}")
     async def delete(logger_id: str, request: Request) -> dict:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         if logger_id not in cfg.loggers:
             raise HTTPException(404, "Logger not found")

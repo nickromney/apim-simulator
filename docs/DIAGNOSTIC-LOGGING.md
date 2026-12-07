@@ -5,12 +5,23 @@ Insights and Azure Monitor settings do, then read the records locally.
 
 ## Turn it on
 
+Get a management token first (see [Management API access](../README.md#management-api-access)).
+
+```bash
+TOKEN=$(curl -fsS -X POST http://localhost:8000/apim/oauth2/v2.0/token \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
+```
+
+A token lasts an hour. If a call returns `401`, run the `TOKEN=` command again to get a new one.
+
 A diagnostic needs a logger from your configuration. Create the service-wide
 Application Insights diagnostic:
 
 ```bash
 curl -s -X PUT http://localhost:8000/apim/management/diagnostics/applicationinsights \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key' -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{
         "logger_id": "appinsights",
         "sampling_percentage": 50,
@@ -27,7 +38,7 @@ Call an API a few times, then read what was kept, newest first:
 
 ```bash
 curl -s http://localhost:8000/apim/management/monitoring/telemetry \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key'
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 Expected result: about half the successful calls appear, every failed call

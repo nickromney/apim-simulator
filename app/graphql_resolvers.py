@@ -199,12 +199,12 @@ async def execute_graphql_request(graphql_api: GraphQLApiConfig, req: Any, runti
 
 def build_graphql_management_router(*, require_management_plane: Callable[[], Any]) -> APIRouter:  # noqa: C901 - route declarations; see docs/complexity.md
     from app.config import OperationConfig
-    from app.security import require_tenant_access
+    from app.security import require_management_access
 
     router = APIRouter()
 
     def api_config(request: Request, api_id: str) -> tuple[Any, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         api = cfg.apis.get(api_id)
         if api is None:

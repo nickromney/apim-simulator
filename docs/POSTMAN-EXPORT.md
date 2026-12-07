@@ -15,7 +15,6 @@ published local gateway address, and set `subscription_key` or `bearer_token`
 locally as needed. No Azure CLI or editor extension is required.
 If an operation includes an Authorization header and you authenticate only with
 a subscription key, disable that header in Postman before sending.
-Explicit legacy management configurations can use `X-Apim-Tenant-Key` instead of a signed bearer.
 The existing export endpoint defaults to OpenAPI; `format=openapi` is equivalent.
 
 The collection includes separate operations, path variables, literal and dynamic

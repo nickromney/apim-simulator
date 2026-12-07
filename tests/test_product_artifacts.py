@@ -4,6 +4,7 @@ import json
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 from test_control_plane_identity import KEY, token
 
 from app.config import ApiConfig, BackendConfig, GatewayConfig, NamedValueConfig, OperationConfig, ProductConfig
@@ -13,7 +14,7 @@ from app.main import create_app
 pytestmark = pytest.mark.contract("MGMT-PRODUCT-ARTIFACT-PROMOTION")
 
 PATH = "/apim/management/products/shop/artifacts"
-HEADERS = {"X-Apim-Tenant-Key": "test-tenant"}
+HEADERS = OPERATOR
 PRODUCT_POLICY = (
     "<policies><outbound><base /><set-header name='x-shop' exists-action='override'>"
     "<value>{{ShopLabel}}</value></set-header></outbound></policies>"
@@ -31,7 +32,7 @@ OVERRIDES = {
 
 
 def gateway(**settings):
-    return GatewayConfig.model_validate({"tenant_access": {"enabled": True, "primary_key": "test-tenant"}, **settings})
+    return GatewayConfig.model_validate({"control_plane": {"enabled": True}, **settings})
 
 
 def api(name, **settings):
@@ -166,7 +167,7 @@ def test_invalid_apply_and_stale_dependency_plan_preserve_disk(artifact, tmp_pat
 
 def test_product_bundle_permissions_and_validation_privacy(source, artifact, monkeypatch):
     monkeypatch.setenv("APIM_CONTROL_PLANE_SIGNING_KEY", KEY)
-    source.control_plane = ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False)
+    source.control_plane = ControlPlaneConfig(enabled=True)
 
     def global_role(role):
         return {"Authorization": "Bearer " + token(roles=[role])}

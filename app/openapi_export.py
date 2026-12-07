@@ -203,13 +203,13 @@ def build_openapi(
 
 def build_openapi_export_router() -> APIRouter:
     from app.named_values import mask_secret_data
-    from app.security import require_tenant_access
+    from app.security import require_management_access
 
     router = APIRouter()
 
     @router.get("/apim/management/apis/{api_id}/export")
     async def export_api(api_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request, permission="read", api_id=api_id)
+        require_management_access(request, permission="read", api_id=api_id)
         cfg = request.app.state.gateway_config
         api = cfg.apis.get(api_id)
         if api is None:

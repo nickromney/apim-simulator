@@ -66,11 +66,17 @@ curl -i http://localhost:8000/payroll/echo
 Expected result: `200`, with `x-apim-gateway: local` and
 `x-apim-workspace: Payroll team`.
 
-List the workspaces and what each owns:
+List the workspaces and what each owns. The management API needs a bearer token;
+it lasts an hour, and a `401` means you need a new one.
 
 ```bash
+TOKEN=$(curl -fsS -X POST http://localhost:8000/apim/oauth2/v2.0/token \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
+
 curl -s http://localhost:8000/apim/management/workspaces \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key'
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 Stop the stack with `make down`.
@@ -125,6 +131,22 @@ An API that the current gateway does not serve gets `404`, as if it did not
 exist. [Management gateway mode](MANAGEMENT-GATEWAY.md) keeps the caller's
 `Host` header, so workspace gateways work through it too.
 
+## Give a team access to its workspace only
+
+The demo client has the service-wide `contributor` role. To let a team manage only
+its own workspace, define a client with no service-wide roles and a grant that
+names the workspace. The grant covers the APIs the workspace owns:
+
+```json
+{"control_plane": {"enabled": true, "local_clients": {
+  "orders-team": {"secret": "<a secret for this team>", "roles": [],
+                  "grants": [{"role": "contributor", "workspace_id": "orders"}]}
+}}}
+```
+
+A token for `orders-team` can edit the Orders workspace's APIs. A call outside them
+returns `403`.
+
 ## Policy order
 
 Workspace APIs run global → workspace → product → API → operation. Each
@@ -132,11 +154,11 @@ Workspace APIs run global → workspace → product → API → operation. Each
 APIs skip the workspace scope.
 
 Read and write the workspace policy through the policy endpoints, with scope
-type `workspace`:
+type `workspace`, using the `TOKEN` from above:
 
 ```bash
 curl -s http://localhost:8000/apim/management/policies/workspace/orders \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key'
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 `GET /apim/management/policies/api/<api-id>?effective=true` includes the

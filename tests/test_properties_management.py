@@ -15,16 +15,17 @@ import pytest
 from fastapi.testclient import TestClient
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from management_auth import OPERATOR
 from starlette.requests import Request
 
-from app.config import GatewayConfig, TenantAccessConfig
-from app.control_plane import request_api_id
+from app.config import GatewayConfig
+from app.control_plane import ControlPlaneConfig, request_api_id
 from app.main import create_app
 from app.policy_format import as_azure_returns
 from app.resource_secrets import BACKEND_SECRETS, LOGGER_SECRETS, mask_secrets, restore_secrets
 
 _HTTP = settings(max_examples=40, deadline=None, suppress_health_check=[HealthCheck.too_slow])
-HEADERS = {"X-Apim-Tenant-Key": "tenant-test"}
+HEADERS = OPERATOR
 MANAGEMENT = "/apim/management"
 MASK = "***"
 POLICY_XML = (
@@ -34,7 +35,7 @@ POLICY_XML = (
 
 
 def _client(config: dict[str, Any] | None = None) -> TestClient:
-    values = {"tenant_access": TenantAccessConfig(enabled=True, primary_key="tenant-test"), **(config or {})}
+    values = {"control_plane": ControlPlaneConfig(enabled=True), **(config or {})}
     upstream = httpx.AsyncClient(transport=httpx.MockTransport(lambda _request: httpx.Response(200)))
     return TestClient(create_app(config=GatewayConfig.model_validate(values), http_client=upstream))
 

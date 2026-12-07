@@ -27,7 +27,7 @@ EOF
 verify_tutorial() {
   echo "Running Bruno CLI: import, edit settings/policies, three calls, throttling, export"
   make -C "$ROOT_DIR/examples/apim-tutorials" bruno \
-    APIM_BASE="$APIM_BASE" APIM_TENANT_KEY="$APIM_TENANT_KEY" \
+    APIM_BASE="$APIM_BASE" APIM_CLIENT_ID="$APIM_CLIENT_ID" APIM_CLIENT_SECRET="$APIM_CLIENT_SECRET" \
     APIM_UPSTREAM_BASE_URL="$APIM_UPSTREAM_BASE_URL"
 }
 

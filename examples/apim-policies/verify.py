@@ -11,12 +11,15 @@ from xml.sax.saxutils import escape
 
 import httpx
 
-TENANT = {"X-Apim-Tenant-Key": os.environ.get("APIM_TENANT_KEY", "local-dev-tenant-key")}
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.apim_token import client_headers  # noqa: E402
+
 BROKER_ADMIN = {"Authorization": "Bearer " + os.environ.get("POLICY_BROKER_ADMIN_KEY", "local-broker-admin")}
 
 
 def manage(client, method, path, body=None):
-    response = client.request(method, "/apim/management/" + path, headers=TENANT, json=body)
+    response = client.request(method, "/apim/management/" + path, headers=client_headers(client), json=body)
     response.raise_for_status()
     return response.json()
 

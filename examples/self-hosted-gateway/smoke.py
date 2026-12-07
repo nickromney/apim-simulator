@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import argparse
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 import httpx
 
-TENANT = {"X-Apim-Tenant-Key": "local-dev-tenant-key"}
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.apim_token import client_headers  # noqa: E402
+
 UPDATED_POLICY = (
     '<policies><inbound><set-header name="x-demo-policy" '
     'exists-action="override"><value>updated</value></set-header><base /></inbound>'
@@ -63,7 +67,7 @@ def smoke(args: argparse.Namespace) -> None:
 
         updated = client.put(
             f"{args.managed_url.rstrip('/')}/apim/management/apis/remote",
-            headers={**TENANT, "Content-Type": "application/json"},
+            headers={**client_headers(client), "Content-Type": "application/json"},
             json={
                 "path": "remote",
                 "upstream_base_url": "http://remote-backend:8080",

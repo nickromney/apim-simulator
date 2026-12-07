@@ -119,7 +119,7 @@ write_state() {
   write_state hello-subscription
   run "$BASH32" "$SCRIPT" --execute cli status
   [ "$status" -eq 2 ]
-  [[ "$output" == *"management API needs tenant_access"* ]]
+  [[ "$output" == *"management API needs control_plane local_clients"* ]]
   assert_untouched
 }
 

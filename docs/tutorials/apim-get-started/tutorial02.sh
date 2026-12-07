@@ -30,7 +30,9 @@ EOF
 verify_tutorial() {
   echo "Verifying product and subscription metadata"
 
-  echo '$ curl -sS -H "X-Apim-Tenant-Key: '"$APIM_TENANT_KEY"'" "'"$APIM_BASE"'/apim/management/products/'"$APIM_PRODUCT_ID"'"'
+  print_token_request
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  echo '$ curl -sS -H "Authorization: Bearer $TOKEN" "'"$APIM_BASE"'/apim/management/products/'"$APIM_PRODUCT_ID"'"'
   product_verify="$(management_get "/apim/management/products/$APIM_PRODUCT_ID")"
   json_expect_summary \
     "$product_verify" \
@@ -48,7 +50,8 @@ verify_tutorial() {
     'summary = {"signup_state":next(s["state"] for s in data["subscriptions"] if s["id"] == "'"$SIGNUP_SUBSCRIPTION_ID"'")}'
 
   echo
-  echo '$ curl -sS -H "X-Apim-Tenant-Key: '"$APIM_TENANT_KEY"'" "'"$APIM_BASE"'/apim/management/subscriptions/'"$APIM_SUBSCRIPTION_ID"'"'
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  echo '$ curl -sS -H "Authorization: Bearer $TOKEN" "'"$APIM_BASE"'/apim/management/subscriptions/'"$APIM_SUBSCRIPTION_ID"'"'
   subscription_verify="$(management_get "/apim/management/subscriptions/$APIM_SUBSCRIPTION_ID")"
   json_expect_summary \
     "$subscription_verify" \

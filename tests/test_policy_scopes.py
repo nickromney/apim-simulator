@@ -3,6 +3,7 @@ from __future__ import annotations
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.config import (
     GatewayConfig,
@@ -12,8 +13,8 @@ from app.config import (
     SubscriptionConfig,
     SubscriptionKeyPair,
     SubscriptionScope,
-    TenantAccessConfig,
 )
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.policy_format import as_azure_returns
 from app.urls import http_url
@@ -330,16 +331,16 @@ def test_management_product_policy_scope_roundtrip() -> None:
         subscription_products=["p1"],
         route_products=["p1"],
     )
-    config.tenant_access = TenantAccessConfig(enabled=True, primary_key="t1")
+    config.control_plane = ControlPlaneConfig(enabled=True)
     with _client(config) as client:
         updated = client.put(
             "/apim/management/policies/product/p1",
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
             json={"xml": PRODUCT_HEADER_POLICY},
         )
         assert updated.status_code == 200
 
-        current = client.get("/apim/management/policies/product/p1", headers={"X-Apim-Tenant-Key": "t1"})
+        current = client.get("/apim/management/policies/product/p1", headers=OPERATOR)
         assert current.status_code == 200
         assert current.json()["xml"] == as_azure_returns(PRODUCT_HEADER_POLICY)
 
@@ -347,7 +348,7 @@ def test_management_product_policy_scope_roundtrip() -> None:
         assert resp.status_code == 200
         assert resp.headers["x-scope"] == "product"
 
-        missing = client.get("/apim/management/policies/product/nope", headers={"X-Apim-Tenant-Key": "t1"})
+        missing = client.get("/apim/management/policies/product/nope", headers=OPERATOR)
         assert missing.status_code == 404
 
 
@@ -361,12 +362,12 @@ def test_management_policy_save_rejects_malformed_xml() -> None:
         subscription_products=["p1"],
         route_products=["p1"],
     )
-    config.tenant_access = TenantAccessConfig(enabled=True, primary_key="t1")
+    config.control_plane = ControlPlaneConfig(enabled=True)
 
     with _client(config) as client:
         response = client.put(
             "/apim/management/policies/product/p1",
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
             json={"xml": "<policies><inbound>"},
         )
 
@@ -384,12 +385,12 @@ def test_management_policy_save_rejects_unknown_named_value() -> None:
         subscription_products=["p1"],
         route_products=["p1"],
     )
-    config.tenant_access = TenantAccessConfig(enabled=True, primary_key="t1")
+    config.control_plane = ControlPlaneConfig(enabled=True)
 
     with _client(config) as client:
         response = client.put(
             "/apim/management/policies/product/p1",
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
             json={"xml": "<policies><inbound><set-body>{{missing}}</set-body></inbound></policies>"},
         )
 

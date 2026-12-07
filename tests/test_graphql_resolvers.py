@@ -5,8 +5,10 @@ from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import ApiConfig, GatewayConfig, TenantAccessConfig
+from app.config import ApiConfig, GatewayConfig
+from app.control_plane import ControlPlaneConfig
 from app.graphql_resolvers import GraphQLApiConfig, GraphQLResolverConfig
 from app.main import create_app
 
@@ -14,7 +16,7 @@ FIXTURES = Path("tests/fixtures/policy_guides/configure-graphql-resolver")
 SCHEMA = """type Query { getComment(id: ID!): Comment, getBlog(id: ID!): Blog, ping: String }
 type Comment { id: ID!, text: String }
 type Blog { id: ID!, title: String, comments: [Comment] }"""
-KEY = {"X-Apim-Tenant-Key": "operator"}
+KEY = OPERATOR
 
 
 def _resolver(type_name, field, fixture=None, url="http://data.local/ping", extra=""):
@@ -41,7 +43,7 @@ def _client(resolvers=None):
 
     cfg = GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="operator"),
+        control_plane=ControlPlaneConfig(enabled=True),
         apis={
             "gql": ApiConfig(
                 subscription_required=False,
@@ -126,7 +128,7 @@ def test_management_schema_resolver_update_clone_unlinked_delete_and_auth():
     client, calls = _client()
     body = _resolver("Query", "ping").model_dump()
     with client:
-        assert client.put("/apim/management/apis/gql/graphql", json={"schema_document": SCHEMA}).status_code == 403
+        assert client.put("/apim/management/apis/gql/graphql", json={"schema_document": SCHEMA}).status_code == 401
         assert (
             client.put(
                 "/apim/management/apis/gql/graphql", headers=KEY, json={"schema_document": "invalid"}

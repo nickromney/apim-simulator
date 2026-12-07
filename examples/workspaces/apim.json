@@ -2,10 +2,14 @@
   "allow_anonymous": true,
   "trace_enabled": true,
   "trace_allow_unauthenticated": true,
-  "tenant_access": {
+  "control_plane": {
     "enabled": true,
-    "primary_key": "local-dev-tenant-key",
-    "secondary_key": "local-dev-tenant-key-secondary"
+    "local_clients": {
+      "local-dev-client": {
+        "secret": "local-dev-client-secret",
+        "roles": ["contributor"]
+      }
+    }
   },
   "policies_xml": "<policies><inbound /><backend><forward-request /></backend><outbound><set-header name=\"x-apim-gateway\" exists-action=\"override\"><value>@(context.Deployment.Gateway.Id)</value></set-header></outbound></policies>",
   "workspace_gateways": {

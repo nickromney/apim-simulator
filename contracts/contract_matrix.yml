@@ -195,7 +195,7 @@ contracts:
     fixture_or_golden: null
     assertion_kind: http-json
 
-  - id: MGMT-TENANT-KEY
+  - id: MGMT-SIGNED-TOKEN
     status: supported
     surface: management
     module: app/main.py
@@ -203,7 +203,7 @@ contracts:
       - docs/SCOPE.md#supported-now
       - docs/CAPABILITY-MATRIX.md#management-plane
     owner_tests:
-      - tests/test_gateway.py::test_management_plane_requires_tenant_key
+      - tests/test_gateway.py::test_management_plane_requires_a_signed_token
     fixture_or_golden: null
     assertion_kind: http-json
 

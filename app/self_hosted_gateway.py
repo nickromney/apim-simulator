@@ -22,7 +22,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 
 from app.config import MANAGED_GATEWAY_ID, GatewayConfig
 from app.management_service import ManagementService
-from app.security import require_tenant_access
+from app.security import require_management_access
 
 logger = logging.getLogger("apim-simulator.self-hosted-gateway")
 
@@ -120,8 +120,6 @@ def _effective_api_gateways(cfg: GatewayConfig, api: Any) -> list[str]:
 # values, backends, certificates, identity providers), never the credentials
 # that administer the managed instance.
 _MANAGEMENT_ONLY_FIELDS = (
-    "admin_token",
-    "tenant_access",
     "control_plane",
     "secret_storage",
     "portal",
@@ -173,7 +171,7 @@ def build_self_hosted_router() -> APIRouter:
 
     @router.get("/apim/management/gateways")
     async def list_gateways(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request, global_only=True)
+        require_management_access(request, global_only=True)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [
             {

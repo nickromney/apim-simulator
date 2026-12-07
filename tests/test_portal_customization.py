@@ -4,6 +4,7 @@ import base64
 
 import pytest
 import yaml
+from management_auth import OPERATOR
 from test_portal import _client, _portal_config
 
 from app.config import (
@@ -13,11 +14,11 @@ from app.config import (
     GroupConfig,
     OperationConfig,
     PortalConfig,
-    TenantAccessConfig,
 )
+from app.control_plane import ControlPlaneConfig
 from app.portal_customization import PortalContentConfig
 
-TENANT = {"X-Apim-Tenant-Key": "t1"}
+TENANT = OPERATOR
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNIM575HwAEZwIymUV1gwAAAABJRU5ErkJggg=="
 
 
@@ -68,16 +69,16 @@ def test_draft_preview_and_publication_are_separate_snapshots() -> None:
         assert "Unpublished new draft text" not in str(client.get("/apim/portal/content").json())
 
 
-@pytest.mark.parametrize("headers", [{}, {"X-Apim-Tenant-Key": "invalid"}, {"X-Apim-Portal-User": "dev-1"}])
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer invalid"}, {"X-Apim-Portal-User": "dev-1"}])
 def test_drafts_cannot_be_read_or_written_by_consumers(headers) -> None:
     with _client(_portal_config()) as client:
-        assert client.get("/apim/portal/editor/draft", headers=headers).status_code == 403
-        assert client.get("/apim/portal/editor/preview", headers=headers).status_code == 403
+        assert client.get("/apim/portal/editor/draft", headers=headers).status_code == 401
+        assert client.get("/apim/portal/editor/preview", headers=headers).status_code == 401
         assert (
             client.put("/apim/portal/editor/draft", headers=headers, json={"site_title": "Unauthorized"}).status_code
-            == 403
+            == 401
         )
-        assert client.post("/apim/portal/editor/publish", headers=headers).status_code == 403
+        assert client.post("/apim/portal/editor/publish", headers=headers).status_code == 401
         assert client.get("/apim/portal/content").json()["publication"] == 0
 
 
@@ -158,12 +159,12 @@ def test_portal_customization_survives_config_persistence(tmp_path, monkeypatch)
         assert "--portal-body-font:ui-monospace" in client.get("/apim/portal/editor/preview", headers=TENANT).text
 
 
-def test_disabled_portal_and_disabled_tenant_access_protect_editor() -> None:
+def test_disabled_portal_and_disabled_management_protect_editor() -> None:
     config = _portal_config(portal=PortalConfig(enabled=False))
     with _client(config) as client:
         for path in ["editor", "content", "editor/draft", "editor/preview", "pages/home"]:
             assert client.get("/apim/portal/" + path, headers=TENANT).status_code == 404
-    config = _portal_config(tenant_access=TenantAccessConfig(enabled=False))
+    config = _portal_config(control_plane=ControlPlaneConfig(enabled=False))
     with _client(config) as client:
         assert client.get("/apim/portal/editor/draft", headers=TENANT).status_code == 404
 
@@ -215,7 +216,7 @@ def test_image_upload_preview_and_publication_preserve_draft_privacy(tmp_path, m
     monkeypatch.setenv("APIM_CONFIG_PATH", str(path))
     body = {"name": "logo.png", "content_type": "image/png", "content_base64": PNG}
     with _client(_portal_config()) as client:
-        assert client.post("/apim/portal/editor/media", json=body).status_code == 403
+        assert client.post("/apim/portal/editor/media", json=body).status_code == 401
         uploaded = client.post("/apim/portal/editor/media", headers=TENANT, json=body)
         assert uploaded.status_code == 201
         url = uploaded.json()["url"]

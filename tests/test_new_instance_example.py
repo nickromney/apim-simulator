@@ -15,6 +15,7 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.config import GatewayConfig
 from app.main import create_app
@@ -25,7 +26,7 @@ CONFIG_PATH = ROOT / "examples" / "new-instance" / "apim.json"
 STARTER_KEY = "new-instance-starter-primary"
 UNLIMITED_KEY = "new-instance-unlimited-primary"
 ALL_ACCESS_KEY = "new-instance-all-access-primary"
-TENANT = {"X-Apim-Tenant-Key": "local-dev-tenant-key"}
+TENANT = OPERATOR
 PORTAL_USER = {"X-Apim-Portal-User": "demo-dev"}
 
 

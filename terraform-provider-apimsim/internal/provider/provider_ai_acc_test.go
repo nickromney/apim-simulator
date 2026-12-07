@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
-
+	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/config"
@@ -24,8 +25,42 @@ import (
 // adds and removes backends by changing a variable. They assert against the
 // management API itself, not only Terraform state.
 
-func simulator() *client.Client {
-	return client.New(os.Getenv("APIMSIM_ENDPOINT"), os.Getenv("APIMSIM_TENANT_KEY"), nil)
+var simulatorClient = sync.OnceValue(func() *client.Client {
+	return client.New(os.Getenv("APIMSIM_ENDPOINT"), testCredentials(), nil)
+})
+
+func simulator() *client.Client { return simulatorClient() }
+
+func testCredentials() client.Credentials {
+	return client.Credentials{
+		ClientID:     os.Getenv("APIMSIM_CLIENT_ID"),
+		ClientSecret: os.Getenv("APIMSIM_CLIENT_SECRET"),
+		Token:        os.Getenv("APIMSIM_TOKEN"),
+	}
+}
+
+// testBearerToken returns a token for raw requests that bypass the client.
+func testBearerToken() (string, error) {
+	creds := testCredentials()
+	if creds.ClientID == "" {
+		return creds.Token, nil
+	}
+	resp, err := http.PostForm(strings.TrimRight(os.Getenv("APIMSIM_ENDPOINT"), "/")+client.TokenPath, url.Values{
+		"grant_type":    {"client_credentials"},
+		"client_id":     {creds.ClientID},
+		"client_secret": {creds.ClientSecret},
+	})
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var body struct {
+		AccessToken string `json:"access_token"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&body) != nil || body.AccessToken == "" {
+		return "", fmt.Errorf("token request failed: HTTP %d", resp.StatusCode)
+	}
+	return body.AccessToken, nil
 }
 
 // backendIDs lists the backend IDs on the simulator that start with prefix.
@@ -35,8 +70,12 @@ func backendIDs(prefix string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if key := os.Getenv("APIMSIM_TENANT_KEY"); key != "" {
-		req.Header.Set("X-Apim-Tenant-Key", key)
+	token, err := testBearerToken()
+	if err != nil {
+		return nil, err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

@@ -187,36 +187,36 @@ class MonitoringStore:
 
 
 def build_monitoring_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - route registration
-    from app.security import require_tenant_access
+    from app.security import require_management_access
 
     router = APIRouter()
 
     @router.get("/apim/management/monitoring/metrics")
     async def metrics(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         return request.app.state.monitoring_store.metrics()
 
     @router.get("/apim/management/monitoring/requests")
     async def recent_requests(request: Request, limit: int = 100) -> dict[str, Any]:
         """Every call the gateway answered, newest first, whether or not it was traced."""
-        require_tenant_access(request)
+        require_management_access(request)
         requests = request.app.state.monitoring_store.requests
         newest_first = [requests[index] for index in range(len(requests) - 1, -1, -1)[: max(1, min(limit, 500))]]
         return {"items": newest_first}
 
     @router.get("/apim/management/monitoring/activity-logs")
     async def activities(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         return {"items": list(request.app.state.monitoring_store.activity_logs)}
 
     @router.get("/apim/management/monitoring/resource-logs")
     async def resource_logs(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         return {"items": list(request.app.state.monitoring_store.resource_logs)}
 
     @router.get("/apim/management/monitoring/telemetry")
     async def telemetry(request: Request, api_id: str | None = None, destination: str | None = None) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         items = [
             item
             for item in reversed(request.app.state.monitoring_store.telemetry)
@@ -227,13 +227,13 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
 
     @router.delete("/apim/management/monitoring/telemetry")
     async def clear_telemetry(request: Request) -> dict[str, bool]:
-        require_tenant_access(request)
+        require_management_access(request)
         request.app.state.monitoring_store.telemetry.clear()
         return {"cleared": True}
 
     @router.put("/apim/management/monitoring/diagnostic-settings")
     async def diagnostics(body: DiagnosticSettings, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         cfg.monitoring.diagnostics = body
         updated = require_management_plane().persist_or_apply_config(cfg)
@@ -241,12 +241,12 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
 
     @router.get("/apim/management/monitoring/diagnostic-settings")
     async def get_diagnostics(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         return request.app.state.gateway_config.monitoring.diagnostics.model_dump(mode="json")
 
     @router.put("/apim/management/monitoring/alert-rules/{rule_id}")
     async def alert_rule(rule_id: str, body: AlertRule, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         cfg.monitoring.alert_rules[rule_id] = body
         updated = require_management_plane().persist_or_apply_config(cfg)
@@ -255,14 +255,14 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
 
     @router.get("/apim/management/monitoring/alerts")
     async def alerts(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         store = request.app.state.monitoring_store
         store.evaluate(request.app.state.gateway_config.monitoring.alert_rules)
         return {"items": list(store.alerts), "firing_rules": sorted(store.fired_rules)}
 
     @router.delete("/apim/management/monitoring/alert-rules/{rule_id}")
     async def delete_rule(rule_id: str, request: Request) -> dict[str, bool]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         cfg.monitoring.alert_rules.pop(rule_id, None)
         updated = require_management_plane().persist_or_apply_config(cfg)

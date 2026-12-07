@@ -186,7 +186,7 @@ EXPECTED_ROUTES = {
     ("PATCH", "/apim/management/subscriptions/{subscription_id}"),
     ("PUT", "/apim/management/subscriptions/{subscription_id}"),
     ("PATCH", "/{full_path:path}"),
-    ("POST", "/apim/admin/subscriptions/{subscription_id}/rotate"),
+    ("POST", "/apim/oauth2/v2.0/token"),
     ("POST", "/apim/management/apis/{api_id}/import"),
     ("POST", "/apim/management/apis/{api_id}/artifacts"),
     ("POST", "/apim/management/import/tofu-show"),

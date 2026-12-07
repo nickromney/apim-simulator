@@ -3,13 +3,23 @@ import { chromium, expect } from "@playwright/test";
 
 const gateway = (process.env.APIM_BASE_URL || "http://localhost:8000").replace(/\/$/, "");
 const consoleURL = (process.env.OPERATOR_CONSOLE_BASE_URL || "http://localhost:3007").replace(/\/$/, "");
-const tenant = process.env.APIM_TENANT_KEY || "local-dev-tenant-key";
+const clientId = process.env.APIM_CLIENT_ID || "local-dev-client";
+const clientSecret = process.env.APIM_CLIENT_SECRET || "local-dev-client-secret";
 const id = `smoke-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const product = `${id}-product`;
 const version = `${id}-v2`;
 const versionSet = `${id}-versions`;
 let subscription = null;
-const headers = { "X-Apim-Tenant-Key": tenant, "Content-Type": "application/json" };
+const tokenResponse = await fetch(`${gateway}/apim/oauth2/v2.0/token`, {
+  method: "POST",
+  headers: { "Content-Type": "application/x-www-form-urlencoded" },
+  body: new URLSearchParams({ grant_type: "client_credentials", client_id: clientId, client_secret: clientSecret }),
+});
+if (!tokenResponse.ok) throw new Error(`Token request failed: ${tokenResponse.status} ${await tokenResponse.text()}`);
+const headers = {
+  Authorization: `Bearer ${(await tokenResponse.json()).access_token}`,
+  "Content-Type": "application/json",
+};
 const visitorHeaders = { "X-Apim-Portal-User": "demo-dev", "Content-Type": "application/json" };
 const errors = [];
 const browser = await chromium.launch({
@@ -37,7 +47,8 @@ try {
   }
   await page.getByRole("button", { name: "Load Local Demo" }).click();
   await page.getByLabel("Gateway base URL").fill(gateway);
-  await page.getByLabel("Tenant key", { exact: true }).fill(tenant);
+  await page.getByLabel("Client ID", { exact: true }).fill(clientId);
+  await page.getByLabel("Client secret", { exact: true }).fill(clientSecret);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByRole("heading", { name: "API Explorer" })).toBeVisible();
   await page.getByRole("button", { name: "Add API", exact: true }).click();

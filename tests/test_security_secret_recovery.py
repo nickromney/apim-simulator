@@ -60,7 +60,7 @@ def recovery_client():
     cfg = GatewayConfig(
         allow_anonymous=True,
         subscription=SubscriptionConfig(required=False),
-        control_plane=ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False),
+        control_plane=ControlPlaneConfig(enabled=True),
         secret_storage=SecretStorageConfig(enabled=True),
         named_values={"private": NamedValueConfig(value="synthetic-storage-secret", secret=True)},
         apis={
@@ -108,7 +108,7 @@ def test_management_persists_encrypted_config_and_load_restores_keys(tmp_path, m
         restored = load_config()
         assert set(restored.apis) == {"first", "second"}
         assert restored.named_values["private"].value == "synthetic-storage-secret"
-        assert restored.control_plane.enabled and not restored.control_plane.allow_legacy_tenant_keys
+        assert restored.control_plane.enabled
 
 
 def test_backup_restore_recovers_configuration_and_gateway_behavior():

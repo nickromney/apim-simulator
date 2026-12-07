@@ -1,13 +1,13 @@
 @base = http://localhost:8000
-@tenant = local-dev-tenant-key
+@token = <paste the access_token from POST /apim/oauth2/v2.0/token>
 
 GET {{base}}/apim/management/apis
-X-Apim-Tenant-Key: {{tenant}}
+Authorization: Bearer {{token}}
 
 ###
 
 PUT {{base}}/apim/management/policies/api/tutorial-api
-X-Apim-Tenant-Key: {{tenant}}
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {

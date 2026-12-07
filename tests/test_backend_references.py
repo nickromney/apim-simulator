@@ -6,11 +6,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.config import GatewayConfig, validate_policy_config
 from app.main import create_app
 
-HEADERS = {"X-Apim-Tenant-Key": "t1"}
+HEADERS = OPERATOR
 SET_BACKEND = '<policies><inbound><base /><set-backend-service backend-id="{id}" /></inbound></policies>'
 SAFETY = '<policies><inbound><llm-content-safety backend-id="{id}" /></inbound></policies>'
 LOOKUP = (
@@ -22,7 +23,7 @@ LOOKUP = (
 def _config(*, backends: dict[str, Any] | None = None, api: dict[str, Any] | None = None, **extra: Any) -> dict:
     return {
         "allow_anonymous": True,
-        "tenant_access": {"enabled": True, "primary_key": "t1"},
+        "control_plane": {"enabled": True},
         "workload_identity": {"mode": "demo"},
         "backends": backends or {},
         "apis": {

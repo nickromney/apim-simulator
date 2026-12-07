@@ -6,15 +6,17 @@ from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import GatewayConfig, ProductConfig, RouteConfig, TenantAccessConfig
+from app.config import GatewayConfig, ProductConfig, RouteConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 
 
 def _saved_gateway_config() -> GatewayConfig:
     return GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant-test"),
+        control_plane=ControlPlaneConfig(enabled=True),
         products={"starter": ProductConfig(name="Starter", description="Before save")},
         routes=[
             RouteConfig(
@@ -56,7 +58,7 @@ def test_failed_management_save_keeps_disk_and_gateway_config(tmp_path, monkeypa
         monkeypatch.setattr("app.management_service.os.replace", fail_replace)
         response = client.put(
             "/apim/management/products/starter",
-            headers={"X-Apim-Tenant-Key": "tenant-test"},
+            headers=OPERATOR,
             json={"name": "Starter", "description": "Should not publish"},
         )
         after = client.get("/stable/item")
@@ -82,7 +84,7 @@ def test_successful_management_save_is_atomic_published_and_watcher_acknowledged
         app.state.policy_value_cache["retained"] = "value"
         response = client.put(
             "/apim/management/products/starter",
-            headers={"X-Apim-Tenant-Key": "tenant-test"},
+            headers=OPERATOR,
             json={"name": "Starter", "description": "Saved"},
         )
         time.sleep(0.08)
@@ -94,7 +96,7 @@ def test_successful_management_save_is_atomic_published_and_watcher_acknowledged
         assert app.state.policy_response_cache == {"retained": "response"}
         assert app.state.policy_value_cache == {"retained": "value"}
 
-        reloaded = client.post("/apim/reload", headers={"X-Apim-Tenant-Key": "tenant-test"})
+        reloaded = client.post("/apim/reload", headers=OPERATOR)
         assert reloaded.status_code == 200
         assert app.state.gateway_config.products["starter"].description == "Saved"
         assert app.state.policy_response_cache == {}

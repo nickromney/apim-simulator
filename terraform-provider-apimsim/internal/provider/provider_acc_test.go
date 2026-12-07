@@ -11,7 +11,7 @@ import (
 )
 
 // Acceptance tests need TF_ACC=1, a terraform binary, and a running simulator
-// at APIMSIM_ENDPOINT (with APIMSIM_TENANT_KEY if tenant access is on).
+// at APIMSIM_ENDPOINT (with APIMSIM_CLIENT_ID and APIMSIM_CLIENT_SECRET, or APIMSIM_TOKEN).
 // `make testacc` starts one. After every apply step the harness refreshes and
 // plans again, and fails on a non-empty plan: that is the drift check.
 

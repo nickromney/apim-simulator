@@ -77,8 +77,11 @@ product allows one subscription per developer.
 Approve the Unlimited subscription as the administrator:
 
 ```bash
+token="$(curl -s -X POST http://localhost:8000/apim/oauth2/v2.0/token \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret | jq -r .access_token)"
 curl -s -X PATCH http://localhost:8000/apim/management/subscriptions/demo-dev-unlimited \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key' -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
   -d '{"state": "active"}'
 ```
 
@@ -125,4 +128,4 @@ Microsoft Learn documents only part of a new instance's contents.
   extra Developers member for trying portal sign-up.
 - Developer portal users are chosen with the `X-Apim-Portal-User` header
   instead of signing in.
-- The management API uses the stack's tenant key instead of Azure RBAC.
+- The management API takes a bearer token from the demo client `local-dev-client` instead of Azure RBAC.

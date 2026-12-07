@@ -2,7 +2,8 @@
 
 This document maps simulator features to Azure APIM concepts and their Terraform resource equivalents.
 
-The management surface below is available when `tenant_access.enabled` is `true`.
+The management surface below is available when `control_plane.enabled` is `true` with at least one local client.
+Requests need `Authorization: Bearer <token>`.
 For the narrower fidelity promise, see [FIDELITY-CONTRACTS.md](FIDELITY-CONTRACTS.md)
 and [contracts/contract_matrix.yml](../contracts/contract_matrix.yml). The
 matrix below is a capability inventory, not a claim of full APIM parity.
@@ -92,7 +93,7 @@ rows retain the older labels so the matrix remains easy to scan.
 | Subscription bypass | Yes | - | Header conditions |
 | Approval required | Yes | `azurerm_api_management_product.approval_required` | `approval_required` on products; pending subscriptions stay `submitted` until approved |
 | Subscription limits | Partial | `azurerm_api_management_product.subscriptions_limit` | Positive limits are enforced at portal sign-up with HTTP 409 when reached; omit the limit for unrestricted sign-up |
-| Local email notifications | Adapted | `azurerm_api_management.notification` / email templates | Approval, activation, and rejection flows render Azure-shaped messages into a tenant-key-protected in-memory outbox; see [email notifications](EMAIL-NOTIFICATIONS.md) |
+| Local email notifications | Adapted | `azurerm_api_management.notification` / email templates | Approval, activation, and rejection flows render Azure-shaped messages into a in-memory outbox that needs a management bearer token; see [email notifications](EMAIL-NOTIFICATIONS.md) |
 
 ## Tags
 
@@ -200,7 +201,7 @@ rows retain the older labels so the matrix remains easy to scan.
 | Feature | Simulator | Terraform Resource | Notes |
 |---------|-----------|-------------------|-------|
 | Management status | Yes | - | `/apim/management/status` |
-| Tenant access keys | Yes | `azurerm_api_management.tenant_access` | Primary/secondary |
+| Management sign-in | Adapted | Entra ID client credentials | `control_plane.local_clients` exchange a secret at `/apim/oauth2/v2.0/token` for a bearer token with roles (`reader`, `operator`, `contributor`, `content-editor`) and per-API or per-workspace grants |
 | Management summary | Yes | - | `/apim/management/summary` |
 | API CRUD | Yes | `azurerm_api_management_api` | `/apim/management/apis` |
 | OpenAPI import via management API | Partial | `azurerm_api_management_api` | `/apim/management/apis/{api_id}/import`; bounded projection includes operations, parameters, schemas, representations, examples, and reimport policy matching. Accepts OpenAPI 2 JSON and 3.0.x through 3.0.3; OpenAPI 3.1 is outside the contract until explicitly implemented |

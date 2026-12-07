@@ -4,6 +4,7 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 from pydantic import ValidationError
 
 from app.config import (
@@ -14,17 +15,15 @@ from app.config import (
     Subscription,
     SubscriptionConfig,
     SubscriptionKeyPair,
-    TenantAccessConfig,
 )
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 
-HEADERS = {"X-Apim-Tenant-Key": "product-authoring-test"}
+HEADERS = OPERATOR
 
 
 def _config(**kwargs) -> GatewayConfig:
-    return GatewayConfig(
-        tenant_access=TenantAccessConfig(enabled=True, primary_key=HEADERS["X-Apim-Tenant-Key"]), **kwargs
-    )
+    return GatewayConfig(control_plane=ControlPlaneConfig(enabled=True), **kwargs)
 
 
 def test_new_management_product_defaults_unpublished_and_projects_subscription_settings(monkeypatch) -> None:

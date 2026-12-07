@@ -6,7 +6,7 @@
 
 - Keep the simulator on the local machine or a private lab network you control.
 - Do not expose or port-forward the demo Keycloak service on `localhost:8180`.
-- Do not expose management-enabled stacks, demo tenant keys, or tutorial subscription keys beyond local development use.
+- Do not expose management-enabled stacks, demo client secrets, or tutorial subscription keys beyond local development use.
 - Demo credentials and keys checked into this repository are intentional and exist only for local tutorials, smoke tests, and example clients.
 
 ## Reporting

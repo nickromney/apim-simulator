@@ -4,11 +4,13 @@ from types import SimpleNamespace
 
 import httpx
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import ApiConfig, GatewayConfig, OperationConfig, TenantAccessConfig
+from app.config import ApiConfig, GatewayConfig, OperationConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 
-TENANT = {"X-Apim-Tenant-Key": "tenant"}
+TENANT = OPERATOR
 DEBUG = "/apim/management/gateways/managed/listDebugCredentials"
 
 
@@ -25,7 +27,7 @@ def test_debug_credentials_are_scoped_expiring_and_do_not_change_bodies(monkeypa
 
     cfg = GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
+        control_plane=ControlPlaneConfig(enabled=True),
         apis={
             key: ApiConfig(
                 subscription_required=False,
@@ -40,7 +42,7 @@ def test_debug_credentials_are_scoped_expiring_and_do_not_change_bodies(monkeypa
     with TestClient(
         create_app(config=cfg, http_client=httpx.AsyncClient(transport=httpx.MockTransport(upstream)))
     ) as client:
-        assert client.post(DEBUG, json={"apiId": "first"}).status_code == 403
+        assert client.post(DEBUG, json={"apiId": "first"}).status_code == 401
         assert (
             client.post(DEBUG, headers=TENANT, json={"apiId": "first", "credentialsExpireAfter": "PT2H"}).status_code
             == 422

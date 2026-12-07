@@ -2,23 +2,24 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 from test_control_plane_identity import KEY, token
 
-from app.config import ApiConfig, GatewayConfig, OperationConfig, TenantAccessConfig
+from app.config import ApiConfig, GatewayConfig, OperationConfig
 from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 
 pytestmark = pytest.mark.contract("MGMT-API-ARTIFACT-PROMOTION")
 
 XML = "<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
-HEADERS = {"X-Apim-Tenant-Key": "tenant"}
+HEADERS = OPERATOR
 
 
 def test_artifact_scoped_access_uses_decoded_api_id(monkeypatch):
     monkeypatch.setenv("APIM_CONTROL_PLANE_SIGNING_KEY", KEY)
     api = ApiConfig(name="Orders", path="orders", upstream_base_url="http://backend")
     cfg = GatewayConfig(
-        control_plane=ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False),
+        control_plane=ControlPlaneConfig(enabled=True),
         apis={"orders#private": api, "orders": api.model_copy(deep=True)},
     )
 
@@ -53,7 +54,7 @@ def test_artifact_plan_and_stale_apply_preserve_disk(monkeypatch, tmp_path):
         policies_xml=XML,
         operations={"item": OperationConfig(name="Item", url_template="/item", policies_xml=XML)},
     )
-    cfg = GatewayConfig(tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"), apis={"orders": api})
+    cfg = GatewayConfig(control_plane=ControlPlaneConfig(enabled=True), apis={"orders": api})
     config_path = tmp_path / "apim.json"
     config_path.write_text(json.dumps(cfg.model_dump(mode="json")), encoding="utf-8")
     monkeypatch.setenv("APIM_CONFIG_PATH", str(config_path))
@@ -85,9 +86,7 @@ def test_artifact_promotion_and_preconditions():
             "GetThing": OperationConfig(name="Get thing", method="GET", url_template="/things", policies_xml=XML)
         },
     )
-    cfg = GatewayConfig(
-        allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"), apis={"source": api}
-    )
+    cfg = GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True), apis={"source": api})
     with TestClient(create_app(config=cfg)) as client:
         source = client.get("/apim/management/apis/source/artifacts", headers=HEADERS)
         assert source.status_code == 200
@@ -120,7 +119,7 @@ def test_artifact_promotion_and_preconditions():
     [({"title": "Example"}, "Invalid policies XML"), ({"title": 123}, "info.title")],
 )
 def test_invalid_artifact_preserves_target(info, message):
-    cfg = GatewayConfig(allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"))
+    cfg = GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True))
     with TestClient(create_app(config=cfg)) as client:
         body = {
             "artifact": {
@@ -144,9 +143,7 @@ def test_root_path_and_invalid_upstream():
         upstream_base_url="http://source",
         operations={"op": OperationConfig(name="Op", method="GET", url_template="/item")},
     )
-    cfg = GatewayConfig(
-        allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"), apis={"root": api}
-    )
+    cfg = GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True), apis={"root": api})
     with TestClient(create_app(config=cfg)) as client:
         artifact = client.get("/apim/management/apis/root/artifacts", headers=HEADERS).json()
         url = "/apim/management/apis/new/artifacts"
@@ -171,9 +168,7 @@ def test_graphql_artifacts_are_rejected():
         upstream_base_url="http://source",
         graphql=GraphQLApiConfig(schema_document="type Query { hello: String }"),
     )
-    cfg = GatewayConfig(
-        allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"), apis={"graph": api}
-    )
+    cfg = GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True), apis={"graph": api})
     with TestClient(create_app(config=cfg)) as client:
         response = client.get("/apim/management/apis/graph/artifacts", headers=HEADERS)
         assert response.status_code == 400
@@ -207,9 +202,7 @@ def test_existing_query_mode_retains_required_query_without_template():
         translate_required_query_parameters="query",
         operations={"FindThing": operation},
     )
-    cfg = GatewayConfig(
-        allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"), apis={"query": api}
-    )
+    cfg = GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True), apis={"query": api})
     with TestClient(create_app(config=cfg)) as client:
         url = "/apim/management/apis/query/artifacts"
         artifact = client.get(url, headers=HEADERS).json()
@@ -238,7 +231,7 @@ def test_export_rejects_known_secret_literal_and_unsafe_operation_order():
     }
     cfg = GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
+        control_plane=ControlPlaneConfig(enabled=True),
         named_values={"secret": NamedValueConfig(value="known-secret-value", secret=True)},
         apis={
             "unsafe": ApiConfig(name="Unsafe", path="unsafe", upstream_base_url="http://source", operations=operations),
@@ -274,9 +267,7 @@ def test_export_rejects_unportable_query_and_operation_authz():
             },
         ),
     }
-    cfg = GatewayConfig(
-        allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"), apis=apis
-    )
+    cfg = GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True), apis=apis)
     with TestClient(create_app(config=cfg)) as client:
         for api_id, message in [("fixed", "query constraints"), ("auth", "authorization")]:
             response = client.get(f"/apim/management/apis/{api_id}/artifacts", headers=HEADERS)
@@ -301,9 +292,7 @@ def test_query_mode_promotes_to_new_api():
         translate_required_query_parameters="query",
         operations={"find": operation},
     )
-    cfg = GatewayConfig(
-        allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"), apis={"source": api}
-    )
+    cfg = GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True), apis={"source": api})
     with TestClient(create_app(config=cfg)) as client:
         artifact = client.get("/apim/management/apis/source/artifacts", headers=HEADERS).json()
         body = {"artifact": artifact, "upstream_base_url": "http://target"}
@@ -323,9 +312,7 @@ def test_operation_order_change_is_visible_and_invalidates_etag():
         "second": OperationConfig(name="Second", url_template="/second"),
     }
     api = ApiConfig(name="Order", path="order", upstream_base_url="http://source", operations=operations)
-    cfg = GatewayConfig(
-        allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"), apis={"order": api}
-    )
+    cfg = GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True), apis={"order": api})
     with TestClient(create_app(config=cfg)) as client:
         url = "/apim/management/apis/order/artifacts"
         artifact = client.get(url, headers=HEADERS).json()

@@ -7,14 +7,19 @@ subscriptions it creates carry over between runs until `make down`.
 from __future__ import annotations
 
 import argparse
+import sys
 import time
+from pathlib import Path
 
 import httpx
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.apim_token import client_headers  # noqa: E402
 
 STARTER_KEY = "new-instance-starter-primary"
 UNLIMITED_KEY = "new-instance-unlimited-primary"
 ALL_ACCESS_KEY = "new-instance-all-access-primary"
-TENANT = {"X-Apim-Tenant-Key": "local-dev-tenant-key"}
 PORTAL_USER = {"X-Apim-Portal-User": "demo-dev"}
 
 
@@ -73,12 +78,12 @@ def _portal_checks(client: httpx.Client) -> None:
     _expect("the submitted Unlimited key is refused", _call(client, key), 401)
 
     approved = client.patch(
-        f"/apim/management/subscriptions/{subscription_id}", headers=TENANT, json={"state": "active"}
+        f"/apim/management/subscriptions/{subscription_id}", headers=client_headers(client), json={"state": "active"}
     )
     _expect("the administrator approves the Unlimited subscription", approved.status_code, 200)
     _expect("the approved Unlimited key works", _call(client, key), 200)
 
-    messages = client.get("/apim/management/outbox", headers=TENANT).json()["messages"]
+    messages = client.get("/apim/management/outbox", headers=client_headers(client)).json()["messages"]
     activated = [
         m
         for m in messages

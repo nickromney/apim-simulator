@@ -6,12 +6,14 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.config import GatewayConfig
+from app.control_plane import LocalClientConfig
 from app.main import create_app
 from app.self_hosted_gateway import SelfHostedGatewaySettings
 
-TENANT = {"X-Apim-Tenant-Key": "tenant-key"}
+TENANT = OPERATOR
 TOKEN = {"X-Apim-Gateway-Token": "gateway-token"}
 
 
@@ -32,7 +34,7 @@ def _config(**apis: Any) -> GatewayConfig:
         {
             "allow_anonymous": True,
             "subscription": {"required": False},
-            "tenant_access": {"enabled": True, "primary_key": "tenant-key"},
+            "control_plane": {"enabled": True},
             "gateways": {"remote": {"location": {"name": "remote"}, "access_token": "gateway-token"}},
             "apis": apis,
         }
@@ -204,14 +206,13 @@ def test_self_hosted_management_writes_are_refused() -> None:
 def test_snapshot_never_carries_management_credentials_and_records_a_heartbeat() -> None:
     """The self-hosted gateway serves traffic; it must not be able to administer the managed instance."""
     config = _config(remote=_api("remote", ["remote"]))
-    config.admin_token = "admin-secret"
+    config.control_plane.local_clients = {"c": LocalClientConfig(secret="client-secret", roles=["contributor"])}
     with TestClient(create_app(config=config)) as client:
         response = client.get("/apim/management/gateways/remote/configuration", headers=TOKEN)
         assert response.status_code == 200
         snapshot = response.json()
-        assert "tenant-key" not in response.text
-        assert "admin-secret" not in response.text
-        assert {"tenant_access", "control_plane", "admin_token"}.isdisjoint(snapshot)
+        assert "client-secret" not in response.text
+        assert "control_plane" not in snapshot
         listed = client.get("/apim/management/gateways", headers=TENANT).json()
         assert listed[0]["id"] == "remote"
         assert listed[0]["last_heartbeat"] is not None

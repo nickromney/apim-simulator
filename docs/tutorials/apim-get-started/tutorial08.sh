@@ -54,7 +54,9 @@ summary = {"product_id": product["id"], "api_ids": sorted(api["id"] for api in p
   echo
   echo "Verifying version routing"
 
-  echo '$ curl -sS -H "X-Apim-Tenant-Key: '"$APIM_TENANT_KEY"'" "'"$APIM_BASE"'/apim/management/api-version-sets/'"$VERSION_SET_ID"'"'
+  print_token_request
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  echo '$ curl -sS -H "Authorization: Bearer $TOKEN" "'"$APIM_BASE"'/apim/management/api-version-sets/'"$VERSION_SET_ID"'"'
   fetched_version_set="$(management_get "/apim/management/api-version-sets/$VERSION_SET_ID")"
   json_expect_summary \
     "$fetched_version_set" \

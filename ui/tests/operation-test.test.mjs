@@ -17,7 +17,10 @@ test("path fields use the template spelling and include undocumented placeholder
 
 test("operation test paths preserve wildcard separators and normalize a root API", () => {
   const path = operationTestPath("/", "/widgets/{widgetId}/files/{*tail}?mode=full");
-  assert.equal(fillOperationTestPath(path, { widgetId: "42", tail: "dir/file #1" }), "/widgets/42/files/dir/file%20%231");
+  assert.equal(
+    fillOperationTestPath(path, { widgetId: "42", tail: "dir/file #1" }),
+    "/widgets/42/files/dir/file%20%231",
+  );
   assert.equal(operationTestPath("/", "/"), "/");
 });
 

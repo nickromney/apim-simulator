@@ -68,7 +68,7 @@ def _link(href: str, label: str, note: str) -> str:
 
 def render_landing_page(cfg: GatewayConfig, *, origin: str) -> str:
     links = []
-    if cfg.tenant_access.enabled or cfg.control_plane.enabled:
+    if cfg.control_plane.enabled:
         console = os.getenv("OPERATOR_CONSOLE_URL", "http://localhost:3007")
         links.append(_link(console, "Operator console", "Edit policies, send requests and read traces"))
     if cfg.portal.enabled:

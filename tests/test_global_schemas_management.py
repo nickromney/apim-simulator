@@ -10,11 +10,13 @@ import json
 
 import httpx
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import ApiConfig, GatewayConfig, OperationConfig, TenantAccessConfig
+from app.config import ApiConfig, GatewayConfig, OperationConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 
-HEADERS = {"X-Apim-Tenant-Key": "t1"}
+HEADERS = OPERATOR
 POLICY = (
     '<policies><inbound><base /><validate-content unspecified-content-type-action="prevent" max-size="1024" '
     'size-exceeded-action="prevent"><content type="application/json" validate-as="json" action="prevent" '
@@ -26,7 +28,7 @@ POLICY = (
 def _app():
     config = GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+        control_plane=ControlPlaneConfig(enabled=True),
         apis={
             "calc": ApiConfig(
                 subscription_required=False,
@@ -70,7 +72,7 @@ def test_global_schema_lifecycle_drives_validate_content() -> None:
         assert client.delete("/apim/management/schemas/calculation", headers=HEADERS).status_code == 404
 
 
-def test_global_schema_writes_require_tenant_access_and_valid_json() -> None:
+def test_global_schema_writes_require_management_access_and_valid_json() -> None:
     with TestClient(_app()) as client:
         assert client.put("/apim/management/schemas/x", json={"value": "{}"}).status_code in {401, 403}
         rejected = client.put("/apim/management/schemas/x", json={"type": "json", "value": "{not"}, headers=HEADERS)

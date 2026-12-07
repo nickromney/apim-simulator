@@ -18,7 +18,7 @@ def redact_collection(collection: dict[str, Any], config: GatewayConfig) -> dict
     """Scrub configured credentials even when copied into public example metadata."""
     from app.named_values import secret_named_value_map
 
-    secrets = {config.admin_token, config.tenant_access.primary_key, config.tenant_access.secondary_key}
+    secrets: set[str | None] = {client.secret for client in config.control_plane.local_clients.values()}
     secrets.update(config.subscription.keys)
     for subscription in config.subscription.subscriptions.values():
         secrets.update((subscription.keys.primary, subscription.keys.secondary))

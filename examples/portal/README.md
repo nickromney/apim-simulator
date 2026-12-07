@@ -79,4 +79,7 @@ From the repository root, use `make smoke-authoring STACK_SLOT=7` for an
 existing slot-7 stack. The check creates an API with a response example, enables
 mocking, publishes a product, approves a subscription, and creates a Path
 version. It cleans up its own resources on completion. Set `APIM_BASE_URL`,
-`OPERATOR_CONSOLE_BASE_URL`, and `APIM_TENANT_KEY` to target another local stack.
+`OPERATOR_CONSOLE_BASE_URL`, `APIM_CLIENT_ID`, and `APIM_CLIENT_SECRET` to target
+another local stack. Without them the check signs in as the published demo
+client, `local-dev-client`, and the console shows the **Client ID** and
+**Client secret** fields.

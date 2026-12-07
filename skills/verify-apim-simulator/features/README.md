@@ -29,6 +29,6 @@ Each feature file has an H1, one paragraph, and then `Sub-features`, `How to get
 
 - [Subscription keys](./subscription-keys.md): products that require `Ocp-Apim-Subscription-Key`. **Driven 2026-10-10.**
 - [Policy pipeline](./policy-pipeline.md): inbound and outbound policy XML applied to proxied calls. **Outbound header driven 2026-10-10.**
-- [Management API and CLI](./management-cli.md): tenant-key management reads and writes. **Reads driven 2026-10-10.**
+- [Management API and CLI](./management-cli.md): bearer-token management reads and writes. **Reads driven 2026-10-10.**
 - [MCP tool access](./mcp-tool-access.md): per-product tool lists and refused tool calls on the `mcp` stack. **Driven 2026-12-02.**
 - [Anonymous hello](./anonymous-hello.md): an API with no subscription. Not yet driven.

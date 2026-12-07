@@ -2,9 +2,10 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 from test_control_plane_identity import KEY, token
 
-from app.config import ApiConfig, GatewayConfig, TenantAccessConfig
+from app.config import ApiConfig, GatewayConfig
 from app.control_plane import ControlPlaneConfig
 from app.effective_policy import EMPTY_POLICY_XML
 from app.main import create_app
@@ -16,15 +17,14 @@ ORIGINAL = "<policies>\n  <inbound><base /></inbound>\n</policies>"
 EDIT_A = "<policies>\n  <inbound><set-header name='x-a'><value>A</value></set-header></inbound>\n</policies>"
 EDIT_B = "<policies>\n  <inbound><set-header name='x-b'><value>B</value></set-header></inbound>\n</policies>"
 ENDPOINT = "/apim/management/policies/api/orders"
-TENANT = {"X-Apim-Tenant-Key": "tenant"}
+TENANT = OPERATOR
 
 
 @pytest.fixture
 def client(monkeypatch, tmp_path):
     monkeypatch.setenv("APIM_CONTROL_PLANE_SIGNING_KEY", KEY)
     config = GatewayConfig(
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
-        control_plane=ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=True),
+        control_plane=ControlPlaneConfig(enabled=True),
         apis={
             name: ApiConfig(name=name, path=name, upstream_base_url="http://backend", policies_xml=ORIGINAL)
             for name in ("orders", "payroll")

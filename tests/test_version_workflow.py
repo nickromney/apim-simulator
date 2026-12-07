@@ -5,6 +5,7 @@ import json
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.config import (
     ApiConfig,
@@ -16,14 +17,14 @@ from app.config import (
     Subscription,
     SubscriptionConfig,
     SubscriptionKeyPair,
-    TenantAccessConfig,
     UserConfig,
 )
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.management_service import ManagementService
 from app.version_workflow import VersionRequest, build_version_workflow_router, create_version
 
-TENANT = {"X-Apim-Tenant-Key": "versions-test"}
+TENANT = OPERATOR
 SUBSCRIPTION = {"Ocp-Apim-Subscription-Key": "version-primary"}
 
 
@@ -34,7 +35,7 @@ def _reply(body: str) -> str:
 def _config() -> GatewayConfig:
     return GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="versions-test"),
+        control_plane=ControlPlaneConfig(enabled=True),
         portal=PortalConfig(enabled=True),
         users={"developer": UserConfig(id="developer", name="Developer")},
         products={"starter": ProductConfig(name="Starter"), "premium": ProductConfig(name="Premium")},
@@ -84,7 +85,7 @@ def test_signed_version_creation_requires_source_destination_and_version_set_acc
     monkeypatch.setenv("APIM_CONTROL_PLANE_SIGNING_KEY", KEY)
     monkeypatch.delenv("APIM_CONFIG_PATH", raising=False)
     cfg = _config()
-    cfg.control_plane = ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False)
+    cfg.control_plane = ControlPlaneConfig(enabled=True)
     cfg.api_version_sets["existing"] = ApiVersionSetConfig(display_name="Existing", versioning_scheme="Segment")
     payload = {"version_id": "hello-v2", "api_version": "v2", "version_set_id": "existing"}
 
@@ -106,7 +107,7 @@ def test_signed_version_creation_requires_source_destination_and_version_set_acc
         assert client.post(path, headers=headers(["hello", "hello-v2"]), json=payload).status_code == 201
 
     cfg = _config()
-    cfg.control_plane = ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False)
+    cfg.control_plane = ControlPlaneConfig(enabled=True)
     with _client(cfg) as client:
         global_headers = {"Authorization": "Bearer " + token(roles=["contributor"])}
         assert client.post(path, headers=global_headers, json={**payload, "version_set_id": "new"}).status_code == 201
@@ -133,7 +134,7 @@ def test_create_version_preserves_original_clones_independently_and_routes_every
             "versioning_scheme": scheme,
             **settings,
         }
-        assert client.post(path, json=request).status_code == 403
+        assert client.post(path, json=request).status_code == 401
         created = client.post(path, headers=TENANT, json=request)
         assert created.status_code == 201
         cfg = client.app.state.gateway_config

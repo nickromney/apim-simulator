@@ -8,6 +8,10 @@ from pathlib import Path
 
 import httpx
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.apim_token import management_headers  # noqa: E402
+
 
 def _load_payload(path: str) -> dict:
     if path == "-":
@@ -22,12 +26,11 @@ def main() -> int:
         return 2
 
     base_url = os.environ.get("APIM_BASE_URL", "http://localhost:8000").rstrip("/")
-    tenant_key = os.environ.get("APIM_TENANT_KEY", "local-dev-tenant-key")
     payload = _load_payload(tofu_show)
 
     response = httpx.post(
         f"{base_url}/apim/management/import/tofu-show",
-        headers={"X-Apim-Tenant-Key": tenant_key},
+        headers=management_headers(base_url),
         json=payload,
         timeout=60.0,
     )

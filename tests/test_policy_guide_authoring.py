@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import httpx
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import GatewayConfig, TenantAccessConfig
+from app.config import GatewayConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.policy_format import as_azure_returns
 
-TENANT = {"X-Apim-Tenant-Key": "tenant"}
+TENANT = OPERATOR
 ADMIN = "/apim/management"
 
 
@@ -56,9 +58,7 @@ def _client() -> TestClient:
 
     return TestClient(
         create_app(
-            config=GatewayConfig(
-                allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant")
-            ),
+            config=GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True)),
             http_client=httpx.AsyncClient(transport=httpx.MockTransport(backend)),
         )
     )
@@ -179,6 +179,7 @@ def test_published_port_authoring_runner_assertions_exercise_gateway_and_restore
     import runpy
 
     run = runpy.run_path("examples/apim-policies/authoring.py")["run"]
+    run.__globals__["client_headers"] = lambda client: OPERATOR
     from app.config import DEFAULT_GLOBAL_POLICY_XML
 
     def backend(request: httpx.Request) -> httpx.Response:
@@ -187,7 +188,7 @@ def test_published_port_authoring_runner_assertions_exercise_gateway_and_restore
     cfg = GatewayConfig(
         network_security={"allow_simulated_forwarded_headers": True},
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="local-dev-tenant-key"),
+        control_plane=ControlPlaneConfig(enabled=True),
     )
     app = create_app(config=cfg, http_client=httpx.AsyncClient(transport=httpx.MockTransport(backend)))
     with TestClient(app) as client:

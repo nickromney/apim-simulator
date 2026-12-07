@@ -23,7 +23,7 @@ Setup creates these local resources:
 
 The v2 API inherits the source's operations, schemas, policies, and product association. Setup then edits only the cloned echo operation to return `x-version: v2`. The Original API continues working at its previous URL without this header. The verification command checks both requests, product catalog visibility, and the existing Header version example.
 
-Set `APIM_BASE`, `APIM_TENANT_KEY`, `PATH_VERSIONED_PATH`, `PATH_VERSION_SET_ID`, `VERSION_PRODUCT_ID`, `VERSION_SUBSCRIPTION_ID`, or `VERSION_SUBSCRIPTION_KEY` to use different local inputs. Setup recreates its two Path API identifiers so it can be repeated; `--verify` performs read-only checks.
+Set `APIM_BASE`, `PATH_VERSIONED_PATH`, `PATH_VERSION_SET_ID`, `VERSION_PRODUCT_ID`, `VERSION_SUBSCRIPTION_ID`, or `VERSION_SUBSCRIPTION_KEY` to use different local inputs. Setup recreates its two Path API identifiers so it can be repeated; `--verify` performs read-only checks.
 
 ## Create a version in the browser
 
@@ -48,28 +48,33 @@ Start with an API containing operations. Publish a product explicitly, then asso
 
 ```bash
 export APIM_BASE=http://localhost:8000
-export APIM_TENANT_KEY=local-dev-tenant-key
+TOKEN=$(curl -fsS -X POST "$APIM_BASE/apim/oauth2/v2.0/token" \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
 
-curl -fsS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   "$APIM_BASE/apim/management/products/version-tutorial-product" \
   --data '{"name":"Version tutorial product","state":"published","require_subscription":true}'
 
-curl -fsS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   "$APIM_BASE/apim/management/apis/path-versioned-original" \
   --data '{"name":"Path versioned API","path":"path-versioned","upstream_base_url":"http://mock-backend:8080/api","products":["version-tutorial-product"]}'
 
-curl -fsS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   "$APIM_BASE/apim/management/apis/path-versioned-original/operations/echo" \
   --data '{"name":"Echo","method":"GET","url_template":"/echo"}'
 
-curl -fsS -X POST -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   "$APIM_BASE/apim/management/apis/path-versioned-original/versions" \
   --data '{"version_id":"path-versioned-v2","api_version":"v2","version_set_id":"tutorial-path-versions","versioning_scheme":"Path"}'
 ```
+
+The `TOKEN=` command signs in as the demo local client. The token lasts an hour. A `401` response means it has expired or the gateway restarted: run that command again to get a new one.
 
 The version workflow creates or attaches the version set, snapshots revision 1, and retains the unversioned source as Original. New versions are independently editable. Existing API identifiers, duplicate version labels, and conflicting version-set settings return an error without changing the running configuration. To select different products for the clone, include `"products":["another-product"]`; omit `products` to inherit the source's links.
 

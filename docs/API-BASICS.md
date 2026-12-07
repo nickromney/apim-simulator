@@ -57,7 +57,7 @@ Compare the **Echo** operation with the live result. For this lesson, the contra
 | --- | --- | --- |
 | Subscription key | Does this consumer have access to the configured API/product? | `/demo/echo` in the basic stack, then the [Todo demo](../examples/todo-app/README.md) |
 | Bearer token | Is this token valid, and do its claims satisfy the route's requirements? | [OIDC walkthrough](walkthrough-oidc-gateway.md) |
-| Tenant key | May this operator configure the simulator? | [Operator console](OPERATOR-CONSOLE.md) |
+| Management bearer token | May this operator configure the simulator? | [Operator console](OPERATOR-CONSOLE.md) |
 | CORS | May JavaScript from this browser origin read this response? | [Local address guide](LOCAL-ADDRESSES.md) |
 
 The basic `/api/echo` route is anonymous. Adding a random subscription header does not make it an auth test. Compare it with the protected `/demo/echo` route:
@@ -67,7 +67,7 @@ curl -i http://localhost:8000/demo/echo
 curl -i -H 'Ocp-Apim-Subscription-Key: invalid-demo-key' http://localhost:8000/demo/echo
 ```
 
-Both should return `401`. In the portal, select the key you requested and send the same call: it should return `200`. The gate checks a consumer's subscription, rather than a user's identity. Never put an operator tenant key into a consumer API call. CORS is browser permission, not authentication; curl succeeding does not prove a browser call will succeed.
+Both should return `401`. In the portal, select the key you requested and send the same call: it should return `200`. The gate checks a consumer's subscription, rather than a user's identity. Never put an operator management token into a consumer API call. CORS is browser permission, not authentication; curl succeeding does not prove a browser call will succeed.
 
 A protected API might receive `Authorization: Bearer <access-token>` alongside a subscription key. The access token is issued for a particular API and permissions. In this simulator's JWT examples, the gateway validates the signature, issuer, audience and time limits before using claims for an access decision. Decoding a JWT only reveals its contents; it does not establish trust. Tokens can represent an application or delegated user access, so a valid token does not automatically mean a human logged in. Anyone holding a bearer token can use it; use only local demo credentials here. See [bearer token usage](https://www.rfc-editor.org/rfc/rfc6750.html).
 

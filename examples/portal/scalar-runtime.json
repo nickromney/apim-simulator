@@ -1,9 +1,13 @@
 {
   "allow_anonymous": true,
-  "tenant_access": {
+  "control_plane": {
     "enabled": true,
-    "primary_key": "scalar-demo-tenant-key",
-    "secondary_key": "scalar-demo-tenant-secondary"
+    "local_clients": {
+      "local-dev-client": {
+        "secret": "local-dev-client-secret",
+        "roles": ["contributor"]
+      }
+    }
   },
   "portal": {
     "enabled": true

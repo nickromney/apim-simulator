@@ -5,6 +5,7 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.config import (
     ApiConfig,
@@ -17,9 +18,9 @@ from app.config import (
     ProductState,
     RouteConfig,
     SubscriptionConfig,
-    TenantAccessConfig,
     UserConfig,
 )
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.urls import http_url
 
@@ -28,7 +29,7 @@ def _portal_config(**overrides) -> GatewayConfig:
     defaults: dict = {
         "allow_anonymous": True,
         "portal": PortalConfig(enabled=True),
-        "tenant_access": TenantAccessConfig(enabled=True, primary_key="t1", secondary_key="t2"),
+        "control_plane": ControlPlaneConfig(enabled=True),
         "users": {
             "dev-1": UserConfig(id="dev-1", name="Dev One", state="active"),
             "dev-2": UserConfig(id="dev-2", name="Dev Two"),
@@ -107,7 +108,7 @@ def test_portal_pages_expose_the_configured_demo_identity_header() -> None:
     config = _portal_config(portal=PortalConfig(enabled=True, user_header="X-Local-Developer"))
     with _client(config) as client:
         for path in ("/apim/portal", "/apim/portal/pages/home", "/apim/portal/editor/preview"):
-            page = client.get(path, headers={"X-Apim-Tenant-Key": "t1"})
+            page = client.get(path, headers=OPERATOR)
             assert page.status_code == 200
             assert 'data-portal-user-header="X-Local-Developer"' in page.text
         assert client.get("/apim/portal/catalog", headers={"X-Local-Developer": "dev-1"}).status_code == 200
@@ -201,7 +202,7 @@ def test_subscription_signup_approval_loop_end_to_end() -> None:
         approved = client.patch(
             f"/apim/management/subscriptions/{payload['id']}",
             json={"state": "active"},
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
         )
         assert approved.status_code == 200
 

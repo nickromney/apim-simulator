@@ -10,8 +10,13 @@ From the repo root:
 
 ```bash
 export APIM_BASE=http://localhost:8000
-export APIM_TENANT_KEY=local-dev-tenant-key
+TOKEN=$(curl -fsS -X POST "$APIM_BASE/apim/oauth2/v2.0/token" \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
 ```
+
+The `TOKEN=` command signs in as the demo local client. The token lasts an hour. A `401` response means it has expired or the gateway restarted: run that command again to get a new one.
 
 These commands assume `tutorial-api` and `tutorial-key` already exist. If not,
 run steps 1 and 2 first or use `./docs/tutorials/apim-get-started/tutorial02.sh --setup`.
@@ -34,7 +39,7 @@ curl -sS "$APIM_BASE/apim/trace/<trace-id>"
 You can also browse recent traces:
 
 ```bash
-curl -sS -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -sS -H "Authorization: Bearer $TOKEN" \
   "$APIM_BASE/apim/management/traces"
 ```
 
@@ -56,11 +61,11 @@ an HTTP 200 response and the upstream URL `http://mock-backend:8080/api/health`.
 
 To request and retrieve a trace with an API-scoped debug credential:
 
-1. POST to `/apim/management/gateways/managed/listDebugCredentials` with the tenant
-   header and `{"apiId":"tutorial-api","purposes":["tracing"],"credentialsExpireAfter":"PT1H"}`.
+1. POST to `/apim/management/gateways/managed/listDebugCredentials` with your bearer
+   token and `{"apiId":"tutorial-api","purposes":["tracing"],"credentialsExpireAfter":"PT1H"}`.
 2. Call the gateway with the returned token in `Apim-Debug-Authorization`.
 3. Read `Apim-Trace-Id`, then POST `{"traceId":"<returned-id>"}` to
-   `/apim/management/gateways/managed/listTrace` with the tenant header.
+   `/apim/management/gateways/managed/listTrace` with your bearer token.
 
 The reply has the shape Azure returns: `serviceName`, `traceId` and `traceEntries`,
 with one list for each policy section that ran (`inbound`, `backend`, `outbound`,

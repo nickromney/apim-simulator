@@ -11,13 +11,17 @@ exact behavior first, then refine the authored policy to forward toDate.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
 import httpx
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.apim_token import client_headers  # noqa: E402
+
 FIXTURES = Path(__file__).resolve().parents[2] / "tests/fixtures/policy_guides/api-management-sample-send-request"
-TENANT = {"X-Apim-Tenant-Key": os.environ.get("APIM_TENANT_KEY", "local-dev-tenant-key")}
 METRICS = {
     "revenuedata": "salesdata",
     "materialdata": "materiallevels",
@@ -27,7 +31,7 @@ METRICS = {
 
 
 def _manage(client, method, path, body=None):
-    response = client.request(method, "/apim/management/" + path, headers=TENANT, json=body)
+    response = client.request(method, "/apim/management/" + path, headers=client_headers(client), json=body)
     response.raise_for_status()
     return response.json()
 

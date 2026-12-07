@@ -184,7 +184,7 @@ var resources = []func() resource.Resource{
 	register[workspaceModel](spec{
 		name: "workspace",
 		path: "workspaces/{workspace_id}",
-		doc:  "A workspace: a team's isolated set of APIs, products and other resources. Needs the global tenant key.",
+		doc:  "A workspace: a team's isolated set of APIs, products and other resources. Needs a service-wide contributor.",
 		attributes: map[string]schema.Attribute{
 			"display_name": required("Display name."),
 			"description":  optional("Description."),

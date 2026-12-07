@@ -12,10 +12,15 @@ From the repository root:
 
 ```bash
 export APIM_BASE=http://localhost:8000
-export APIM_TENANT_KEY=local-dev-tenant-key
+TOKEN=$(curl -fsS -X POST "$APIM_BASE/apim/oauth2/v2.0/token" \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
 ./docs/tutorials/apim-get-started/tutorial09.sh --setup
 ./docs/tutorials/apim-get-started/tutorial09.sh --verify
 ```
+
+The `TOKEN=` command signs in as the demo local client. The token lasts an hour. A `401` response means it has expired or the gateway restarted: run that command again to get a new one.
 
 Setup starts the local stack, publishes an approval-gated product, and creates
 its API. It then uploads a PNG, edits branding and pages, previews the draft,
@@ -32,7 +37,7 @@ new draft changes and uploaded images remain private until publication.
 1. In [the operator console](http://localhost:3007), select **Edit developer
    portal** in the top **Applications** navigation, next to **Developer portal**.
    You can also open [the portal editor directly](http://localhost:8000/apim/portal/editor).
-   Enter the tenant key and select **Open saved draft**.
+   Enter the Client ID `local-dev-client` and Client secret `local-dev-client-secret`, or paste a token, and select **Open saved draft**.
 2. In **Media library**, upload a PNG, JPEG, or WebP image. Each image can be up
    to 2 MiB; the library holds ten images. Choose it under **Saved images** and
    select **Use as logo** or **Use as background**. You can also enter an
@@ -75,7 +80,7 @@ configured by their version set.
 To create the product manually, explicitly publish it:
 
 ```bash
-curl -fsS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   "$APIM_BASE/apim/management/products/portal-premium" \
   --data '{"name":"Portal Premium","state":"published","require_subscription":true,"approval_required":true}'
@@ -98,5 +103,5 @@ up to the product's configured limit.
 | View a published page | `GET /apim/portal/pages/getting-started` |
 | Fetch a published image | `GET /apim/portal/media/{id}` |
 
-The first four actions require the tenant key. An uploaded image's public URL
+The first four actions require a bearer token. An uploaded image's public URL
 returns HTTP 404 until a snapshot containing it is published.

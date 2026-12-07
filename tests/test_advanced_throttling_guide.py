@@ -11,8 +11,10 @@ import httpx
 import jwt
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import ApiConfig, GatewayConfig, OperationConfig, TenantAccessConfig
+from app.config import ApiConfig, GatewayConfig, OperationConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.policy import PolicyRequest, PolicyRuntime, apply_inbound, finalize_deferred_actions, parse_policies_xml
 
@@ -254,19 +256,20 @@ def test_keyed_bandwidth_quota_accounts_for_streaming_backend_response(condition
         assert len(backend_calls) == 1
 
 
-def test_live_workflow_authors_guide_policies_and_cleans_up_resources() -> None:
+def test_live_workflow_authors_guide_policies_and_cleans_up_resources(monkeypatch) -> None:
     path = Path(__file__).resolve().parents[1] / "examples/apim-policies/throttling.py"
     spec = importlib.util.spec_from_file_location("throttling_workflow", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "client_headers", lambda client: OPERATOR)
     config = GatewayConfig(
         network_security={"allow_simulated_forwarded_headers": True},
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
+        control_plane=ControlPlaneConfig(enabled=True),
     )
     backend = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200, text="echoed")))
     app = create_app(config=config, http_client=backend)
-    with TestClient(app, headers={"X-Apim-Tenant-Key": "tenant"}) as client:
+    with TestClient(app, headers=OPERATOR) as client:
         outcome = module.run(client)
         assert outcome["results"]["client_header"]["allowed"] == 100
         assert outcome["results"]["bandwidth"]["after_body_accounting"] == 403

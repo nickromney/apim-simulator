@@ -6,6 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.compat_report import build_compat_report
 from app.config import (
@@ -14,8 +15,8 @@ from app.config import (
     ProductState,
     RouteConfig,
     SubscriptionState,
-    TenantAccessConfig,
 )
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.terraform_import import config_from_tofu_show_json, import_from_tofu_show_json
 from app.urls import http_url
@@ -304,7 +305,7 @@ def test_management_import_applies_routes() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             routes=[RouteConfig(name="bootstrap", path_prefix="/", upstream_base_url=http_url("bootstrap"))],
         ),
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
@@ -313,7 +314,7 @@ def test_management_import_applies_routes() -> None:
     with TestClient(app) as client:
         imported = client.post(
             "/apim/management/import/tofu-show",
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
             json=tf,
         )
         assert imported.status_code == 200
@@ -924,7 +925,7 @@ def test_management_import_keeps_imported_service_metadata() -> None:
             service={"name": "current-sim", "display_name": "Current Simulator"},
             allow_anonymous=True,
             network_security={"private_peer_cidrs": ["127.0.0.0/8"]},
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="t1"),
+            control_plane=ControlPlaneConfig(enabled=True),
             routes=[RouteConfig(name="bootstrap", path_prefix="/", upstream_base_url=http_url("bootstrap"))],
         )
     )
@@ -932,12 +933,12 @@ def test_management_import_keeps_imported_service_metadata() -> None:
     with TestClient(app, client=("127.0.0.1", 50000)) as client:
         imported = client.post(
             "/apim/management/import/tofu-show",
-            headers={"X-Apim-Tenant-Key": "t1"},
+            headers=OPERATOR,
             json=tf,
         )
         assert imported.status_code == 200
 
-        service = client.get("/apim/management/service", headers={"X-Apim-Tenant-Key": "t1"})
+        service = client.get("/apim/management/service", headers=OPERATOR)
 
     assert service.status_code == 200
     assert service.json()["name"] == "demo-apim"

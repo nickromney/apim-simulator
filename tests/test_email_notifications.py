@@ -3,6 +3,7 @@ from __future__ import annotations
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.config import (
     EmailSettingsConfig,
@@ -11,9 +12,9 @@ from app.config import (
     PortalConfig,
     ProductConfig,
     SubscriptionConfig,
-    TenantAccessConfig,
     UserConfig,
 )
+from app.control_plane import ControlPlaneConfig
 from app.email_notifications import NotificationRuntime
 from app.main import create_app
 
@@ -24,7 +25,7 @@ def _config(**overrides: object) -> GatewayConfig:
     values: dict[str, object] = {
         "allow_anonymous": True,
         "portal": PortalConfig(enabled=True),
-        "tenant_access": TenantAccessConfig(enabled=True, primary_key="tenant-key"),
+        "control_plane": ControlPlaneConfig(enabled=True),
         "users": {
             "dev-1": UserConfig(
                 id="dev-1",
@@ -54,7 +55,7 @@ def _client(config: GatewayConfig) -> TestClient:
 
 
 def _management_headers() -> dict[str, str]:
-    return {"X-Apim-Tenant-Key": "tenant-key"}
+    return OPERATOR
 
 
 def test_default_templates_substitute_parameters_and_reset_after_update() -> None:
@@ -190,7 +191,7 @@ def test_outbox_is_bounded_to_two_hundred_newest_messages() -> None:
     assert runtime.list_messages() == []
 
 
-def test_notification_management_endpoints_require_tenant_key() -> None:
+def test_notification_management_endpoints_require_a_token() -> None:
     with _client(_config()) as client:
         for path in (
             "/apim/management/notifications",
@@ -198,4 +199,4 @@ def test_notification_management_endpoints_require_tenant_key() -> None:
             "/apim/management/email-settings",
             "/apim/management/outbox",
         ):
-            assert client.get(path).status_code == 403
+            assert client.get(path).status_code == 401

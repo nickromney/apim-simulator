@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
@@ -7,6 +8,9 @@ from typing import Any
 import pytest
 import yaml
 from hypothesis import settings
+from management_auth import KEY
+
+os.environ["APIM_CONTROL_PLANE_SIGNING_KEY"] = KEY
 
 # Property tests run under coverage in the pre-push gate, where a per-example
 # time limit fails on load rather than on a defect.

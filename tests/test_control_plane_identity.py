@@ -13,7 +13,7 @@ from starlette.requests import Request
 from app.config import GatewayConfig, PortalConfig, Subscription, SubscriptionConfig, UserConfig
 from app.control_plane import ControlPlaneConfig, PortalIdentityConfig
 from app.main import create_app
-from app.security import require_tenant_access
+from app.security import require_management_access
 
 KEY = "synthetic-local-issuer-signing-key-32-bytes"
 
@@ -41,7 +41,7 @@ def token(*, audience="apim-management", subject="operator-1", **claims):
 
 
 def config(**claims):
-    return GatewayConfig(control_plane=ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False, **claims))
+    return GatewayConfig(control_plane=ControlPlaneConfig(enabled=True, **claims))
 
 
 def authorize(cfg, path, method="GET", bearer=None, **headers):
@@ -58,7 +58,7 @@ def authorize(cfg, path, method="GET", bearer=None, **headers):
             "query_string": b"",
         }
     )
-    require_tenant_access(request)
+    require_management_access(request)
     return request.state.management_actor
 
 
@@ -154,16 +154,10 @@ def test_invalid_token_or_permissions_rejected(claims):
     denied(config(), "/apim/management/apis", expected=expected, bearer=token(**claims))
 
 
-def test_secure_mode_disables_shared_keys_and_invalid_bearer_does_not_fallback():
-    cfg = config()
-    cfg.tenant_access.enabled = True
-    cfg.tenant_access.primary_key = "synthetic-tenant-key"
-    cfg.admin_token = "synthetic-admin-key"
-    denied(cfg, "/apim/management/apis", expected=401, **{"x-apim-tenant-key": cfg.tenant_access.primary_key})
-    cfg.control_plane.allow_legacy_tenant_keys = True
-    actor = authorize(cfg, "/apim/management/apis", **{"x-apim-tenant-key": cfg.tenant_access.primary_key})
-    assert actor["authentication"] == "legacy-shared-key"
-    denied(cfg, "/apim/management/apis", expected=401, bearer="invalid", **{"x-apim-admin-token": cfg.admin_token})
+@pytest.mark.parametrize("header", ["x-apim-tenant-key", "x-apim-admin-token", "ocp-apim-subscription-key"])
+def test_only_a_bearer_token_signs_in(header):
+    denied(config(), "/apim/management/apis", expected=401, **{header: "shared-key"})
+    denied(config(), "/apim/management/apis", expected=401, bearer="invalid", **{header: "shared-key"})
 
 
 def test_missing_signing_key_fails_closed(monkeypatch):
@@ -283,7 +277,7 @@ def test_portal_legacy_header_requires_explicit_signed_mode_compatibility():
 
 def test_signed_roles_are_enforced_on_real_management_and_editor_routes():
     client, cfg = portal_client()
-    cfg.control_plane = ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False)
+    cfg.control_plane = ControlPlaneConfig(enabled=True)
     with client:
         reader = {"Authorization": "Bearer " + token(roles=["reader"])}
         assert client.get("/apim/management/apis", headers=reader).status_code == 200
@@ -308,7 +302,7 @@ def test_reader_backend_metadata_redacts_inline_credentials_without_mutating_con
     from app.config import BackendConfig
 
     client, cfg = portal_client()
-    cfg.control_plane = ControlPlaneConfig(enabled=True, allow_legacy_tenant_keys=False)
+    cfg.control_plane = ControlPlaneConfig(enabled=True)
     cfg.backends["private"] = BackendConfig(
         url="https://user:url-password@backend.example.test/api?sig=url-token",
         auth_type="basic",

@@ -16,8 +16,17 @@ Start a management-enabled stack first:
 make up
 ```
 
-The example stack uses `local-dev-tenant-key`. Keep the tenant key in the
-`X-Apim-Tenant-Key` header for every management request.
+Every management request needs a bearer token. Get one for the example stack's
+`local-dev-client`:
+
+```bash
+TOKEN=$(curl -fsS -X POST http://localhost:8000/apim/oauth2/v2.0/token \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
+```
+
+The token lasts an hour. If a call returns `401`, run the `TOKEN=` command again.
 
 ## Configure recipients and settings
 
@@ -25,7 +34,7 @@ Add a publisher recipient with the Azure-shaped notification name:
 
 ```bash
 curl -X PUT \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key' \
+  -H "Authorization: Bearer $TOKEN" \
   http://localhost:8000/apim/management/notifications/RequestPublisherNotificationMessage/recipient-emails/publisher@example.test
 ```
 
@@ -33,13 +42,13 @@ Configure the BCC recipient and general email settings:
 
 ```bash
 curl -X PUT \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key' \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"administrator_email":"admin@example.test","organization_name":"Example APIs","originating_email":"no-reply@example.test"}' \
   http://localhost:8000/apim/management/email-settings
 
 curl -X POST \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key' \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"email":"audit@example.test"}' \
   http://localhost:8000/apim/management/notifications/BCC/recipient-emails
@@ -48,7 +57,7 @@ curl -X POST \
 List configured notifications and recipients:
 
 ```bash
-curl -H 'X-Apim-Tenant-Key: local-dev-tenant-key' \
+curl -H "Authorization: Bearer $TOKEN" \
   http://localhost:8000/apim/management/notifications
 ```
 
@@ -61,7 +70,7 @@ literal.
 
 ```bash
 curl -X PUT \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key' \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"subject":"Welcome, $DevFirstName","body":"<p>Your $ProdName subscription is ready.</p>"}' \
   http://localhost:8000/apim/management/email-templates/PurchaseDeveloperNotificationMessage
@@ -72,7 +81,7 @@ built-in default, matching Azure’s DELETE reset behaviour:
 
 ```bash
 curl -X DELETE \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key' \
+  -H "Authorization: Bearer $TOKEN" \
   http://localhost:8000/apim/management/email-templates/PurchaseDeveloperNotificationMessage
 ```
 
@@ -92,7 +101,7 @@ result is:
 Inspect messages newest first:
 
 ```bash
-curl -H 'X-Apim-Tenant-Key: local-dev-tenant-key' \
+curl -H "Authorization: Bearer $TOKEN" \
   http://localhost:8000/apim/management/outbox
 ```
 
@@ -100,7 +109,7 @@ The outbox keeps the newest 200 messages in memory. Clear it between lab runs:
 
 ```bash
 curl -X DELETE \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key' \
+  -H "Authorization: Bearer $TOKEN" \
   http://localhost:8000/apim/management/outbox
 ```
 
@@ -110,7 +119,7 @@ included in a notification subject or body.
 
 ## Management endpoints
 
-All endpoints below require the tenant key.
+All endpoints below require a bearer token.
 
 | Method | Endpoint | Result |
 | --- | --- | --- |

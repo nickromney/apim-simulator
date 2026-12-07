@@ -1,7 +1,7 @@
 meta {
   name: Apply custom header and rate limit
   type: http
-  seq: 6
+  seq: 7
 }
 
 put {
@@ -12,7 +12,7 @@ put {
 
 headers {
   Accept: application/json
-  X-Apim-Tenant-Key: {{tenantKey}}
+  Authorization: Bearer {{managementToken}}
   Content-Type: application/json
 }
 
