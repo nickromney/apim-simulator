@@ -69,3 +69,13 @@ def test_a_config_file_that_cannot_be_used_stops_with_its_name_and_the_problem(
     assert message.startswith(f"apim-simulator did not start. Cannot load {config}: ")
     assert expected in message
     assert "Traceback" not in message
+
+
+def test_a_management_gateway_router_starts_without_a_config_file(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("APIM_CONFIG_PATH", str(tmp_path / "absent.json"))
+    with pytest.raises(SystemExit):
+        run_server._check_config_file()
+
+    monkeypatch.setenv("APIM_MANAGEMENT_GATEWAY", "true")
+    monkeypatch.setenv("APIM_MANAGEMENT_GATEWAY_UPSTREAM", "http://apim-serving:8000")
+    run_server._check_config_file()
