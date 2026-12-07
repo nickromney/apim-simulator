@@ -57,6 +57,21 @@ from app.named_values import (
     resolve_named_values_in_text,
     validate_named_value_references,
 )
+from app.policy_access import (
+    _CORS_DEFAULT_PORTS,
+    _IP_FILTER_REFUSAL,
+    CheckHeader,
+    Cors,
+    IpAddress,
+    IpFilter,
+    _cors_origin_key,
+    _cors_values,
+    _parse_check_header,
+    _parse_cors,
+    _parse_ip_address,
+    _parse_ip_filter,
+    _parse_ip_range,
+)
 from app.policy_authentication import (
     AuthenticationBasic,
     AuthenticationCertificate,
@@ -588,210 +603,6 @@ async def retry_sleep(runtime: PolicyRuntime | None, seconds: float) -> None:
         return
     sleeper = runtime.sleep if runtime is not None and runtime.sleep is not None else asyncio.sleep
     await sleeper(seconds)
-
-
-@dataclass(frozen=True)
-class CheckHeader(PolicyNode):
-    """Require a request header, optionally with one of a set of values.
-
-    https://learn.microsoft.com/en-us/azure/api-management/check-header-policy
-    name, failed-check-httpcode, failed-check-error-message and ignore-case are
-    all required and may be policy expressions. The docs do not say how a header
-    sent several times is compared; the value is compared as the gateway
-    received it (repeated headers already joined by the HTTP layer).
-    The docs also do not show the error body; the caller gets the configured
-    message in the JSON envelope the other policies use.
-    """
-
-    name: str
-    status_code: str
-    message: str
-    ignore_case: str
-    values: tuple[str, ...]
-
-    def _resolve_status(self, req: PolicyRequest, runtime: PolicyRuntime | None) -> int:
-        raw = str(render_policy_value(self.status_code, req, runtime)).strip()
-        try:
-            return int(raw)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=500, detail="check-header failed-check-httpcode must be an integer"
-            ) from exc
-
-    def _resolve_ignore_case(self, req: PolicyRequest, runtime: PolicyRuntime | None) -> bool:
-        raw = str(render_policy_value(self.ignore_case, req, runtime)).strip().lower()
-        if raw not in {"true", "false"}:
-            raise HTTPException(status_code=500, detail="check-header ignore-case must be true or false")
-        return raw == "true"
-
-    def _value_allowed(self, actual: str, ignore_case: bool) -> bool:
-        if not self.values:
-            return True
-        if ignore_case:
-            return actual.lower() in {value.lower() for value in self.values}
-        return actual in self.values
-
-    def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
-        name = render_policy_value(self.name, req, runtime).strip().lower()
-        actual = req.headers.get(name)
-        if actual is not None and self._value_allowed(actual, self._resolve_ignore_case(req, runtime)):
-            return None
-        req.variables["_policy_error_reason"] = "HeaderNotFound" if actual is None else "HeaderValueNotAllowed"
-        written = render_policy_value(self.name, req, runtime).strip()
-        problem = "was not found in the request" if actual is None else "does not contain required value"
-        req.variables["_policy_error_detail"] = f"Header {written} {problem}. Access denied."
-        return _json_error_response(self._resolve_status(req, runtime), render_policy_value(self.message, req, runtime))
-
-
-IpAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
-
-
-@dataclass(frozen=True)
-class IpFilter(PolicyNode):
-    """Allow or forbid calls by caller address.
-
-    https://learn.microsoft.com/en-us/azure/api-management/ip-filter-policy
-    Error messages are the predefined ones in
-    https://learn.microsoft.com/en-us/azure/api-management/api-management-error-handling-policies
-    The docs do not state the status code or body the caller sees; 403 with the
-    JSON error envelope is used, carrying the predefined message.
-    """
-
-    action: str
-    ranges: tuple[tuple[IpAddress, IpAddress], ...]
-
-    def _matches(self, ip: IpAddress) -> bool:
-        return any(low.version == ip.version and low <= ip <= high for low, high in self.ranges)
-
-    def _resolve_action(self, req: PolicyRequest, runtime: PolicyRuntime | None) -> str:
-        action = render_policy_value(self.action, req, runtime).strip().lower()
-        if action not in {"allow", "forbid"}:
-            raise HTTPException(status_code=500, detail="ip-filter action must be allow or forbid")
-        return action
-
-    def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
-        action = self._resolve_action(req, runtime)
-        ip_raw = req.variables.get("client_ip")
-        try:
-            ip = ipaddress.ip_address(ip_raw.strip()) if isinstance(ip_raw, str) else None
-        except ValueError:
-            ip = None
-        if ip is None:
-            req.variables["_policy_error_reason"] = "FailedToParseCallerIP"
-            return _json_error_response(403, "Failed to establish IP address for the caller. Access denied.")
-        matched = self._matches(ip)
-        if action == "allow" and not matched:
-            req.variables["_policy_error_reason"] = "CallerIpNotAllowed"
-            req.variables["_policy_error_detail"] = "Caller IP address is not allowed. Access denied."
-            return _json_error_response(403, _IP_FILTER_REFUSAL)
-        if action == "forbid" and matched:
-            req.variables["_policy_error_reason"] = "CallerIpBlocked"
-            req.variables["_policy_error_detail"] = "Caller IP address is blocked. Access denied."
-            return _json_error_response(403, _IP_FILTER_REFUSAL)
-        return None
-
-
-# What the caller is told; the reason stays in LastError. Observed on a live
-# gateway for a forbidden address and for an allow-list miss, 2026-12-04.
-_IP_FILTER_REFUSAL = "Forbidden"
-
-_CORS_DEFAULT_PORTS = {"http": 80, "https": 443}
-
-
-def _cors_origin_key(value: str) -> str:
-    """Comparable form of an origin: lower case, default port made explicit.
-
-    The docs say an omitted port means 80 for HTTP and 443 for HTTPS, and their
-    own example lists origins with a trailing slash, while browsers send none.
-    """
-    text = value.strip().rstrip("/").lower()
-    try:
-        parts = urlsplit(text)
-        port = parts.port
-    except ValueError:
-        return text
-    if not parts.scheme or not parts.hostname:
-        return text
-    return f"{parts.scheme}://{parts.hostname}:{port or _CORS_DEFAULT_PORTS.get(parts.scheme, 0)}"
-
-
-@dataclass(frozen=True)
-class Cors(PolicyNode):
-    """The `cors` policy.
-
-    https://learn.microsoft.com/en-us/azure/api-management/cors-policy
-
-    The gateway answers a preflight through `apply_preflight` before the normal
-    pipeline runs; `apply` handles the actual (simple or approved) request.
-
-    Documentation gaps, chosen deliberately:
-    - `terminate-unmatched-request`: the attributes table says the default is
-      `false`, while "Common configuration issues" says the default is `true`.
-      We follow the latter, which describes the observed empty 200 OK.
-    - The docs say `allow-credentials` shapes the preflight response only; we
-      also send it on actual responses, since a browser needs it there.
-    - With `*` origins and `allow-credentials="true"` the docs are silent. We
-      echo the request origin (a literal `*` is rejected by browsers when
-      credentials are on). `*` methods/headers echo the requested ones likewise.
-    - Whether a preflight's requested method/headers are checked against the
-      lists is undocumented; we advertise the lists and leave enforcement to
-      the browser. The required `allowed-headers` element is not enforced.
-    """
-
-    origins: tuple[str, ...] = ()
-    methods: tuple[str, ...] = ("GET", "POST")
-    headers: tuple[str, ...] = ()
-    expose_headers: tuple[str, ...] = ()
-    allow_credentials: str | None = None
-    terminate_unmatched_request: str | None = None
-    preflight_max_age: str | None = None
-
-    def _origin_matches(self, origin: str) -> bool:
-        key = _cors_origin_key(origin)
-        return any(item.strip() == "*" or _cors_origin_key(item) == key for item in self.origins)
-
-    def _terminates_unmatched(self, req: PolicyRequest, runtime: PolicyRuntime | None) -> bool:
-        return _policy_bool(self.terminate_unmatched_request, req, runtime, default=True)
-
-    def _allow_origin_value(self, origin: str, credentials: bool) -> str:
-        wildcard = any(item.strip() == "*" for item in self.origins)
-        return "*" if wildcard and not credentials else origin
-
-    def _common_headers(self, origin: str, req: PolicyRequest, runtime: PolicyRuntime | None) -> dict[str, str]:
-        credentials = _policy_bool(self.allow_credentials, req, runtime)
-        out = {"access-control-allow-origin": self._allow_origin_value(origin, credentials)}
-        if out["access-control-allow-origin"] != "*":
-            out["vary"] = "Origin"
-        if credentials:
-            out["access-control-allow-credentials"] = "true"
-        return out
-
-    def preflight_headers(self, origin: str, req: PolicyRequest, runtime: PolicyRuntime | None) -> dict[str, str]:
-        out = self._common_headers(origin, req, runtime)
-        requested_method = _header_ci(req.headers, "access-control-request-method") or "*"
-        requested_headers = _header_ci(req.headers, "access-control-request-headers") or "*"
-        methods = [str(render_policy_value(m, req, runtime)).upper() for m in self.methods]
-        out["access-control-allow-methods"] = requested_method if "*" in methods else ", ".join(methods)
-        if self.headers:
-            out["access-control-allow-headers"] = requested_headers if "*" in self.headers else ", ".join(self.headers)
-        out["access-control-max-age"] = str(_policy_int(self.preflight_max_age, req, runtime, default=0))
-        return out
-
-    def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
-        origin = _header_ci(req.headers, "origin")
-        if origin is None:
-            return None
-        if self._origin_matches(origin):
-            for name, value in self._common_headers(origin, req, runtime).items():
-                _queue_response_header(req, name, value)
-            if self.expose_headers:
-                _queue_response_header(req, "access-control-expose-headers", ", ".join(self.expose_headers))
-            _record_step(runtime, "cors", {"origin": origin, "matched": True})
-            return None
-        _record_step(runtime, "cors", {"origin": origin, "matched": False})
-        if req.method.upper() in {"GET", "HEAD"} and self._terminates_unmatched(req, runtime):
-            return ResponseSpec(status_code=200, headers={})
-        return None
 
 
 async def apply_preflight(
@@ -4614,80 +4425,6 @@ def _parse_mock_response(el: Element) -> MockResponse:
     status_code = int(el.attrib.get("status-code") or "200")
     content_type = el.attrib.get("content-type")
     return MockResponse(status_code=status_code, content_type=content_type)
-
-
-def _parse_check_header(el: Element) -> CheckHeader:
-    _reject_unknown_attributes(
-        el, {"id", "name", "failed-check-httpcode", "failed-check-error-message", "ignore-case"}, "check-header"
-    )
-    name = _required_attr(el, "name", "check-header").strip()
-    status_code = _required_attr(el, "failed-check-httpcode", "check-header").strip()
-    ignore_case = _required_attr(el, "ignore-case", "check-header").strip()
-    if not is_apim_expression(status_code) and not status_code.isdigit():
-        raise HTTPException(status_code=500, detail="check-header failed-check-httpcode must be an integer")
-    if not is_apim_expression(ignore_case) and ignore_case.lower() not in {"true", "false"}:
-        raise HTTPException(status_code=500, detail="check-header ignore-case must be true or false")
-    message = el.attrib.get("failed-check-error-message")
-    if message is None:
-        raise HTTPException(status_code=500, detail="check-header requires failed-check-error-message")
-    values = tuple(_text_or_empty(item) for item in el.findall("value"))
-    return CheckHeader(name=name, status_code=status_code, message=message, ignore_case=ignore_case, values=values)
-
-
-def _parse_ip_range(el: Element) -> tuple[IpAddress, IpAddress]:
-    try:
-        low = ipaddress.ip_address((el.attrib.get("from") or "").strip())
-        high = ipaddress.ip_address((el.attrib.get("to") or "").strip())
-    except ValueError as exc:
-        raise HTTPException(status_code=500, detail="ip-filter address-range needs valid from and to") from exc
-    if low.version != high.version or low > high:
-        raise HTTPException(status_code=500, detail="ip-filter address-range from must not exceed to")
-    return low, high
-
-
-def _parse_ip_address(el: Element) -> tuple[IpAddress, IpAddress]:
-    try:
-        ip = ipaddress.ip_address(_text_or_empty(el))
-    except ValueError as exc:
-        raise HTTPException(status_code=500, detail="ip-filter address must be a single IP address") from exc
-    return ip, ip
-
-
-def _cors_values(el: Element, section: str, child: str) -> tuple[str, ...]:
-    parent = el.find(section)
-    if parent is None:
-        return ()
-    return tuple(value for item in parent.findall(child) if (value := _text_or_empty(item)))
-
-
-def _parse_cors(el: Element) -> Cors:
-    methods_el = el.find("allowed-methods")
-    methods = _cors_values(el, "allowed-methods", "method") or ("GET", "POST")
-    return Cors(
-        origins=_cors_values(el, "allowed-origins", "origin"),
-        methods=methods,
-        headers=_cors_values(el, "allowed-headers", "header"),
-        expose_headers=_cors_values(el, "expose-headers", "header"),
-        allow_credentials=el.attrib.get("allow-credentials"),
-        terminate_unmatched_request=el.attrib.get("terminate-unmatched-request"),
-        preflight_max_age=methods_el.attrib.get("preflight-result-max-age") if methods_el is not None else None,
-    )
-
-
-def _parse_ip_filter(el: Element) -> IpFilter:
-    _reject_unknown_attributes(el, {"id", "action"}, "ip-filter")
-    action = _required_attr(el, "action", "ip-filter").strip()
-    if not is_apim_expression(action) and action.lower() not in {"allow", "forbid"}:
-        raise HTTPException(status_code=500, detail="ip-filter action must be allow or forbid")
-    unsupported = [child.tag for child in el if child.tag not in {"address", "address-range"}]
-    if unsupported:
-        raise HTTPException(status_code=500, detail=f"ip-filter unsupported element: {unsupported[0]}")
-    ranges = tuple(_parse_ip_address(child) for child in el.findall("address")) + tuple(
-        _parse_ip_range(child) for child in el.findall("address-range")
-    )
-    if not ranges:
-        raise HTTPException(status_code=500, detail="ip-filter requires an address or address-range")
-    return IpFilter(action=action, ranges=ranges)
 
 
 def _static_positive_int(
