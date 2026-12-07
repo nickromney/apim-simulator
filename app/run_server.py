@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from ipaddress import ip_network
 from pathlib import Path
 from string import Template
@@ -56,8 +57,24 @@ def _anchor_fragment_directory(rendered: str, source_dir: Path) -> str:
     return json.dumps(config)
 
 
+def _check_config_file() -> None:
+    """Stop with one readable message, not a traceback, when the configuration file cannot be used."""
+    if not os.getenv("APIM_CONFIG_PATH", "").strip():
+        return
+    from app.config import ConfigFileError, load_config
+
+    try:
+        load_config()
+    except ConfigFileError as exc:
+        sys.exit(f"apim-simulator did not start. {exc}")
+
+
 def main() -> None:
-    _prepare_runtime_config()
+    try:
+        _prepare_runtime_config()
+    except FileNotFoundError as exc:
+        sys.exit(f"apim-simulator did not start. {exc}")
+    _check_config_file()
     uvicorn.run(
         "app.main:app",
         host="0.0.0.0",

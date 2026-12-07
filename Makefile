@@ -98,12 +98,16 @@ export SMOKE_HELLO_BASE_URL SMOKE_HELLO_KEYCLOAK_BASE_URL SMOKE_OIDC_BASE_URL SM
 #   <name>.env      environment for up-<name>
 #   <name>.logs     services logs-<name> follows (all when unset)
 #   <name>.about    help text for up-<name>
+#   <name>.wait     set to make up-<name> return only once its services are healthy
+#   <name>.ready    what up-<name> prints once the stack is up
 # STACKS is also the order `make down` stops them in.
 STACKS := core otel oidc mcp edge tls private hello hello-otel hello-oidc ai ai-foundry shared aws management-gateway todo todo-otel
 
 core.files := compose.yml compose.public.yml compose.ui.yml
 core.logs := apim-simulator mock-backend
 core.about = Start the direct public simulator stack
+core.wait := yes
+core.ready = Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal, console http://localhost:$(OPERATOR_CONSOLE_PORT)
 otel.files := compose.yml compose.public.yml compose.otel.yml
 otel.project := core-otel
 otel.needs := ensure-certs
@@ -342,9 +346,13 @@ $(DEV_CERTS): check-mkcert-prerequisites
 
 .PHONY: $(STACK_TARGETS)
 
+# When `up` fails, the doctor names the cause (Docker, the dhi.io login, a busy port) and its fix.
+explain_up_failure = || { echo; echo "The stack did not start. Checking the usual causes:"; ./scripts/doctor.sh --execute || true; exit 1; }
+
 define stack_rules
 $(call stack_target,up,$(1)): $($(1).needs)
-	$(if $($(1).env),$($(1).env) )$$(call compose_for,$(1)) up --build -d
+	$(if $($(1).env),$($(1).env) )$$(call compose_for,$(1)) up --build -d$(if $($(1).wait), --wait) $$(explain_up_failure)
+	$(if $($(1).ready),@echo "Ready: $($(1).ready)")
 
 $(call stack_target,logs,$(1)):
 	$$(call compose_for,$(1)) logs -f $($(1).logs)
@@ -358,7 +366,8 @@ $(foreach s,$(STACKS),$(eval $(call stack_rules,$(s))))
 .PHONY: up-gateway up-ui compose-config-ui up-hello-subscription up-hello-oidc-subscription up-ai-foundry-keyless check-aifoundry-network up-all down down-all
 
 up-gateway:
-	$(call compose_stack,core) -f compose.yml -f compose.public.yml up --build -d
+	$(call compose_stack,core) -f compose.yml -f compose.public.yml up --build -d --wait $(explain_up_failure)
+	@echo "Ready: Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal"
 
 up-ui: up
 

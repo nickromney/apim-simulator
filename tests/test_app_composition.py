@@ -42,6 +42,7 @@ EXPECTED_ROUTES = {
     ("GET", "/apim/management/monitoring/alerts"),
     ("GET", "/apim/management/monitoring/diagnostic-settings"),
     ("GET", "/apim/management/monitoring/metrics"),
+    ("GET", "/apim/management/monitoring/requests"),
     ("GET", "/apim/management/monitoring/resource-logs"),
     ("GET", "/apim/portal/content"),
     ("GET", "/apim/portal/editor"),

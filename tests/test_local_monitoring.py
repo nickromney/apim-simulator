@@ -103,3 +103,48 @@ def test_alert_windows_count_more_than_the_request_detail_buffer_and_expire(monk
     store.evaluate(rules)
     assert store.request_buckets == {}
     assert not store.bucket_seconds
+
+
+def test_recent_requests_lists_every_gateway_call_newest_first_with_its_reason_and_trace() -> None:
+    cfg = GatewayConfig(
+        allow_anonymous=True,
+        trace_enabled=True,
+        trace_allow_unauthenticated=True,
+        tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
+        apis={
+            "sample": ApiConfig(
+                subscription_required=False,
+                name="Sample",
+                path="sample",
+                upstream_base_url="",
+                operations={
+                    "get": OperationConfig(
+                        name="Get",
+                        method="GET",
+                        url_template="/",
+                        policies_xml='<policies><inbound><return-response><set-status code="200" reason="OK" /><set-body>original</set-body></return-response></inbound></policies>',
+                    )
+                },
+            )
+        },
+    )
+    with TestClient(create_app(config=cfg)) as client:
+        assert client.get(BASE + "/requests").status_code == 403
+        client.get("/sample")
+        traced = client.get("/sample", headers={"x-apim-trace": "true"})
+        client.get("/missing")
+        # The console's own calls are not gateway traffic.
+        client.get(BASE + "/metrics", headers=TENANT)
+
+        items = client.get(BASE + "/requests", headers=TENANT).json()["items"]
+
+        assert [(item["method"], item["path"], item["status_code"]) for item in items] == [
+            ("GET", "/missing", 404),
+            ("GET", "/sample", 200),
+            ("GET", "/sample", 200),
+        ]
+        assert items[0]["reason"] == "no_route"
+        assert items[1]["trace_id"] == traced.headers["x-apim-trace-id"]
+        assert items[2]["trace_id"] is None
+        assert items[1]["route"] == items[2]["route"] and items[1]["route"]
+        assert client.get(BASE + "/requests?limit=1", headers=TENANT).json()["items"] == items[:1]

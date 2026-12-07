@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import parse_qsl, urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
 
 from app.certificate_security import TLSCertificateConfig
 from app.control_plane import ControlPlaneConfig, PortalIdentityConfig
@@ -1375,10 +1375,35 @@ def _default_config_from_env() -> GatewayConfig:
     )
 
 
+class ConfigFileError(ValueError):
+    """The configuration file could not be used; the message names the file and what to change."""
+
+
+def _config_file_problem(exc: Exception) -> str:
+    if isinstance(exc, ValidationError):
+        lines = [
+            f"  {'.'.join(str(part) for part in error['loc']) or '(top level)'}: {error['msg']}"
+            for error in exc.errors(include_url=False)
+        ]
+        return "\n".join([f"{len(lines)} setting(s) are not valid:", *lines])
+    if isinstance(exc, json.JSONDecodeError):
+        return f"not valid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
+    if isinstance(exc, OSError):
+        return f"cannot read the file: {exc.strerror or exc}"
+    return str(exc)
+
+
 def load_config() -> GatewayConfig:
     config_path = os.getenv("APIM_CONFIG_PATH", "").strip()
     if not config_path:
         return _default_config_from_env()
+    try:
+        return _load_config_file(config_path)
+    except (OSError, ValueError) as exc:  # JSONDecodeError and ValidationError are ValueErrors
+        raise ConfigFileError(f"Cannot load {config_path}: {_config_file_problem(exc)}") from exc
+
+
+def _load_config_file(config_path: str) -> GatewayConfig:
     with open(config_path, encoding="utf-8") as f:
         data = json.load(f)
     decoded = decrypt_config(data)

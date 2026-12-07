@@ -250,6 +250,13 @@ select {
   color: var(--muted);
 }
 
+.empty-command {
+  display: block;
+  margin: 0.5rem 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .policy-form,
 .replay-form {
   display: grid;
