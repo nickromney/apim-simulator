@@ -24,7 +24,7 @@ The first build downloads dependencies and container images. Subsequent local re
 
 | Address | Role | What you do here |
 | --- | --- | --- |
-| [localhost:3007](http://localhost:3007) | Operator console — **Manage APIs** | Define APIs and policies, inspect configuration, test and trace requests. Choose **Load Local Demo**, then connect. |
+| [localhost:3007](http://localhost:3007) | Operator console — **Manage APIs** | Define APIs and policies, inspect configuration, test and trace requests. Choose **Use local demo settings** to connect. |
 | [localhost:8000](http://localhost:8000/api/echo) | Gateway and local API service | Applications, curl and Bruno call configured routes such as `/api/echo`. Local health, trace and management endpoints also live under `/apim/`. |
 | [localhost:8000/apim/portal](http://localhost:8000/apim/portal) | Consumer developer portal — **Explore APIs** | Discover products, request subscription keys and try APIs with the embedded Scalar client. |
 

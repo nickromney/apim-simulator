@@ -113,7 +113,16 @@ class MonitoringStore:
             return
         if path in {"/", "/docs", "/redoc", "/openapi.json"}:
             return
-        self.requests.append(event)
+        # What the console's request list shows beside the event: why the gateway answered as
+        # it did, and the trace to open when the caller asked for one.
+        self.requests.append(
+            {
+                **event,
+                "route": getattr(request.state, "apim_route_name", None),
+                "reason": getattr(request.state, "apim_result_reason", None),
+                "trace_id": response_headers.get("x-apim-trace-id") if response_headers is not None else None,
+            }
+        )
         self.total_requests += 1
         self.status_counts[str(status_code)] += 1
         self.total_duration_ms += event["duration_ms"]
@@ -186,6 +195,14 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
     async def metrics(request: Request) -> dict[str, Any]:
         require_tenant_access(request)
         return request.app.state.monitoring_store.metrics()
+
+    @router.get("/apim/management/monitoring/requests")
+    async def recent_requests(request: Request, limit: int = 100) -> dict[str, Any]:
+        """Every call the gateway answered, newest first, whether or not it was traced."""
+        require_tenant_access(request)
+        requests = request.app.state.monitoring_store.requests
+        newest_first = [requests[index] for index in range(len(requests) - 1, -1, -1)[: max(1, min(limit, 500))]]
+        return {"items": newest_first}
 
     @router.get("/apim/management/monitoring/activity-logs")
     async def activities(request: Request) -> dict[str, Any]:

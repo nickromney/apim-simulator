@@ -1,0 +1,184 @@
+/* The request list and the trace timeline. Status colours tint a neutral row so they read in both themes. */
+.request-list,
+.trace-timeline ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.request-list {
+  max-height: 18rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+}
+
+.request-row {
+  display: grid;
+  grid-template-columns: 3.2rem 4rem minmax(8rem, 1.4fr) minmax(0, 1.6fr) 5rem 5rem 6.5rem;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.35rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+
+.request-row:last-child {
+  border-bottom: 0;
+}
+
+.request-row.active {
+  background: var(--accent-soft);
+}
+
+.request-method,
+.request-path,
+.request-duration,
+.timeline-elapsed {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.request-path,
+.request-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.request-note,
+.request-untraced,
+.request-row time {
+  color: var(--muted);
+}
+
+.request-duration,
+.request-row time {
+  text-align: right;
+}
+
+.request-row .text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.status-pill {
+  --status: #107c10;
+  padding: 0.05rem 0.35rem;
+  border-left: 3px solid var(--status);
+  background: color-mix(in srgb, var(--status) 16%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+}
+
+.status-pill.redirect {
+  --status: #0078d4;
+}
+
+.status-pill.client-error {
+  --status: #c19c00;
+}
+
+.status-pill.server-error {
+  --status: #d13438;
+}
+
+.trace-timeline h3,
+.trace-timeline h4 {
+  margin: 0 0 0.4rem;
+}
+
+.trace-timeline h4 {
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.timeline-section {
+  --section: #0078d4;
+  margin-bottom: 0.9rem;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--section);
+}
+
+.timeline-section.backend {
+  --section: #8764b8;
+}
+
+.timeline-section.outbound {
+  --section: #107c10;
+}
+
+.timeline-section.on-error {
+  --section: #d13438;
+}
+
+.trace-timeline summary {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) 5.5rem 6rem;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.25rem 0;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.timeline-message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline-elapsed {
+  color: var(--muted);
+  text-align: right;
+}
+
+.timeline-track {
+  position: relative;
+  height: 0.5rem;
+  background: color-mix(in srgb, var(--section) 14%, transparent);
+}
+
+.timeline-track span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1px;
+  background: var(--section);
+}
+
+.trace-timeline pre {
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.6rem;
+  max-height: 16rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 900px) {
+  .request-row {
+    grid-template-columns: 3.2rem 4rem minmax(0, 1fr) 5rem;
+  }
+
+  .request-note,
+  .request-row time,
+  .request-row .text-button,
+  .request-untraced {
+    display: none;
+  }
+
+  .trace-timeline summary {
+    grid-template-columns: minmax(0, 1fr) 5.5rem;
+  }
+
+  .timeline-message,
+  .timeline-track {
+    display: none;
+  }
+}

@@ -9,6 +9,8 @@ import {
   type Parameter,
 } from "./operation-test";
 import ProductsPanel from "./ProductsPanel";
+import { RequestList, TraceTimeline } from "./TracePanels";
+import type { RequestItem, TraceEntry } from "./trace-view";
 
 type PolicyScope = { scope_type: string; scope_name: string };
 type Representation = { content_type: string; schema_id?: string | null; examples?: Example[] };
@@ -117,6 +119,7 @@ type TraceItem = {
   upstream_url: string | null;
   elapsed_ms?: number;
   policy_steps?: Record<string, unknown>[];
+  trace_entries?: TraceEntry[];
   [key: string]: unknown;
 };
 type ReplayResult = {
@@ -154,6 +157,17 @@ class ManagementResponseError extends Error {
 const defaultHeaders = `{
   "x-apim-trace": "true"
 }`;
+function storedConnection(): { baseUrl: string; localDemo: boolean } {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
+    return {
+      baseUrl: typeof stored?.baseUrl === "string" ? stored.baseUrl : localDemoDefaults.baseUrl,
+      localDemo: stored?.localDemo === true,
+    };
+  } catch {
+    return { baseUrl: localDemoDefaults.baseUrl, localDemo: false };
+  }
+}
 const localDemoDefaults = {
   baseUrl: "http://localhost:8000",
   tenantKey: "local-dev-tenant-key",
@@ -299,22 +313,22 @@ function App() {
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [appearance]);
-  const [baseUrl, setBaseUrl] = useState(() => {
-    try {
-      const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
-      return typeof stored?.baseUrl === "string" ? stored.baseUrl : localDemoDefaults.baseUrl;
-    } catch {
-      return localDemoDefaults.baseUrl;
-    }
-  });
-  const [authenticationMode, setAuthenticationMode] = useState<AuthenticationMode>("operator-token");
-  const [tenantKey, setTenantKey] = useState("");
+  const [stored] = useState(storedConnection);
+  const [baseUrl, setBaseUrl] = useState(stored.baseUrl);
+  const [authenticationMode, setAuthenticationMode] = useState<AuthenticationMode>(
+    stored.localDemo ? "local-tenant" : "operator-token",
+  );
+  const [tenantKey, setTenantKey] = useState<string>(stored.localDemo ? localDemoDefaults.tenantKey : "");
+  // Raised to connect once the values set alongside it have rendered.
+  const [connectRequest, setConnectRequest] = useState(stored.localDemo ? 1 : 0);
   const [operatorToken, setOperatorToken] = useState("");
   const [scopedApiId, setScopedApiId] = useState("");
   const credential =
     authenticationMode === "operator-token" ? operatorToken.trim().replace(/^Bearer\s+/i, "") : tenantKey.trim();
   const [summary, setSummary] = useState<SummaryPayload | null>(null);
   const [traces, setTraces] = useState<TraceItem[]>([]);
+  const [requests, setRequests] = useState<RequestItem[]>([]);
+  const [requestsSeenAt, setRequestsSeenAt] = useState(() => Date.now());
   const [selectedTraceId, setSelectedTraceId] = useState("");
   const [selectedApiId, setSelectedApiId] = useState("");
   const [selectedOperationId, setSelectedOperationId] = useState("");
@@ -402,6 +416,7 @@ function App() {
   const selectedOperation = selectedApi?.operations.find((operation) => operation.id === selectedOperationId) ?? null;
   const testPath =
     selectedApi && selectedOperation ? operationTestPath(selectedApi.path, selectedOperation.url_template) : "";
+  const traceExamplePath = testPath || "/api/echo";
   const testParameters = useMemo(
     () => (selectedOperation ? operationTestParameters(selectedOperation) : null),
     [selectedOperation],
@@ -435,14 +450,43 @@ function App() {
     );
   });
 
+  const usingLocalDemo = authenticationMode === "local-tenant" && tenantKey === localDemoDefaults.tenantKey;
   useEffect(() => {
     try {
-      // Replace legacy settings too, removing any previously persisted credentials.
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ baseUrl }));
+      // Replace legacy settings too, removing any previously persisted credentials. The local
+      // demo is remembered as a flag: its key is published in this repository, not a secret.
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ baseUrl, localDemo: usingLocalDemo }));
     } catch {
       // Storage restrictions must not prevent an in-memory connection.
     }
-  }, [baseUrl]);
+  }, [baseUrl, usingLocalDemo]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: connects once per request, with the values rendered beside it.
+  useEffect(() => {
+    if (connectRequest > 0) void refreshDashboard();
+  }, [connectRequest]);
+
+  // The request list and the ledger follow the gateway while they are on screen, so a call
+  // shows up without Refresh.
+  const watchingTraces = activeArea === "traces" && summary !== null && !scopedApiId.trim();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the fetch reads the connection that was rendered with this flag.
+  useEffect(() => {
+    if (!watchingTraces) return;
+    const load = () => {
+      apiFetch<{ items: RequestItem[] }>("/apim/management/monitoring/requests?limit=100")
+        .then((payload) => {
+          setRequests(payload.items ?? []);
+          setRequestsSeenAt(Date.now());
+        })
+        .catch(() => undefined);
+      apiFetch<{ items: TraceItem[] }>("/apim/management/traces")
+        .then((payload) => setTraces(payload.items ?? []))
+        .catch(() => undefined);
+    };
+    load();
+    const timer = window.setInterval(load, 3000);
+    return () => window.clearInterval(timer);
+  }, [watchingTraces]);
 
   useEffect(() => {
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -778,7 +822,7 @@ function App() {
     setManualHeaders(localDemoDefaults.replayHeaders);
     setManualBody(localDemoDefaults.replayBody);
     setReplayResult(null);
-    setStatusMessage("Loaded the default local demo values. Press Connect to sync with the simulator.");
+    setConnectRequest((request) => request + 1);
   }
 
   async function savePolicy(event: FormEvent<HTMLFormElement>) {
@@ -1670,7 +1714,8 @@ function App() {
             <code>{baseUrl.replace(/\/$/, "")}</code>. The consumer portal is served by that gateway at{" "}
             <code>{baseUrl.replace(/\/$/, "")}/apim/portal</code>. With default ports, these are{" "}
             <code>localhost:3007</code> and <code>localhost:8000</code>. The local demo preset targets the
-            management-enabled gateway. Credentials stay in memory; only the gateway URL is saved.
+            management-enabled gateway. Credentials stay in memory; only the gateway URL is saved, and whether you are
+            using the local demo, so a reload reconnects to it.
           </p>
         </form>
       </details>
@@ -3049,6 +3094,22 @@ function App() {
           ) : null}
         </section>
 
+        <section className="panel" hidden={activeArea !== "traces"}>
+          <div className="panel-head">
+            <div>
+              <p className="eyebrow">Observability</p>
+              <h2>Requests</h2>
+            </div>
+            <span className="count-chip">{requests.length} recent</span>
+          </div>
+          <RequestList
+            items={requests}
+            now={requestsSeenAt}
+            selectedTraceId={selectedTraceId}
+            onOpenTrace={setSelectedTraceId}
+          />
+        </section>
+
         <section className="panel trace-panel" hidden={activeArea !== "traces"}>
           <div className="panel-head">
             <div>
@@ -3074,7 +3135,18 @@ function App() {
                   </button>
                 </li>
               ))}
-              {traces.length === 0 ? <li className="empty">No traces captured yet.</li> : null}
+              {traces.length === 0 ? (
+                <li className="empty">
+                  No traces captured yet. The gateway records a call only when it carries the{" "}
+                  <code>x-apim-trace: true</code> header, as the <strong>Test</strong> tab's calls do. From a terminal:
+                  <code className="empty-command">
+                    curl -H "x-apim-trace: true" {baseUrl.replace(/\/$/, "")}
+                    {traceExamplePath}
+                  </code>
+                  A call refused for a missing subscription key is not recorded. This list updates by itself while it is
+                  open.
+                </li>
+              ) : null}
             </ul>
             <div className="trace-detail">
               {selectedTrace ? (
@@ -3259,6 +3331,7 @@ function TraceDetails({ trace }: { trace: TraceItem }) {
           <dd>{traceText(trace.forwarded_host)}</dd>
         </div>
       </dl>
+      <TraceTimeline entries={trace.trace_entries ?? []} />
       <section className="policy-steps">
         <h3>
           Policy steps <span>{steps.length}</span>
