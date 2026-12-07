@@ -25,7 +25,7 @@ reader can:
 In apim-simulator:
 
 - `authentication-managed-identity`, standalone or nested in `send-request`,
-  plus backend `auth_type: managed_identity` (`app/policy.py`,
+  plus backend `auth_type: managed_identity` (`app/policy_authentication.py`,
   `app/backend_pool.py`).
 - `workload_identity.mode: "signed"` issues an RS256 JWT with `iss`,
   `aud` (= resource), `sub` (= identity), `iat`, `nbf`, `exp`. Identity →

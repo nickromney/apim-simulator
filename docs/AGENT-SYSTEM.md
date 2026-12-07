@@ -12,7 +12,7 @@ per unit of observation, execution, and maintenance cost.
 | Intent and fidelity | What result may we promise? | [Scope](SCOPE.md), [fidelity contracts](FIDELITY-CONTRACTS.md), [contract owners](../contracts/contract_matrix.yml) |
 | Authored state | What has the operator specified? | `app/config.py`, configuration files, `app/management_service.py`; [lifecycle](LOCAL-LIFECYCLE.md) explains persistence |
 | Effective state | What will execute in this request context? | `app/resource_projection.py`, `app/proxy.py`, `app/effective_policy.py`, `app/policy_inspection.py` |
-| Execution | How does intent become a result? | `app/main.py` composes; `app/request_pipeline.py` orchestrates; `app/policy.py` evaluates; security, backend, and HTTP helpers own their semantics |
+| Execution | How does intent become a result? | `app/main.py` composes; `app/request_pipeline.py` orchestrates; `app/policy_parser.py` parses policies and `app/policy.py` runs them, with each element in its own `app/policy_*.py`; security, backend, and HTTP helpers own their semantics |
 | Observation | Why did this request produce this result? | Replay and traces in `app/management_api.py`, `app/telemetry.py`, local monitoring; [console](OPERATOR-CONSOLE.md) |
 | Evidence and learning | Which claims survive another run? | Owner tests, focused regressions, dated reports, ADRs, concise [agent guidance](../AGENTS.md) |
 
