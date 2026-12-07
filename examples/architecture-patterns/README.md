@@ -18,7 +18,7 @@ Set `STACK_SLOT=1` on each command to move the gateway port to 8100 and use a se
 | Aggregation | `GET /aggregate/overview` | Two `send-request` callouts fetch orders and profile, and inbound `return-response` composes them into one JSON response. `?fail=true` makes one source return 503; `?fail=transport` simulates a connection failure. Both return 502. |
 | Backend counts | `GET /diagnostics/stats` | Read private backend request counts to confirm cache hits and rejected requests do not fan through. |
 
-All policy XML is APIM-shaped and lives in [apim.json](apim.json), so it can be compared with Azure APIM policy behavior. The smoke script checks successful responses, JWT rejection, rate limiting, cache hit backend counts, the combined aggregate document, a source HTTP failure, and a callout connection failure. The checked-in signing key and returned data are local teaching fixtures.
+All policy XML is APIM-shaped and lives in [apim.json](apim.json), so it can be compared with Azure APIM policy behaviour. The smoke script checks successful responses, JWT rejection, rate limiting, cache hit backend counts, the combined aggregate document, a source HTTP failure, and a callout connection failure. The checked-in signing key and returned data are local teaching fixtures.
 
 For a Backends for Frontends example with separate web/mobile response shaping and an optional second gateway hop, use [examples/bff](../bff/README.md). This directory links to that demo rather than duplicating its application topology.
 

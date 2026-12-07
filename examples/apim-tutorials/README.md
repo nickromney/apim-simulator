@@ -1,7 +1,7 @@
 # Microsoft Learn tutorial workflows locally
 
 The [eleven tutorial guides](../../docs/tutorials/apim-get-started/README.md)
-rehearse API Management behavior using local UI and APIs.
+rehearse API Management behaviour using local UI and APIs.
 
 Run every tutorial in an isolated slot:
 

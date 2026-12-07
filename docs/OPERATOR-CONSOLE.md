@@ -6,9 +6,9 @@ The browser UI uses a compact Azure APIM-inspired layout with separate API and o
 
 ## Connect
 
-Start the simulator with its management plane enabled, then open the UI. Enter the gateway base URL, choose **Signed operator token**, paste a JWT from the configured local operator issuer, and choose **Connect**. The console sends `Authorization: Bearer ...`; the gateway verifies the signature, expiry and permissions. Choose **Local tenant key** for stacks that explicitly permit that mode. **Load Local Demo** fills the demo URL and key for the current page session; choose **Connect** afterward.
+Start the simulator with its management plane enabled, then open the UI. Enter the gateway base URL, choose **Signed operator token**, paste a JWT from the configured local operator issuer, and choose **Connect**. The console sends `Authorization: Bearer ...`; the gateway verifies the signature, expiry and permissions. Choose **Local tenant key** for stacks that explicitly permit that mode. **Load Local Demo** connects to the default local stack in one click.
 
-Credential fields are masked and kept in memory. Only the gateway URL is saved; saving settings also removes old saved tenant credentials. Reloading requires entering credentials again. A 401 clears the active credential and opens the connection panel so you can enter a fresh token or key and reconnect.
+Credential fields are masked and kept in memory. Only the gateway URL is saved; saving settings also removes old saved tenant credentials. Reloading requires entering credentials again, except for the local demo, which reconnects by itself. A 401 clears the active credential and opens the connection panel so you can enter a fresh token or key and reconnect.
 
 Reader and operator tokens can connect without access to subscription secrets:
 when the full summary is forbidden, the console loads permitted API, service,
@@ -23,7 +23,7 @@ The API Explorer searches API IDs, names, paths, and operation IDs, display name
 
 Choose **New API**, then **HTTP** or **OpenAPI**. HTTP opens the API settings form; OpenAPI creates and imports in one flow from a local JSON/YAML file or a supported document URL. An import failure leaves the created API available for correction and retry.
 
-In **Settings**, create an API or edit its display name, path, upstream URL and prefix, and required-query translation behavior. Save API applies only these edits while preserving the API's other configured fields and policy. Existing API settings can be edited without replacing its product links, protocols, version settings, tags, or policies.
+In **Settings**, create an API or edit its display name, path, upstream URL and prefix, and required-query translation behaviour. Save API applies only these edits while preserving the API's other configured fields and policy. Existing API settings can be edited without replacing its product links, protocols, version settings, tags, or policies.
 
 Select an operation to edit its display name, HTTP method, URL template, and description. Creating or saving an operation preserves its imported request/response metadata and operation policy. Deleting APIs or operations requires an explicit browser confirmation.
 
@@ -39,7 +39,7 @@ Select an operation in **Settings** to edit response representations and example
 The mock response editor enables a `mock-response` policy for a selected status
 and content type. Use **Test** to call the operation and inspect the result.
 Existing response metadata and policies remain in place when editing supported
-fields. The simulator supports a subset of Azure's mock behavior.
+fields. The simulator supports a subset of Azure's mock behaviour.
 
 ## Versions
 
@@ -53,13 +53,31 @@ remains available as Original. Versions can be edited independently.
 
 The **Design** workflow edits global, product, API, operation, and legacy route policy XML. Choose the scope, edit the document, and save. **Show effective policy** loads the composed policy as read-only XML. Product context is optional and can be changed to inspect product-specific inheritance. Switch back to **Edit scope policy** to author the selected resource's policy. Fragment includes are expanded in the effective view; other named-value placeholders remain authored.
 
+The editor colours the XML, numbers its lines and names the first tag that does not match, with its line. The check is a hint: the gateway decides what is valid when you save. **Revert** reloads the saved policy.
+
+After you have sent a request, **Save and resend** saves the policy and sends that request again. The response appears under the editor with what changed since the last send, such as a new header or a different status, followed by the timeline. Headers that differ on every call, such as `date`, are left out of the comparison.
+
 ## Test requests and traces
 
-The **Test** workflow builds a request from the selected operation's imported metadata. Path, query, and header controls use available defaults, examples, and enumerated values. The request body starts with an imported example or a sample generated from its schema. The console adds configured API version and subscription key values to the appropriate header, query parameter, or path segment. Choose a saved subscription or paste a key. **Send request** calls the simulator's management replay endpoint and shows response status, body, headers, and its trace link.
+The **Test** workflow builds a request from the selected operation's imported metadata. Path, query, and header controls use available defaults, examples, and enumerated values. The request body starts with an imported example or a sample generated from its schema. The console adds configured API version and subscription key values to the appropriate header, query parameter, or path segment. Choose a saved subscription or paste a key. **Send request** calls the simulator's management replay endpoint. The response shows its status, time, size and content type, then the body, headers and timeline. JSON is indented; **Raw** shows it as it came. **Copy as curl** copies the same request for a terminal, including any subscription key you chose. What you typed stays in the form when you save a policy or refresh.
 
-**Request traces** opens with **Requests**: every call the gateway answered, newest first, with its status, duration and, in plain words, why it was answered that way, such as a missing subscription key or a path that matches no API. A call needs no header to appear here. The list and the Trace Ledger update every few seconds while the tab is open. A request sent with `x-apim-trace: true` has an **Open trace** link.
+**Request traces** opens with **Requests**: every call the gateway answered, newest first, with its status, duration and, in plain words, why it was answered that way, such as a missing subscription key or a path that matches no API. A call needs no header to appear here. The list and the Trace Ledger update every few seconds while the tab is open. A request sent with `x-apim-trace: true` has an **Open trace** link. Each status has a symbol (`✓` success, `→` redirect, `!` refused, `✕` failed) and says what it means when you point at it, so you do not need to tell the colours apart.
+
+Type in the filter box to narrow the list. Words match the path, method, route or reason. `status:4xx`, `status:404`, `method:post`, `api:demo` and `slow:>200` (milliseconds) narrow it further, and every term must match. **Errors only** keeps 400 and above.
+
+**Edit and resend** fills in **Manual replay** from a listed call. A traced call brings its query and headers; for any other call only the method and path are known. Add the body yourself.
 
 **Manual replay** remains available for arbitrary method, path, headers, and body. The Trace Ledger shows route, status, duration, upstream and correlation details. Its **Timeline** groups the trace under Inbound, Backend, Outbound and On error, with each step's elapsed time; select a step to see what it recorded. Ordered policy steps and raw JSON remain available for inspection. Subscription cards retain approval/rejection and primary/secondary key rotation actions.
+
+## Keyboard shortcuts
+
+| Keys | Action |
+| --- | --- |
+| ⌘ or Ctrl + Enter | Send the request, or save the form you are in |
+| ⌘ or Ctrl + S | Save the form you are in |
+| `/` | Search APIs and operations |
+| `1` to `4` | Open APIs, Products, Subscriptions or Request traces |
+| `?` | List the shortcuts |
 
 The console is a simulator operator surface: it does not claim complete Azure portal parity, full OpenAPI import parity, or support for every APIM resource type.
 

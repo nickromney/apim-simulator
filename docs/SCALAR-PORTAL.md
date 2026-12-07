@@ -18,8 +18,8 @@ quick operation tester is available in **Quick operation check** below it.
 `make up` also starts **Manage APIs** on <http://localhost:3007>, where APIs
 are created and configured. Both surfaces link to each other and offer
 **Light**, **Dark**, and **System** appearance. Each origin saves only the
-appearance preference; System follows operating-system changes. Demo access
-is labelled separately from verified token access. **Sign out** removes the
+appearance preference, and the links between them carry it; System follows operating-system changes. The portal says
+whether you are viewing as a demo user or signed in with a token. **Sign out** removes the
 portal token, visible private data, selected keys, and Scalar frame.
 
 Definitions come from `GET /apim/portal/apis/{api_id}/openapi`, with the same

@@ -5,7 +5,7 @@ The defects and missing local controls in the
 `codex/apim-tutorial-validation`. The original audit records the state before
 these changes. No Azure subscription or Developer SKU was needed.
 
-| Guide outcome | Implemented local behavior |
+| Guide outcome | Implemented local behaviour |
 | --- | --- |
 | Secure API access | Signed JWT validation, subscription/product checks, scoped management and portal identities, trusted client certificates, existing policy throttling. Public trace capture requires a scoped debug credential unless explicitly enabled for a teaching example. Reload requires management authorization. |
 | Network security | Public-disabled/Internal mode enforces approved socket peers. Only configured proxies can attest forwarding metadata; the edge replaces incoming claims. Outbound host/CIDR restrictions cover backends, redirects, callouts, resolvers, JWT key discovery and vault access. Docker gateways have no published port. |

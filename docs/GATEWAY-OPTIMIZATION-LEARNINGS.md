@@ -32,7 +32,7 @@ they must stay stateless. Interpolation is split lazily and evaluated hole by
 hole, so earlier holes run before a later one fails.
 
 Transfer check: execute the same text with different local-name sets, then with
-the same names and different values. Verify both rejection behavior and fresh
+the same names and different values. Verify both rejection behaviour and fresh
 results. See `tests/test_apim_expr_unit.py` for scope, GUID, body, and eviction
 cases. If validation acquires another dependency, extend the key before reusing
 compilation across that dependency.
@@ -125,7 +125,7 @@ measure the candidate twice.
 
 `scripts/benchmark_varying_gateway.py --app-root <archived-root>` implements
 the early path insertion and runs the same current harness for both sources.
-Keep the harness and backend behavior identical; change only the selected app
+Keep the harness and backend behaviour identical; change only the selected app
 source. The follow-up report has archive and invocation commands.
 
 ## Benchmark output has two distinct warmup layers

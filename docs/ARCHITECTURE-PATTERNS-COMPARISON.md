@@ -46,7 +46,7 @@ environment and connectivity probe without enabling its other workloads.
 The probe resolved APIM to its private address and reached it over verified HTTPS.
 
 All eleven shared runtime checks passed on Azure, matching the local outcomes.
-This verifies the scoped policy behavior against deterministic native APIM
+This verifies the scoped policy behaviour against deterministic native APIM
 fixtures, not complete infrastructure equivalence for every pattern.
 
 ## Recorded results

@@ -75,6 +75,33 @@ class JsonLogFormatter(logging.Formatter):
         return json.dumps(payload, default=str, separators=(",", ":"))
 
 
+class TextLogFormatter(logging.Formatter):
+    """One readable line for each record, for a person watching a terminal."""
+
+    def __init__(self) -> None:
+        super().__init__(fmt="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+
+    def format(self, record: logging.LogRecord) -> str:
+        fields = record.__dict__
+        if fields.get("event.name") == "http.request.completed" and not record.exc_info:
+            clock = self.formatTime(record, self.datefmt)
+            # A path is caller input: escape what could move the cursor or forge a line.
+            path = str(fields["url.path"]).encode("unicode_escape").decode("ascii")
+            line = f"{clock} {fields['http.request.method']} {path} {fields['http.response.status_code']}"
+            reason = fields.get("apim.result.reason")
+            suffix = f"  {reason}" if reason and fields["http.response.status_code"] >= 400 else ""
+            return f"{line} {fields['duration_ms']:.0f}ms{suffix}"
+        return super().format(record)
+
+
+def _log_formatter(service_name: str) -> logging.Formatter:
+    """`APIM_LOG_FORMAT` is text or json; unset, a terminal gets text and everything else JSON."""
+    choice = os.getenv("APIM_LOG_FORMAT", "").strip().lower()
+    if choice not in {"text", "json"}:
+        choice = "text" if sys.stderr.isatty() else "json"
+    return TextLogFormatter() if choice == "text" else JsonLogFormatter(service_name=service_name)
+
+
 def _trace_fields(record: logging.LogRecord) -> dict[str, Any]:
     """The OpenTelemetry correlation fields, when the instrumentation set them.
 
@@ -213,7 +240,7 @@ def _configure_named_logger(
     if not any(getattr(handler, "_apim_stream_handler", False) for handler in logger.handlers):
         stream_handler = _CurrentStderrHandler()
         stream_handler._apim_stream_handler = True
-        stream_handler.setFormatter(JsonLogFormatter(service_name=service_name))
+        stream_handler.setFormatter(_log_formatter(service_name))
         logger.addHandler(stream_handler)
 
     if logger_provider is not None and not any(

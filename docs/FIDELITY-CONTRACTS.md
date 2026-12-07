@@ -6,7 +6,7 @@ Additional verified subsets: [Postman collection export](POSTMAN-EXPORT.md),
 listed in `contracts/contract_matrix.yml`.
 
 This project implements a narrow, testable subset of Azure API Management. A
-feature contract describes the observable behavior that the simulator promises
+feature contract describes the observable behaviour that the simulator promises
 for that subset. It does not imply parity with every APIM tier, policy option,
 management API, or Azure-hosted dependency.
 
@@ -17,7 +17,7 @@ uses one of these statuses:
 
 | Status | Promise |
 | --- | --- |
-| `supported` | The named subset follows the Microsoft Learn behavior reference. Inputs outside the named subset are rejected or explicitly excluded. The contract is backed by a local regression and a cited Microsoft reference. |
+| `supported` | The named subset follows the Microsoft Learn behaviour reference. Inputs outside the named subset are rejected or explicitly excluded. The contract is backed by a local regression and a cited Microsoft reference. |
 | `adapted` | The feature is useful locally, but one or more observable details intentionally differ from APIM. The difference is stated in the contract and must be covered by a local regression. |
 | `unsupported` | The feature is outside the project. It must not be implied by a neighboring supported feature; where it reaches a parser or importer, rejection is preferred to silent approximation. |
 
@@ -27,7 +27,7 @@ bounded capability and is not a fidelity verification; `No` means unsupported.
 The contract matrix also retains legacy `partial` entries while owners migrate;
 those entries are incomplete bounded capabilities, not verified contracts. New
 contracts use the vocabulary above. A passing simulator test is evidence of the
-local behavior; it is not evidence that Azure behaves the same way unless the
+local behaviour; it is not evidence that Azure behaves the same way unless the
 test is also compared with an official reference or an Azure fixture.
 
 ## Contract shape
@@ -42,7 +42,7 @@ Each contract records five things:
    local adaptations.
 4. **Evidence**: a Microsoft Learn reference plus the local owner test or
    fixture named in `contract_matrix.yml`.
-5. **Confidence**: `verified-subset` means the named behavior has local tests
+5. **Confidence**: `verified-subset` means the named behaviour has local tests
    and a documentation-backed contract; `planned` means implementation work is
    still required.
 
@@ -73,7 +73,7 @@ key, while a key still supplies subscription context when present.
 use the simulator's APIM-shaped 401 envelope. Portal sign-up can produce
 `submitted` subscriptions when approval is required; the local portal identity
 and email/notification flows are adapted. Group, user, all-APIs, and service
-subscription behavior is limited to the local configuration model.
+subscription behaviour is limited to the local configuration model.
 
 **Evidence.** [Subscriptions in APIM](https://learn.microsoft.com/en-us/azure/api-management/api-management-subscriptions),
 [create and publish a product](https://learn.microsoft.com/en-us/azure/api-management/api-management-howto-add-products),
@@ -94,7 +94,7 @@ management import endpoint and Terraform/OpenTofu import.
 management/import surface. Select the first HTTPS `servers` URL; if none exists,
 the upstream base URL is empty. Normalize newly created `operationId` to lower case,
 replace runs of non-alphanumeric characters with a dash, trim dashes, and keep
-the documented length/deduplication behavior. If `operationId` is absent,
+the documented length/deduplication behaviour. If `operationId` is absent,
 derive it from method and path. Import `summary` as the display name, limited
 to 300 characters, falling back to the operation ID. By default, translate
 required query parameters into operation template parameters. GET, HEAD, and
@@ -167,7 +167,7 @@ returns, local declarations, assignment, `if`/`else`, ternaries, `??`, numeric
 casts, selected `Convert`/`Math`/`DateTime` members, interpolation,
 selected request/response/variable members, selected string/dictionary
 members, and `JObject` body conversion. Request and response body reads follow
-APIM's consuming default and `preserveContent` behavior for the supported types.
+APIM's consuming default and `preserveContent` behaviour for the supported types.
 
 **Order and result.** Policy elements execute in XML order within a section;
 `<base />` is replaced in place. Errors enter the supported `on-error` path
@@ -224,7 +224,7 @@ snapshots; imported revision metadata remains `adapted`.
 TLS terminator. Configured identity claims use AND within one identity and OR
 across identities. A local CA and signed CRL provide chain, validity and
 revocation checks. The `validate-client-certificate` XML policy implements its
-validation flags, identity selectors and ignore-error behavior; it is restricted
+validation flags, identity selectors and ignore-error behaviour; it is restricted
 to inbound. Revocation checking requires a configured current signed local CRL.
 
 **Inputs and defaults.** Trusted proxy CIDRs refer to real socket peers;
@@ -271,12 +271,12 @@ in-memory cache. GET eligibility, authorization/private-response rules,
 duration, key, default value, and policy order follow the documented subset.
 `prefer-external` falls back to local cache; `external` is unsupported; local
 writes are synchronous. A local cache is volatile and single-process, so shared
-regional/distributed cache behavior is not promised.
+regional/distributed cache behaviour is not promised.
 
 **Throttling and quotas — supported subset.** `rate-limit` and
 `rate-limit-by-key` support subscription/key counters with the documented
 status families and headers. `throttling.algorithm` selects `sliding-window`
-(the default, for classic behavior) or `token-bucket` (for v2 behavior).
+(the default, for classic behaviour) or `token-bucket` (for v2 behaviour).
 Token buckets start full, refill continuously at `calls / renewal-period`,
 and cap their available tokens at `calls`. The guide's six-call, sixty-second
 bucket admits one additional call after ten seconds. `quota-by-key` supports
@@ -295,7 +295,7 @@ Confidence: `verified-subset` for these local algorithms and limits.
 
 **Backend pools.** Pool backends support local priority/weight selection,
 failover, session-affinity markers, and per-member adapted circuit breakers.
-Azure's distributed backend and breaker timing/selection behavior is not
+Azure's distributed backend and breaker timing/selection behaviour is not
 claimed; cookie details not defined by Learn are local.
 
 **AI policies.** `llm-token-limit` and `llm-emit-token-metric` are local adapted
@@ -303,7 +303,7 @@ policies. They parse supported OpenAI/Anthropic/Vertex usage shapes, count local
 streaming responses, and emit OTEL counters. Semantic cache and content safety
 remain unsupported in this repository and are delegated to the sibling AI
 Foundry simulator integration. Tokenization, remaining-quota precision, and
-metric backend behavior do not claim Azure identity.
+metric backend behaviour do not claim Azure identity.
 
 **Evidence.** [cache lookup](https://learn.microsoft.com/en-us/azure/api-management/cache-lookup-policy),
 [caching overview](https://learn.microsoft.com/en-us/azure/api-management/api-management-howto-cache),
@@ -499,7 +499,7 @@ legacy raw JSON text examples retain their existing interpretation. These
 editing endpoints are local conveniences for the
 [mock response tutorial](https://learn.microsoft.com/en-us/azure/api-management/mock-api-responses).
 Conditional mock policies and a direct earlier `return-response` require XML
-editing in Design. Inherited policy behavior is checked through Test and effective
+editing in Design. Inherited policy behaviour is checked through Test and effective
 policy inspection.
 
 API Center maintains a persisted one-way local catalog of all source APIs,
@@ -516,10 +516,10 @@ Evidence: [local tutorial guides](tutorials/apim-get-started/README.md),
 ## Evidence maintenance rule
 
 When adding a supported contract, add one focused owner test and one Microsoft
-Learn link. When behavior is intentionally adapted, record the adaptation in
+Learn link. When behaviour is intentionally adapted, record the adaptation in
 the contract and matrix before changing the implementation. When a reference
 is silent, label the local choice as an inference instead of presenting it as
-Azure behavior.
+Azure behaviour.
 
 ## Policy guide adapters — local contracts
 

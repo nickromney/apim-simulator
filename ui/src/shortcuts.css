@@ -1,0 +1,82 @@
+.site-footer .shortcuts-button {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+
+/* Nothing to press them with on a phone. */
+@media (max-width: 760px) {
+  .site-footer .shortcuts-button {
+    display: none;
+  }
+}
+
+.shortcuts-dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.shortcuts-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.shortcuts-dialog h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.shortcuts-dialog dl > div {
+  display: grid;
+  grid-template-columns: 10rem 1fr;
+  gap: 0.75rem;
+  padding: 0.35rem 0;
+}
+
+.shortcuts-dialog dt {
+  font-weight: 600;
+}
+
+.shortcuts-dialog dd {
+  margin: 0;
+}
+
+/* A thin bar along the top while the console waits for the gateway. */
+.busy-bar {
+  position: fixed;
+  z-index: 10;
+  inset: 0 0 auto;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.busy-bar::after {
+  display: block;
+  width: 35%;
+  height: 100%;
+  background: #ffb900;
+  content: "";
+  animation: busy-slide 1s ease-in-out infinite;
+}
+
+@keyframes busy-slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busy-bar::after {
+    width: 100%;
+    animation: none;
+  }
+}

@@ -14,6 +14,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.site_chrome import PORTAL_SUMMARY, SITE_CSS, site_footer, site_header
+
 
 class PortalPage(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -95,7 +97,7 @@ class PortalSite(BaseModel):
             PortalPage(
                 slug="home",
                 title="Developer Portal",
-                content="Browse published products, request a subscription, and try API calls against the local simulator.",
+                content=PORTAL_SUMMARY,
             )
         ],
         min_length=1,
@@ -155,7 +157,8 @@ def build_portal_customization_router(*, require_management_plane: Callable[[], 
     async def editor(request: Request) -> HTMLResponse:
         config(request)
         # The login shell has no draft data; every data endpoint requires a tenant key.
-        return HTMLResponse(PORTAL_EDITOR_HTML)
+        page = PORTAL_EDITOR_HTML.replace("__SITE_CSS__", SITE_CSS).replace("__SITE_HEADER__", site_header("editor"))
+        return HTMLResponse(page.replace("__SITE_FOOTER__", site_footer()))
 
     @router.get("/apim/portal/content")
     async def published(request: Request) -> dict[str, Any]:
@@ -166,7 +169,12 @@ def build_portal_customization_router(*, require_management_plane: Callable[[], 
     async def page(request: Request, slug: str) -> HTMLResponse:
         cfg = config(request)
         return HTMLResponse(
-            render_portal_page(cfg.portal_content.published, user_header=cfg.portal.user_header, slug=slug)
+            render_portal_page(
+                cfg.portal_content.published,
+                user_header=cfg.portal.user_header,
+                slug=slug,
+                gateway_url=str(request.base_url).rstrip("/"),
+            )
         )
 
     @router.get("/apim/portal/media/{media_id}")
@@ -221,7 +229,12 @@ def build_portal_customization_router(*, require_management_plane: Callable[[], 
     async def preview(request: Request, slug: str = "home") -> HTMLResponse:
         cfg = config(request, operator=True)
         return HTMLResponse(
-            render_portal_page(cfg.portal_content.draft, user_header=cfg.portal.user_header, slug=slug),
+            render_portal_page(
+                cfg.portal_content.draft,
+                user_header=cfg.portal.user_header,
+                slug=slug,
+                gateway_url=str(request.base_url).rstrip("/"),
+            ),
             headers={"Cache-Control": "no-store"},
         )
 
@@ -232,12 +245,14 @@ PORTAL_EDITOR_HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Developer Portal Editor</title>
 <style>
-:root{color-scheme:light;background:#f2ede1;color:#1a1711;font-family:Arial,sans-serif}
-main{max-width:960px;margin:auto;padding:2rem 1rem}section{padding:1.4rem;background:#fffaf2;border:1px solid #ccc;border-radius:16px;margin-bottom:1rem}
-h1{font-size:1.7rem}label{display:block;margin:.7rem 0}input,select,textarea,button{font:inherit;border:1px solid #aaa;border-radius:6px;padding:.5rem}input:not([type=color]),textarea{display:block;width:100%;max-width:640px}
-button{background:#12705f;color:white;cursor:pointer;margin:.3rem}textarea{min-height:130px}iframe{width:100%;height:560px;border:1px solid #ccc;border-radius:10px}.row{display:flex;gap:1rem;flex-wrap:wrap}
-</style></head><body><main><h1>Developer Portal Editor</h1>
-<p>Save your draft, preview it, and publish when it is ready for visitors.</p>
+:root{color-scheme:light;--bg:#f3f2f1;--panel:#fff;--ink:#242424;--muted:#605e5c;--line:#d2d0ce;--accent:#06655f;--button-ink:#fff}
+html[data-theme="dark"]{color-scheme:dark;--bg:#111827;--panel:#1f2937;--ink:#f3f4f6;--muted:#c4cbd5;--line:#4b5563;--accent:#60a5fa;--button-ink:#111827}
+body{background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,sans-serif}a{color:var(--accent)}
+main{max-width:960px;margin:auto;padding:.75rem 1rem 2rem}section{padding:1rem 1.25rem;background:var(--panel);border:1px solid var(--line);margin-bottom:1rem}
+h1{font-size:1.7rem}main label{display:block;margin:.7rem 0}input,select,textarea,button{font:inherit;border:1px solid var(--line);border-radius:2px;padding:.5rem;background:var(--panel);color:var(--ink)}input:not([type=color]),textarea{display:block;margin-top:.3rem;box-sizing:border-box;width:100%;max-width:640px}
+main button{background:var(--accent);color:var(--button-ink);cursor:pointer;margin:.3rem}textarea{min-height:130px}iframe{width:100%;height:560px;border:1px solid var(--line)}.row{display:flex;gap:1rem;flex-wrap:wrap}
+__SITE_CSS__
+</style></head><body>__SITE_HEADER__<main><h1 class="visually-hidden">Developer Portal Editor</h1>
 <section><h2>Operator access</h2><label>Tenant key<input id="tenant-key" type="password" autocomplete="off"></label>
 <button id="load">Open saved draft</button><a href="/apim/portal" target="_blank" rel="noopener">View published portal</a></section>
 <section id="settings" hidden><h2>Brand and styles</h2>
@@ -262,7 +277,7 @@ button{background:#12705f;color:white;cursor:pointer;margin:.3rem}textarea{min-h
 <p>Pages use plain text. Page order controls the shared navigation menu.</p>
 <button id="save">Save draft</button><button id="preview">Preview saved draft</button><button id="publish">Publish saved draft</button>
 </section><p id="status" role="status" aria-live="polite"></p><iframe id="preview-frame" title="Saved draft preview" sandbox="" hidden></iframe>
-</main><script>
+</main>__SITE_FOOTER__<script>
 let site = null, selected = 'home';
 const siteFields = [
   'site_title', 'logo_url', 'accent_color', 'background_color', 'background_image_url', 'theme',

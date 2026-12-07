@@ -1,0 +1,157 @@
+/*
+ * The header and footer shared by the console, the developer portal and the portal editor, so that
+ * moving between them moves nothing on screen. This file and app/static/site-chrome.css are the same
+ * file twice, because the two are built apart; tests/test_site_chrome.py fails when they differ.
+ * Sizes are in px so that a page's own font size cannot change them.
+ */
+html {
+  scrollbar-gutter: stable;
+  /* A #link stops below the header instead of under it. */
+  scroll-padding-top: 72px;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.site-header {
+  position: sticky;
+  z-index: 30;
+  top: 0;
+  display: flex;
+  box-sizing: border-box;
+  gap: 24px;
+  align-items: center;
+  height: 56px;
+  margin: 0;
+  padding: 0 24px;
+  background: #06655f;
+  color: #fff;
+  font:
+    14px / 20px "Segoe UI",
+    system-ui,
+    sans-serif;
+  letter-spacing: normal;
+}
+
+.site-header strong {
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.site-header nav {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  align-items: stretch;
+  align-self: stretch;
+  margin: 0;
+}
+
+.site-header nav a {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  padding: 3px 12px 0;
+  border-bottom: 3px solid transparent;
+  color: #fff;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-header nav a:hover {
+  background: rgb(255 255 255 / 12%);
+}
+
+.site-header nav a[aria-current="page"] {
+  border-bottom-color: #fff;
+  background: rgb(255 255 255 / 16%);
+}
+
+.site-header a:focus-visible,
+.site-header select:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+
+.site-header .site-appearance {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: #fff;
+  font: inherit;
+}
+
+html .site-header .site-appearance select {
+  box-sizing: border-box;
+  width: 96px;
+  height: 32px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid rgb(255 255 255 / 70%);
+  border-radius: 2px;
+  background: #06655f;
+  color: #fff;
+  font: inherit;
+}
+
+.site-footer {
+  /* At the bottom of the window on a short page. */
+  position: sticky;
+  top: 100vh;
+  display: flex;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font:
+    12px / 18px "Segoe UI",
+    system-ui,
+    sans-serif;
+}
+
+.site-footer p {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .site-header {
+    position: static;
+    flex-wrap: wrap;
+    gap: 0;
+    justify-content: space-between;
+    height: 96px;
+    padding: 0 12px;
+  }
+
+  .site-header nav {
+    order: 3;
+    flex: 1 0 100%;
+    height: 40px;
+  }
+
+  .site-header nav a {
+    flex: 1;
+    justify-content: center;
+    padding: 3px 4px 0;
+    font-size: 13px;
+  }
+}

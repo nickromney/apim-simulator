@@ -89,7 +89,7 @@ Client-certificate authentication is currently a header-marker adaptation:
 `app/security.py:405` reads subject/issuer/thumbprint claims from headers;
 `app/backend_pool.py:156` adds a marker instead of presenting a TLS certificate.
 A required-thumbprint probe returned 401 without the header and 200 with a forged
-matching header. This verifies the adapter's comparison behavior, not mTLS.
+matching header. This verifies the adapter's comparison behaviour, not mTLS.
 The shipped edge does not establish and sanitize verified client certificates.
 The `validate-client-certificate` XML policy is explicitly unsupported in the
 current fidelity contract. A local CA plus real TLS peers is the appropriate
@@ -139,7 +139,7 @@ frontend builds and Backstage plugins; upgrade and validate each runtime separat
 ## Promise and hygiene checks
 
 README explicitly describes development/testing use and warns against public
-exposure. The fidelity contract also discloses marker-only certificate behavior.
+exposure. The fidelity contract also discloses marker-only certificate behaviour.
 There is no certification or production-hardening promise to substantiate.
 Public Compose publishes `${APIM_GATEWAY_PORT}:8000` without a loopback binding,
 so a local-only posture still depends on host networking/firewall configuration.
@@ -156,7 +156,7 @@ with literal empty strings, not untrusted markup.
 ## Verification and next work
 
 Existing security-related tests: **74 passed**, covering JWT validation, content
-and parameter/header/status validation, forwarding behavior, scoped debug
+and parameter/header/status validation, forwarding behaviour, scoped debug
 credentials, management and product authoring. [Synthetic negative probes](negative-probes-2026-10-02.json) exposed
 the defects above. The earlier 927-test full run is useful regression evidence,
 but does not certify these missing security cases. A separate focused run passed

@@ -1,0 +1,139 @@
+.code-editor {
+  --code-tag: #0451a5;
+  --code-attribute: #8a3707;
+  --code-string: #0b6b2b;
+  --code-expression: #7a2aa8;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+html[data-theme="dark"] .code-editor {
+  --code-tag: #7cb8ff;
+  --code-attribute: #f2b482;
+  --code-string: #8fd6a4;
+  --code-expression: #d7a6f5;
+}
+
+.code-editor:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.code-gutter,
+.code-surface {
+  position: relative;
+  overflow: hidden;
+}
+
+.code-gutter {
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+/* Out of flow, so the textarea alone sets the editor's height. */
+.code-gutter {
+  width: 3.2rem;
+}
+
+.code-editor .code-gutter pre,
+.code-editor .code-surface pre {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
+.code-editor .code-gutter pre {
+  right: 0;
+}
+
+.code-editor .code-gutter pre,
+.code-editor .code-surface pre,
+.code-editor .code-surface textarea.code-input {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.6rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font:
+    13px / 20px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  letter-spacing: normal;
+  tab-size: 2;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.code-editor .code-gutter pre,
+.code-editor .code-surface pre {
+  max-height: none;
+  min-height: 0;
+  overflow: visible;
+}
+
+.code-editor .code-surface pre {
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.code-editor .code-surface textarea.code-input {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  overflow: auto;
+  outline: 0;
+  color: transparent;
+  caret-color: var(--ink);
+  resize: vertical;
+}
+
+.code-editor .code-input::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.code-gutter .problem {
+  color: #d13438;
+  font-weight: 700;
+}
+
+.tok-tag {
+  color: var(--code-tag);
+}
+
+.tok-attribute {
+  color: var(--code-attribute);
+}
+
+.tok-string {
+  color: var(--code-string);
+}
+
+.tok-expression {
+  color: var(--code-expression);
+}
+
+.tok-comment {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.policy-problem:not(:empty)::before {
+  content: "⚠ ";
+}
+
+.policy-problem {
+  min-height: 1.4em;
+  margin: 0.3rem 0 0;
+  color: #a4262c;
+  font-size: 0.85rem;
+}
+
+html[data-theme="dark"] .policy-problem {
+  color: #ff9ea2;
+}

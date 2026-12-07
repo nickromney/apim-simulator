@@ -1,7 +1,7 @@
 # Agent operating model
 
 This is the entrypoint for understanding, changing, and operating the simulator.
-The system turns authored APIM-shaped intent into local request behavior and
+The system turns authored APIM-shaped intent into local request behaviour and
 bounded evidence. The optimization target is a correct, reproducible outcome
 per unit of observation, execution, and maintenance cost.
 
@@ -17,9 +17,9 @@ per unit of observation, execution, and maintenance cost.
 | Evidence and learning | Which claims survive another run? | Owner tests, focused regressions, dated reports, ADRs, concise [agent guidance](../AGENTS.md) |
 
 Each layer exposes a smaller vocabulary than its internals. Interfaces adapt
-into shared application behavior: CLI, console, portal, import, and direct HTTP
+into shared application behaviour: CLI, console, portal, import, and direct HTTP
 must not acquire competing policy, authorization, or persistence engines.
-A change is complete when authored state, effective state, observed behavior,
+A change is complete when authored state, effective state, observed behaviour,
 and its stated fidelity boundary agree.
 
 Distinguish seeded configuration, current in-memory state, persisted state,
@@ -51,7 +51,7 @@ claims, and local tests do not establish live Azure parity.
    case and the relevant negative or boundary case; inspect the returned trace
    when causality is uncertain. Replay can invoke backend side effects and
    modify counters/caches even when its HTTP method is GET.
-6. Retain the smallest durable result: regression for behavior, contract update
+6. Retain the smallest durable result: regression for behaviour, contract update
    for a promise, ADR for a design tradeoff, or an agent rule for a recurring
    repository trap. Record commands, revision, environment, observed result,
    and remaining uncertainty in reports. Keep credentials and sensitive bodies
@@ -106,7 +106,7 @@ check `response.status_code` to determine the gateway request outcome.
 
 | Task | Read next | Cheapest useful verification |
 | --- | --- | --- |
-| Policy/auth behavior | Relevant fidelity contract, owner tests, containing policy helper | Focused owner/regression tests; effective policy plus positive/negative request |
+| Policy/auth behaviour | Relevant fidelity contract, owner tests, containing policy helper | Focused owner/regression tests; effective policy plus positive/negative request |
 | Routing, expression cache, benchmark | [Optimization notes](GATEWAY-OPTIMIZATION-LEARNINGS.md) | Focused equivalence tests; benchmark only for a performance claim |
 | Management/import | `management_service.py`, corresponding projection/import module | Round-trip and failure-preservation tests |
 | Console/portal | [Console](OPERATOR-CONSOLE.md), [portal adoption](PORTAL-ADOPTION.md), nearest package manifest | Package check and relevant interaction test |

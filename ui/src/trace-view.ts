@@ -38,6 +38,18 @@ export function statusClass(status: number): StatusClass {
   return "ok";
 }
 
+const STATUS_MARKS: Record<StatusClass, { symbol: string; meaning: string }> = {
+  ok: { symbol: "✓", meaning: "Success" },
+  redirect: { symbol: "→", meaning: "Redirect or not modified" },
+  "client-error": { symbol: "!", meaning: "Error: the gateway or backend refused the request" },
+  "server-error": { symbol: "✕", meaning: "Error: the gateway or backend failed" },
+};
+
+/** What a status means without its colour: a symbol to show and a sentence for hover and screen readers. */
+export function statusMark(status: number): { symbol: string; meaning: string } {
+  return STATUS_MARKS[statusClass(status)];
+}
+
 const REASONS: Record<string, string> = {
   missing_subscription: "No subscription key was sent",
   subscription_not_authorized: "The subscription key does not cover this API",
@@ -134,4 +146,29 @@ export function timelineSections(entries: TraceEntry[]): TimelineSection[] {
 /** The latest elapsed time in a trace, which the timeline's bars are drawn against. */
 export function timelineSpan(sections: TimelineSection[]): number {
   return Math.max(0, ...sections.flatMap((group) => group.steps.map((step) => step.elapsedMs ?? 0)));
+}
+
+// Set by the client that sends the call again, or describing a connection that is gone.
+const NOT_RESENT = /^(host|connection|content-length|transfer-encoding|accept-encoding|x-forwarded-.*|x-apim-trace)$/i;
+
+/** A listed call as a request to send again. Only a traced call recorded its query and headers. */
+export function resendRequest(
+  item: RequestItem,
+  entries: TraceEntry[],
+): { request: { method: string; path: string; headers: Record<string, string> }; complete: boolean } {
+  const headers: Record<string, string> = { "x-apim-trace": "true" };
+  const received = entries
+    .filter((entry) => entry.section === "inbound")
+    .map((entry) => record(record(entry.data)?.request))
+    .find((request) => typeof request?.url === "string" && Array.isArray(request.headers));
+  if (!received) return { request: { method: item.method, path: item.path, headers }, complete: false };
+  for (const header of received.headers as { name?: unknown; value?: unknown }[])
+    if (typeof header?.name === "string" && !NOT_RESENT.test(header.name)) headers[header.name] = String(header.value);
+  let path = item.path;
+  try {
+    path += new URL(received.url as string).search;
+  } catch {
+    // A URL that cannot be read still has a path from the list.
+  }
+  return { request: { method: item.method, path, headers }, complete: true };
 }

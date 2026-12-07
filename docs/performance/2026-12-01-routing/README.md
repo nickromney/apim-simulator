@@ -45,7 +45,7 @@ hyperfine --warmup 3 --runs 10 \
   'uv run --frozen --extra dev python scripts/benchmark_varying_gateway.py --scenario versioned-routes --routes 100 --requests 400 --jsonl routing.jsonl'
 ```
 
-## Behavior proof
+## Behaviour proof
 
 Revision selection still runs first. During synchronous route resolution the headers and URL scheme are fixed. Every candidate uses the original first-hop extraction, whitespace handling, fallback and case folding. Protocol lists stay live on each route. An unrestricted route now incurs one scheme read on a resolution that previously needed none.
 

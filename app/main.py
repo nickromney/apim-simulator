@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from starlette._utils import get_route_path
 from starlette.datastructures import MutableHeaders
 from starlette.routing import BaseRoute, Match
@@ -26,6 +27,7 @@ from app.debug_credentials import build_debug_router
 from app.email_notifications import NotificationRuntime
 from app.gateway_errors import GatewayError, gateway_error_handler
 from app.graphql_resolvers import build_graphql_management_router
+from app.landing_page import render_landing_page, wants_html
 from app.local_api_center import build_api_center_router
 from app.local_monitoring import MonitoringStore, build_monitoring_router
 from app.management_api import build_management_router
@@ -356,9 +358,13 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
     """The gateway's own endpoints: health, probes, reload, traces, identity."""
     router = APIRouter()
 
-    @router.get("/")
-    async def root_hint(request: Request) -> dict[str, Any]:
+    @router.get("/", response_model=None)
+    async def root_hint(request: Request, response: Response) -> dict[str, Any] | HTMLResponse:
         cfg: GatewayConfig = request.app.state.gateway_config
+        if wants_html(request.headers.get("accept", "")):
+            page = render_landing_page(cfg, origin=str(request.base_url).rstrip("/"))
+            return HTMLResponse(page, headers={"Vary": "Accept"})
+        response.headers["Vary"] = "Accept"
         route_prefixes = sorted({route.path_prefix or "/" for route in cfg.routes})
         operator_console_url = os.getenv("OPERATOR_CONSOLE_URL", "http://localhost:3007")
         return {

@@ -81,16 +81,16 @@ can configure those values for stack commands; the UI's built-in demo
 connection remains `http://localhost:8000` until changed in the UI.
 
 Named loopback hosts are useful when a workflow specifically needs host-based
-routing, distinct cookie or origin behavior, OIDC callback URLs, or local TLS
+routing, distinct cookie or origin behaviour, OIDC callback URLs, or local TLS
 testing. For this repository those cases are already demonstrated by the
 edge/TLS and Grafana routes. Keep localhost as the default for the operator
 console, direct gateway, and consumer portal; use the existing named routes
-when their host and TLS behavior is the subject of the exercise.
+when their host and TLS behaviour is the subject of the exercise.
 
 The sibling platform repository uses this pattern where several named sites
 share a local TLS reverse proxy, and where its browser workflow tool needs a
 stable HTTPS/HTTP2 origin. That setup gains virtual-host routing and origin
-behavior from the names. Here, the console and gateway already have separate
+behaviour from the names. Here, the console and gateway already have separate
 host ports, while the consumer portal shares the gateway origin, so copying
 that default would add DNS and CORS configuration without simplifying the
 current route layout.

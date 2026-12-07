@@ -67,7 +67,7 @@ The fresh 100-route profile has one full scan and 100 candidate checks per
 request. The remaining routing work is linear for operations sharing a version
 set and API prefix; the original quadratic repetition is gone.
 
-## Expression compilation behavior proof
+## Expression compilation behaviour proof
 
 The cache holds at most 1,024 entries. Its key contains the stripped expression
 text and a frozen set of the local names available when validation runs.
@@ -91,7 +91,7 @@ The test suite additionally checks fresh request values, local scope validation,
 repeated GUID generation, consuming body reads, and eviction after 1,100 unique
 expressions. Exceptions are not cached.
 
-## Version selection behavior proof
+## Version selection behaviour proof
 
 The request-local key contains the version-set identifier and exact effective
 API prefix. The source route contributes no other data to version selection.
@@ -160,7 +160,7 @@ container wiring nor frontend code changed.
 The two levers can be reverted independently: remove compilation caching from
 `app/apim_expr.py` (and its capacity test/import), or remove the request-local
 version cache from `app/proxy.py` (and its scan-count assertion). Keep the
-behavior oracles and benchmark harness, then rerun golden checksums and the
+behaviour oracles and benchmark harness, then rerun golden checksums and the
 application suite. For committed changes, use `git revert <optimization-commit>`
 for the corresponding lever.
 

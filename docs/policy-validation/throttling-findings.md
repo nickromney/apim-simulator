@@ -15,7 +15,7 @@ The default is `sliding-window`. For the guide's six-call, sixty-second bucket,
 the token bucket allows six immediate calls, rejects the seventh with a
 ten-second retry delay, and permits one additional call after ten seconds.
 The sliding window permits another call when the oldest call expires instead.
-Injected-clock tests verify both behaviors without waiting a minute.
+Injected-clock tests verify both behaviours without waiting a minute.
 
 Confirmed gaps fixed during validation:
 

@@ -481,7 +481,7 @@ EOF
 
   sb_note "$DOC_CORE" <<'EOF'
 ## Edge HTTP
-`make up-edge` terminates through the nginx edge proxy on `edge.apim.127.0.0.1.sslip.io:8088` and verifies forwarded-host behavior before the request reaches APIM and the MCP backend.
+`make up-edge` terminates through the nginx edge proxy on `edge.apim.127.0.0.1.sslip.io:8088` and verifies forwarded-host behaviour before the request reaches APIM and the MCP backend.
 EOF
 
   sb_exec "$DOC_CORE" <<'EOF'
@@ -666,7 +666,7 @@ EOF
 
   if [[ "$TODO_FRONTEND_PORT_REMAPPED" == "1" ]]; then
     sb_note "$DOC_EXAMPLES" <<'EOF'
-Port `3000` was already occupied during generation, so the todo sections in this captured run use an alternate frontend binding. The stack behavior is the same; only the host-facing Astro port changed.
+Port `3000` was already occupied during generation, so the todo sections in this captured run use an alternate frontend binding. The stack behaviour is the same; only the host-facing Astro port changed.
 EOF
   fi
 

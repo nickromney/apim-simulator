@@ -196,11 +196,7 @@ export default function ProductsPanel({
   const linked = apis.find((api) => api.id === apiId)?.products.includes(draft.id) ?? false;
   return (
     <section className="products-panel">
-      <h2>Products</h2>
-      <p>
-        Create and publish products, then associate APIs. Published subscription products without group restrictions are
-        visible to portal users; open products are visible only to administrators.
-      </p>
+      <h2 className="visually-hidden">Products</h2>
       <label>
         Product
         <select

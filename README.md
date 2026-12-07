@@ -24,7 +24,7 @@ The first build downloads dependencies and container images. Subsequent local re
 
 | Address | Role | What you do here |
 | --- | --- | --- |
-| [localhost:3007](http://localhost:3007) | Operator console — **Manage APIs** | Define APIs and policies, inspect configuration, test and trace requests. Choose **Use local demo settings** to connect. |
+| [localhost:3007](http://localhost:3007) | Operator console — **Manage APIs** | Define APIs and policies, inspect configuration, test and trace requests. Choose **Connect to simulator**. |
 | [localhost:8000](http://localhost:8000/api/echo) | Gateway and local API service | Applications, curl and Bruno call configured routes such as `/api/echo`. Local health, trace and management endpoints also live under `/apim/`. |
 | [localhost:8000/apim/portal](http://localhost:8000/apim/portal) | Consumer developer portal — **Explore APIs** | Discover products, request subscription keys and try APIs with the embedded Scalar client. |
 
@@ -252,7 +252,7 @@ stays on a hardened runtime base.
 | BFF pattern demo | `make -C examples/bff up` / `make -C examples/bff up-series` | [http://localhost:8000](http://localhost:8000) | You want web/mobile BFFs and an optional second APIM hop |
 | Shared gateway RBAC example | `make up-shared` | [http://localhost:8000](http://localhost:8000) | You want one gateway shared by several workload identities, segregated by role |
 | Management gateway | `make up-management-gateway` | [http://localhost:8000](http://localhost:8000) routes to [http://localhost:8001](http://localhost:8001) | You want a self-hosted gateway topology: one instance routes, a second serves ([guide](docs/MANAGEMENT-GATEWAY.md)) |
-| Self-hosted gateway | `make -C examples/self-hosted-gateway verify` | [http://localhost:8001](http://localhost:8001) | You want local data-plane traffic, managed configuration pull, API-to-gateway assignment and last-known-good behavior ([guide](docs/SELF-HOSTED-GATEWAY.md)) |
+| Self-hosted gateway | `make -C examples/self-hosted-gateway verify` | [http://localhost:8001](http://localhost:8001) | You want local data-plane traffic, managed configuration pull, API-to-gateway assignment and last-known-good behaviour ([guide](docs/SELF-HOSTED-GATEWAY.md)) |
 | Regional gateways | `make -C examples/regional-gateways up` | [http://localhost:8000](http://localhost:8000) (global), `:8001` West Europe, `:8002` East US | You want multi-region gateways: `context.Deployment.Region` routing, `retry` backend failover and regional outage failover ([guide](examples/regional-gateways/README.md)) |
 | New Azure instance | `make -C examples/new-instance up` | [http://localhost:8000/echo/resource](http://localhost:8000/echo/resource), [Developer portal](http://localhost:8000/apim/portal) | You want a new instance's Echo API, Starter and Unlimited products and built-in groups to follow Microsoft's hands-on lab ([guide](examples/new-instance/README.md)) |
 | Workspaces | `APIM_CONFIG_SOURCE_PATH=/app/examples/workspaces/apim.json make up` | [http://localhost:8000](http://localhost:8000) and `http://orders-gw.gateway.localhost:8000` | You want team-owned workspaces with their own policy scope and gateway, as in APIM Premium v2 ([guide](docs/WORKSPACES.md)) |
@@ -393,11 +393,11 @@ The operator console uses the same management surface. Start it with:
 make up-ui
 ```
 
-Then open `http://localhost:3007`, use `Load Local Demo`, and connect to `http://localhost:8000`.
+Then open `http://localhost:3007` and choose **Connect to simulator**.
 The console supports API/operation authoring, bounded OpenAPI import, scoped
 policy editing and effective-policy inspection, and metadata-driven request
 testing with traces. See the [operator workflow](docs/OPERATOR-CONSOLE.md) and
-[fidelity contracts](docs/FIDELITY-CONTRACTS.md) for supported behavior and limits.
+[fidelity contracts](docs/FIDELITY-CONTRACTS.md) for supported behaviour and limits.
 
 ### Management CLI
 
@@ -479,7 +479,7 @@ uv run apimsim policy api orders
 
 If someone changed the policy after you planned it, apply returns HTTP 412 and
 preserves their edit. Run `plan-policy` again and review the new diff before
-retrying. After a successful apply, call the API to verify the behavior.
+retrying. After a successful apply, call the API to verify the behaviour.
 
 #### Give an agent access to selected APIs
 
