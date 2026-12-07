@@ -121,6 +121,7 @@ EOF
   [[ "$output" == *"OPENAPI_SOURCE=$OPENAPI_SOURCE"* ]]
   [[ "$output" == *"APIM_UPSTREAM_BASE_URL=http://mock-backend:8080/api"* ]]
   [[ "$output" == *"APIM_API_ID=petstore"* ]]
+  [[ "$output" == *"/apim/management/subscriptions/tutorial-all-apis"*'"scope":"all-apis"'* ]]
   [[ "$output" == *"OPENAPI_SOURCE=${REPO_ROOT}/tests/fixtures/openapi/petstore3-2026-10-02.json"* ]]
   [[ "$output" == *"APIM_UPSTREAM_BASE_URL=http://mock-backend:8080/api/v3"* ]]
 }
@@ -158,10 +159,10 @@ EOF
   [[ "$output" != *"docker compose"* ]]
   [[ "$output" != *"${REPO_ROOT}/scripts/import_openapi.py"* ]]
   [[ "$output" == *"curl -fsS -H Authorization: Bearer test-token http://localhost:18000/apim/management/apis/tutorial-api"* ]]
-  [[ "$output" == *"curl -fsS http://localhost:18000/tutorial-api/health"* ]]
-  [[ "$output" == *"curl -fsS http://localhost:18000/tutorial-api/echo"* ]]
-  [[ "$output" == *"curl -fsS http://localhost:18000/petstore/pet/findByStatus?status=pending"* ]]
-  [[ "$output" == *"curl -fsS http://localhost:18000/petstore/pet/findByTags?tags=cat&tags=dog"* ]]
+  [[ "$output" == *"curl -fsS -H Ocp-Apim-Subscription-Key: tutorial-all-apis-key http://localhost:18000/tutorial-api/health"* ]]
+  [[ "$output" == *"curl -fsS -H Ocp-Apim-Subscription-Key: tutorial-all-apis-key http://localhost:18000/tutorial-api/echo"* ]]
+  [[ "$output" == *"curl -fsS -H Ocp-Apim-Subscription-Key: tutorial-all-apis-key http://localhost:18000/petstore/pet/findByStatus?status=pending"* ]]
+  [[ "$output" == *"curl -fsS -H Ocp-Apim-Subscription-Key: tutorial-all-apis-key http://localhost:18000/petstore/pet/findByTags?tags=cat&tags=dog"* ]]
 }
 
 @test "tutorial01.sh --verify suggests setup when state is missing" {

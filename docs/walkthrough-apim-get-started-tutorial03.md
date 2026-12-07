@@ -23,6 +23,7 @@ Running:
     -f ./compose.public.yml \
     up --build -d
 Waiting for gateway health at http://localhost:8000/apim/health
+Creating subscription 'tutorial-all-apis' for all APIs
 Creating blank API 'mock-only'
 {
   "id": "mock-only",
@@ -47,7 +48,7 @@ Enabling mock-response on 'mock-only:test-call'
 
 Setup complete. Run ./docs/tutorials/apim-get-started/tutorial03.sh --verify to validate the mocked response.
 Verifying mocked response
-$ curl -sS "http://localhost:8000/mock-only/test"
+$ curl -sS -H "Ocp-Apim-Subscription-Key: tutorial-all-apis-key" "http://localhost:8000/mock-only/test"
 {
   "sampleField": "test"
 }

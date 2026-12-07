@@ -37,7 +37,7 @@ Importing OpenAPI source into API 'tutorial-api'
   "import": {
     "format": "openapi+json",
     "operation_count": 2,
-    "upstream_base_url": "http://mock-backend:8080/api",
+    "upstream_base_url": null,
     "diagnostics": []
   }
 }
@@ -47,25 +47,26 @@ Attaching API 'tutorial-api' to product 'tutorial-product'
 Creating subscription 'tutorial-sub'
 Sending traced sample traffic
 {
-  "correlation_id": "tutorial05-health",
   "status_code": 200,
   "trace_id_present": true
 }
 
 {
-  "correlation_id": "tutorial05-echo",
   "status_code": 200,
   "trace_id_present": true
 }
 
+Monitoring: metrics, activity/resource logs and local alert action group verified
 Setup complete. Run ./docs/tutorials/apim-get-started/tutorial05.sh --verify to validate the observability surfaces.
+Monitoring: metrics, activity/resource logs and local alert action group verified
 Verifying observability surfaces
 $ curl -sS "https://lgtm.apim.127.0.0.1.sslip.io:8443/api/health"
 {
   "database": "ok"
 }
 
-$ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/apim/management/traces"
+$ TOKEN=$(curl -sS -X POST "http://localhost:8000/apim/oauth2/v2.0/token" -d grant_type=client_credentials --data-urlencode "client_id=$APIM_CLIENT_ID" --data-urlencode "client_secret=$APIM_CLIENT_SECRET" | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')
+$ curl -sS -H "Authorization: Bearer $TOKEN" "http://localhost:8000/apim/management/traces"
 {
   "matching_traces": [
     {
@@ -81,4 +82,10 @@ $ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/a
   ]
 }
 
+Verifying exported gateway metrics, logs, and traces
+Grafana healthy: version=12.4.2
+APIM metrics visible: 18 series
+Loki services: apim-simulator
+Tempo services: apim-simulator
+otel verification passed
 ```

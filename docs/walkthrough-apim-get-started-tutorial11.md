@@ -34,7 +34,7 @@ Importing OpenAPI source into API 'tutorial-api'
   "import": {
     "format": "openapi+json",
     "operation_count": 2,
-    "upstream_base_url": "http://mock-backend:8080/api",
+    "upstream_base_url": null,
     "diagnostics": []
   }
 }
@@ -44,32 +44,38 @@ Exporting simulator inventory to /tmp/apim-simulator-tutorial11
 Wrote /tmp/apim-simulator-tutorial11/summary.json
 Wrote /tmp/apim-simulator-tutorial11/apis.json
 
+API Center: continuous create/edit/delete synchronization, definitions, unlink and relink verified
 Setup complete. Run ./docs/tutorials/apim-get-started/tutorial11.sh --verify to validate the exported inventory inputs.
+API Center: continuous create/edit/delete synchronization, definitions, unlink and relink verified
 Verifying exported inventory inputs
-$ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/apim/management/summary"
+$ TOKEN=$(curl -sS -X POST "http://localhost:8000/apim/oauth2/v2.0/token" -d grant_type=client_credentials --data-urlencode "client_id=$APIM_CLIENT_ID" --data-urlencode "client_secret=$APIM_CLIENT_SECRET" | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')
+$ curl -sS -H "Authorization: Bearer $TOKEN" "http://localhost:8000/apim/management/summary"
 {
   "api_ids": [
     "default",
+    "portal-demo",
     "tutorial-api"
   ],
   "counts": {
     "api_releases": 1,
     "api_revisions": 2,
     "api_version_sets": 1,
-    "apis": 2,
-    "products": 2,
+    "apis": 3,
+    "products": 3,
     "subscriptions": 1
   }
 }
 
-$ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/apim/management/apis"
+$ curl -sS -H "Authorization: Bearer $TOKEN" "http://localhost:8000/apim/management/apis"
 {
   "api_ids": [
     "default",
+    "portal-demo",
     "tutorial-api"
   ],
   "paths": [
     "api",
+    "demo",
     "tutorial-api"
   ]
 }

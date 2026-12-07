@@ -34,7 +34,7 @@ Importing OpenAPI source into API 'tutorial-api'
   "import": {
     "format": "openapi+json",
     "operation_count": 2,
-    "upstream_base_url": "http://mock-backend:8080/api",
+    "upstream_base_url": null,
     "diagnostics": []
   }
 }
@@ -44,14 +44,16 @@ Attaching API 'tutorial-api' to product 'tutorial-product'
 Creating subscription 'tutorial-sub'
 Requesting a trace-enabled call
 {
-  "correlation_id": "tutorial06-health",
   "status_code": 200,
   "trace_id_present": true
 }
 
+Debug: scoped credentials, trace lookup, wrong API and expiry verified; response body preserved
 Setup complete. Run ./docs/tutorials/apim-get-started/tutorial06.sh --verify to validate the stored trace.
+Debug: scoped credentials, trace lookup, wrong API and expiry verified; response body preserved
 Verifying stored trace details
-$ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/apim/management/traces"
+$ TOKEN=$(curl -sS -X POST "http://localhost:8000/apim/oauth2/v2.0/token" -d grant_type=client_credentials --data-urlencode "client_id=$APIM_CLIENT_ID" --data-urlencode "client_secret=$APIM_CLIENT_SECRET" | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')
+$ curl -sS -H "Authorization: Bearer $TOKEN" "http://localhost:8000/apim/management/traces"
 {
   "matching_traces": 1
 }

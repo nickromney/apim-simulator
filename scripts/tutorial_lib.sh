@@ -5,6 +5,10 @@ SCRIPT_DIR_TUTORIAL_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./stack-env.sh
 source "$SCRIPT_DIR_TUTORIAL_LIB/stack-env.sh"
 
+# A subscription to every API, standing in for the all-access key that Azure's own tutorials test with.
+ALL_APIS_SUBSCRIPTION_ID="${ALL_APIS_SUBSCRIPTION_ID:-tutorial-all-apis}"
+ALL_APIS_SUBSCRIPTION_KEY="${ALL_APIS_SUBSCRIPTION_KEY:-tutorial-all-apis-key}"
+
 init_tutorial_env() {
   stack_env_init
 
@@ -368,6 +372,12 @@ import_tutorial_api() {
   APIM_API_PATH="$APIM_API_PATH" \
   APIM_UPSTREAM_BASE_URL="$APIM_UPSTREAM_BASE_URL" \
   tutorial_python "$ROOT_DIR/scripts/import_openapi.py"
+}
+
+create_all_apis_subscription() {
+  echo "Creating subscription '$ALL_APIS_SUBSCRIPTION_ID' for all APIs"
+  management_put "/apim/management/subscriptions/$ALL_APIS_SUBSCRIPTION_ID" \
+    "{\"name\":\"Tutorial all APIs\",\"scope\":\"all-apis\",\"primary_key\":\"$ALL_APIS_SUBSCRIPTION_KEY\"}" >/dev/null
 }
 
 ensure_subscription_absent() {

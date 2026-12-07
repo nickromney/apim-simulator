@@ -159,7 +159,33 @@ trace_health_id="trace-tutorial05-health"
 trace_echo_id="trace-tutorial05-echo"
 trace_debug_id="trace-tutorial06-health"
 
+# Like the gateway, refuse a call to an API that requires a subscription and gets no key.
+# An unmatched operation or revision is a 404 either way.
+route="$url"
 case "$url" in
+  */mock-only/test|*"/tutorial-api;rev=2/test"|*/versioned/echo|*/path-versioned/*echo)
+    header_value "ocp-apim-subscription-key" >/dev/null || route="missing-key"
+    ;;
+  */tutorial-api/test)
+    if [[ -f "$STATE_DIR/revision-promoted" ]]; then
+      header_value "ocp-apim-subscription-key" >/dev/null || route="missing-key"
+    fi
+    ;;
+  *"/tutorial-api;rev=1/health")
+    if [[ ! -f "$STATE_DIR/revision-one-offline" ]]; then
+      header_value "ocp-apim-subscription-key" >/dev/null || route="missing-key"
+    fi
+    ;;
+esac
+
+case "$route" in
+  "missing-key")
+    response_status=401
+    response_body='{"statusCode":401,"message":"Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API."}'
+    ;;
+  "http://localhost:8000/apim/management/subscriptions/tutorial-all-apis")
+    response_body='{"id":"tutorial-all-apis","name":"Tutorial all APIs","state":"active","scope":"all-apis"}'
+    ;;
   "http://localhost:8000/apim/oauth2/v2.0/token")
     response_body='{"token_type":"Bearer","expires_in":3600,"access_token":"test-token"}'
     ;;

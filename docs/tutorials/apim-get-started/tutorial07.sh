@@ -33,7 +33,7 @@ verify_test_operation() {
     expected_sample='"revision-two"'
   fi
   echo "POST $APIM_BASE$path"
-  capture_http_request -X POST "$APIM_BASE$path"
+  capture_http_request -X POST -H "Ocp-Apim-Subscription-Key: $ALL_APIS_SUBSCRIPTION_KEY" "$APIM_BASE$path"
   captured_expect_summary \
     "{\"status_code\":$expected_status,\"sampleField\":$expected_sample}" \
     'summary = {"status_code": status, "sampleField": (body_json or {}).get("sampleField")}'
@@ -76,7 +76,7 @@ verify_tutorial() {
   verify_test_operation "/$APIM_API_PATH;rev=1/test" 404
   verify_test_operation "/$APIM_API_PATH;rev=999/test" 404
   echo "GET $APIM_BASE/$APIM_API_PATH;rev=1/health (offline revision)"
-  capture_http_request "$APIM_BASE/$APIM_API_PATH;rev=1/health"
+  capture_http_request -H "Ocp-Apim-Subscription-Key: $ALL_APIS_SUBSCRIPTION_KEY" "$APIM_BASE/$APIM_API_PATH;rev=1/health"
   captured_expect_summary '{"status_code":404}' 'summary = {"status_code": status}'
   echo
 }
@@ -136,6 +136,8 @@ wait_for_gateway
 
 import_tutorial_api
 echo
+create_all_apis_subscription
+echo
 
 echo "Keeping revision 1 current while preparing revision 2"
 revision_one="$(management_put "/apim/management/apis/$APIM_API_ID/revisions/1" "$(cat <<JSON
@@ -178,7 +180,7 @@ verify_test_operation "/$APIM_API_PATH/test" 404
 verify_test_operation "/$APIM_API_PATH;rev=1/test" 404
 verify_test_operation "/$APIM_API_PATH;rev=2/test" 200
 echo "GET $APIM_BASE/$APIM_API_PATH;rev=1/health (original revision remains online)"
-capture_http_request "$APIM_BASE/$APIM_API_PATH;rev=1/health"
+capture_http_request -H "Ocp-Apim-Subscription-Key: $ALL_APIS_SUBSCRIPTION_KEY" "$APIM_BASE/$APIM_API_PATH;rev=1/health"
 captured_expect_summary '{"status_code":200}' 'summary = {"status_code": status}'
 echo
 

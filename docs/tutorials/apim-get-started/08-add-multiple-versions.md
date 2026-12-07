@@ -93,11 +93,11 @@ The portal catalog at `/apim/portal` lists Original and v2 under the published p
 
 Use `"versioning_scheme":"Header","version_header_name":"x-api-version"` to select a version through a request header, or `"versioning_scheme":"Query","version_query_name":"api-version"` to select it through a query parameter. After a version set exists, omit `versioning_scheme` to reuse its settings. An unversioned Original is reached without a selector.
 
-The shortcut also keeps the Header example:
+The shortcut also keeps the Header example, which you call with the all-APIs key it creates:
 
 ```bash
-curl -i -H 'x-api-version: v1' "$APIM_BASE/versioned/echo"
-curl -i -H 'x-api-version: v2' "$APIM_BASE/versioned/echo"
+curl -i -H 'Ocp-Apim-Subscription-Key: tutorial-all-apis-key' -H 'x-api-version: v1' "$APIM_BASE/versioned/echo"
+curl -i -H 'Ocp-Apim-Subscription-Key: tutorial-all-apis-key' -H 'x-api-version: v2' "$APIM_BASE/versioned/echo"
 ```
 
 Expected verification includes `"version_description": "Original"`, both API identifiers in the product catalog, HTTP 200 for Original and v2, and `"x_version": "v2"` only for the modified version.
