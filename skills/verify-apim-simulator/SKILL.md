@@ -1,13 +1,13 @@
 ---
 name: verify-apim-simulator
-description: Bring up an isolated APIM simulator Docker stack (slot 7, gateway on 127.0.0.1:8700), send recorded HTTP requests through the published gateway port, run the repo's smoke script, and query the tenant-key management API with the apimsim CLI. Use when you need to prove a gateway, policy, subscription or management-API change against the running containers.
+description: Bring up an isolated APIM simulator Docker stack (slot 7, gateway on 127.0.0.1:8700), send recorded HTTP requests through the published gateway port, run the repo's smoke script, and query the bearer-token management API with the apimsim CLI. Use when you need to prove a gateway, policy, subscription or management-API change against the running containers.
 ---
 
 # Verify the APIM simulator
 
 The user surface is HTTP through the published gateway port. Clients such as
 curl, Bruno or browsers call `/<api-path>/...` with APIM headers like
-`Ocp-Apim-Subscription-Key`. Operators use the tenant-key management API
+`Ocp-Apim-Subscription-Key`. Operators use the bearer-token management API
 (`/apim/management/...`) or its thin CLI, `python -m app.cli` (apimsim). This
 skill follows AGENTS.md: verify Docker stacks through published localhost
 ports, not inside containers.
@@ -88,8 +88,8 @@ Stable handles come from the stack configs:
 - On the mcp stack, the MCP endpoint is `/mcp`. `mcp-demo-key` sees every
   tool and `mcp-math-demo-key` only `add_numbers`, from
   `examples/mcp/http.json`.
-- On the gateway stack, the management API uses tenant key
-  `local-dev-tenant-key` from `examples/basic.json`. `cli commands` describes
+- On the gateway stack, the management API takes a bearer token for client
+  `local-dev-client` from `examples/basic.json`; `cli` requests it for you. `cli commands` describes
   every apimsim command's effect without contacting the gateway.
 
 ## Evidence
@@ -134,7 +134,7 @@ Saves the compose logs, then runs `docker compose -p <our project> down
   (`apim-simulator:latest`, `apim-simulator-hello-api:latest`), so a
   verification launch also re-tags the images that the user's slot-0 stack
   uses.
-- The hello configs have no `tenant_access`. The management API and `cli`
+- The hello configs have no `control_plane` with `local_clients`. The management API and `cli`
   are unavailable there, and the script refuses rather than reporting an
   error as a result.
 - The first build pulls `dhi.io/python` base images. Offline or

@@ -1,18 +1,20 @@
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import GatewayConfig, TenantAccessConfig
+from app.config import GatewayConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 
-TENANT = {"X-Apim-Tenant-Key": "tenant"}
+TENANT = OPERATOR
 
 
 def test_api_center_continuously_syncs_definitions_and_unlink_removes_inventory() -> None:
-    cfg = GatewayConfig(tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"))
+    cfg = GatewayConfig(control_plane=ControlPlaneConfig(enabled=True))
     with TestClient(create_app(config=cfg)) as client:
         center = "/apim/management/api-centers/local"
-        assert client.put(center, json={"name": "Local catalog"}).status_code == 403
+        assert client.put(center, json={"name": "Local catalog"}).status_code == 401
         assert client.put(center, headers=TENANT, json={"name": "Local catalog"}).status_code == 200
         link = "/apim/management/api-center/link"
         assert client.put(link, headers=TENANT, json={"center_id": "missing"}).status_code == 404
@@ -69,7 +71,7 @@ def test_api_center_continuously_syncs_definitions_and_unlink_removes_inventory(
 
 
 def test_api_center_single_link_and_optional_definitions() -> None:
-    cfg = GatewayConfig(tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"))
+    cfg = GatewayConfig(control_plane=ControlPlaneConfig(enabled=True))
     with TestClient(create_app(config=cfg)) as client:
         for key in ("first", "second"):
             client.put(f"/apim/management/api-centers/{key}", headers=TENANT, json={"name": key})

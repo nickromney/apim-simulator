@@ -36,9 +36,9 @@ That gives you four auth variants out of the box:
 3. JWT-only
 4. subscription plus JWT
 
-The checked-in starter configs keep `tenant_access` disabled. That keeps the
+The checked-in starter configs keep `control_plane` disabled. That keeps the
 example small, but it also means `/apim/management/*` and the operator console
-stay unavailable until you add tenant access to the APIM config.
+stay unavailable until you enable `control_plane` with a local client in the APIM config.
 
 ## Fastest Path
 

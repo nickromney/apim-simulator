@@ -5,18 +5,20 @@ from urllib.parse import parse_qs
 
 import httpx
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import GatewayConfig, TenantAccessConfig
+from app.config import GatewayConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 
 
 def test_source_composition_calls_all_four_services_sequentially_and_null_introspection_fails_closed(monkeypatch):
-    monkeypatch.setenv("APIM_TENANT_KEY", "operator")
     spec = importlib.util.spec_from_file_location(
         "external_composition", "examples/apim-policies/external_composition.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "client_headers", lambda client: OPERATOR)
     requests = []
 
     def backend(request):
@@ -35,13 +37,13 @@ def test_source_composition_calls_all_four_services_sequentially_and_null_intros
             },
         )
 
-    config = GatewayConfig(allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="operator"))
+    config = GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True))
     with TestClient(
         create_app(config=config, http_client=httpx.AsyncClient(transport=httpx.MockTransport(backend)))
     ) as client:
         result = module.run(client)
         assert result["null_introspection_denied"] == 401
         assert result["trace_preserves_callout_bodies"] is True
-        assert client.get("/apim/management/apis/policy-dashboard", headers=module.TENANT).status_code == 404
+        assert client.get("/apim/management/apis/policy-dashboard", headers=OPERATOR).status_code == 404
     expected = ["salesdata", "materiallevels", "throughput", "accidentdata"]
     assert [request.url.path.rsplit("/", 1)[-1] for request in requests[:-1]] == expected * 3

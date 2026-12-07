@@ -3,20 +3,22 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 from starlette.requests import Request
 
-from app.config import ApiConfig, GatewayConfig, OperationConfig, TenantAccessConfig
+from app.config import ApiConfig, GatewayConfig, OperationConfig
+from app.control_plane import ControlPlaneConfig
 from app.local_monitoring import AlertRule, MonitoringStore
 from app.main import create_app
 
-TENANT = {"X-Apim-Tenant-Key": "tenant"}
+TENANT = OPERATOR
 BASE = "/apim/management/monitoring"
 
 
 def test_monitoring_diagnostics_activity_metrics_and_alert_transitions() -> None:
     cfg = GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
+        control_plane=ControlPlaneConfig(enabled=True),
         apis={
             "sample": ApiConfig(
                 subscription_required=False,
@@ -35,7 +37,7 @@ def test_monitoring_diagnostics_activity_metrics_and_alert_transitions() -> None
         },
     )
     with TestClient(create_app(config=cfg)) as client:
-        assert client.get(BASE + "/metrics").status_code == 403
+        assert client.get(BASE + "/metrics").status_code == 401
         assert client.get("/sample").text == "original"
         assert client.get(BASE + "/resource-logs", headers=TENANT).json()["items"] == []
         assert client.put(BASE + "/diagnostic-settings", headers=TENANT, json={"gateway_logs": True}).status_code == 200
@@ -110,7 +112,7 @@ def test_recent_requests_lists_every_gateway_call_newest_first_with_its_reason_a
         allow_anonymous=True,
         trace_enabled=True,
         trace_allow_unauthenticated=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
+        control_plane=ControlPlaneConfig(enabled=True),
         apis={
             "sample": ApiConfig(
                 subscription_required=False,
@@ -129,7 +131,7 @@ def test_recent_requests_lists_every_gateway_call_newest_first_with_its_reason_a
         },
     )
     with TestClient(create_app(config=cfg)) as client:
-        assert client.get(BASE + "/requests").status_code == 403
+        assert client.get(BASE + "/requests").status_code == 401
         client.get("/sample")
         traced = client.get("/sample", headers={"x-apim-trace": "true"})
         client.get("/missing")

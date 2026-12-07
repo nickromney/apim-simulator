@@ -67,13 +67,13 @@ def synchronize_api_center(cfg: GatewayConfig) -> None:
 
 
 def build_api_center_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - route registration
-    from app.security import require_tenant_access
+    from app.security import require_management_access
 
     router = APIRouter()
 
     @router.put("/apim/management/api-centers/{center_id}")
     async def put_center(center_id: str, body: CenterRequest, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         current = cfg.api_center.centers.get(center_id)
         cfg.api_center.centers[center_id] = LocalApiCenter(name=body.name, assets=current.assets if current else {})
@@ -82,7 +82,7 @@ def build_api_center_router(*, require_management_plane: Callable[[], Management
 
     @router.get("/apim/management/api-centers")
     async def list_centers(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         return {
             "items": [
                 {"id": key, "name": center.name}
@@ -92,7 +92,7 @@ def build_api_center_router(*, require_management_plane: Callable[[], Management
 
     @router.put("/apim/management/api-center/link")
     async def link_center(body: LinkRequest, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         if body.center_id not in cfg.api_center.centers:
             raise HTTPException(status_code=404, detail="API Center not found")
@@ -106,7 +106,7 @@ def build_api_center_router(*, require_management_plane: Callable[[], Management
 
     @router.get("/apim/management/api-center/link")
     async def get_link(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         state = request.app.state.gateway_config.api_center
         return {
             "center_id": state.linked_center_id,
@@ -116,7 +116,7 @@ def build_api_center_router(*, require_management_plane: Callable[[], Management
 
     @router.get("/apim/management/api-centers/{center_id}/apis")
     async def inventory(center_id: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         center = request.app.state.gateway_config.api_center.centers.get(center_id)
         if center is None:
             raise HTTPException(status_code=404, detail="API Center not found")
@@ -124,7 +124,7 @@ def build_api_center_router(*, require_management_plane: Callable[[], Management
 
     @router.delete("/apim/management/api-center/link")
     async def unlink(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         center_id = cfg.api_center.linked_center_id
         if center_id is not None:

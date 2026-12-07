@@ -60,7 +60,7 @@ git -C "$repo" config user.name 'Local tutorial'
 git -C "$repo" config user.email tutorial@example.invalid
 git -C "$repo" config commit.gpgsign false
 unset APIM_BEARER_TOKEN
-export APIM_TENANT_KEY=local-dev-tenant-key
+export APIM_CLIENT_ID=local-dev-client APIM_CLIENT_SECRET=local-dev-client-secret
 
 cat > "$repo/source-openapi.json" <<'JSON'
 {
@@ -261,7 +261,7 @@ for the supported OpenAPI subset.
 
 Start two gateways with separate state. On the source, choose a product with
 HTTP APIs linked at API scope. Use service-wide read access to extract and
-plan, and service-wide write access to apply. The demo tenant key has both
+plan, and service-wide write access to apply. The demo local client has both
 permissions on the tutorial stacks.
 
 Set `source_url` and `target_url` to the gateway addresses, and set

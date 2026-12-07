@@ -4,19 +4,24 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 import time
+from pathlib import Path
 
 import httpx
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.apim_token import client_headers  # noqa: E402
+
 BASE = os.environ.get("APIM_BASE", "http://localhost:8000")
-TENANT = {"X-Apim-Tenant-Key": os.environ.get("APIM_TENANT_KEY", "local-dev-tenant-key")}
 API = os.environ.get("APIM_API_ID", "tutorial-api")
 PATH = os.environ.get("APIM_API_PATH", "tutorial-api")
 SUBSCRIPTION = {"Ocp-Apim-Subscription-Key": os.environ.get("APIM_SUBSCRIPTION_KEY", "tutorial-key")}
 
 
 def management(client: httpx.Client, method: str, path: str, body=None):
-    response = client.request(method, "/apim/management/" + path, headers=TENANT, json=body)
+    response = client.request(method, "/apim/management/" + path, headers=client_headers(client), json=body)
     response.raise_for_status()
     return response.json()
 

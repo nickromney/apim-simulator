@@ -11,7 +11,8 @@ init_tutorial_env() {
   DOCKER_BIN="${DOCKER_BIN:-docker}"
   UV_BIN="${UV_BIN:-uv}"
   APIM_BASE="${APIM_BASE:-$APIM_BASE_URL}"
-  APIM_TENANT_KEY="${APIM_TENANT_KEY:-local-dev-tenant-key}"
+  APIM_CLIENT_ID="${APIM_CLIENT_ID:-local-dev-client}"
+  APIM_CLIENT_SECRET="${APIM_CLIENT_SECRET:-local-dev-client-secret}"
   GRAFANA_BASE="${GRAFANA_BASE:-$GRAFANA_BASE_URL}"
   OPERATOR_CONSOLE_BASE="${OPERATOR_CONSOLE_BASE:-$OPERATOR_CONSOLE_URL}"
   OPENAPI_SOURCE="${OPENAPI_SOURCE:-$ROOT_DIR/examples/mock-backend/openapi.json}"
@@ -161,15 +162,48 @@ run_verify_with_setup_hint() {
   fi
 }
 
+# A management bearer token from the gateway's client-credentials endpoint, printed on stdout.
+apim_get_token() {
+  local response
+  response="$(curl -fsS -X POST "$APIM_BASE/apim/oauth2/v2.0/token" \
+    -d grant_type=client_credentials \
+    --data-urlencode "client_id=$APIM_CLIENT_ID" \
+    --data-urlencode "client_secret=$APIM_CLIENT_SECRET")" || return 1
+  printf '%s\n' "$response" | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p'
+}
+
+# The Authorization header for management calls, from a fresh token.
+apim_auth_header() {
+  local token
+  token="$(apim_get_token)" || return 1
+  [[ -n "$token" ]] || {
+    echo "The gateway at $APIM_BASE issued no access token for client '$APIM_CLIENT_ID'." >&2
+    return 1
+  }
+  printf 'Authorization: Bearer %s\n' "$token"
+}
+
+# Print the readable token request for a tutorial step. It names the variables and never expands the secret or a token.
+print_token_request() {
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  printf '%s\n' '$ TOKEN=$(curl -sS -X POST "'"$APIM_BASE"'/apim/oauth2/v2.0/token" -d grant_type=client_credentials --data-urlencode "client_id=$APIM_CLIENT_ID" --data-urlencode "client_secret=$APIM_CLIENT_SECRET" | sed -n '"'"'s/.*"access_token" *: *"\([^"]*\)".*/\1/p'"'"')'
+}
+
+# curl against the management API with a bearer token: management_curl [curl args] path
+management_curl() {
+  local header
+  header="$(apim_auth_header)" || return 1
+  curl -fsS -H "$header" "$@"
+}
+
 management_get() {
-  curl -fsS -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" "$APIM_BASE$1"
+  management_curl "$APIM_BASE$1"
 }
 
 management_put() {
   local path="$1"
   local payload="$2"
-  curl -fsS -X PUT \
-    -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+  management_curl -X PUT \
     -H "Content-Type: application/json" \
     "$APIM_BASE$path" \
     --data "$payload"
@@ -178,8 +212,7 @@ management_put() {
 management_post() {
   local path="$1"
   local payload="$2"
-  curl -fsS -X POST \
-    -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+  management_curl -X POST \
     -H "Content-Type: application/json" \
     "$APIM_BASE$path" \
     --data "$payload"
@@ -188,15 +221,14 @@ management_post() {
 management_patch() {
   local path="$1"
   local payload="$2"
-  curl -fsS -X PATCH \
-    -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+  management_curl -X PATCH \
     -H "Content-Type: application/json" \
     "$APIM_BASE$path" \
     --data "$payload"
 }
 
 management_delete() {
-  curl -fsS -X DELETE -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" "$APIM_BASE$1"
+  management_curl -X DELETE "$APIM_BASE$1"
 }
 
 gateway_get() {
@@ -328,7 +360,8 @@ PY
 import_tutorial_api() {
   echo "Importing OpenAPI source into API '$APIM_API_ID'"
   APIM_BASE_URL="$APIM_BASE" \
-  APIM_TENANT_KEY="$APIM_TENANT_KEY" \
+  APIM_CLIENT_ID="$APIM_CLIENT_ID" \
+  APIM_CLIENT_SECRET="$APIM_CLIENT_SECRET" \
   OPENAPI_SOURCE="$OPENAPI_SOURCE" \
   APIM_API_ID="$APIM_API_ID" \
   APIM_API_NAME="$APIM_API_NAME" \
@@ -339,7 +372,6 @@ import_tutorial_api() {
 
 ensure_subscription_absent() {
   local subscription_id="$1"
-  curl -fsS -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
-    "$APIM_BASE/apim/management/subscriptions/$subscription_id" >/dev/null 2>&1 || return 0
+  management_curl "$APIM_BASE/apim/management/subscriptions/$subscription_id" >/dev/null 2>&1 || return 0
   management_delete "/apim/management/subscriptions/$subscription_id" >/dev/null
 }

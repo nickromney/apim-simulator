@@ -5,6 +5,7 @@ import json
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 from test_control_plane_identity import KEY, token
 
 from app.config import (
@@ -15,9 +16,8 @@ from app.config import (
     OperationConfig,
     OperationParameterConfig,
     OperationRequestMetadataConfig,
-    TenantAccessConfig,
 )
-from app.control_plane import ControlPlaneConfig
+from app.control_plane import ControlPlaneConfig, LocalClientConfig
 from app.openapi_export import build_openapi_export_router
 from app.postman_export import SCHEMA, build_postman
 
@@ -105,22 +105,23 @@ def test_query_discriminated_operations_are_not_collapsed():
     assert len(build_postman(value)["item"]) == 2
 
 
-def test_endpoint_legacy_auth_redacts_configured_secrets_and_preserves_openapi():
+def test_endpoint_redacts_configured_secrets_and_preserves_openapi():
     value = api()
-    value.operations["save"].description = "synthetic-admin synthetic-tenant synthetic-named"
+    value.operations["save"].description = "synthetic-client-secret synthetic-named"
     cfg = GatewayConfig(
-        admin_token="synthetic-admin",
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="synthetic-tenant"),
+        control_plane=ControlPlaneConfig(
+            enabled=True, local_clients={"c": LocalClientConfig(secret="synthetic-client-secret")}
+        ),
         named_values={"secret": NamedValueConfig(value="synthetic-named", secret=True)},
         apis={"widgets": value},
     )
     with client(cfg) as http:
         path = "/apim/management/apis/widgets/export"
-        assert http.get(path + "?format=postman").status_code == 403
-        headers = {"X-Apim-Tenant-Key": "synthetic-tenant"}
+        assert http.get(path + "?format=postman").status_code == 401
+        headers = OPERATOR
         result = http.get(path + "?format=postman", headers=headers)
         assert result.status_code == 200
-        assert all(secret not in result.text for secret in ["synthetic-admin", "synthetic-tenant", "synthetic-named"])
+        assert all(secret not in result.text for secret in ["synthetic-client-secret", "synthetic-named"])
         assert http.get(path, headers=headers).json()["openapi"] == "3.0.3"
         assert http.get(path + "?format=unknown", headers=headers).status_code == 400
         assert http.get("/apim/management/apis/missing/export?format=postman", headers=headers).status_code == 404
@@ -131,9 +132,7 @@ def test_endpoint_legacy_auth_redacts_configured_secrets_and_preserves_openapi()
 def test_export_scoped_readers_cannot_export_other_apis(monkeypatch, format):
     monkeypatch.setenv("APIM_CONTROL_PLANE_SIGNING_KEY", KEY)
     cfg = GatewayConfig(
-        control_plane=ControlPlaneConfig(
-            enabled=True, allow_legacy_tenant_keys=False, workspace_apis={"team": ["widgets"]}
-        ),
+        control_plane=ControlPlaneConfig(enabled=True, workspace_apis={"team": ["widgets"]}),
         apis={"widgets": api(), "other": api()},
     )
     with client(cfg) as http:
@@ -201,12 +200,12 @@ def test_short_credentials_do_not_corrupt_collection_structure_or_public_routes(
     value = api()
     value.operations["save"].description = "test title; secret token: t"
     cfg = GatewayConfig(
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="t"),
+        control_plane=ControlPlaneConfig(enabled=True, local_clients={"c": LocalClientConfig(secret="t")}),
         named_values={"short": NamedValueConfig(value="i", secret=True)},
         apis={"widgets": value},
     )
     with client(cfg) as http:
-        response = http.get("/apim/management/apis/widgets/export?format=postman", headers={"X-Apim-Tenant-Key": "t"})
+        response = http.get("/apim/management/apis/widgets/export?format=postman", headers=OPERATOR)
     assert response.status_code == 200
     collection = response.json()
     assert collection["info"] == {"name": "Widgets", "schema": SCHEMA}

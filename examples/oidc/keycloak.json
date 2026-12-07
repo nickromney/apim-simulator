@@ -5,10 +5,14 @@
     "${APIM_ALLOWED_ORIGIN_GATEWAY}"
   ],
   "allow_anonymous": false,
-  "tenant_access": {
+  "control_plane": {
     "enabled": true,
-    "primary_key": "local-dev-tenant-key",
-    "secondary_key": "local-dev-tenant-key-secondary"
+    "local_clients": {
+      "local-dev-client": {
+        "secret": "local-dev-client-secret",
+        "roles": ["contributor"]
+      }
+    }
   },
   "oidc": {
     "issuer": "${OIDC_ISSUER_EXTERNAL}",

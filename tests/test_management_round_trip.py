@@ -27,12 +27,14 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import GatewayConfig, TenantAccessConfig
+from app.config import GatewayConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.policy_format import as_azure_returns
 
-TENANT_HEADERS = {"X-Apim-Tenant-Key": "tenant-test"}
+TENANT_HEADERS = OPERATOR
 MANAGEMENT = "/apim/management"
 MASK = "***"
 
@@ -223,7 +225,7 @@ def _params(check: str, resources: tuple[Resource, ...] = RESOURCES) -> list[Any
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
-    config = GatewayConfig(tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant-test"))
+    config = GatewayConfig(control_plane=ControlPlaneConfig(enabled=True))
     upstream = httpx.AsyncClient(transport=httpx.MockTransport(lambda _request: httpx.Response(200)))
     with TestClient(create_app(config=config, http_client=upstream)) as test_client:
         yield test_client

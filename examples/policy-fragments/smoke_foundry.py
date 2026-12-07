@@ -27,12 +27,16 @@ import sys
 import time
 import uuid
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import httpx
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.apim_token import client_headers  # noqa: E402
+
 SUBSCRIPTION_KEY = "team-alpha-key"
-TENANT_KEY = "local-dev-tenant-key"
 DEPLOYMENT = "gpt-nofilter"
 API_VERSION = "2024-10-21"
 LANGUAGE_ENDPOINT_NAMED_VALUE = "core-pii-language-endpoint"
@@ -87,13 +91,13 @@ class Gateway:
     def set_named_value(self, name: str, value: str) -> None:
         response = self.client.put(
             f"/apim/management/named-values/{name}",
-            headers={"X-Apim-Tenant-Key": TENANT_KEY},
+            headers=client_headers(self.client),
             json={"value": value},
         )
         require(response.status_code == 200, f"set named value {name}: {response.status_code}: {response.text}")
 
     def named_value(self, name: str) -> str:
-        response = self.client.get(f"/apim/management/named-values/{name}", headers={"X-Apim-Tenant-Key": TENANT_KEY})
+        response = self.client.get(f"/apim/management/named-values/{name}", headers=client_headers(self.client))
         require(response.status_code == 200, f"get named value {name}: {response.status_code}: {response.text}")
         return str(response.json()["value"])
 

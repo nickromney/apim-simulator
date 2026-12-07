@@ -97,7 +97,7 @@ Keep your active subscription selected. In Scalar's request editor for **Echo** 
 
 Open [the operator console](http://localhost:3007):
 
-1. Choose **Connect to simulator**. The console reconnects to the local demo when you reload the page. It uses the default fixture's local management tenant key, which is separate from your consumer key. If you are already connected, the connection panel is available under **Connected** → **Manage**.
+1. Choose **Connect to simulator**. The console reconnects to the local demo when you reload the page. It signs in as the default fixture's local client (`local-dev-client`), which is separate from your consumer key. If you are already connected, the connection panel is available under **Connected** → **Manage**.
 2. Choose **Request traces**. The list updates every few seconds while it is open.
 3. In the **Trace Ledger**, select the successful **Subscription demo:Echo** route. Expand **Raw trace JSON** to match the `trace_id` to the response header you copied.
 4. Inspect the selected route, upstream URL, response status and policy steps. The upstream should be `http://mock-backend:8080/api/echo` and the forwarding attempt count should be `1` in the raw trace.

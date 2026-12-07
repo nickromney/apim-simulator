@@ -25,9 +25,17 @@ curl -H "Ocp-Apim-Subscription-Key: aws-migration-demo-key" http://localhost:800
 curl -H "Ocp-Apim-Subscription-Key: aws-migration-demo-key" http://localhost:8000/prod/hello
 ```
 
-This config also enables the local management API with tenant key
-`local-dev-tenant-key`, so you can inspect the loaded service and API metadata
-while you test the route shape.
+This config also enables the local management API for the demo client
+`local-dev-client` (secret `local-dev-client-secret`), so you can inspect the
+loaded service and API metadata while you test the route shape. Request a
+token, then send it as a bearer token:
+
+```bash
+token="$(curl -s -X POST http://localhost:8000/apim/oauth2/v2.0/token \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret | jq -r .access_token)"
+curl -H "Authorization: Bearer $token" http://localhost:8000/apim/management/status
+```
 
 ## Files
 

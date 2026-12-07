@@ -735,7 +735,7 @@ def _surface_guide(gateway_url: str) -> str:
         '<h2 id="surfaces" class="visually-hidden">Three addresses</h2><ol>'
         + item(1, "Gateway", gateway_url, "Call APIs here, with a subscription key.")
         + item(2, "Portal", gateway_url + "/apim/portal", "Find APIs and get a subscription key. You are here.")
-        + item(3, "Console", operator_console_url(), "Manage APIs and read traces, with a tenant key.")
+        + item(3, "Console", operator_console_url(), "Manage APIs and read traces, with an operator token.")
         + "</ol></section>"
     )
 

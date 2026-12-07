@@ -12,10 +12,15 @@ From the repo root:
 
 ```bash
 export APIM_BASE=http://localhost:8000
-export APIM_TENANT_KEY=local-dev-tenant-key
+TOKEN=$(curl -fsS -X POST "$APIM_BASE/apim/oauth2/v2.0/token" \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
 ./docs/tutorials/apim-get-started/tutorial07.sh --setup
 ./docs/tutorials/apim-get-started/tutorial07.sh --verify
 ```
+
+The `TOKEN=` command signs in as the demo local client. The token lasts an hour. A `401` response means it has expired or the gateway restarted: run that command again to get a new one.
 
 Setup recreates the tutorial gateway and imports the local mock API. It then performs these steps:
 
@@ -37,7 +42,7 @@ snapshot before editing revision 2, which keeps changes isolated until release.
 Create a release to make an existing revision current:
 
 ```bash
-curl -fsS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   "$APIM_BASE/apim/management/apis/tutorial-api/releases/public" \
   --data '{"notes":"Published revision","revision":"2"}'

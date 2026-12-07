@@ -3,8 +3,10 @@ from __future__ import annotations
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import GatewayConfig, RouteConfig, TenantAccessConfig
+from app.config import GatewayConfig, RouteConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 
 
@@ -25,12 +27,12 @@ def test_replay_keeps_a_query_written_in_the_path(body: dict, expected: str) -> 
 
     cfg = GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
+        control_plane=ControlPlaneConfig(enabled=True),
         routes=[RouteConfig(name="r", path_prefix="/api", upstream_base_url="http://upstream")],
     )
     app = create_app(config=cfg, http_client=httpx.AsyncClient(transport=httpx.MockTransport(upstream)))
     with TestClient(app) as client:
-        reply = client.post("/apim/management/replay", headers={"X-Apim-Tenant-Key": "tenant"}, json=body)
+        reply = client.post("/apim/management/replay", headers=OPERATOR, json=body)
     assert reply.json()["response"]["status_code"] == 200
     assert reply.json()["elapsed_ms"] >= 0
     assert seen == [expected]

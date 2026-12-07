@@ -32,15 +32,20 @@ From the repo root:
 
 ```bash
 export APIM_BASE=http://localhost:8000
-export APIM_TENANT_KEY=local-dev-tenant-key
+TOKEN=$(curl -fsS -X POST "$APIM_BASE/apim/oauth2/v2.0/token" \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
 ```
+
+The `TOKEN=` command signs in as the demo local client. The token lasts an hour. A `401` response means it has expired or the gateway restarted: run that command again to get a new one.
 
 Import `tutorial-api` before running these commands.
 
 Create and publish the product.
 
 ```bash
-curl -sS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -sS -X PUT -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   "$APIM_BASE/apim/management/products/tutorial-product" \
   --data '{"name":"Tutorial Product","state":"published","require_subscription":true}'
@@ -49,7 +54,7 @@ curl -sS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
 Attach the imported API to the product:
 
 ```bash
-curl -sS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -sS -X PUT -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   "$APIM_BASE/apim/management/apis/tutorial-api" \
   --data '{"name":"Tutorial API","path":"tutorial-api","upstream_base_url":"http://mock-backend:8080/api","products":["tutorial-product"]}'
@@ -58,7 +63,7 @@ curl -sS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
 Create a subscription:
 
 ```bash
-curl -sS -X POST -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   "$APIM_BASE/apim/management/subscriptions" \
   --data '{"id":"tutorial-sub","name":"tutorial-sub","products":["tutorial-product"],"primary_key":"tutorial-key"}'

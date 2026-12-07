@@ -11,14 +11,11 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from test_control_plane_identity import KEY, token
 
-from app.config import GatewayConfig
+from app.config import GatewayConfig, load_config
 from app.main import create_app
 from app.secret_storage import encrypt_config
 
-TENANT = {"X-Apim-Tenant-Key": "tenant-key"}
-ADMIN = {"X-Apim-Admin-Token": "admin-token"}
-SIGNED_ONLY = {"enabled": True, "allow_legacy_tenant_keys": False}
-SIGNED_OR_SHARED = {"enabled": True, "allow_legacy_tenant_keys": True}
+SIGNED_ONLY = {"enabled": True}
 
 
 @pytest.fixture(autouse=True)
@@ -35,6 +32,9 @@ def _client(**payload: Any) -> TestClient:
     )
 
 
+CONTRIBUTOR = {"roles": ["contributor"]}
+
+
 def _bearer(**claims: Any) -> dict[str, str]:
     return {"Authorization": "Bearer " + token(**claims)}
 
@@ -42,50 +42,95 @@ def _bearer(**claims: Any) -> dict[str, str]:
 CONTRIBUTOR = {"roles": ["contributor"]}
 
 
-# --- Tenant keys ---------------------------------------------------------
+# --- Getting a token -----------------------------------------------------
+
+TOKEN = "/apim/oauth2/v2.0/token"
+FORM = {"grant_type": "client_credentials", "client_id": "demo", "client_secret": "demo-secret"}
 
 
-@pytest.mark.parametrize("enabled, status", [(False, 403), (True, 200)])
-def test_tenant_key_works_only_while_tenant_access_is_enabled(enabled: bool, status: int) -> None:
-    tenant = {"enabled": enabled, "primary_key": "tenant-key"}
-    with _client(control_plane=SIGNED_OR_SHARED, tenant_access=tenant) as client:
-        assert client.get("/apim/management/status", headers=TENANT).status_code == status
-        written = client.put("/apim/management/tags/t", headers=TENANT, json={"display_name": "T"})
-        assert written.status_code == status
-        assert client.get("/apim/management/status", headers=_bearer(**CONTRIBUTOR)).status_code == 200
+def _client_config(**client: Any) -> dict[str, Any]:
+    return {"control_plane": {"enabled": True, "local_clients": {"demo": {"secret": "demo-secret", **client}}}}
 
 
-# --- The admin token -----------------------------------------------------
+def _issued(client: TestClient, **changes: str) -> dict[str, str]:
+    response = client.post(TOKEN, data={**FORM, **changes})
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["token_type"] == "Bearer" and response.json()["expires_in"] == 3600
+    return {"Authorization": "Bearer " + response.json()["access_token"]}
 
 
-def _admin_config(control_plane: dict[str, Any], **extra: Any) -> dict[str, Any]:
-    keys = {"primary": "p", "secondary": "s"}
-    return {
-        "control_plane": control_plane,
-        "admin_token": "admin-token",
-        "subscription": {"subscriptions": {"sub": {"id": "sub", "name": "sub", "keys": keys}}},
-        **extra,
-    }
+@pytest.mark.parametrize("signing_key", [KEY, None])
+def test_a_client_secret_buys_a_token_that_works(monkeypatch, signing_key: str | None) -> None:
+    if signing_key is None:
+        monkeypatch.delenv("APIM_CONTROL_PLANE_SIGNING_KEY")
+    with _client(**_client_config(roles=["contributor"])) as client:
+        headers = _issued(client)
+        assert client.get("/apim/management/status", headers=headers).status_code == 200
+        assert client.put("/apim/management/tags/t", headers=headers, json={"display_name": "T"}).status_code == 200
+
+
+def test_a_token_carries_only_its_clients_role_and_grants() -> None:
+    with _client(**_client_config(roles=["reader"])) as client:
+        headers = _issued(client)
+        assert client.get("/apim/management/status", headers=headers).status_code == 200
+        assert client.put("/apim/management/tags/t", headers=headers, json={"display_name": "T"}).status_code == 403
+    grants = [{"role": "contributor", "api_ids": ["mine"]}]
+    with _client(**_client_config(grants=grants)) as client:
+        headers = _issued(client)
+        assert client.get("/apim/management/status", headers=headers).status_code == 403
+        assert client.put("/apim/management/apis/mine", headers=headers, json=API_BODY).status_code == 200
 
 
 @pytest.mark.parametrize(
-    "control_plane, rotate, read",
-    [(SIGNED_ONLY, 404, 401), (SIGNED_OR_SHARED, 200, 200), ({"enabled": False}, 200, 404)],
+    "changes, status, error",
+    [
+        ({"client_secret": "wrong"}, 401, "invalid_client"),
+        ({"client_secret": ""}, 401, "invalid_client"),
+        ({"client_id": "other"}, 401, "invalid_client"),
+        ({"grant_type": "password"}, 400, "unsupported_grant_type"),
+        ({"padding": "x" * 9000}, 400, "invalid_request"),
+    ],
 )
-def test_turning_shared_keys_off_turns_off_the_admin_token(
-    control_plane: dict[str, Any], rotate: int, read: int
-) -> None:
-    with _client(**_admin_config(control_plane)) as client:
-        assert client.post("/apim/admin/subscriptions/sub/rotate", headers=ADMIN).status_code == rotate
-        assert client.get("/apim/management/status", headers=ADMIN).status_code == read
+def test_a_bad_token_request_is_refused(changes: dict[str, str], status: int, error: str) -> None:
+    with _client(**_client_config(roles=["contributor"])) as client:
+        response = client.post(TOKEN, data={**FORM, **changes})
+        assert (response.status_code, response.json()["error"]) == (status, error)
+        assert "access_token" not in response.text
 
 
-def test_signed_operator_reads_traces_when_the_admin_token_is_off() -> None:
-    config = _admin_config(SIGNED_ONLY, trace_enabled=True, trace_allow_unauthenticated=True)
+@pytest.mark.parametrize(
+    "control_plane", [{"enabled": True}, {"enabled": False, "local_clients": {"demo": {"secret": "demo-secret"}}}]
+)
+def test_no_token_without_a_client_or_with_management_off(control_plane: dict[str, Any]) -> None:
+    with _client(control_plane=control_plane) as client:
+        assert client.post(TOKEN, data=FORM).status_code == 404
+
+
+def test_a_gateway_without_clients_still_needs_a_signing_key(monkeypatch) -> None:
+    monkeypatch.delenv("APIM_CONTROL_PLANE_SIGNING_KEY")
+    with _client(control_plane=SIGNED_ONLY) as client:
+        assert client.get("/apim/management/status", headers=_bearer(**CONTRIBUTOR)).status_code == 503
+
+
+def test_a_client_token_does_not_meet_an_mfa_requirement() -> None:
+    config = _client_config(roles=["contributor"])
+    config["control_plane"]["require_mfa"] = True
     with _client(**config) as client:
-        client.app.state.trace_store["t1"] = {"trace_id": "t1"}
-        assert client.get("/apim/trace/t1", headers=ADMIN).status_code == 401
-        assert client.get("/apim/trace/t1", headers=_bearer(**CONTRIBUTOR)).status_code == 200
+        assert client.get("/apim/management/status", headers=_issued(client)).status_code == 403
+
+
+def test_removing_a_client_stops_new_tokens() -> None:
+    with _client(**_client_config(roles=["contributor"])) as client:
+        client.app.state.gateway_config.control_plane.local_clients.clear()
+        assert client.post(TOKEN, data=FORM).status_code == 404
+
+
+def test_environment_client_turns_management_on(monkeypatch) -> None:
+    monkeypatch.setenv("APIM_CLIENT_ID", "demo")
+    monkeypatch.setenv("APIM_CLIENT_SECRET", "demo-secret")
+    with TestClient(create_app(config=load_config())) as client:
+        assert client.get("/apim/management/status", headers=_issued(client)).status_code == 200
 
 
 # --- Restoring a backup --------------------------------------------------
@@ -93,46 +138,21 @@ def test_signed_operator_reads_traces_when_the_admin_token_is_off() -> None:
 
 def _restore(current: dict[str, Any], backup: dict[str, Any]) -> httpx.Response:
     snapshot = encrypt_config(
-        GatewayConfig.model_validate({"control_plane": SIGNED_OR_SHARED, **backup}).model_dump(mode="json"),
-        "APIM_CONFIG_ENCRYPTION_KEY",
+        GatewayConfig.model_validate(_client_config(**backup)).model_dump(mode="json"), "APIM_CONFIG_ENCRYPTION_KEY"
     )
-    with _client(control_plane=SIGNED_OR_SHARED, **current) as client:
+    with _client(**_client_config(**current)) as client:
         return client.post("/apim/security/restore", headers=_bearer(**CONTRIBUTOR), json=snapshot)
 
 
-def _tenant(enabled: bool, primary: str | None, secondary: str | None = None) -> dict[str, Any]:
-    return {"tenant_access": {"enabled": enabled, "primary_key": primary, "secondary_key": secondary}}
-
-
-@pytest.mark.parametrize(
-    "current, backup, control",
-    [
-        (_tenant(False, "k"), _tenant(True, "k"), "tenant-access"),
-        (_tenant(True, "new"), _tenant(True, "old"), "tenant-access-keys"),
-        (_tenant(True, "new"), _tenant(True, "new", "old"), "tenant-access-keys"),
-        ({}, {"admin_token": "old"}, "admin-token"),
-        ({"admin_token": "new"}, {"admin_token": "old"}, "admin-token"),
-    ],
-)
-def test_restore_refuses_to_revive_a_shared_credential(current: dict, backup: dict, control: str) -> None:
-    response = _restore(current, backup)
+@pytest.mark.parametrize("backup", [{"secret": "old"}, {"roles": ["contributor"]}])
+def test_restore_refuses_to_revive_a_client_credential(backup: dict[str, Any]) -> None:
+    response = _restore({"roles": ["reader"]}, {"roles": ["reader"], **backup})
     assert response.status_code == 409, response.text
-    assert control in response.json()["detail"]["controls"]
+    assert "operator-local-clients" in response.json()["detail"]["controls"]
 
 
-@pytest.mark.parametrize(
-    "current, backup",
-    [
-        (_tenant(True, "k", "k2"), _tenant(True, "k2", "k")),
-        (_tenant(True, "k"), _tenant(False, None)),
-        (_tenant(True, "k", "k2"), _tenant(True, "k")),
-        ({"admin_token": "a"}, {"admin_token": "a"}),
-        ({"admin_token": "a"}, {}),
-    ],
-)
-def test_restore_allows_the_same_or_fewer_shared_credentials(current: dict, backup: dict) -> None:
-    response = _restore(current, backup)
-    assert response.status_code == 200, response.text
+def test_restore_allows_the_same_clients() -> None:
+    assert _restore({"roles": ["reader"]}, {"roles": ["reader"]}).status_code == 200
 
 
 # --- Moving an API between workspaces ------------------------------------

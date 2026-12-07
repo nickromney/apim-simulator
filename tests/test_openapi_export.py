@@ -5,9 +5,11 @@ import json
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.api_artifacts import export_artifact
-from app.config import ApiConfig, ApiVersionSetConfig, GatewayConfig, OperationConfig, TenantAccessConfig
+from app.config import ApiConfig, ApiVersionSetConfig, GatewayConfig, OperationConfig
+from app.control_plane import ControlPlaneConfig
 from app.openapi_export import build_openapi, build_openapi_export_router
 from app.openapi_import import parse_api_import
 
@@ -155,7 +157,7 @@ def test_swagger_schema_references_are_converted_to_openapi_components() -> None
 
 def test_export_endpoint_checks_management_auth_and_uses_gateway_server() -> None:
     cfg = GatewayConfig(
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="export-test"),
+        control_plane=ControlPlaneConfig(enabled=True),
         apis={
             "hello": ApiConfig(
                 name="Hello",
@@ -170,8 +172,8 @@ def test_export_endpoint_checks_management_auth_and_uses_gateway_server() -> Non
     app.include_router(build_openapi_export_router())
     with TestClient(app) as client:
         path = "/apim/management/apis/hello/export"
-        assert client.get(path).status_code == 403
-        headers = {"X-Apim-Tenant-Key": "export-test"}
+        assert client.get(path).status_code == 401
+        headers = OPERATOR
         response = client.get(path, headers=headers)
         assert response.status_code == 200
         document = response.json()

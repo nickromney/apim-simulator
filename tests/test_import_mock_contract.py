@@ -4,8 +4,10 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import GatewayConfig, TenantAccessConfig
+from app.config import GatewayConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 
 
@@ -32,13 +34,13 @@ def test_imported_response_example_drives_gateway_mock_response() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="test-tenant"),
+            control_plane=ControlPlaneConfig(enabled=True),
         )
     )
     with TestClient(app) as client:
         imported = client.post(
             "/apim/management/apis/inventory/import",
-            headers={"X-Apim-Tenant-Key": "test-tenant"},
+            headers=OPERATOR,
             json={
                 "path": "inventory",
                 "subscription_required": False,
@@ -71,13 +73,13 @@ def test_imported_integer_enum_is_validated_as_an_integer() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="test-tenant"),
+            control_plane=ControlPlaneConfig(enabled=True),
         )
     )
     with TestClient(app) as client:
         imported = client.post(
             "/apim/management/apis/numbers/import",
-            headers={"X-Apim-Tenant-Key": "test-tenant"},
+            headers=OPERATOR,
             json={
                 "subscription_required": False,
                 "content_format": "openapi+json",

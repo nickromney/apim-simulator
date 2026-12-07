@@ -1441,8 +1441,6 @@ class ManagementService:
         imported.allow_anonymous = current.allow_anonymous
         imported.oidc = current.oidc
         imported.oidc_providers = current.oidc_providers
-        imported.admin_token = current.admin_token
-        imported.tenant_access = current.tenant_access
         imported.trace_enabled = current.trace_enabled
         for field in (
             "trace_allow_unauthenticated",

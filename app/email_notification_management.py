@@ -1,4 +1,4 @@
-"""Tenant-key-protected management routes for local email notifications."""
+"""Token-protected management routes for local email notifications."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from app.email_notifications import (
     effective_template,
 )
 from app.management_service import ManagementService
-from app.security import require_tenant_access
+from app.security import require_management_access
 
 
 class RecipientEmailBody(BaseModel):
@@ -87,27 +87,27 @@ def build_email_notification_router(  # noqa: C901 - one branch per route; see d
 
     @router.get("/apim/management/notifications")
     async def list_notifications(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [_recipient_payload(cfg, name) for name in _notification_names(cfg)]
 
     @router.get("/apim/management/notifications/{notification_name}")
     async def get_notification(notification_name: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         _recipient(cfg, notification_name)
         return _recipient_payload(cfg, notification_name)
 
     @router.get("/apim/management/notifications/{notification_name}/recipient-emails")
     async def list_recipient_emails(notification_name: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         _recipient(cfg, notification_name)
         return {"notification": notification_name, "emails": _recipient_payload(cfg, notification_name)["emails"]}
 
     @router.put("/apim/management/notifications/{notification_name}/recipient-emails/{email}")
     async def add_recipient_email(notification_name: str, email: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         recipients = _recipient(cfg, notification_name, create=True)
         if email not in recipients.emails:
@@ -123,7 +123,7 @@ def build_email_notification_router(  # noqa: C901 - one branch per route; see d
 
     @router.delete("/apim/management/notifications/{notification_name}/recipient-emails/{email}")
     async def remove_recipient_email(notification_name: str, email: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         recipients = _recipient(cfg, notification_name)
         if email not in recipients.emails:
@@ -134,20 +134,20 @@ def build_email_notification_router(  # noqa: C901 - one branch per route; see d
 
     @router.get("/apim/management/email-templates")
     async def list_email_templates(request: Request) -> list[dict[str, Any]]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         return [_template_payload(cfg, name) for name in _template_names(cfg)]
 
     @router.get("/apim/management/email-templates/{template_name}")
     async def get_email_template(template_name: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         _template(cfg, template_name)
         return _template_payload(cfg, template_name)
 
     @router.put("/apim/management/email-templates/{template_name}")
     async def update_email_template(template_name: str, request: Request, body: EmailTemplateUpdate) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         _template(cfg, template_name)
         from app.config import EmailTemplateConfig
@@ -158,7 +158,7 @@ def build_email_notification_router(  # noqa: C901 - one branch per route; see d
 
     @router.delete("/apim/management/email-templates/{template_name}")
     async def reset_email_template(template_name: str, request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         _template(cfg, template_name)
         cfg.email_templates.pop(template_name, None)
@@ -167,12 +167,12 @@ def build_email_notification_router(  # noqa: C901 - one branch per route; see d
 
     @router.get("/apim/management/email-settings")
     async def get_email_settings(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         return request.app.state.gateway_config.email_settings.model_dump(mode="json")
 
     @router.put("/apim/management/email-settings")
     async def update_email_settings(request: Request, body: EmailSettingsUpdate) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         cfg = request.app.state.gateway_config.model_copy(deep=True)
         values = cfg.email_settings.model_dump(mode="python")
         values.update(body.model_dump(exclude_unset=True))
@@ -182,13 +182,13 @@ def build_email_notification_router(  # noqa: C901 - one branch per route; see d
 
     @router.get("/apim/management/outbox")
     async def list_outbox(request: Request, limit: int = Query(default=200, ge=1, le=200)) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         messages = request.app.state.notification_runtime.list_messages()[:limit]
         return {"messages": messages, "count": len(messages)}
 
     @router.delete("/apim/management/outbox")
     async def clear_outbox(request: Request) -> dict[str, Any]:
-        require_tenant_access(request)
+        require_management_access(request)
         runtime = request.app.state.notification_runtime
         count = len(runtime.list_messages())
         runtime.clear()

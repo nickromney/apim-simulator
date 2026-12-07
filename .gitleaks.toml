@@ -5,7 +5,7 @@ useDefault = true
 description = "Intentional local-only demo credentials and tutorial keys"
 regexTarget = "line"
 regexes = [
-  '''(?i)\blocal-dev-tenant-key(?:-secondary)?\b''',
+  '''(?i)\blocal-dev-client-secret\b''',
   '''(?i)\btodo-demo-key(?:-invalid|-secondary)?\b''',
   '''(?i)\bmcp-demo-key(?:-secondary)?\b''',
   '''(?i)\bmcp-math-demo-key(?:-secondary)?\b''',

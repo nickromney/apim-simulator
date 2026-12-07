@@ -16,14 +16,16 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import GatewayConfig, TenantAccessConfig
+from app.config import GatewayConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.policy_expr_types import object_member_error
 from app.policy_format import format_policy_rawxml
 from app.urls import http_url
 
-TENANT = {"X-Apim-Tenant-Key": "tenant"}
+TENANT = OPERATOR
 ADMIN = "/apim/management"
 FORMAT_CASES = json.loads(Path("tests/fixtures/azure_policy_format.json").read_text())
 SECTIONS = "<backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error>"
@@ -35,7 +37,7 @@ def _upstream(request: httpx.Request) -> httpx.Response:
 
 @pytest.fixture
 def client():
-    config = GatewayConfig(allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"))
+    config = GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True))
     app = create_app(config=config, http_client=httpx.AsyncClient(transport=httpx.MockTransport(_upstream)))
     with TestClient(app) as running:
         yield running

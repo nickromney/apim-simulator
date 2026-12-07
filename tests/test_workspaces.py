@@ -10,13 +10,14 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.config import GatewayConfig, validate_policy_config
 from app.control_plane import ScopedGrant, api_visible_in_collection
 from app.main import create_app
 from app.workspaces import control_plane_with_owned_apis
 
-TENANT = {"X-Apim-Tenant-Key": "tenant-key"}
+TENANT = OPERATOR
 ORDERS_HOST = "orders-gw.gateway.localhost"
 GLOBAL_POLICY = (
     '<policies><inbound><set-header name="x-scope-order" exists-action="append"><value>global</value></set-header>'
@@ -48,7 +49,7 @@ def _config(**overrides: Any) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "allow_anonymous": True,
         "subscription": {"required": False},
-        "tenant_access": {"enabled": True, "primary_key": "tenant-key"},
+        "control_plane": {"enabled": True},
         "policies_xml": GLOBAL_POLICY,
         "workspace_gateways": {"orders-gw": {"display_name": "Orders gateway"}},
         "workspaces": {

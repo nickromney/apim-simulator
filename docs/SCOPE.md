@@ -20,7 +20,7 @@ subset, `adapted` when local behaviour intentionally differs from APIM, and
 - Service metadata, APIs, operations, products, subscriptions, version sets, backends, named values, policy fragments, tags, users, groups, loggers, and diagnostics in local config
 - Product publish state and approval-required flows, with APIM subscription lifecycle states; publication controls consumer-portal discovery while authorized gateway access remains available for unpublished products, as documented by Microsoft
 - An adapted consumer developer-portal surface at `/apim/portal`: catalog browsing, group-scoped product visibility, subscription sign-up, and a try-it console
-- Tenant-key-protected management APIs, replay, trace summaries, and the operator console
+- Bearer-token-protected management APIs (local clients stand in for Entra ID client credentials), replay, trace summaries, and the operator console
 - Terraform/OpenTofu import plus static compatibility reporting
 - OIDC and JWT validation through static JWKS, JWKS endpoints, or `validate-jwt`
 - Route-level scope, role, and claim checks

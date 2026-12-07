@@ -8,6 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import token
 
 from app.cli import main
 from app.config import (
@@ -16,13 +17,13 @@ from app.config import (
     OperationConfig,
     ProductConfig,
     RouteConfig,
-    TenantAccessConfig,
 )
+from app.control_plane import ControlPlaneConfig, LocalClientConfig
 from app.main import create_app
 from app.policy_format import as_azure_returns
 from app.urls import http_url
 
-TENANT_KEY = "local-dev-tenant-key"
+TOKEN = token(roles=["contributor"])
 BASE_URL = "http://testserver"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,7 +39,9 @@ def _build_app(config: GatewayConfig):
 def _management_config() -> GatewayConfig:
     return GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key=TENANT_KEY),
+        control_plane=ControlPlaneConfig(
+            enabled=True, local_clients={"cli": LocalClientConfig(secret="cli-secret", roles=["contributor"])}
+        ),
         apis={
             "weather": ApiConfig(
                 subscription_required=False,
@@ -60,7 +63,9 @@ def _replay_config() -> GatewayConfig:
         allow_anonymous=True,
         trace_enabled=True,
         trace_allow_unauthenticated=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key=TENANT_KEY),
+        control_plane=ControlPlaneConfig(
+            enabled=True, local_clients={"cli": LocalClientConfig(secret="cli-secret", roles=["contributor"])}
+        ),
         routes=[
             RouteConfig(
                 name="r1",
@@ -77,49 +82,47 @@ def test_status_summary_apis_products(capsys: pytest.CaptureFixture[str]) -> Non
     transport = httpx.ASGITransport(app=app)
 
     with TestClient(app):
-        exit_code = main(["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "status"], transport=transport)
+        exit_code = main(["--base-url", BASE_URL, "--bearer-token", TOKEN, "status"], transport=transport)
         assert exit_code == 0
         status_payload = json.loads(capsys.readouterr().out)
         assert status_payload["service"]["name"] == "apim-simulator"
         assert status_payload["counts"]["apis"] == 1
         assert status_payload["counts"]["products"] == 1
 
-        exit_code = main(["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "summary"], transport=transport)
+        exit_code = main(["--base-url", BASE_URL, "--bearer-token", TOKEN, "summary"], transport=transport)
         assert exit_code == 0
         summary_payload = json.loads(capsys.readouterr().out)
         assert summary_payload["routes"][0]["name"] == "weather:current"
         assert summary_payload["gateway_policy_scope"] == {"scope_type": "gateway", "scope_name": "gateway"}
 
-        exit_code = main(["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "apis"], transport=transport)
+        exit_code = main(["--base-url", BASE_URL, "--bearer-token", TOKEN, "apis"], transport=transport)
         assert exit_code == 0
         apis_payload = json.loads(capsys.readouterr().out)
         assert [api["id"] for api in apis_payload] == ["weather"]
 
-        exit_code = main(["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "api", "weather"], transport=transport)
+        exit_code = main(["--base-url", BASE_URL, "--bearer-token", TOKEN, "api", "weather"], transport=transport)
         assert exit_code == 0
         api_payload = json.loads(capsys.readouterr().out)
         assert api_payload["path"] == "weather"
 
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "operations", "weather"], transport=transport
+            ["--base-url", BASE_URL, "--bearer-token", TOKEN, "operations", "weather"], transport=transport
         )
         assert exit_code == 0
         operations_payload = json.loads(capsys.readouterr().out)
         assert [op["id"] for op in operations_payload] == ["current"]
 
-        exit_code = main(["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "products"], transport=transport)
+        exit_code = main(["--base-url", BASE_URL, "--bearer-token", TOKEN, "products"], transport=transport)
         assert exit_code == 0
         products_payload = json.loads(capsys.readouterr().out)
         assert [product["id"] for product in products_payload] == ["starter"]
 
-        exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "product", "starter"], transport=transport
-        )
+        exit_code = main(["--base-url", BASE_URL, "--bearer-token", TOKEN, "product", "starter"], transport=transport)
         assert exit_code == 0
         product_payload = json.loads(capsys.readouterr().out)
         assert product_payload["name"] == "Starter"
 
-        exit_code = main(["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "subscriptions"], transport=transport)
+        exit_code = main(["--base-url", BASE_URL, "--bearer-token", TOKEN, "subscriptions"], transport=transport)
         assert exit_code == 0
         assert json.loads(capsys.readouterr().out) == []
 
@@ -130,7 +133,7 @@ def test_replay_creates_a_trace_and_trace_lookup_succeeds(capsys: pytest.Capture
 
     with TestClient(app):
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "replay", "/api/health"],
+            ["--base-url", BASE_URL, "--bearer-token", TOKEN, "replay", "/api/health"],
             transport=transport,
         )
         assert exit_code == 0
@@ -139,13 +142,13 @@ def test_replay_creates_a_trace_and_trace_lookup_succeeds(capsys: pytest.Capture
         trace_id = replay_payload["trace_id"]
         assert trace_id
 
-        # The trace lookup is a public endpoint -- no tenant key is passed here on purpose.
+        # The trace lookup is a public endpoint -- no token is passed here on purpose.
         exit_code = main(["--base-url", BASE_URL, "trace", trace_id], transport=transport)
         assert exit_code == 0
         trace_payload = json.loads(capsys.readouterr().out)
         assert trace_payload["trace_id"] == trace_id
 
-        exit_code = main(["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "traces"], transport=transport)
+        exit_code = main(["--base-url", BASE_URL, "--bearer-token", TOKEN, "traces"], transport=transport)
         assert exit_code == 0
         traces_payload = json.loads(capsys.readouterr().out)
         assert traces_payload["items"][0]["trace_id"] == trace_id
@@ -170,7 +173,7 @@ def test_replay_of_a_management_path_is_a_400_error(capsys: pytest.CaptureFixtur
 
     with TestClient(app):
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "replay", "/apim/management/status"],
+            ["--base-url", BASE_URL, "--bearer-token", TOKEN, "replay", "/apim/management/status"],
             transport=transport,
         )
 
@@ -180,13 +183,13 @@ def test_replay_of_a_management_path_is_a_400_error(capsys: pytest.CaptureFixtur
     assert "error: 400" in captured.err
 
 
-def test_wrong_tenant_key_is_a_403_error_with_exit_code_1(capsys: pytest.CaptureFixture[str]) -> None:
+def test_wrong_token_is_a_401_error_with_exit_code_1(capsys: pytest.CaptureFixture[str]) -> None:
     app = _build_app(_management_config())
     transport = httpx.ASGITransport(app=app)
 
     with TestClient(app):
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", "wrong-key", "status"],
+            ["--base-url", BASE_URL, "--bearer-token", "wrong-token", "status"],
             transport=transport,
         )
 
@@ -195,13 +198,13 @@ def test_wrong_tenant_key_is_a_403_error_with_exit_code_1(capsys: pytest.Capture
     assert captured.out == ""
     # The gateway's own access log shares this stderr, so assert the CLI's line
     # is present rather than that it is the only thing written.
-    assert "error: 403 Forbidden" in captured.err
+    assert "error: 401 Invalid or expired identity token" in captured.err
 
 
-def test_missing_tenant_key_is_a_403_error_with_exit_code_1(
+def test_missing_token_is_a_401_error_with_exit_code_1(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("APIM_TENANT_KEY", raising=False)
+    monkeypatch.delenv("APIM_BEARER_TOKEN", raising=False)
     app = _build_app(_management_config())
     transport = httpx.ASGITransport(app=app)
 
@@ -210,7 +213,7 @@ def test_missing_tenant_key_is_a_403_error_with_exit_code_1(
 
     assert exit_code == 1
     captured = capsys.readouterr()
-    assert "error: 403 Forbidden" in captured.err
+    assert "error: 401 A signed bearer token is required" in captured.err
 
 
 def test_policy_get_and_set_round_trip(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
@@ -219,7 +222,7 @@ def test_policy_get_and_set_round_trip(capsys: pytest.CaptureFixture[str], tmp_p
 
     with TestClient(app):
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "policy", "api", "weather"], transport=transport
+            ["--base-url", BASE_URL, "--bearer-token", TOKEN, "policy", "api", "weather"], transport=transport
         )
         assert exit_code == 0
         initial_payload = json.loads(capsys.readouterr().out)
@@ -237,8 +240,8 @@ def test_policy_get_and_set_round_trip(capsys: pytest.CaptureFixture[str], tmp_p
             [
                 "--base-url",
                 BASE_URL,
-                "--tenant-key",
-                TENANT_KEY,
+                "--bearer-token",
+                TOKEN,
                 "set-policy",
                 "api",
                 "weather",
@@ -252,7 +255,7 @@ def test_policy_get_and_set_round_trip(capsys: pytest.CaptureFixture[str], tmp_p
         assert set_payload["xml"] == as_azure_returns(xml_via_flag)
 
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "policy", "api", "weather"], transport=transport
+            ["--base-url", BASE_URL, "--bearer-token", TOKEN, "policy", "api", "weather"], transport=transport
         )
         assert exit_code == 0
         assert json.loads(capsys.readouterr().out)["xml"] == as_azure_returns(xml_via_flag)
@@ -269,8 +272,8 @@ def test_policy_get_and_set_round_trip(capsys: pytest.CaptureFixture[str], tmp_p
             [
                 "--base-url",
                 BASE_URL,
-                "--tenant-key",
-                TENANT_KEY,
+                "--bearer-token",
+                TOKEN,
                 "set-policy",
                 "api",
                 "weather",
@@ -284,7 +287,7 @@ def test_policy_get_and_set_round_trip(capsys: pytest.CaptureFixture[str], tmp_p
         assert file_set_payload["xml"] == as_azure_returns(xml_via_file)
 
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "policy", "api", "weather"], transport=transport
+            ["--base-url", BASE_URL, "--bearer-token", TOKEN, "policy", "api", "weather"], transport=transport
         )
         assert exit_code == 0
         assert json.loads(capsys.readouterr().out)["xml"] == as_azure_returns(xml_via_file)
@@ -300,8 +303,8 @@ def test_import_openapi_from_local_file(capsys: pytest.CaptureFixture[str]) -> N
             [
                 "--base-url",
                 BASE_URL,
-                "--tenant-key",
-                TENANT_KEY,
+                "--bearer-token",
+                TOKEN,
                 "import-openapi",
                 "mock-backend",
                 "--file",
@@ -327,7 +330,7 @@ def test_put_api_round_trip(capsys: pytest.CaptureFixture[str], tmp_path: Path) 
     transport = httpx.ASGITransport(app=app)
 
     with TestClient(app):
-        exit_code = main(["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "api", "weather"], transport=transport)
+        exit_code = main(["--base-url", BASE_URL, "--bearer-token", TOKEN, "api", "weather"], transport=transport)
         assert exit_code == 0
         api_payload = json.loads(capsys.readouterr().out)
 
@@ -335,7 +338,7 @@ def test_put_api_round_trip(capsys: pytest.CaptureFixture[str], tmp_path: Path) 
         api_file.write_text(json.dumps(api_payload), encoding="utf-8")
 
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "put-api", "weather", "--file", str(api_file)],
+            ["--base-url", BASE_URL, "--bearer-token", TOKEN, "put-api", "weather", "--file", str(api_file)],
             transport=transport,
         )
         assert exit_code == 0
@@ -351,7 +354,7 @@ def test_delete_api_requires_yes_flag(capsys: pytest.CaptureFixture[str]) -> Non
 
     with TestClient(app):
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "delete-api", "weather"], transport=transport
+            ["--base-url", BASE_URL, "--bearer-token", TOKEN, "delete-api", "weather"], transport=transport
         )
         assert exit_code == 1
         captured = capsys.readouterr()
@@ -359,14 +362,14 @@ def test_delete_api_requires_yes_flag(capsys: pytest.CaptureFixture[str]) -> Non
         assert "error: refusing to delete API 'weather' without --yes" in captured.err
 
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "delete-api", "weather", "--yes"],
+            ["--base-url", BASE_URL, "--bearer-token", TOKEN, "delete-api", "weather", "--yes"],
             transport=transport,
         )
         assert exit_code == 0
         payload = json.loads(capsys.readouterr().out)
         assert payload == {"deleted": True, "api_id": "weather", "remaining": 0}
 
-        exit_code = main(["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "api", "weather"], transport=transport)
+        exit_code = main(["--base-url", BASE_URL, "--bearer-token", TOKEN, "api", "weather"], transport=transport)
         assert exit_code == 1
         assert "error: 404" in capsys.readouterr().err
 
@@ -378,7 +381,7 @@ def test_put_api_file_errors_are_reported_clearly(capsys: pytest.CaptureFixture[
     with TestClient(app):
         missing_path = tmp_path / "missing.json"
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "put-api", "weather", "--file", str(missing_path)],
+            ["--base-url", BASE_URL, "--bearer-token", TOKEN, "put-api", "weather", "--file", str(missing_path)],
             transport=transport,
         )
         assert exit_code == 1
@@ -392,8 +395,8 @@ def test_put_api_file_errors_are_reported_clearly(capsys: pytest.CaptureFixture[
             [
                 "--base-url",
                 BASE_URL,
-                "--tenant-key",
-                TENANT_KEY,
+                "--bearer-token",
+                TOKEN,
                 "put-api",
                 "weather",
                 "--file",
@@ -412,9 +415,7 @@ def test_put_product_and_delete_product_round_trip(capsys: pytest.CaptureFixture
     transport = httpx.ASGITransport(app=app)
 
     with TestClient(app):
-        exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "product", "starter"], transport=transport
-        )
+        exit_code = main(["--base-url", BASE_URL, "--bearer-token", TOKEN, "product", "starter"], transport=transport)
         assert exit_code == 0
         product_payload = json.loads(capsys.readouterr().out)
 
@@ -425,8 +426,8 @@ def test_put_product_and_delete_product_round_trip(capsys: pytest.CaptureFixture
             [
                 "--base-url",
                 BASE_URL,
-                "--tenant-key",
-                TENANT_KEY,
+                "--bearer-token",
+                TOKEN,
                 "put-product",
                 "starter",
                 "--file",
@@ -440,13 +441,13 @@ def test_put_product_and_delete_product_round_trip(capsys: pytest.CaptureFixture
         assert put_payload["state"] == product_payload["state"]
 
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "delete-product", "starter"], transport=transport
+            ["--base-url", BASE_URL, "--bearer-token", TOKEN, "delete-product", "starter"], transport=transport
         )
         assert exit_code == 1
         assert "without --yes" in capsys.readouterr().err
 
         exit_code = main(
-            ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "delete-product", "starter", "--yes"],
+            ["--base-url", BASE_URL, "--bearer-token", TOKEN, "delete-product", "starter", "--yes"],
             transport=transport,
         )
         assert exit_code == 0
@@ -479,7 +480,7 @@ def test_offline_discovery_and_preview_never_contact_server(capsys: pytest.Captu
     assert catalog["schema_version"] == 1
     assert catalog["commands"]["replay"]["effect"] == "execute"
     assert catalog["commands"]["delete-api"]["requires_confirmation"] is True
-    assert main(["--tenant-key", "secret-test-key", "--dry-run", "delete-api", "weather"], transport=transport) == 0
+    assert main(["--bearer-token", "secret-test-key", "--dry-run", "delete-api", "weather"], transport=transport) == 0
     output = capsys.readouterr().out
     assert "secret-test-key" not in output
     plan = json.loads(output)
@@ -522,8 +523,8 @@ def test_effective_policy_cli_uses_product_context(capsys: pytest.CaptureFixture
                 [
                     "--base-url",
                     BASE_URL,
-                    "--tenant-key",
-                    TENANT_KEY,
+                    "--bearer-token",
+                    TOKEN,
                     "policy",
                     "--effective",
                     "--product-id",
@@ -557,9 +558,7 @@ def test_inspect_collects_metadata_from_application(capsys: pytest.CaptureFixtur
     app = _build_app(_management_config())
     with TestClient(app):
         assert (
-            main(
-                ["--base-url", BASE_URL, "--tenant-key", TENANT_KEY, "inspect"], transport=httpx.ASGITransport(app=app)
-            )
+            main(["--base-url", BASE_URL, "--bearer-token", TOKEN, "inspect"], transport=httpx.ASGITransport(app=app))
             == 0
         )
     report = json.loads(capsys.readouterr().out)
@@ -575,7 +574,7 @@ def test_inspect_preserves_denied_access_without_hiding_health(capsys: pytest.Ca
     with TestClient(app):
         assert (
             main(
-                ["--base-url", BASE_URL, "--tenant-key", "invalid-key", "inspect"],
+                ["--base-url", BASE_URL, "--bearer-token", "invalid-key", "inspect"],
                 transport=httpx.ASGITransport(app=app),
             )
             == 1
@@ -583,7 +582,7 @@ def test_inspect_preserves_denied_access_without_hiding_health(capsys: pytest.Ca
     report = json.loads(capsys.readouterr().out)
     assert report["complete"] is False
     assert report["observations"]["health"]["status_code"] == 200
-    assert report["observations"]["apis"]["status_code"] == 403
+    assert report["observations"]["apis"]["status_code"] == 401
 
 
 def test_inspect_preserves_transport_and_non_json_failures(capsys: pytest.CaptureFixture[str]) -> None:
@@ -594,7 +593,7 @@ def test_inspect_preserves_transport_and_non_json_failures(capsys: pytest.Captur
             return httpx.Response(502, text="backend unavailable")
         return httpx.Response(200, json={"ok": True})
 
-    assert main(["--tenant-key", "secret-test-key", "inspect"], transport=httpx.MockTransport(handler)) == 1
+    assert main(["--bearer-token", "secret-test-key", "inspect"], transport=httpx.MockTransport(handler)) == 1
     output = capsys.readouterr().out
     assert "secret-test-key" not in output
     report = json.loads(output)
@@ -618,7 +617,8 @@ def test_inspect_preview_is_offline(capsys: pytest.CaptureFixture[str]) -> None:
 def test_bearer_token_sends_only_authorization_for_management_and_inspection(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("APIM_TENANT_KEY", "ambient-key")
+    monkeypatch.setenv("APIM_CLIENT_ID", "ambient")
+    monkeypatch.setenv("APIM_CLIENT_SECRET", "ambient-secret")
     requests = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -629,52 +629,89 @@ def test_bearer_token_sends_only_authorization_for_management_and_inspection(
     assert main(["--bearer-token", "scoped-token", "status"], transport=transport) == 0
     assert main(["--bearer-token", "scoped-token", "inspect"], transport=transport) == 0
     assert requests[0].headers["authorization"] == "Bearer scoped-token"
-    assert "x-apim-tenant-key" not in requests[0].headers
     assert "authorization" not in requests[1].headers
     for request in requests[2:]:
         assert request.headers["authorization"] == "Bearer scoped-token"
-        assert "x-apim-tenant-key" not in request.headers
     assert "scoped-token" not in capsys.readouterr().out
 
 
-def test_bearer_environment_and_explicit_tenant_precedence(
+def test_explicit_client_takes_precedence_over_an_environment_token(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("APIM_BEARER_TOKEN", "environment-token")
-    monkeypatch.delenv("APIM_TENANT_KEY", raising=False)
     requests = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        return httpx.Response(403, json={"detail": "environment-token rejected"})
+        if request.url.path == "/apim/oauth2/v2.0/token":
+            return httpx.Response(200, json={"access_token": "client-token"})
+        return httpx.Response(403, json={"detail": "environment-token client-token client-secret rejected"})
 
     transport = httpx.MockTransport(handler)
     assert main(["status"], transport=transport) == 1
     assert requests[-1].headers["authorization"] == "Bearer environment-token"
     assert "environment-token" not in capsys.readouterr().err
-    assert main(["--tenant-key", "explicit-key", "status"], transport=transport) == 1
-    assert requests[-1].headers["x-apim-tenant-key"] == "explicit-key"
-    assert "authorization" not in requests[-1].headers
+    assert main(["--client-id", "c", "--client-secret", "client-secret", "status"], transport=transport) == 1
+    assert requests[-1].headers["authorization"] == "Bearer client-token"
+    errors = capsys.readouterr().err
+    assert "client-token" not in errors and "client-secret" not in errors
 
 
-def test_conflicting_credentials_fail_without_disclosure(
+def test_local_client_signs_in_from_the_environment(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("APIM_TENANT_KEY", "secret-key")
+    monkeypatch.setenv("APIM_CLIENT_ID", "cli")
+    monkeypatch.setenv("APIM_CLIENT_SECRET", "cli-secret")
+    app = _build_app(_management_config())
+    with TestClient(app):
+        assert main(["--base-url", BASE_URL, "apis"], transport=httpx.ASGITransport(app=app)) == 0
+    assert [api["id"] for api in json.loads(capsys.readouterr().out)] == ["weather"]
+
+
+def test_wrong_client_secret_is_reported_without_disclosure(capsys: pytest.CaptureFixture[str]) -> None:
+    app = _build_app(_management_config())
+    args = ["--base-url", BASE_URL, "--client-id", "cli", "--client-secret", "wrong-secret", "apis"]
+    with TestClient(app):
+        assert main(args, transport=httpx.ASGITransport(app=app)) == 1
+    errors = capsys.readouterr().err
+    assert "could not get a token: 401" in errors and "wrong-secret" not in errors
+
+
+def test_unreachable_token_endpoint_exits_2(capsys: pytest.CaptureFixture[str]) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route for client-secret", request=request)
+
+    args = ["--client-id", "c", "--client-secret", "client-secret", "apis"]
+    assert main(args, transport=httpx.MockTransport(handler)) == 2
+    errors = capsys.readouterr().err
+    assert "could not reach simulator" in errors and "client-secret" not in errors
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--client-id", "c", "--client-secret", "secret-key", "--bearer-token", "secret-token"],
+        ["--client-secret", "secret-key"],
+        ["--client-id", "c"],
+    ],
+)
+def test_conflicting_or_partial_credentials_fail_without_disclosure(
+    args: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        main([*args, "status"])
+    errors = capsys.readouterr().err
+    assert "secret-key" not in errors and "secret-token" not in errors
+
+
+def test_dry_run_never_shows_credentials(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setenv("APIM_CLIENT_SECRET", "secret-key")
     monkeypatch.setenv("APIM_BEARER_TOKEN", "secret-token")
     assert main(["--dry-run", "status"]) == 0
     assert main(["commands"]) == 0
+    assert main(["--bearer-token", "secret-token", "--dry-run", "status"]) == 0
     output = capsys.readouterr().out
     assert "secret-key" not in output and "secret-token" not in output
-    with pytest.raises(SystemExit):
-        main(["status"])
-    assert "secret-key" not in capsys.readouterr().err
-    with pytest.raises(SystemExit):
-        main(["--tenant-key", "secret-key", "--bearer-token", "secret-token", "status"])
-    errors = capsys.readouterr().err
-    assert "secret-key" not in errors and "secret-token" not in errors
-    assert main(["--bearer-token", "secret-token", "--dry-run", "status"]) == 0
-    assert "secret-token" not in capsys.readouterr().out
 
 
 def test_inspect_redacts_escaped_credentials_in_error_body(capsys: pytest.CaptureFixture[str]) -> None:
@@ -683,7 +720,7 @@ def test_inspect_redacts_escaped_credentials_in_error_body(capsys: pytest.Captur
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(401, json={"detail": [secret], secret: "denied"})
 
-    assert main(["--tenant-key", secret, "inspect"], transport=httpx.MockTransport(handler)) == 1
+    assert main(["--bearer-token", secret, "inspect"], transport=httpx.MockTransport(handler)) == 1
     output = capsys.readouterr().out
     assert secret not in output
     assert json.loads(output)["observations"]["status"]["body"] == {"detail": ["[redacted]"], "[redacted]": "denied"}
@@ -698,7 +735,7 @@ def test_invalid_bearer_token_fails_without_disclosure(token: str, capsys: pytes
         assert token not in output.err
 
 
-@pytest.mark.parametrize("flag", ["--tenant-key", "--bearer-token", "--tenant-k", "--bearer-t"])
+@pytest.mark.parametrize("flag", ["--client-secret", "--bearer-token", "--client-s", "--bearer-t"])
 @pytest.mark.parametrize("inline", [False, True])
 def test_misplaced_credential_option_does_not_echo_secret(
     flag: str, inline: bool, capsys: pytest.CaptureFixture[str]
@@ -757,7 +794,7 @@ def test_api_artifact_commands(capsys: pytest.CaptureFixture[str], tmp_path: Pat
         return httpx.Response(200, json=artifact)
 
     transport = httpx.MockTransport(handler)
-    assert main(["--tenant-key", "secret", "extract-api", "weather"], transport=transport) == 0
+    assert main(["--bearer-token", "secret", "extract-api", "weather"], transport=transport) == 0
     extracted = capsys.readouterr().out
     assert json.loads(extracted) == artifact
     assert extracted == json.dumps(artifact, indent=2) + "\n"
@@ -821,14 +858,14 @@ def test_product_artifact_commands(tmp_path: Path, capsys: pytest.CaptureFixture
     assert requests[-1].method == "GET"
     assert requests[-1].url.path == "/apim/management/products/starter/artifacts"
     for command, method in (("plan-product", "POST"), ("apply-product", "PUT")):
-        args = ["--tenant-key", TENANT_KEY, command, "starter", "--file", str(artifact), "--overrides", str(overrides)]
+        args = ["--bearer-token", TOKEN, command, "starter", "--file", str(artifact), "--overrides", str(overrides)]
         if command == "apply-product":
             args += ["--if-match", '"etag"']
         assert main(args, transport=transport) == 0
         assert json.loads(capsys.readouterr().out)["diff"] == "reviewed"
         request = requests[-1]
         assert request.method == method
-        assert request.headers["X-Apim-Tenant-Key"] == TENANT_KEY
+        assert request.headers["Authorization"] == f"Bearer {TOKEN}"
         assert list(json.loads(request.content)["artifact"]) == ["z", "a"]
         assert json.loads(request.content)["overrides"]["named_values"]["token"] == "secret-value"
         if command == "apply-product":
@@ -1059,8 +1096,8 @@ def test_service_apply_receipt_success_and_secrecy(tmp_path: Path, capsys: pytes
     args = [
         "--base-url",
         "http://user:password@localhost:8000?token=query-secret#fragment-secret",
-        "--tenant-key",
-        "tenant-secret",
+        "--bearer-token",
+        "token-secret",
         "apply-service",
         "--file",
         str(artifact),
@@ -1087,7 +1124,7 @@ def test_service_apply_receipt_success_and_secrecy(tmp_path: Path, capsys: pytes
     assert data["prune"] and data["reviewed"]
     assert len(data["baseline_sha256"]) == 64
     assert receipt.stat().st_mode & 0o777 == 0o600
-    for secret in ("password", "query-secret", "fragment-secret", "tenant-secret", "override-secret"):
+    for secret in ("password", "query-secret", "fragment-secret", "token-secret", "override-secret"):
         assert secret not in receipt.read_text()
     from app.cli_receipt import _digest
 

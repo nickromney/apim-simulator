@@ -8,18 +8,22 @@ them that way, never from inside a container.
 from __future__ import annotations
 
 import os
+import sys
 import time
 import uuid
 from collections.abc import Callable
+from pathlib import Path
 
 import httpx
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.apim_token import management_headers  # noqa: E402
+
 ROUTER_BASE_URL = os.getenv("SMOKE_MANAGEMENT_GATEWAY_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 SERVING_BASE_URL = os.getenv("SMOKE_SERVING_GATEWAY_BASE_URL", "http://127.0.0.1:8001").rstrip("/")
-TENANT_KEY = os.getenv("SMOKE_MANAGEMENT_GATEWAY_TENANT_KEY", "local-dev-tenant-key")
 ATTEMPTS = int(os.getenv("SMOKE_MANAGEMENT_GATEWAY_ATTEMPTS", "30"))
 DELAY_SECONDS = float(os.getenv("SMOKE_MANAGEMENT_GATEWAY_RETRY_DELAY_SECONDS", "1"))
-TENANT_HEADERS = {"X-Apim-Tenant-Key": TENANT_KEY}
 
 
 def require(condition: bool, message: str) -> None:
@@ -77,15 +81,15 @@ def check_management_write_lands_on_serving(client: httpx.Client) -> None:
     named_value_id = f"mgmt-gw-smoke-{uuid.uuid4().hex[:8]}"
     url = f"/apim/management/named-values/{named_value_id}"
     payload = {"display_name": named_value_id, "value": "routed-write"}
-    expect(
-        client.put(f"{ROUTER_BASE_URL}{url}", headers=TENANT_HEADERS, json=payload), 200, "management PUT via router"
-    )
+    router = management_headers(ROUTER_BASE_URL)
+    expect(client.put(f"{ROUTER_BASE_URL}{url}", headers=router, json=payload), 200, "management PUT via router")
+    serving = management_headers(SERVING_BASE_URL)
     try:
-        stored = expect(client.get(f"{SERVING_BASE_URL}{url}", headers=TENANT_HEADERS), 200, "named value on serving")
+        stored = expect(client.get(f"{SERVING_BASE_URL}{url}", headers=serving), 200, "named value on serving")
         require(stored.json().get("value") == "routed-write", f"serving gateway holds a different value: {stored.text}")
         print(f"ok  management write {named_value_id} via the router is stored on the serving gateway")
     finally:
-        client.delete(f"{ROUTER_BASE_URL}{url}", headers=TENANT_HEADERS)
+        client.delete(f"{ROUTER_BASE_URL}{url}", headers=router)
 
 
 def main() -> None:

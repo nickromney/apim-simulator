@@ -42,7 +42,9 @@ verify_test_operation() {
 verify_tutorial() {
   echo "Verifying revision metadata"
 
-  echo '$ curl -sS -H "X-Apim-Tenant-Key: '"$APIM_TENANT_KEY"'" "'"$APIM_BASE"'/apim/management/apis/'"$APIM_API_ID"'"'
+  print_token_request
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  echo '$ curl -sS -H "Authorization: Bearer $TOKEN" "'"$APIM_BASE"'/apim/management/apis/'"$APIM_API_ID"'"'
   api_response="$(management_get "/apim/management/apis/$APIM_API_ID")"
   json_expect_summary \
     "$api_response" \
@@ -50,7 +52,8 @@ verify_tutorial() {
     'summary = {"id": data.get("id"), "release_ids": sorted(item.get("id") for item in data.get("releases", [])), "revision": data.get("revision"), "revision_ids": sorted(item.get("id") for item in data.get("revisions", []))}'
 
   echo
-  echo '$ curl -sS -H "X-Apim-Tenant-Key: '"$APIM_TENANT_KEY"'" "'"$APIM_BASE"'/apim/management/apis/'"$APIM_API_ID"'/revisions"'
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  echo '$ curl -sS -H "Authorization: Bearer $TOKEN" "'"$APIM_BASE"'/apim/management/apis/'"$APIM_API_ID"'/revisions"'
   revisions_response="$(management_get "/apim/management/apis/$APIM_API_ID/revisions")"
   json_expect_summary \
     "$revisions_response" \
@@ -58,7 +61,8 @@ verify_tutorial() {
     'summary = {"revisions": sorted([{"id": item.get("id"), "is_current": item.get("is_current")} for item in data], key=lambda item: item["id"])}'
 
   echo
-  echo '$ curl -sS -H "X-Apim-Tenant-Key: '"$APIM_TENANT_KEY"'" "'"$APIM_BASE"'/apim/management/apis/'"$APIM_API_ID"'/releases"'
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  echo '$ curl -sS -H "Authorization: Bearer $TOKEN" "'"$APIM_BASE"'/apim/management/apis/'"$APIM_API_ID"'/releases"'
   releases_response="$(management_get "/apim/management/apis/$APIM_API_ID/releases")"
   json_expect_summary \
     "$releases_response" \

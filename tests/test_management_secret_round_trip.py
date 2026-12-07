@@ -11,13 +11,14 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.config import GatewayConfig
 from app.main import create_app
 from app.policy_format import as_azure_returns
 from app.resource_secrets import BACKEND_SECRETS, LOGGER_SECRETS, mask_secrets, restore_secrets
 
-HEADERS = {"X-Apim-Tenant-Key": "t1"}
+HEADERS = OPERATOR
 BASE = "<policies><inbound><base /></inbound></policies>"
 BACKEND_URL = "https://user:pw@b.test/x?sig=abc&plain="
 
@@ -26,7 +27,7 @@ def _config() -> GatewayConfig:
     return GatewayConfig.model_validate(
         {
             "allow_anonymous": True,
-            "tenant_access": {"enabled": True, "primary_key": "t1"},
+            "control_plane": {"enabled": True},
             "backends": {
                 "b": {
                     "url": BACKEND_URL,

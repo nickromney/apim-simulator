@@ -208,7 +208,7 @@ print(json.dumps(site))
 PY
 )"
 management_put "/apim/portal/editor/draft" "$draft_payload" >/dev/null
-capture_http_request -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" "$APIM_BASE/apim/portal/editor/preview"
+capture_http_request -H "$(apim_auth_header)" "$APIM_BASE/apim/portal/editor/preview"
 captured_expect_summary '{"status_code":200,"draft_visible":true}' \
   'draft_visible = (
     "Welcome developers" in body_text and "--accent:#663399" in body_text

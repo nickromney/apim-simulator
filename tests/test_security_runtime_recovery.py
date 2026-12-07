@@ -67,9 +67,7 @@ def test_security_routes_authorized_actor_writes_durable_restart_and_denied_gove
         database_path=str(tmp_path / "events.sqlite"),
         rules=[SecurityThreatRule(name="denied-writes", kinds=["management_write_denied"], threshold=2)],
     )
-    cfg = GatewayConfig(
-        control_plane={"enabled": True, "allow_legacy_tenant_keys": False}, security_observability=settings
-    )
+    cfg = GatewayConfig(control_plane={"enabled": True}, security_observability=settings)
     writer = {"Authorization": "Bearer " + _token(roles=["contributor"])}
     reader = {"Authorization": "Bearer " + _token(roles=["reader"])}
     app = create_app(config=cfg)
@@ -100,7 +98,7 @@ def test_security_routes_authorized_actor_writes_durable_restart_and_denied_gove
 
 def test_api_scoped_contributor_cannot_restore_entire_gateway(monkeypatch):
     monkeypatch.setenv("APIM_CONTROL_PLANE_SIGNING_KEY", KEY)
-    cfg = GatewayConfig(control_plane={"enabled": True, "allow_legacy_tenant_keys": False})
+    cfg = GatewayConfig(control_plane={"enabled": True})
     headers = {"Authorization": "Bearer " + _token(apim_grants=[{"role": "contributor", "api_ids": ["a"]}])}
     with TestClient(create_app(config=cfg)) as client:
         assert client.post("/apim/security/restore", headers=headers, json={}).status_code == 403
@@ -111,7 +109,7 @@ def test_management_delete_inherits_api_lock_without_mutating_published_configur
     monkeypatch.setenv("APIM_CONTROL_PLANE_SIGNING_KEY", KEY)
     monkeypatch.setenv("APIM_CONFIG_PATH", str(tmp_path / "gateway.yaml"))
     cfg = GatewayConfig(
-        control_plane={"enabled": True, "allow_legacy_tenant_keys": False},
+        control_plane={"enabled": True},
         apis={
             "a": {
                 "name": "A",
@@ -142,7 +140,6 @@ def test_management_delete_inherits_api_lock_without_mutating_published_configur
     [
         ("control_plane", {"enabled": False}),
         ("control_plane", {"require_mfa": False}),
-        ("control_plane", {"allow_legacy_tenant_keys": True}),
         ("security_governance", {"mode": "audit"}),
         ("security_governance", {"delete_locks": {}}),
         ("security_ingress", {"enabled": False}),
@@ -154,7 +151,7 @@ def test_management_delete_inherits_api_lock_without_mutating_published_configur
 )
 def test_recovery_rejects_security_downgrades_without_mutating_current(field, change, tmp_path):
     cfg = GatewayConfig(
-        control_plane={"enabled": True, "require_mfa": True, "allow_legacy_tenant_keys": False},
+        control_plane={"enabled": True, "require_mfa": True},
         security_governance={"mode": "deny", "delete_locks": {"apis": ["a"]}},
         security_ingress={"enabled": True, "waf_mode": "block", "max_body_bytes": 100},
         security_observability={"enabled": True, "database_path": str(tmp_path / "events.sqlite")},

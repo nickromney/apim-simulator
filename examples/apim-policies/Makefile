@@ -4,7 +4,8 @@ APIM_GATEWAY_PORT ?= 8900
 POLICY_BROKER_PORT ?= 8901
 APIM_BASE ?= http://localhost:$(APIM_GATEWAY_PORT)
 BROKER_BASE ?= http://localhost:$(POLICY_BROKER_PORT)
-APIM_TENANT_KEY ?= local-dev-tenant-key
+APIM_CLIENT_ID ?= local-dev-client
+APIM_CLIENT_SECRET ?= local-dev-client-secret
 POLICY_VAULT_READER_KEY ?= local-vault-reader
 POLICY_BROKER_ADMIN_KEY ?= local-broker-admin
 POLICY_BROKER_SENDER_KEY ?= local-broker-sender
@@ -17,7 +18,7 @@ help:
 up:
 	$(COMPOSE) up --build -d
 verify:
-	cd $(ROOT_DIR) && APIM_BASE="$(APIM_BASE)" BROKER_BASE="$(BROKER_BASE)" APIM_TENANT_KEY="$(APIM_TENANT_KEY)" uv run --extra dev python examples/apim-policies/verify.py
+	cd $(ROOT_DIR) && APIM_BASE="$(APIM_BASE)" BROKER_BASE="$(BROKER_BASE)" APIM_CLIENT_ID="$(APIM_CLIENT_ID)" APIM_CLIENT_SECRET="$(APIM_CLIENT_SECRET)" uv run --extra dev python examples/apim-policies/verify.py
 smoke: up verify
 live:
 	cd $(ROOT_DIR) && PYTHONPATH=examples/apim-policies uv run --extra dev python examples/apim-policies/live.py $(JOURNEYS)

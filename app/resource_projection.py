@@ -369,7 +369,7 @@ def project_service(config: GatewayConfig, *, trace_store: dict[str, Any] | None
             "recent_traces": len(trace_store or {}),
         },
         "management": {
-            "tenant_access_enabled": config.tenant_access.enabled,
+            "enabled": config.control_plane.enabled,
             "status_path": "/apim/management/status",
             "summary_path": "/apim/management/summary",
         },

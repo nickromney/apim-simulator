@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 from uuid import uuid4
 from xml.sax.saxutils import quoteattr
 
 import httpx
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.apim_token import client_headers  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
-TENANT = {"X-Apim-Tenant-Key": os.environ.get("APIM_TENANT_KEY", "local-dev-tenant-key")}
 API = "policy-guide-authoring"
 UPSTREAM = os.environ.get("APIM_UPSTREAM_BASE_URL", "http://mock-backend:8080/api").rstrip("/")
 
@@ -29,7 +33,7 @@ def _entries(trace: dict, source: str) -> list:
 
 
 def _manage(client: httpx.Client, method: str, path: str, body=None):
-    response = client.request(method, "/apim/management/" + path, headers=TENANT, json=body)
+    response = client.request(method, "/apim/management/" + path, headers=client_headers(client), json=body)
     response.raise_for_status()
     return response.json()
 
@@ -63,7 +67,9 @@ def _overview(client: httpx.Client) -> dict:
     try:
         _save(client, parent, "gateway/global")
         # Microsoft's sample puts cross-domain in an API policy; a live APIM accepts it at global scope only.
-        refused = client.put("/apim/management/policies/api/" + API, headers=TENANT, json={"xml": source})
+        refused = client.put(
+            "/apim/management/policies/api/" + API, headers=client_headers(client), json={"xml": source}
+        )
         assert refused.status_code == 400 and "not allowed in the specified scope" in refused.text
         source = source.replace("<cross-domain />", "")
         _save(client, source)
@@ -106,7 +112,9 @@ def _editor(client: httpx.Client) -> dict:
         edited = child.replace("<base />", "").replace("</set-header>", "</set-header><base />")
         _save(client, edited)
         assert client.post(f"/{API}/echo").json()["headers"]["x-authored"] == "parent"
-        bad = client.put("/apim/management/policies/api/" + API, headers=TENANT, json={"xml": "<policies><inbound>"})
+        bad = client.put(
+            "/apim/management/policies/api/" + API, headers=client_headers(client), json={"xml": "<policies><inbound>"}
+        )
         assert bad.status_code == 400
         kept = _manage(client, "GET", "policies/api/" + API)["xml"]
         assert "".join(line.strip() for line in kept.splitlines()) == edited

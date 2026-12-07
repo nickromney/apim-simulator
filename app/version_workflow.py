@@ -103,17 +103,17 @@ def create_version(cfg: GatewayConfig, source_id: str, body: VersionRequest) -> 
 
 def build_version_workflow_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:
     from app.named_values import mask_secret_data
-    from app.security import require_tenant_access
+    from app.security import require_management_access
 
     router = APIRouter()
 
     @router.post("/apim/management/apis/{api_id}/versions", status_code=201)
     async def version_api(api_id: str, body: VersionRequest, request: Request) -> dict[str, Any]:
-        require_tenant_access(request, permission="write", api_id=api_id)
-        require_tenant_access(request, permission="write", api_id=body.version_id)
+        require_management_access(request, permission="write", api_id=api_id)
+        require_management_access(request, permission="write", api_id=body.version_id)
         cfg: GatewayConfig = request.app.state.gateway_config
         if body.version_set_id not in cfg.api_version_sets:
-            require_tenant_access(request, permission="write", global_only=True)
+            require_management_access(request, permission="write", global_only=True)
         manager = require_management_plane()
         manager.require_api_authoring_mode(cfg)
         staged = cfg.model_copy(deep=True)

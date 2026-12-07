@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.config import GatewayConfig
 from app.secret_storage import decrypt_config, encrypt_config
-from app.security import require_tenant_access
+from app.security import require_management_access
 
 
 def build_security_recovery_router(*, require_management_plane):
@@ -17,7 +17,7 @@ def build_security_recovery_router(*, require_management_plane):
 
     @router.post("/apim/security/backups")
     async def backup(request: Request) -> dict[str, Any]:
-        require_tenant_access(request, permission="operate")
+        require_management_access(request, permission="operate")
         cfg = request.app.state.gateway_config
         try:
             return encrypt_config(cfg.model_dump(mode="json"), cfg.secret_storage.key_env)
@@ -26,7 +26,7 @@ def build_security_recovery_router(*, require_management_plane):
 
     @router.post("/apim/security/restore")
     async def restore(request: Request) -> dict[str, Any]:
-        require_tenant_access(request, permission="write")
+        require_management_access(request, permission="write")
         raw = await _bounded_snapshot(request)
         try:
             payload = json.loads(raw)
@@ -64,9 +64,6 @@ def validate_recovery_security(previous: GatewayConfig, candidate: GatewayConfig
     failures = _disabled_flags(
         previous.control_plane, candidate.control_plane, ["enabled", "require_mfa", "require_compliant_device"]
     )
-    if not previous.control_plane.allow_legacy_tenant_keys and candidate.control_plane.allow_legacy_tenant_keys:
-        failures.append("allow_legacy_tenant_keys")
-    failures += _recovery_shared_credential_failures(previous, candidate)
     failures += _disabled_flags(
         previous.security_governance,
         candidate.security_governance,
@@ -82,20 +79,6 @@ def validate_recovery_security(previous: GatewayConfig, candidate: GatewayConfig
             status_code=409,
             detail={"message": "Recovery would weaken current security controls", "controls": sorted(set(failures))},
         )
-
-
-def _recovery_shared_credential_failures(previous: GatewayConfig, candidate: GatewayConfig) -> list[str]:
-    """A backup must not bring back a tenant key or admin token that no longer works."""
-    failures = []
-    before, after = previous.tenant_access, candidate.tenant_access
-    if after.enabled and not before.enabled:
-        failures.append("tenant-access")
-    current_keys = {before.primary_key, before.secondary_key, None, ""}
-    if after.enabled and not {after.primary_key, after.secondary_key} <= current_keys:
-        failures.append("tenant-access-keys")
-    if candidate.admin_token and candidate.admin_token != previous.admin_token:
-        failures.append("admin-token")
-    return failures
 
 
 def _recovery_governance_failures(previous, candidate):
@@ -116,6 +99,10 @@ def _recovery_trust_failures(previous, candidate):
         for name in ["issuer", "audience", "signing_key_env"]:
             if getattr(previous.control_plane, name) != getattr(candidate.control_plane, name):
                 failures.append("operator-trust-" + name)
+        current = previous.control_plane.local_clients
+        # A backup must not bring back a client, secret or role that no longer works.
+        if any(current.get(client_id) != client for client_id, client in candidate.control_plane.local_clients.items()):
+            failures.append("operator-local-clients")
     if previous.secret_storage.enabled and previous.secret_storage.key_env != candidate.secret_storage.key_env:
         failures.append("secret-storage-key")
     if (

@@ -78,7 +78,7 @@ The refusal itself matches: HTTP 403 with
 `Out of bandwidth quota. Quota will be replenished in hh:mm:ss.`
 
 Run the full local guide lab through its Makefile. For a gateway already
-running, set `APIM_BASE` and `APIM_TENANT_KEY` and invoke
+running, set `APIM_BASE` (and `APIM_CLIENT_ID` and `APIM_CLIENT_SECRET` if you are not using the demo client) and invoke
 `uv run --extra dev python examples/apim-policies/throttling.py`.
 Focused regression tests are in `tests/test_advanced_throttling_guide.py` and
 `tests/test_policy_throttling.py`.

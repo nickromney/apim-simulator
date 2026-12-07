@@ -28,7 +28,7 @@ The first build downloads dependencies and container images. Subsequent local re
 | [localhost:8000](http://localhost:8000/api/echo) | Gateway and local API service | Applications, curl and Bruno call configured routes such as `/api/echo`. Local health, trace and management endpoints also live under `/apim/`. |
 | [localhost:8000/apim/portal](http://localhost:8000/apim/portal) | Consumer developer portal — **Explore APIs** | Discover products, request subscription keys and try APIs with the embedded Scalar client. |
 
-There are two browser interfaces and one gateway service. The developer portal is served by that gateway on port `8000`; it is not another container or port. The console on `3007` calls the gateway's management API using a tenant key. API consumers use the gateway with the API's required subscription key and/or bearer token.
+There are two browser interfaces and one gateway service. The developer portal is served by that gateway on port `8000`; it is not another container or port. The console on `3007` calls the gateway's management API with a token for a local client. API consumers use the gateway with the API's required subscription key and/or bearer token.
 
 In the portal, request a subscription to **API learning demo**, select its key and try `/demo/echo`. This protected route reaches the same mock backend as anonymous `/api/echo`; a call without a valid subscription key returns `401`.
 
@@ -49,7 +49,7 @@ The default configuration is temporary: management edits are lost when the gatew
 ## Security Note
 
 - Keep this stack local-only. Do not expose it to the internet or use it as a production gateway.
-- Demo passwords, tenant keys, and subscription keys in this repository are intentional and exist only for local examples, tutorials, and smoke tests.
+- Demo passwords, client secrets, and subscription keys in this repository are intentional and exist only for local examples, tutorials, and smoke tests.
 - Do not expose or port-forward the demo Keycloak service on `localhost:8180`, especially when running management-enabled stacks.
 
 The [security lab](examples/apim-security/README.md) exercises real local TLS/mTLS, signed scoped identities, encrypted configuration and recovery, outbound restrictions, WAF/request limits, governance locks, durable audit and gateway failover. Run `make -C examples/apim-security up` followed by `make -C examples/apim-security verify`.
@@ -61,7 +61,7 @@ The simulator gives you a local APIM-shaped gateway with:
 - config-driven APIs, operations, products, subscriptions, version sets, backends, named values, policy fragments, tags, users, groups, loggers, and diagnostics
 - APIM-style auth flows, including anonymous, subscription-key, JWT/OIDC, scope, role, claim, and client-certificate checks
 - a practical XML policy subset, including routing, transforms, throttling, caching, JWT validation, backend selection, and `send-request`
-- tenant-key-protected management APIs, per-request traces, replay, and a local operator console
+- bearer-token-protected management APIs, per-request traces, replay, and a local operator console
 - product publication, legal terms, subscription limits and approval workflows, plus a consumer portal with version selection and draft/preview/publish customization
 - API-scoped debug credentials, local monitoring logs/alerts, OpenAPI export, and a continuously synchronized local API Center catalog
 - Terraform/OpenTofu import and static compatibility reporting
@@ -364,8 +364,10 @@ curl http://localhost:8000/apim/startup
 
 ### Management API access
 
-The management API is available when the loaded config enables `tenant_access`
-or `control_plane`.
+The management API is available when the loaded config enables `control_plane`.
+With no config file, setting `APIM_CLIENT_ID`
+and `APIM_CLIENT_SECRET` turns it on with a contributor client. When management
+is off, its paths return `404`.
 
 These shipped configs enable it:
 
@@ -379,12 +381,36 @@ These shipped configs keep it off by default:
 - the `apim.*.json` files under [examples/hello-api/](examples/hello-api/)
 - [examples/todo-app/apim.json](examples/todo-app/apim.json)
 
-For a stack that permits tenant keys, send the key with your request.
+Management calls need `Authorization: Bearer <token>`. Request a token from the
+simulator's stand-in for Entra ID's client-credentials flow. The shipped configs
+define the client `local-dev-client` with the secret `local-dev-client-secret`.
 
 ```bash
-curl \
-  -H "X-Apim-Tenant-Key: local-dev-tenant-key" \
+TOKEN=$(curl -fsS -X POST http://localhost:8000/apim/oauth2/v2.0/token \
+  -d grant_type=client_credentials \
+  -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
+
+curl -H "Authorization: Bearer $TOKEN" \
   http://localhost:8000/apim/management/status
+```
+
+The token response holds `token_type`, `expires_in` and `access_token`. A token
+lasts an hour by default (`control_plane.token_lifetime_seconds`). A missing or
+invalid token returns `401`; a token whose role is too low returns `403`. A `401`
+on a token that worked earlier means it expired or the gateway restarted: request
+a new one. To keep tokens valid across restarts, set
+`APIM_CONTROL_PLANE_SIGNING_KEY` (at least 32 bytes) in the gateway environment.
+
+Define who may sign in under `control_plane.local_clients`. Each client has a
+secret, service-wide `roles` (`reader`, `operator`, `contributor` or
+`content-editor`) and optional `grants` scoped to APIs or a workspace:
+
+```json
+{"control_plane": {"enabled": true, "local_clients": {
+  "local-dev-client": {"secret": "local-dev-client-secret", "roles": ["contributor"], "grants": []}
+}}}
 ```
 
 The operator console uses the same management surface. Start it with:
@@ -393,7 +419,9 @@ The operator console uses the same management surface. Start it with:
 make up-ui
 ```
 
-Then open `http://localhost:3007` and choose **Connect to simulator**.
+Then open `http://localhost:3007` and choose **Connect to simulator**. To sign in
+yourself, choose **Local client** (Client ID and Client secret) or **Signed
+operator token**.
 The console supports API/operation authoring, bounded OpenAPI import, scoped
 policy editing and effective-policy inspection, and metadata-driven request
 testing with traces. See the [operator workflow](docs/OPERATOR-CONSOLE.md) and
@@ -405,12 +433,14 @@ testing with traces. See the [operator workflow](docs/OPERATOR-CONSOLE.md) and
 logic, just requests and pretty-printed JSON. It ships as a console script
 via this repo's `pyproject.toml`, so `uv sync` installs it into the project's
 virtualenv. Point it at a running simulator with `--base-url`/`APIM_BASE_URL`
-and `--tenant-key`/`APIM_TENANT_KEY`:
+and either `--client-id`/`APIM_CLIENT_ID` with `--client-secret`/`APIM_CLIENT_SECRET`
+(the CLI requests a token for you) or `--bearer-token`/`APIM_BEARER_TOKEN`:
 
 ```bash
-uv run apimsim --tenant-key local-dev-tenant-key apis
-uv run apimsim --tenant-key local-dev-tenant-key api default
-uv run apimsim --tenant-key local-dev-tenant-key replay /api/health
+export APIM_CLIENT_ID=local-dev-client APIM_CLIENT_SECRET=local-dev-client-secret
+uv run apimsim apis
+uv run apimsim api default
+uv run apimsim replay /api/health
 uv run apimsim trace <trace_id>
 ```
 
@@ -418,18 +448,18 @@ It also covers authoring: importing an OpenAPI document, editing policy XML,
 and deleting resources (destructive commands require `--yes`):
 
 ```bash
-uv run apimsim --tenant-key local-dev-tenant-key import-openapi weather --file openapi.json
-uv run apimsim --tenant-key local-dev-tenant-key set-policy api weather --file policy.xml
-uv run apimsim --tenant-key local-dev-tenant-key delete-api weather --yes
+uv run apimsim import-openapi weather --file openapi.json
+uv run apimsim set-policy api weather --file policy.xml
+uv run apimsim delete-api weather --yes
 ```
 
 Inspect commands and proposed requests without contacting the gateway:
 
 ```bash
 uv run apimsim commands
-uv run apimsim --tenant-key local-dev-tenant-key inspect
+uv run apimsim inspect
 uv run apimsim --dry-run set-policy api weather --file policy.xml
-uv run apimsim --tenant-key local-dev-tenant-key policy --effective api weather
+uv run apimsim policy --effective api weather
 ```
 
 `inspect` collects bounded read-only metadata and preserves partial failures in
@@ -483,23 +513,21 @@ retrying. After a successful apply, call the API to verify the behaviour.
 
 #### Give an agent access to selected APIs
 
-Enable `control_plane.enabled` in your gateway configuration and set
-`control_plane.allow_legacy_tenant_keys` to `false` for a signed-token-only
-stack. Set `APIM_CONTROL_PLANE_SIGNING_KEY` in the gateway environment, or use
-the environment variable named by `control_plane.signing_key_env`.
-
-Issue a short-lived HS256 token with the configured issuer and audience, a
-distinct subject for each agent, and an `apim_grants` claim. Leave the token's
-service-wide `roles` claim empty. Use `reader` to inspect APIs or `contributor`
+Enable `control_plane.enabled` in your gateway configuration and give each agent
+its own entry under `control_plane.local_clients`, with an empty `roles` list and
+a grant for the APIs it may use. Use `reader` to inspect APIs or `contributor`
 to edit them. A review agent can use this grant to inspect `orders`.
 
 ```json
-{"apim_grants": [{"role": "reader", "api_ids": ["orders"]}]}
+{"control_plane": {"enabled": true, "local_clients": {
+  "review-agent": {"secret": "<a secret for this agent>", "roles": [],
+                   "grants": [{"role": "reader", "api_ids": ["orders"]}]}
+}}}
 ```
 
-Keep the signing key with the gateway and issuer. Set `APIM_BEARER_TOKEN` to the
-issued token in the agent's environment and `APIM_BASE_URL` to your gateway
-address. Run these commands with that identity.
+Set `APIM_CLIENT_ID` and `APIM_CLIENT_SECRET` to that client's values in the
+agent's environment and `APIM_BASE_URL` to your gateway address. The CLI
+requests a token for you. Run these commands with that identity.
 
 ```bash
 uv run apimsim apis
@@ -515,8 +543,9 @@ succeed, and an edit to another API returns HTTP 403.
 Creating an API version requires write access to the source and destination API
 IDs. Creating a version set requires service-wide write access.
 
-The CLI also accepts `--bearer-token`. Set one credential environment variable
-per agent process. An explicit credential flag selects that credential for the
+The CLI also accepts `--bearer-token` (`APIM_BEARER_TOKEN`) for a token you already
+hold. Set one kind of credential per agent process. An explicit credential flag
+selects that credential for the
 command. [Local signed-token setup](examples/apim-security/README.md)
 
 ### Developer portal and Scalar API client

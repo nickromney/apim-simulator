@@ -59,9 +59,26 @@ make verify-hello-otel
 - Gateway: `http://localhost:8000`
 - Grafana, when OTEL is enabled: [https://lgtm.apim.127.0.0.1.sslip.io:8443](https://lgtm.apim.127.0.0.1.sslip.io:8443)
 
-These starter configs keep tenant access off by default. If you want
-`/apim/management/*` or the operator console, add `tenant_access` to the APIM
-config first.
+These starter configs keep management off by default. If you want
+`/apim/management/*` or the operator console, add `control_plane` with
+`local_clients` to the APIM config first:
+
+```json
+"control_plane": {
+  "enabled": true,
+  "local_clients": {
+    "local-dev-client": {
+      "secret": "local-dev-client-secret",
+      "roles": ["contributor"]
+    }
+  }
+}
+```
+
+A client then requests a token with a form-encoded POST to
+`/apim/oauth2/v2.0/token` (`grant_type=client_credentials`, `client_id`,
+`client_secret`) and sends the `access_token` as `Authorization: Bearer <token>`
+on every management call.
 
 ## Read Next
 

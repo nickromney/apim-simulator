@@ -15,11 +15,16 @@ the certificates and start the stack.
 
 ```bash
 export APIM_BASE=http://localhost:8000
-export APIM_TENANT_KEY=local-dev-tenant-key
+TOKEN=$(curl -fsS -X POST "$APIM_BASE/apim/oauth2/v2.0/token" \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
 make ensure-certs
 make down
 ./docs/tutorials/apim-get-started/tutorial05.sh --setup
 ```
+
+The `TOKEN=` command signs in as the demo local client. The token lasts an hour. A `401` response means it has expired or the gateway restarted: run that command again to get a new one.
 
 Setup creates `tutorial-api` and the subscription key `tutorial-key`.
 
@@ -39,7 +44,7 @@ The response has HTTP 200, an `x-apim-trace-id` header, and a JSON body with
 `correlation_id`.
 
 ```bash
-curl -sS -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -sS -H "Authorization: Bearer $TOKEN" \
   "$APIM_BASE/apim/management/traces"
 ```
 
@@ -52,8 +57,8 @@ The script enables gateway resource logs through
 `PUT /apim/management/monitoring/diagnostic-settings` and creates a failed-request
 rule through `PUT /apim/management/monitoring/alert-rules/tutorial-failures`.
 A deliberately missing route produces a failure and fires the local action group.
-Inspect tenant-protected `metrics`, `activity-logs`, `resource-logs` and `alerts`
-under `/apim/management/monitoring/`. Activity logs record management writes;
+Inspect `metrics`, `activity-logs`, `resource-logs` and `alerts`
+under `/apim/management/monitoring/`, sending your bearer token. Activity logs record management writes;
 resource logs record sampled gateway calls without consuming bodies. Alert events
 include Fired/Resolved states and the local action-group name. Local observations
 live in memory and reset on restart; diagnostic settings and rules persist in the

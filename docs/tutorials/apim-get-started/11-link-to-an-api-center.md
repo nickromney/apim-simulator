@@ -18,7 +18,8 @@ the source API list and compares current inventory IDs, paths, and counts with t
 JSON exports saved during setup. Keep the same `APIM_EXPORT_DIR` for verification;
 if the exports are missing, run setup again.
 
-Use these tenant-key-protected local endpoints:
+Use these local endpoints, which need your bearer token (get one as in
+[tutorial 1](01-import-your-first-api.md#start-the-gateway); a `401` means it has expired):
 
 | Action | Method and path |
 | --- | --- |

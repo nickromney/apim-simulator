@@ -19,7 +19,11 @@ For an already running simulator:
 make -C examples/apim-tutorials bruno APIM_BASE=http://localhost:8000
 ```
 
-Override `APIM_TENANT_KEY` and `APIM_UPSTREAM_BASE_URL` when using another local
+To send the requests from your own REST client, request a token as in
+[tutorial 1](01-import-your-first-api.md#start-the-gateway) and set it in
+[`tutorial10.rest.http`](tutorial10.rest.http); a `401` means it has expired.
+
+Override `APIM_UPSTREAM_BASE_URL` when using another local
 configuration. The pinned CLI runs in its default safe sandbox.
 
 The [collection](../../../examples/apim-tutorials/bruno/) contains eleven ordered

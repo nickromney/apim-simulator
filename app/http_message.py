@@ -8,7 +8,6 @@ _SENSITIVE = {
     "proxy-authorization",
     "ocp-apim-subscription-key",
     "apim-debug-authorization",
-    "x-apim-tenant-key",
 }
 
 

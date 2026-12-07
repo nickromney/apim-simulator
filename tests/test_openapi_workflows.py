@@ -4,8 +4,10 @@ import json
 
 import httpx
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import ApiConfig, GatewayConfig, OperationConfig, TenantAccessConfig
+from app.config import ApiConfig, GatewayConfig, OperationConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.terraform_import import import_from_tofu_show_json
 from app.urls import http_url
@@ -58,9 +60,7 @@ def test_management_import_routes_query_templates_and_validates_nested_reference
         return httpx.Response(200, json={"ok": True})
 
     app = create_app(
-        config=GatewayConfig(
-            allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant")
-        ),
+        config=GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True)),
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
     client = TestClient(app)
@@ -98,7 +98,7 @@ def test_management_import_routes_query_templates_and_validates_nested_reference
     with client:
         imported = client.post(
             "/apim/management/apis/catalog/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={
                 "subscription_required": False,
                 "content_format": "openapi+json",
@@ -138,14 +138,14 @@ def test_reimport_refreshes_metadata_deletes_unmatched_operations_and_copies_pat
                     },
                 )
             },
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
+            control_plane=ControlPlaneConfig(enabled=True),
         )
     )
     policy = "<policies><inbound /><backend /><outbound /><on-error /></policies>"
     with TestClient(app) as client:
         first = client.post(
             "/apim/management/apis/catalog/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={"content_format": "openapi+json", "content_value": json.dumps(_spec("createWidget"))},
         )
         current = app.state.gateway_config
@@ -155,7 +155,7 @@ def test_reimport_refreshes_metadata_deletes_unmatched_operations_and_copies_pat
         second_spec["paths"]["/widgets"]["post"]["summary"] = "Updated summary"
         second = client.post(
             "/apim/management/apis/catalog/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={"content_format": "openapi+json", "content_value": json.dumps(second_spec)},
         )
 
@@ -175,7 +175,7 @@ def test_reimport_copies_path_policy_when_required_query_metadata_changes() -> N
                     subscription_required=False, name="Catalog", path="catalog", upstream_base_url=http_url("existing")
                 )
             },
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
+            control_plane=ControlPlaneConfig(enabled=True),
         )
     )
     policy = "<policies><inbound /><backend /><outbound /><on-error /></policies>"
@@ -191,14 +191,14 @@ def test_reimport_copies_path_policy_when_required_query_metadata_changes() -> N
     with TestClient(app) as client:
         first = client.post(
             "/apim/management/apis/catalog/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={"content_format": "openapi+json", "content_value": json.dumps(required_query)},
         )
         first_id = next(iter(app.state.gateway_config.apis["catalog"].operations))
         app.state.gateway_config.apis["catalog"].operations[first_id].policies_xml = policy
         second = client.post(
             "/apim/management/apis/catalog/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={"content_format": "openapi+json", "content_value": json.dumps(optional_query)},
         )
 
@@ -213,7 +213,7 @@ def test_reimport_uses_literal_operation_id_matching_rule() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
-            tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
+            control_plane=ControlPlaneConfig(enabled=True),
         )
     )
     policy = "<policies><inbound /><backend /><outbound /><on-error /></policies>"
@@ -223,20 +223,20 @@ def test_reimport_uses_literal_operation_id_matching_rule() -> None:
     with TestClient(app) as client:
         first = client.post(
             "/apim/management/apis/catalog/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={"content_format": "openapi+json", "content_value": json.dumps(spec)},
         )
         app.state.gateway_config.apis["catalog"].operations["find-all"].policies_xml = policy
         same_raw_id = client.post(
             "/apim/management/apis/catalog/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={"content_format": "openapi+json", "content_value": json.dumps(spec)},
         )
         app.state.gateway_config.apis["catalog"].operations["get-widgets"].name = "Keep this resource"
         spec["paths"]["/widgets"]["get"]["operationId"] = "get-widgets"
         matching_resource_id = client.post(
             "/apim/management/apis/catalog/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={"content_format": "openapi+json", "content_value": json.dumps(spec)},
         )
 
@@ -249,13 +249,11 @@ def test_reimport_uses_literal_operation_id_matching_rule() -> None:
 
 def test_management_and_terraform_use_the_same_operation_and_schema_projection() -> None:
     spec_text = json.dumps(_spec())
-    app = create_app(
-        config=GatewayConfig(allow_anonymous=True, tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"))
-    )
+    app = create_app(config=GatewayConfig(allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True)))
     with TestClient(app) as client:
         response = client.post(
             "/apim/management/apis/catalog/import",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={"content_format": "openapi+json", "content_value": spec_text},
         )
     management_api = app.state.gateway_config.apis["catalog"]

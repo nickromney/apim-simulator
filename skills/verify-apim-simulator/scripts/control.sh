@@ -17,7 +17,7 @@ vk_commands_help() {
   doctor                 read-only: our compose project is up, the port is ours, /apim/health answers
   request <METHOD> <path> [Header:Value ...] [--data=<body>]   record one HTTP exchange through the gateway
   smoke                  run the stack's repo smoke script (smoke_hello.py or smoke_mcp.py) against our port
-  cli <apimsim args>     management CLI (gateway stack only; tenant key from examples/basic.json)
+  cli <apimsim args>     management CLI (gateway stack only; client from examples/basic.json)
   cleanup                compose down for our project only; evidence is kept
 HELP
 }
@@ -214,12 +214,13 @@ cmd_smoke() {
 }
 
 cmd_cli() {
-  [ "$STACK" = gateway ] || { vk_err "management API needs tenant_access; launch the gateway stack"; return 2; }
+  [ "$STACK" = gateway ] || { vk_err "management API needs control_plane local_clients; launch the gateway stack"; return 2; }
   local out rc
   out="$EVIDENCE/$(vk_stamp)-cli"; mkdir -p "$out"
   printf '%q ' apimsim --base-url "$URL" ${@+"$@"} > "$out/command.txt"
   set +e
-  uv run --extra dev python -m app.cli --base-url "$URL" --tenant-key local-dev-tenant-key ${@+"$@"} \
+  APIM_CLIENT_ID=local-dev-client APIM_CLIENT_SECRET=local-dev-client-secret \
+    uv run --extra dev python -m app.cli --base-url "$URL" ${@+"$@"} \
     > "$out/stdout.txt" 2> "$out/stderr.txt"
   rc=$?
   set -e

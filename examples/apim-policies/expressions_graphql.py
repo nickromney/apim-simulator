@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import os
+import sys
 import time
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -11,13 +12,16 @@ from xml.sax.saxutils import escape
 import httpx
 import jwt
 
-KEY = {"X-Apim-Tenant-Key": os.environ.get("APIM_TENANT_KEY", "local-dev-tenant-key")}
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.apim_token import client_headers  # noqa: E402
+
 FIXTURES = Path(__file__).resolve().parents[2] / "tests/fixtures/policy_guides"
 BACKEND = os.environ.get("POLICY_BACKEND_URL", "http://mock-backend:8080/api")
 
 
 def manage(client, method, path, body=None):
-    response = client.request(method, "/apim/management/" + path, headers=KEY, json=body)
+    response = client.request(method, "/apim/management/" + path, headers=client_headers(client), json=body)
     response.raise_for_status()
     return response.json()
 
@@ -69,7 +73,7 @@ def fragments(client):
         "users/management",
         {"email": "guide@example.invalid", "first_name": "Guide", "last_name": "User"},
     )
-    client.delete("/apim/management/subscriptions/guide-context", headers=KEY)
+    client.delete("/apim/management/subscriptions/guide-context", headers=client_headers(client))
     manage(
         client,
         "POST",
@@ -107,7 +111,7 @@ def fragments(client):
     )
     for name in ["guide-fragment-a", "guide-fragment-b"]:
         assert backend_headers(client.get("/" + name + "/echo"))["x-request-context-data"] == "updated"
-    deletion = client.delete("/apim/management/policy-fragments/guide-context", headers=KEY)
+    deletion = client.delete("/apim/management/policy-fragments/guide-context", headers=client_headers(client))
     # A fragment still included by a policy cannot be deleted; the refusal lists those policies.
     assert deletion.status_code == 400 and "/apis/guide-fragment-a;rev=1/policies/policy" in deletion.text
     return {"subscribed_user": "management", "shared_update": 2, "referenced_delete": 400}

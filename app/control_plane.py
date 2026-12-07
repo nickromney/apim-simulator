@@ -1,18 +1,23 @@
 """Local signed operator and portal identities with explicit, scoped permissions.
 
-HS256 uses an environment-only laboratory issuer key. This is a local identity
-provider contract; issuer verification and administrator claims model the
-local sign-in boundary.
+HS256 uses a laboratory issuer key: from the environment, or generated when the
+process starts if the config has local clients. This is a local identity
+provider contract; issuer verification and administrator claims model the local
+sign-in boundary.
 """
 
 from __future__ import annotations
 
 import os
+import secrets
+import time
 from dataclasses import dataclass
 from typing import Any, Literal
+from urllib.parse import parse_qs
 
 import jwt
-from fastapi import HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 Role = Literal["reader", "operator", "contributor", "content-editor"]
@@ -37,14 +42,6 @@ def _default_administrator_roles() -> list[Role]:
     return ["contributor", "operator"]
 
 
-class ControlPlaneConfig(SignedIdentityConfig):
-    allow_legacy_tenant_keys: bool = True
-    require_mfa: bool = False
-    require_compliant_device: bool = False
-    administrator_roles: list[Role] = Field(default_factory=_default_administrator_roles)
-    workspace_apis: dict[str, list[str]] = Field(default_factory=dict)
-
-
 class ScopedGrant(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: Literal["reader", "operator", "contributor"]
@@ -58,6 +55,24 @@ class ScopedGrant(BaseModel):
         return self
 
 
+class LocalClientConfig(BaseModel):
+    """An application that may exchange its secret for a token, as with Entra ID client credentials."""
+
+    model_config = ConfigDict(extra="forbid")
+    secret: str = Field(min_length=1)
+    roles: list[Role] = Field(default_factory=list)
+    grants: list[ScopedGrant] = Field(default_factory=list)
+
+
+class ControlPlaneConfig(SignedIdentityConfig):
+    require_mfa: bool = False
+    require_compliant_device: bool = False
+    administrator_roles: list[Role] = Field(default_factory=_default_administrator_roles)
+    workspace_apis: dict[str, list[str]] = Field(default_factory=dict)
+    local_clients: dict[str, LocalClientConfig] = Field(default_factory=dict)
+    token_lifetime_seconds: int = Field(default=3600, ge=60, le=86400)
+
+
 @dataclass(frozen=True)
 class ManagementActor:
     subject: str
@@ -69,14 +84,25 @@ class ManagementActor:
         return {"subject": self.subject, "roles": sorted(self.roles), "authentication": self.authentication}
 
 
+# Signs local clients' tokens when no key is set, so that no key is ever published.
+_PROCESS_SIGNING_KEY = secrets.token_urlsafe(48)
+
+
+def _signing_key(config: SignedIdentityConfig) -> str:
+    key = os.environ.get(config.signing_key_env, "")
+    if not key and isinstance(config, ControlPlaneConfig) and config.local_clients:
+        return _PROCESS_SIGNING_KEY
+    if len(key.encode()) < 32:
+        raise HTTPException(status_code=503, detail="Local identity signing key is not configured")
+    return key
+
+
 def decode_identity(request: Request, config: SignedIdentityConfig) -> dict[str, Any]:
     authorization = request.headers.get("authorization", "")
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token or len(token) > 16384:
         raise HTTPException(status_code=401, detail="A signed bearer token is required")
-    key = os.environ.get(config.signing_key_env, "")
-    if len(key.encode()) < 32:
-        raise HTTPException(status_code=503, detail="Local identity signing key is not configured")
+    key = _signing_key(config)
     try:
         claims = jwt.decode(
             token,
@@ -148,7 +174,7 @@ def _is_debug_resource(path: str) -> bool:
 
 def _is_sensitive_resource(path: str) -> bool:
     parts = _management_parts(path)
-    return bool(parts and parts[0] in {"subscriptions", "tenant-access", "summary"})
+    return bool(parts and parts[0] in {"subscriptions", "summary"})
 
 
 def request_api_id(request: Request) -> str | None:
@@ -213,3 +239,66 @@ def authorize_operator(
         if target and any(_grant_matches(grant, target, config) for grant in grants):
             return None
     raise HTTPException(status_code=403, detail="Operator does not have permission for this resource")
+
+
+TOKEN_PATH = "/apim/oauth2/v2.0/token"
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _token_error(status: int, error: str, description: str) -> JSONResponse:
+    return JSONResponse({"error": error, "error_description": description}, status_code=status, headers=_NO_STORE)
+
+
+async def _token_form(request: Request) -> dict[str, str] | None:
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > 8192:
+            return None
+    try:
+        fields = parse_qs(raw.decode(), keep_blank_values=True, max_num_fields=20)
+    except ValueError:
+        return None
+    return {name: values[0] for name, values in fields.items() if len(values) == 1}
+
+
+def build_token_router() -> APIRouter:
+    """Stands in for Entra ID's token endpoint, for the clients named in the config."""
+    router = APIRouter()
+
+    @router.post(TOKEN_PATH)
+    async def issue_token(request: Request) -> JSONResponse:
+        config: ControlPlaneConfig = request.app.state.gateway_config.control_plane
+        if not config.enabled or not config.local_clients:
+            raise HTTPException(status_code=404, detail="Not found")
+        form = await _token_form(request)
+        if form is None:
+            return _token_error(400, "invalid_request", "Send a form-encoded token request")
+        if form.get("grant_type") != "client_credentials":
+            return _token_error(400, "unsupported_grant_type", "Set grant_type to client_credentials")
+        client_id = form.get("client_id", "")
+        client = config.local_clients.get(client_id)
+        expected = client.secret if client else _PROCESS_SIGNING_KEY
+        matches = secrets.compare_digest(form.get("client_secret", "").encode(), expected.encode())
+        if client is None or not matches:
+            return _token_error(401, "invalid_client", "The client ID or secret is wrong")
+        now = int(time.time())
+        token = jwt.encode(
+            {
+                "iss": config.issuer,
+                "aud": config.audience,
+                "sub": client_id,
+                "iat": now,
+                "exp": now + config.token_lifetime_seconds,
+                "roles": client.roles,
+                "apim_grants": [grant.model_dump(exclude_none=True) for grant in client.grants],
+            },
+            _signing_key(config),
+            algorithm="HS256",
+        )
+        return JSONResponse(
+            {"token_type": "Bearer", "expires_in": config.token_lifetime_seconds, "access_token": token},
+            headers=_NO_STORE,
+        )
+
+    return router

@@ -35,7 +35,10 @@ test("curl quotes values so the shell cannot read them", () => {
       "--data-raw '{}'",
     ].join(" \\\n  "),
   );
-  assert.equal(curlCommand("http://h", { method: "GET", path: "/a?b=1", query: { c: "2" } }), "curl -i 'http://h/a?b=1&c=2'");
+  assert.equal(
+    curlCommand("http://h", { method: "GET", path: "/a?b=1", query: { c: "2" } }),
+    "curl -i 'http://h/a?b=1&c=2'",
+  );
 });
 
 test("response changes ignore headers that differ on every call", () => {
@@ -53,7 +56,9 @@ test("response changes ignore headers that differ on every call", () => {
 
 test("only identical requests are compared", () => {
   const request = { method: "GET", path: "/a", headers: { a: "1", b: "2" } };
-  assert.ok(sameRequest(request, { method: "GET", path: "/a", headers: { b: "2", a: "1" }, query: {}, body_text: null }));
+  assert.ok(
+    sameRequest(request, { method: "GET", path: "/a", headers: { b: "2", a: "1" }, query: {}, body_text: null }),
+  );
   assert.ok(!sameRequest(request, { ...request, headers: { a: "1" } }));
 });
 
@@ -89,5 +94,10 @@ test("policy scan names the first mistake and its line", () => {
   assert.equal(scanPolicy("<policies>\n<inbound>").problem.message, "<inbound> is never closed");
   assert.equal(scanPolicy('<a x="1>\n<b/>').problem.line, 1);
   const broken = '<a <b x="';
-  assert.equal(scanPolicy(broken).tokens.map((token) => token.text).join(""), broken);
+  assert.equal(
+    scanPolicy(broken)
+      .tokens.map((token) => token.text)
+      .join(""),
+    broken,
+  );
 });

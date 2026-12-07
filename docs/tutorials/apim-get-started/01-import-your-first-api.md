@@ -21,16 +21,21 @@ uv run --project . python --version
 
 ## Start the gateway
 
-Start the default stack, then check gateway health and management access.
+Start the default stack, then get a management token, then check gateway health and management access.
 
 ```bash
 make up
 export APIM_BASE=http://localhost:8000
-export APIM_TENANT_KEY=local-dev-tenant-key
+TOKEN=$(curl -fsS -X POST "$APIM_BASE/apim/oauth2/v2.0/token" \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
 
 curl -fsS "$APIM_BASE/apim/health"
-curl -fsS -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" "$APIM_BASE/apim/management/status"
+curl -fsS -H "Authorization: Bearer $TOKEN" "$APIM_BASE/apim/management/status"
 ```
+
+The `TOKEN=` command signs in as the demo local client. The token lasts an hour. A `401` response means it has expired or the gateway restarted: run that command again to get a new one.
 
 The health endpoint returns `{"status":"healthy"}`. The management endpoint
 returns the service name and resource counts. If the gateway is still

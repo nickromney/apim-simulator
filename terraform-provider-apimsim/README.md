@@ -51,7 +51,40 @@ OpenTofu reads the same file: replace `terraform` with `tofu`.
 | Attribute | Environment variable | Default |
 | --- | --- | --- |
 | `endpoint` | `APIMSIM_ENDPOINT` | `http://localhost:8000` |
-| `tenant_key` | `APIMSIM_TENANT_KEY` | none; sent as `X-Apim-Tenant-Key` |
+| `client_id` | `APIMSIM_CLIENT_ID` | none |
+| `client_secret` (sensitive) | `APIMSIM_CLIENT_SECRET` | none |
+| `token` (sensitive) | `APIMSIM_TOKEN` | none |
+
+The management API needs `Authorization: Bearer <token>`. Give the provider a
+client and it does the rest: it posts to `{endpoint}/apim/oauth2/v2.0/token`
+when it first needs a token, caches it, renews it shortly before it expires,
+and renews and retries once if the simulator answers 401 (for example after a
+restart, which ends every token). Enable the client in the simulator's config:
+
+```json
+{"control_plane": {"enabled": true, "local_clients": {"terraform": {"secret": "<secret>", "roles": ["contributor"]}}}}
+```
+
+```hcl
+provider "apimsim" {
+  endpoint      = "http://localhost:8000"
+  client_id     = "terraform"
+  client_secret = var.apimsim_client_secret
+}
+```
+
+Rules:
+
+- Set `client_id` and `client_secret` together.
+- Set either `token` or the client pair, not both. A `token` is not renewed:
+  once it expires or the simulator restarts, requests fail with a 401.
+- All four attributes must be known at plan time.
+- A 404 from the token endpoint means the simulator has no local clients (or
+  the endpoint is wrong). The provider reports that as an error; it is never
+  treated as a missing resource.
+- The provider refuses HTTP redirects to another host or scheme, so
+  credentials are only ever sent to `endpoint`.
+- Errors never include the client secret or a token.
 
 ## Resources
 

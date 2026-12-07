@@ -5,6 +5,7 @@ from xml.etree import ElementTree
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.config import (
     ApiConfig,
@@ -12,8 +13,8 @@ from app.config import (
     NamedValueConfig,
     OperationConfig,
     ProductConfig,
-    TenantAccessConfig,
 )
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.policy_format import as_azure_returns
 from app.policy_inspection import inspect_effective_policy
@@ -222,7 +223,7 @@ def test_effective_policy_reports_missing_product_and_invalid_fragment_as_manage
 def test_authored_policy_get_remains_unchanged_and_effective_get_is_opt_in() -> None:
     authored = "<policies><inbound><set-header name='x-authored'><value>exact</value></set-header></inbound></policies>"
     cfg = GatewayConfig(
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant-test"),
+        control_plane=ControlPlaneConfig(enabled=True),
         apis={
             "weather": ApiConfig(
                 name="Weather",
@@ -234,7 +235,7 @@ def test_authored_policy_get_remains_unchanged_and_effective_get_is_opt_in() -> 
     )
 
     with TestClient(create_app(config=cfg)) as client:
-        headers = {"X-Apim-Tenant-Key": "tenant-test"}
+        headers = OPERATOR
         original = client.get("/apim/management/policies/api/weather", headers=headers)
         effective = client.get("/apim/management/policies/api/weather?effective=true", headers=headers)
 

@@ -9,6 +9,10 @@ from urllib.parse import urlparse
 
 import httpx
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.apim_token import management_headers  # noqa: E402
+
 
 def _looks_like_url(value: str) -> bool:
     parsed = urlparse(value)
@@ -42,13 +46,12 @@ def main() -> int:
     api_name = os.environ.get("APIM_API_NAME", api_id)
     api_path = os.environ.get("APIM_API_PATH", api_id)
     base_url = os.environ.get("APIM_BASE_URL", "http://localhost:8000").rstrip("/")
-    tenant_key = os.environ.get("APIM_TENANT_KEY", "local-dev-tenant-key")
     products = [item.strip() for item in os.environ.get("APIM_API_PRODUCTS", "").split(",") if item.strip()]
     upstream_base_url = os.environ.get("APIM_UPSTREAM_BASE_URL")
 
     response = httpx.post(
         f"{base_url}/apim/management/apis/{api_id}/import",
-        headers={"X-Apim-Tenant-Key": tenant_key},
+        headers=management_headers(base_url),
         json={
             "name": api_name,
             "path": api_path,

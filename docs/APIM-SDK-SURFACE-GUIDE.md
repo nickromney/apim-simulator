@@ -6,8 +6,8 @@ config model and management endpoints.
 Use it when you are reading Azure SDK or ARM docs and want to know which local
 config section or management endpoint to inspect first.
 
-Management endpoints exist only when `tenant_access.enabled` is `true`. When it
-is `false`, `/apim/management/*` returns `404`. The smaller hello and todo
+Management endpoints exist only when `control_plane.enabled` is `true` and a
+local client is configured. When it is off, `/apim/management/*` returns `404`. The smaller hello and todo
 example configs keep that surface off by default.
 
 ## Core Mapping
@@ -47,7 +47,7 @@ but are part of the local surface:
 
 - Resource IDs are stable local IDs such as `service/apim-simulator/apis/hello`.
 - Writes are synchronous config updates plus reload, not ARM async operations.
-- Tenant-key auth protects the local management API. ARM auth is out of scope.
+- A bearer token from a local client protects the local management API. ARM auth is out of scope.
 - The simulator exposes the resource families developers use most often, not
   the full APIM control plane.
 

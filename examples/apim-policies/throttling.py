@@ -5,11 +5,16 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import uuid
 from pathlib import Path
 
 import httpx
 import jwt
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.apim_token import client_headers  # noqa: E402
 
 BACKEND = os.environ.get("POLICY_BACKEND_URL", "http://mock-backend:8080/api").rstrip("/")
 
@@ -38,8 +43,7 @@ def _forwarding_policy(inbound: str) -> str:
 
 
 def _manage(client: httpx.Client, method: str, path: str, body=None) -> dict:
-    tenant_key = client.headers.get("X-Apim-Tenant-Key") or os.environ.get("APIM_TENANT_KEY", "local-dev-tenant-key")
-    response = client.request(method, path, json=body, headers={"X-Apim-Tenant-Key": tenant_key})
+    response = client.request(method, path, json=body, headers=client_headers(client))
     response.raise_for_status()
     return response.json()
 
@@ -187,7 +191,6 @@ def run(client: httpx.Client) -> dict:
 if __name__ == "__main__":
     with httpx.Client(
         base_url=os.environ.get("APIM_BASE", "http://localhost:8000"),
-        headers={"X-Apim-Tenant-Key": os.environ.get("APIM_TENANT_KEY", "local-dev-tenant-key")},
         timeout=30.0,
     ) as client:
         print(json.dumps(run(client), indent=2))

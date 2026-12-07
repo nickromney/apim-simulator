@@ -313,7 +313,8 @@ EOF
 set -euo pipefail
 health="$(curl -fsS http://localhost:8000/apim/health)"
 startup="$(curl -fsS http://localhost:8000/apim/startup)"
-status="$(curl -fsS -H 'X-Apim-Tenant-Key: local-dev-tenant-key' http://localhost:8000/apim/management/status)"
+token="$(curl -fsS -X POST http://localhost:8000/apim/oauth2/v2.0/token -d grant_type=client_credentials -d client_id=local-dev-client -d client_secret=local-dev-client-secret | jq -r .access_token)"
+status="$(curl -fsS -H "Authorization: Bearer $token" http://localhost:8000/apim/management/status)"
 echo_payload="$(curl -fsS http://localhost:8000/api/echo)"
 jq -n \
   --argjson health "$health" \
@@ -445,7 +446,8 @@ EOF
 set -euo pipefail
 smoke_log="$(mktemp)"
 make smoke-mcp >"$smoke_log" 2>&1 || { cat "$smoke_log"; exit 1; }
-status="$(curl -fsS -H 'X-Apim-Tenant-Key: local-dev-tenant-key' http://localhost:8000/apim/management/status)"
+token="$(curl -fsS -X POST http://localhost:8000/apim/oauth2/v2.0/token -d grant_type=client_credentials -d client_id=local-dev-client -d client_secret=local-dev-client-secret | jq -r .access_token)"
+status="$(curl -fsS -H "Authorization: Bearer $token" http://localhost:8000/apim/management/status)"
 jq -n \
   --argjson status "$status" \
   --arg smoke_log "$(cat "$smoke_log")" \
@@ -615,7 +617,8 @@ EOF
 
   sb_exec "$DOC_CORE" <<'EOF'
 set -euo pipefail
-status="$(curl -fsS -H 'X-Apim-Tenant-Key: local-dev-tenant-key' http://localhost:8000/apim/management/status)"
+token="$(curl -fsS -X POST http://localhost:8000/apim/oauth2/v2.0/token -d grant_type=client_credentials -d client_id=local-dev-client -d client_secret=local-dev-client-secret | jq -r .access_token)"
+status="$(curl -fsS -H "Authorization: Bearer $token" http://localhost:8000/apim/management/status)"
 jq -n \
   --argjson status "$status" \
   '{

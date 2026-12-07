@@ -7,8 +7,10 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
-from app.config import ApiConfig, GatewayConfig, OperationConfig, TenantAccessConfig
+from app.config import ApiConfig, GatewayConfig, OperationConfig
+from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 from app.policy import PolicyRequest, PolicyRuntime, PolicyTraceCollector
 from app.policy_transforms import CrossDomain, FindAndReplace, parse_transform_policy
@@ -24,7 +26,7 @@ def test_overview_find_replace_runs_at_base_position_and_trace_preserves_bodies(
     )
     cfg = GatewayConfig(
         allow_anonymous=True,
-        tenant_access=TenantAccessConfig(enabled=True, primary_key="tenant"),
+        control_plane=ControlPlaneConfig(enabled=True),
         policies_xml=global_xml,
         apis={
             "sample": ApiConfig(
@@ -49,7 +51,7 @@ def test_overview_find_replace_runs_at_base_position_and_trace_preserves_bodies(
         plain = client.post("/sample/echo", content=b"initial initial")
         token = client.post(
             "/apim/management/gateways/managed/listDebugCredentials",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={"apiId": "sample"},
         ).json()["token"]
         traced = client.post("/sample/echo", content=b"initial initial", headers={"Apim-Debug-Authorization": token})
@@ -59,7 +61,7 @@ def test_overview_find_replace_runs_at_base_position_and_trace_preserves_bodies(
         assert int(traced.headers["Content-Length"]) == len(traced.content)
         trace = client.post(
             "/apim/management/gateways/managed/listTrace",
-            headers={"X-Apim-Tenant-Key": "tenant"},
+            headers=OPERATOR,
             json={"traceId": traced.headers["Apim-Trace-Id"]},
         ).json()
         entries = [entry for section in trace["traceEntries"].values() for entry in section]

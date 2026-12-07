@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 import pytest
+from management_auth import OPERATOR
 
 from app.config import GatewayConfig
 from app.main import _create_process_app, create_app
@@ -17,7 +18,7 @@ from app.management_gateway import (
 )
 
 SERVING_URL = "http://apim-serving:8000"
-TENANT_HEADERS = {"X-Apim-Tenant-Key": "tenant-key"}
+TENANT_HEADERS = OPERATOR
 
 
 def _serving_config() -> GatewayConfig:
@@ -26,7 +27,7 @@ def _serving_config() -> GatewayConfig:
             "allow_anonymous": True,
             "trace_enabled": True,
             "trace_allow_unauthenticated": True,
-            "tenant_access": {"enabled": True, "primary_key": "tenant-key"},
+            "control_plane": {"enabled": True},
             "products": {"default": {"name": "Default", "require_subscription": False}},
             "apis": {
                 "default": {

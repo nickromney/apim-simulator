@@ -15,10 +15,14 @@
       "system-assigned": ["https://cognitiveservices.azure.com"]
     }
   },
-  "tenant_access": {
+  "control_plane": {
     "enabled": true,
-    "primary_key": "local-dev-tenant-key",
-    "secondary_key": "local-dev-tenant-key-secondary"
+    "local_clients": {
+      "local-dev-client": {
+        "secret": "local-dev-client-secret",
+        "roles": ["contributor"]
+      }
+    }
   },
   "portal": {
     "enabled": true

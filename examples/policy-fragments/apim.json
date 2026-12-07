@@ -3,10 +3,14 @@
   "trace_enabled": true,
   "trace_allow_unauthenticated": true,
   "proxy_streaming": false,
-  "tenant_access": {
+  "control_plane": {
     "enabled": true,
-    "primary_key": "local-dev-tenant-key",
-    "secondary_key": "local-dev-tenant-key-secondary"
+    "local_clients": {
+      "local-dev-client": {
+        "secret": "local-dev-client-secret",
+        "roles": ["contributor"]
+      }
+    }
   },
   "policy_fragments_directory": "fragments",
   "named_values": {

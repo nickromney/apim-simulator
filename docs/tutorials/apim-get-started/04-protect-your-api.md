@@ -10,8 +10,13 @@ From the repo root:
 
 ```bash
 export APIM_BASE=http://localhost:8000
-export APIM_TENANT_KEY=local-dev-tenant-key
+TOKEN=$(curl -fsS -X POST "$APIM_BASE/apim/oauth2/v2.0/token" \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
 ```
+
+The `TOKEN=` command signs in as the demo local client. The token lasts an hour. A `401` response means it has expired or the gateway restarted: run that command again to get a new one.
 
 These commands assume `tutorial-api` and `tutorial-key` already exist. If not,
 run steps 1 and 2 first or use `./docs/tutorials/apim-get-started/tutorial02.sh --setup`.
@@ -19,7 +24,7 @@ run steps 1 and 2 first or use `./docs/tutorials/apim-get-started/tutorial02.sh 
 Apply an API policy that adds a custom header and rate-limits by subscription:
 
 ```bash
-curl -sS -X PUT -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" \
+curl -sS -X PUT -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   "$APIM_BASE/apim/management/policies/api/tutorial-api" \
   --data '{"xml":"<policies><inbound><rate-limit-by-key calls=\"3\" renewal-period=\"15\" counter-key=\"@(context.Subscription.Id)\" /><base /></inbound><backend><base /></backend><outbound><set-header name=\"Custom\" exists-action=\"override\"><value>My custom value</value></set-header><base /></outbound><on-error><base /></on-error></policies>"}'

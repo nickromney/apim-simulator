@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl, urlsplit
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
 
 from app.certificate_security import TLSCertificateConfig
-from app.control_plane import ControlPlaneConfig, PortalIdentityConfig
+from app.control_plane import ControlPlaneConfig, LocalClientConfig, PortalIdentityConfig
 from app.graphql_resolvers import GraphQLApiConfig
 from app.local_api_center import ApiCenterState
 from app.local_monitoring import MonitoringConfig
@@ -240,12 +240,6 @@ class EmailSettingsConfig(BaseModel):
     organization_name: str = "Local APIM Simulator"
     originating_email: str = "no-reply@localhost"
     developer_portal_url: str = "http://localhost:8000/apim/portal"
-
-
-class TenantAccessConfig(BaseModel):
-    enabled: bool = False
-    primary_key: str | None = None
-    secondary_key: str | None = None
 
 
 class ClientCertificateMode(StrEnum):
@@ -1029,8 +1023,6 @@ class GatewayConfig(BaseModel):
     groups: dict[str, GroupConfig] = Field(default_factory=dict)
     tags: dict[str, TagConfig] = Field(default_factory=dict)
     subscription: SubscriptionConfig = Field(default_factory=SubscriptionConfig)
-    admin_token: str | None = None
-    tenant_access: TenantAccessConfig = Field(default_factory=TenantAccessConfig)
     secret_storage: SecretStorageConfig = Field(default_factory=SecretStorageConfig)
     control_plane: ControlPlaneConfig = Field(default_factory=ControlPlaneConfig)
     portal: PortalConfig = Field(default_factory=PortalConfig)
@@ -1345,11 +1337,12 @@ def _default_config_from_env() -> GatewayConfig:
         subscriptions[default_subscription.id] = default_subscription
         keys[subscription_key] = default_subscription.identity()
 
-    admin_token = os.getenv("APIM_ADMIN_TOKEN", "").strip() or None
-
-    tenant_primary = os.getenv("APIM_TENANT_ACCESS_PRIMARY_KEY", "").strip() or None
-    tenant_secondary = os.getenv("APIM_TENANT_ACCESS_SECONDARY_KEY", "").strip() or None
-    tenant_enabled = bool(tenant_primary or tenant_secondary)
+    client_id = os.getenv("APIM_CLIENT_ID", "").strip()
+    client_secret = os.getenv("APIM_CLIENT_SECRET", "").strip()
+    control_plane = ControlPlaneConfig()
+    if client_id and client_secret:
+        client = LocalClientConfig(secret=client_secret, roles=["contributor"])
+        control_plane = ControlPlaneConfig(enabled=True, local_clients={client_id: client})
 
     return GatewayConfig(
         allowed_origins=allowed_origins or ["*"],
@@ -1357,12 +1350,7 @@ def _default_config_from_env() -> GatewayConfig:
         oidc=oidc_config,
         products={"default": ProductConfig(name="Default", require_subscription=bool(subscription_key))},
         subscription=SubscriptionConfig(required=bool(subscription_key), keys=keys, subscriptions=subscriptions),
-        admin_token=admin_token,
-        tenant_access=TenantAccessConfig(
-            enabled=tenant_enabled,
-            primary_key=tenant_primary,
-            secondary_key=tenant_secondary,
-        ),
+        control_plane=control_plane,
         routes=[
             RouteConfig(
                 name="default",

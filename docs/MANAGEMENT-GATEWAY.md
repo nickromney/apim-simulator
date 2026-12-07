@@ -56,14 +56,21 @@ The response comes from the mock backend behind the serving gateway. The same
 call to `http://localhost:8001/api/echo` returns the same backend response.
 
 A management write sent to the management gateway is stored on the serving
-gateway:
+gateway. Request a token through the management gateway, which forwards the request to the
+serving gateway that issues it. It lasts an hour; a `401`
+means you need a new one.
 
 ```bash
+TOKEN=$(curl -fsS -X POST http://localhost:8000/apim/oauth2/v2.0/token \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
+
 curl -s -X PUT http://localhost:8000/apim/management/named-values/region \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key' -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"value": "uksouth"}'
 curl -s http://localhost:8001/apim/management/named-values/region \
-  -H 'X-Apim-Tenant-Key: local-dev-tenant-key'
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 The second call returns `"value": "uksouth"`.

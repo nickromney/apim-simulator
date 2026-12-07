@@ -16,10 +16,12 @@ import pytest
 from fastapi.testclient import TestClient
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from management_auth import OPERATOR
 from starlette.requests import Request
 
 from app.backend_pool import backend_health_entry
-from app.config import GatewayConfig, RouteConfig, TenantAccessConfig
+from app.config import GatewayConfig, RouteConfig
+from app.control_plane import ControlPlaneConfig
 from app.gateway_errors import gateway_error_body
 from app.main import create_app
 from app.policy import MultiValueMap, PolicyRequest, PolicyRuntime, apply_inbound_async, parse_policies_xml
@@ -81,7 +83,7 @@ def forwarding() -> Iterator[tuple[_Backend, TestClient]]:
 
 @pytest.fixture(scope="module")
 def replaying() -> Iterator[tuple[_Backend, TestClient]]:
-    yield from _serve(_config(tenant_access=TenantAccessConfig(enabled=True, primary_key="t1")))
+    yield from _serve(_config(control_plane=ControlPlaneConfig(enabled=True)))
 
 
 @pytest.fixture(scope="module")
@@ -197,7 +199,7 @@ def test_a_replay_body_that_is_not_base64_is_refused(replaying: tuple[_Backend, 
 
     replay = client.post(
         "/apim/management/replay",
-        headers={"X-Apim-Tenant-Key": "t1"},
+        headers=OPERATOR,
         json={"method": "POST", "path": "/api/resource", "body_base64": body},
     )
 
@@ -217,7 +219,7 @@ def test_a_base64_replay_body_reaches_the_backend_unchanged(
 
     replay = client.post(
         "/apim/management/replay",
-        headers={"X-Apim-Tenant-Key": "t1"},
+        headers=OPERATOR,
         json={"method": "POST", "path": "/api/resource", "body_base64": base64.b64encode(body).decode()},
     )
 

@@ -19,6 +19,7 @@ from app.cli_receipt import validate_receipt_path, write_receipt
 
 DEFAULT_BASE_URL = "http://localhost:8000"
 DEFAULT_TIMEOUT = 10.0
+TOKEN_PATH = "/apim/oauth2/v2.0/token"
 
 
 class CliUsageError(Exception):
@@ -30,7 +31,10 @@ class _ArgumentParser(argparse.ArgumentParser):
         if message.startswith("unrecognized arguments:") and any(
             option.startswith("--")
             and len(option) > 2
-            and any(flag.startswith(option.split("=", 1)[0]) for flag in ("--tenant-key", "--bearer-token"))
+            and any(
+                flag.startswith(option.split("=", 1)[0])
+                for flag in ("--client-id", "--client-secret", "--bearer-token")
+            )
             for option in message.split()[2:]
         ):
             message = "credential options must precede the command"
@@ -73,12 +77,9 @@ def _build_parser() -> argparse.ArgumentParser:
         default=os.environ.get("APIM_BASE_URL", DEFAULT_BASE_URL),
         help=f"Simulator base URL (env APIM_BASE_URL, default {DEFAULT_BASE_URL}).",
     )
-    credentials = parser.add_mutually_exclusive_group()
-    credentials.add_argument(
-        "--tenant-key",
-        help="Tenant key sent as X-Apim-Tenant-Key (env APIM_TENANT_KEY).",
-    )
-    credentials.add_argument("--bearer-token", help="Bearer token sent as Authorization (env APIM_BEARER_TOKEN).")
+    parser.add_argument("--bearer-token", help="Bearer token sent as Authorization (env APIM_BEARER_TOKEN).")
+    parser.add_argument("--client-id", help="Local client to get a token for (env APIM_CLIENT_ID).")
+    parser.add_argument("--client-secret", help="That client's secret (env APIM_CLIENT_SECRET).")
     parser.add_argument(
         "--timeout",
         type=float,
@@ -192,7 +193,7 @@ def _build_parser() -> argparse.ArgumentParser:
             )
 
     subparsers.add_parser("traces", help="List recent traces.")
-    trace_parser = subparsers.add_parser("trace", help="Show one trace (public endpoint, no tenant key required).")
+    trace_parser = subparsers.add_parser("trace", help="Show one trace (public endpoint, no token required).")
     trace_parser.add_argument("trace_id")
 
     replay_parser = subparsers.add_parser(
@@ -223,10 +224,8 @@ def _parse_kv_pairs(items: list[str], *, flag: str) -> dict[str, str]:
     return pairs
 
 
-def _headers(tenant_key: str | None, bearer_token: str | None) -> dict[str, str]:
-    if bearer_token is not None:
-        return {"Authorization": f"Bearer {bearer_token}"}
-    return {"X-Apim-Tenant-Key": tenant_key} if tenant_key else {}
+def _headers(bearer_token: str | None) -> dict[str, str]:
+    return {} if bearer_token is None else {"Authorization": f"Bearer {bearer_token}"}
 
 
 def _read_text_file(path: str) -> str:
@@ -276,14 +275,13 @@ async def _request(
     method: str,
     path: str,
     *,
-    tenant_key: str | None,
     bearer_token: str | None,
     json_body: dict[str, Any] | None = None,
     params: dict[str, str] | None = None,
     headers: dict[str, str] | None = None,
 ) -> httpx.Response:
     return await client.request(
-        method, path, headers={**_headers(tenant_key, bearer_token), **(headers or {})}, json=json_body, params=params
+        method, path, headers={**_headers(bearer_token), **(headers or {})}, json=json_body, params=params
     )
 
 
@@ -463,7 +461,6 @@ async def _inspect(args: argparse.Namespace, client: httpx.AsyncClient) -> int:
                 client,
                 "GET",
                 path,
-                tenant_key=args.tenant_key if name != "health" else None,
                 bearer_token=args.bearer_token if name != "health" else None,
             )
             try:
@@ -542,7 +539,6 @@ async def _dispatch(args: argparse.Namespace, client: httpx.AsyncClient) -> http
         client,
         plan["method"],
         plan["path"],
-        tenant_key=args.tenant_key,
         bearer_token=args.bearer_token,
         json_body=plan["body"],
         params=plan["params"],
@@ -551,7 +547,7 @@ async def _dispatch(args: argparse.Namespace, client: httpx.AsyncClient) -> http
 
 
 def _redact_credentials(value: str, args: argparse.Namespace) -> str:
-    for secret in (args.tenant_key, args.bearer_token):
+    for secret in (args.client_secret, args.bearer_token):
         if secret:
             value = value.replace(secret, "[redacted]")
     return value
@@ -726,11 +722,32 @@ def _response_result(args: argparse.Namespace, response: httpx.Response) -> tupl
         raise CliUsageError("invalid service plan response") from None
 
 
+async def _sign_in(args: argparse.Namespace, client: httpx.AsyncClient) -> int:
+    """Exchange the local client's secret, if one is given, for a token. Returns an exit code."""
+    if args.client_id is None:
+        return 0
+    form = {"grant_type": "client_credentials", "client_id": args.client_id, "client_secret": args.client_secret}
+    try:
+        response = await client.post(TOKEN_PATH, data=form)
+        args.bearer_token = response.json()["access_token"]
+    except httpx.TransportError as exc:
+        print(f"error: could not reach simulator: {_redact_credentials(str(exc), args)}", file=sys.stderr)
+        return 2
+    except (ValueError, KeyError, TypeError):
+        detail = _redact_credentials(_error_detail(response, args), args)
+        print(f"error: could not get a token: {response.status_code} {detail}", file=sys.stderr)
+        return 1
+    return 0
+
+
 async def _run(
     args: argparse.Namespace,
     transport: httpx.AsyncBaseTransport | None,
 ) -> int:
     async with httpx.AsyncClient(base_url=args.base_url, timeout=args.timeout, transport=transport) as client:
+        exit_code = await _sign_in(args, client)
+        if exit_code:
+            return exit_code
         if args.command == "inspect":
             return await _inspect(args, client)
         try:
@@ -744,12 +761,9 @@ async def _run(
             return 2
 
     if response.status_code >= 400:
-        if args.command in _BUNDLE_WRITE_COMMANDS:
-            print(f"error: {response.status_code} {_bundle_error_detail(response, args)}", file=sys.stderr)
-            return 1
-        print(
-            f"error: {response.status_code} {_redact_credentials(_error_detail(response, args), args)}", file=sys.stderr
-        )
+        bundle = args.command in _BUNDLE_WRITE_COMMANDS
+        detail = (_bundle_error_detail if bundle else _error_detail)(response, args)
+        print(f"error: {response.status_code} {_redact_credentials(detail, args)}", file=sys.stderr)
         return 1
 
     try:
@@ -761,6 +775,18 @@ async def _run(
         return 1
     print(json.dumps(result, indent=2))
     return 0 if args.command != "verify-service" or in_sync else 1
+
+
+def _resolve_credentials(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    if args.bearer_token is None and args.client_id is None and args.client_secret is None:
+        args.bearer_token = os.environ.get("APIM_BEARER_TOKEN")
+        if args.bearer_token is None:
+            args.client_id = os.environ.get("APIM_CLIENT_ID")
+            args.client_secret = os.environ.get("APIM_CLIENT_SECRET")
+    if (args.client_id is None) != (args.client_secret is None):
+        parser.error("give both a client ID and a client secret")
+    if args.bearer_token is not None and args.client_id is not None:
+        parser.error("give either a bearer token or a client ID and secret")
 
 
 def main(
@@ -801,11 +827,7 @@ def main(
             print(f"error: {exc}", file=sys.stderr)
             return 1
         return 0
-    if args.tenant_key is None and args.bearer_token is None:
-        args.tenant_key = os.environ.get("APIM_TENANT_KEY")
-        args.bearer_token = os.environ.get("APIM_BEARER_TOKEN")
-        if args.tenant_key is not None and args.bearer_token is not None:
-            parser.error("APIM_TENANT_KEY and APIM_BEARER_TOKEN cannot both be set")
+    _resolve_credentials(parser, args)
     if args.bearer_token is not None and (
         not args.bearer_token or any(not 33 <= ord(char) <= 126 for char in args.bearer_token)
     ):

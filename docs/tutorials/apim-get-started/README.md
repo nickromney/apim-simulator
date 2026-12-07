@@ -38,12 +38,19 @@ APIM workspaces are unsupported in the simulator. [Microsoft Learn workspace ove
 
 Before running the tutorial scripts, [check Docker, curl, and uv](01-import-your-first-api.md#check-prerequisites).
 
-Set the gateway URL and demo tenant key for the terminal examples.
+Set the gateway URL and get a management token for the terminal examples. The
+token comes from the simulator's stand-in for Entra ID's client-credentials flow.
 
 ```bash
 export APIM_BASE=http://localhost:8000
-export APIM_TENANT_KEY=local-dev-tenant-key
+TOKEN=$(curl -fsS -X POST "$APIM_BASE/apim/oauth2/v2.0/token" \
+  -d grant_type=client_credentials -d client_id=local-dev-client \
+  -d client_secret=local-dev-client-secret |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
 ```
+
+The token lasts an hour. A `401` response means it has expired or the gateway
+restarted: run the `TOKEN=` command again to get a new one.
 
 Use `--setup` to create a tutorial's resources and `--verify` to check the result.
 Use `--dry-run` to preview setup. The Bruno lesson reruns authoring requests

@@ -45,7 +45,6 @@ config = {
     "control_plane": {
         "issuer": "https://apim.local/management",
         "enabled": True,
-        "allow_legacy_tenant_keys": False,
         "require_mfa": True,
         "require_compliant_device": True,
     },

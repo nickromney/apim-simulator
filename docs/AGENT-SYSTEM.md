@@ -66,8 +66,9 @@ Replan and review after HTTP 412. [Review and apply an API policy](../README.md#
 ## Machine interface
 
 Run from the repository with `uv run apimsim`. Global flags precede the verb.
-Set `APIM_BASE_URL` to the gateway address. Use `APIM_BEARER_TOKEN` for a signed
-identity or `APIM_TENANT_KEY` for a stack that permits tenant keys.
+Set `APIM_BASE_URL` to the gateway address. Use `APIM_CLIENT_ID` and
+`APIM_CLIENT_SECRET` for a local client (the CLI requests a token for you) or
+`APIM_BEARER_TOKEN` for a token you already hold.
 [Give an agent access to selected APIs](../README.md#give-an-agent-access-to-selected-apis)
 
 ```bash

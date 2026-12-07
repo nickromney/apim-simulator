@@ -6,7 +6,10 @@ terraform {
   }
 }
 
-# Reads APIMSIM_ENDPOINT and APIMSIM_TENANT_KEY when these are not set.
+# Reads APIMSIM_ENDPOINT, APIMSIM_CLIENT_ID and APIMSIM_CLIENT_SECRET when
+# these are not set. The client must be listed in the simulator's
+# control_plane.local_clients with the contributor role. Set APIMSIM_TOKEN
+# instead to use an already issued token.
 provider "apimsim" {
   endpoint = "http://localhost:8000"
 }

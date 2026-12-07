@@ -504,21 +504,7 @@ def _cert_matches_trusted(cert: ClientCertContext, trusted: TrustedClientCertifi
     )
 
 
-def shared_keys_allowed(cfg: GatewayConfig) -> bool:
-    """Whether tenant keys and the admin token may be used, or only signed identities."""
-    return not cfg.control_plane.enabled or cfg.control_plane.allow_legacy_tenant_keys
-
-
-def require_admin(request: Request) -> None:
-    cfg: GatewayConfig = request.app.state.gateway_config
-    if not cfg.admin_token or not shared_keys_allowed(cfg):
-        raise HTTPException(status_code=404, detail="Not found")
-    provided = request.headers.get("x-apim-admin-token", "")
-    if provided != cfg.admin_token:
-        raise HTTPException(status_code=403, detail="Forbidden")
-
-
-def require_tenant_access(
+def require_management_access(
     request: Request,
     *,
     permission: Permission | None = None,
@@ -527,36 +513,19 @@ def require_tenant_access(
     global_only: bool = False,
 ) -> tuple[ScopedGrant, ...] | None:
     from app.control_plane import authorize_operator
+    from app.workspaces import control_plane_with_owned_apis
 
     cfg: GatewayConfig = request.app.state.gateway_config
-    if not cfg.tenant_access.enabled and not cfg.control_plane.enabled:
+    if not cfg.control_plane.enabled:
         raise HTTPException(status_code=404, detail="Not found")
-    if cfg.control_plane.enabled and (request.headers.get("authorization") or not shared_keys_allowed(cfg)):
-        from app.workspaces import control_plane_with_owned_apis
-
-        return authorize_operator(
-            request,
-            control_plane_with_owned_apis(cfg),
-            permission=permission,
-            api_id=api_id,
-            api_collection=api_collection,
-            global_only=global_only,
-        )
-    admin = request.headers.get("x-apim-admin-token", "")
-    provided = request.headers.get("x-apim-tenant-key", "")
-    admin_valid = bool(cfg.admin_token and admin == cfg.admin_token)
-    tenant_valid = bool(
-        cfg.tenant_access.enabled
-        and provided
-        and provided in {cfg.tenant_access.primary_key, cfg.tenant_access.secondary_key}
+    return authorize_operator(
+        request,
+        control_plane_with_owned_apis(cfg),
+        permission=permission,
+        api_id=api_id,
+        api_collection=api_collection,
+        global_only=global_only,
     )
-    if not admin_valid and not tenant_valid:
-        raise HTTPException(status_code=403, detail="Forbidden")
-    request.state.management_actor = {
-        "subject": "legacy-admin" if admin_valid else "legacy-tenant-key",
-        "roles": ["contributor"],
-        "authentication": "legacy-shared-key",
-    }
 
 
 def _verify_certificate_trust(request: Request, cert_ctx: ClientCertContext, cert_cfg: ClientCertificateConfig) -> None:

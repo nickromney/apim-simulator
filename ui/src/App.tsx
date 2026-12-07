@@ -2,6 +2,15 @@ import { type FormEvent, startTransition, useEffect, useLayoutEffect, useMemo, u
 import { ApiVersionsPanel } from "./ApiVersionsPanel";
 import MockResponseEditor from "./MockResponseEditor";
 import {
+  localDemoClient,
+  parseConnection,
+  redactSecrets,
+  sendWithToken,
+  serialiseConnection,
+  TokenError,
+  TokenSession,
+} from "./management-auth";
+import {
   type Example,
   fillOperationTestPath,
   operationTestParameters,
@@ -131,7 +140,7 @@ type TraceItem = {
 type ReplayResult = PanelResult<TraceItem>;
 type WorkflowTab = "policy" | "details" | "test" | "versions" | "revisions" | "changelog";
 type ManagementArea = "apis" | "products" | "subscriptions" | "traces";
-type AuthenticationMode = "operator-token" | "local-tenant";
+type AuthenticationMode = "operator-token" | "local-client";
 type ApiRevisionRecord = {
   id: string;
   description?: string | null;
@@ -155,18 +164,15 @@ const defaultHeaders = `{
 }`;
 function storedConnection(): { baseUrl: string; localDemo: boolean } {
   try {
-    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
-    return {
-      baseUrl: typeof stored?.baseUrl === "string" ? stored.baseUrl : localDemoDefaults.baseUrl,
-      localDemo: stored?.localDemo === true,
-    };
+    return parseConnection(window.localStorage.getItem(STORAGE_KEY), localDemoDefaults.baseUrl);
   } catch {
     return { baseUrl: localDemoDefaults.baseUrl, localDemo: false };
   }
 }
 const localDemoDefaults = {
   baseUrl: "http://localhost:8000",
-  tenantKey: "local-dev-tenant-key",
+  clientId: localDemoClient.clientId,
+  clientSecret: localDemoClient.clientSecret,
   replayMethod: "GET",
   replayPath: "/api/health",
   replayHeaders: defaultHeaders,
@@ -314,16 +320,25 @@ function App() {
   }, [appearance]);
   const [stored] = useState(storedConnection);
   const [baseUrl, setBaseUrl] = useState(stored.baseUrl);
-  const [authenticationMode, setAuthenticationMode] = useState<AuthenticationMode>(
-    stored.localDemo ? "local-tenant" : "operator-token",
-  );
-  const [tenantKey, setTenantKey] = useState<string>(stored.localDemo ? localDemoDefaults.tenantKey : "");
+  const [authenticationMode, setAuthenticationMode] = useState<AuthenticationMode>("local-client");
+  const [clientId, setClientId] = useState<string>(stored.localDemo ? localDemoDefaults.clientId : "");
+  const [clientSecret, setClientSecret] = useState<string>(stored.localDemo ? localDemoDefaults.clientSecret : "");
+  // The fetched token lives only here, outside React state, so no render can show a stale one.
+  const tokenSession = useRef(new TokenSession());
+  useEffect(() => {
+    const session = tokenSession.current;
+    return () => session.discard();
+  }, []);
   // Raised to connect once the values set alongside it have rendered.
   const [connectRequest, setConnectRequest] = useState(stored.localDemo ? 1 : 0);
   const [operatorToken, setOperatorToken] = useState("");
   const [scopedApiId, setScopedApiId] = useState("");
-  const credential =
-    authenticationMode === "operator-token" ? operatorToken.trim().replace(/^Bearer\s+/i, "") : tenantKey.trim();
+  const pastedToken = operatorToken.trim().replace(/^Bearer\s+/i, "");
+  const credentialReady = authenticationMode === "operator-token" ? !!pastedToken : !!clientId.trim() && !!clientSecret;
+  const missingCredentialMessage =
+    authenticationMode === "operator-token"
+      ? "Enter a signed operator token to connect."
+      : "Enter a client ID and client secret to connect.";
   const [summary, setSummary] = useState<SummaryPayload | null>(null);
   const [traces, setTraces] = useState<TraceItem[]>([]);
   const [requests, setRequests] = useState<RequestItem[]>([]);
@@ -451,12 +466,15 @@ function App() {
     );
   });
 
-  const usingLocalDemo = authenticationMode === "local-tenant" && tenantKey === localDemoDefaults.tenantKey;
+  const usingLocalDemo =
+    authenticationMode === "local-client" &&
+    clientId === localDemoDefaults.clientId &&
+    clientSecret === localDemoDefaults.clientSecret;
   useEffect(() => {
     try {
       // Replace legacy settings too, removing any previously persisted credentials. The local
-      // demo is remembered as a flag: its key is published in this repository, not a secret.
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ baseUrl, localDemo: usingLocalDemo }));
+      // demo is remembered as a flag: its client is published in this repository, not a secret.
+      window.localStorage.setItem(STORAGE_KEY, serialiseConnection(baseUrl, usingLocalDemo));
     } catch {
       // Storage restrictions must not prevent an in-memory connection.
     }
@@ -525,27 +543,44 @@ function App() {
   }, [testFormSource]);
 
   async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-    const headers = new Headers(init?.headers);
-    headers.delete("X-Apim-Tenant-Key");
-    headers.delete("Authorization");
-    if (!credential)
-      throw new Error(
+    if (!credentialReady) throw new Error(missingCredentialMessage);
+    const gateway = baseUrl.replace(/\/$/, "");
+    const send = (token: string) => {
+      const headers = new Headers(init?.headers);
+      headers.set("Authorization", `Bearer ${token}`);
+      if (init?.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+      return fetch(`${gateway}${path}`, { ...init, headers }).catch(() => {
+        throw new Error(
+          `Cannot reach the gateway at ${baseUrl}. Check that it is running (make up) and allows this page's address.`,
+        );
+      });
+    };
+    let response: Response;
+    try {
+      response = await sendWithToken(
+        send,
         authenticationMode === "operator-token"
-          ? "Enter a signed operator token to connect."
-          : "Enter a local tenant key to connect.",
+          ? { pasted: pastedToken }
+          : { session: tokenSession.current, client: { baseUrl, clientId, clientSecret } },
       );
-    if (authenticationMode === "operator-token") headers.set("Authorization", `Bearer ${credential}`);
-    else headers.set("X-Apim-Tenant-Key", credential);
-    if (init?.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-    const response = await fetch(`${baseUrl.replace(/\/$/, "")}${path}`, { ...init, headers }).catch(() => {
-      throw new Error(
-        `Cannot reach the gateway at ${baseUrl}. Check that it is running (make up) and allows this page's address.`,
-      );
-    });
+    } catch (error) {
+      if (error instanceof TokenError && error.status !== 0) {
+        // The gateway turned the client away: say so, and let the person correct it.
+        authenticationFailed.current = true;
+        if (error.status === 401) setClientSecret("");
+        setSummary(null);
+        setTraces([]);
+        setReplayResult(null);
+        if (connectionControl.current) connectionControl.current.open = true;
+        setStatusMessage(error.message);
+      }
+      throw error;
+    }
     if (response.status === 401) {
       authenticationFailed.current = true;
+      tokenSession.current.discard();
       if (authenticationMode === "operator-token") setOperatorToken("");
-      else setTenantKey("");
+      else setClientSecret("");
       setSummary(null);
       setTraces([]);
       setReplayResult(null);
@@ -553,16 +588,18 @@ function App() {
       const message =
         authenticationMode === "operator-token"
           ? "Management access expired or was rejected. Enter a valid signed operator token and reconnect."
-          : "Management access was rejected. Enter a valid local tenant key and reconnect.";
+          : "Management access was rejected even with a new token. Check the client's access and reconnect.";
       setStatusMessage(message);
       throw new Error(message);
     }
     if (!response.ok) {
       const text = await response.text();
-      const safeText = [credential, operatorToken.trim(), tenantKey.trim()].reduce(
-        (value, secret) => (secret ? value.replaceAll(secret, "[redacted]") : value),
-        text,
-      );
+      const safeText = redactSecrets(text, [
+        pastedToken,
+        operatorToken.trim(),
+        clientSecret,
+        tokenSession.current.peek(),
+      ]);
       let reason = safeText;
       try {
         const detail = JSON.parse(safeText)?.detail;
@@ -647,6 +684,7 @@ function App() {
     scopeRequest.current += 1;
     revisionRequest.current += 1;
     releaseRequest.current += 1;
+    tokenSession.current.discard();
     setSummary(null);
     setTraces([]);
     setReplayResult(null);
@@ -744,12 +782,8 @@ function App() {
   ) {
     const resetAuthoring = hasUnsaved;
     if (resetAuthoring && !allowDirty && !discardUnsaved()) return;
-    if (!credential) {
-      setStatusMessage(
-        authenticationMode === "operator-token"
-          ? "Enter a signed operator token to connect."
-          : "Enter a local tenant key to connect.",
-      );
+    if (!credentialReady) {
+      setStatusMessage(missingCredentialMessage);
       return;
     }
     const requestId = ++dashboardRequest.current;
@@ -822,10 +856,12 @@ function App() {
   function loadLocalDemo() {
     if (!discardUnsaved()) return;
     setBaseUrl(localDemoDefaults.baseUrl);
-    setAuthenticationMode("local-tenant");
+    tokenSession.current.discard();
+    setAuthenticationMode("local-client");
     setOperatorToken("");
     setScopedApiId("");
-    setTenantKey(localDemoDefaults.tenantKey);
+    setClientId(localDemoDefaults.clientId);
+    setClientSecret(localDemoDefaults.clientSecret);
     setSummary(null);
     if (connectionControl.current) connectionControl.current.open = true;
     setTraces([]);
@@ -854,11 +890,11 @@ function App() {
 
   /** Connect with what is filled in; with nothing filled in, try the local demo before asking for credentials. */
   function connect() {
-    if (credential) void refreshDashboard();
+    if (credentialReady) void refreshDashboard();
     else if (baseUrl.replace(/\/$/, "") === localDemoDefaults.baseUrl && !scopedApiId.trim()) loadLocalDemo();
     else {
       openConnectionSettings();
-      setStatusMessage("Enter a token or key for this gateway, then choose Connect.");
+      setStatusMessage("Enter a client or a token for this gateway, then choose Connect.");
     }
   }
 
@@ -933,12 +969,8 @@ function App() {
       setStatusMessage("Choose a specification file or enter an OpenAPI URL.");
       return;
     }
-    if (!credential) {
-      setStatusMessage(
-        authenticationMode === "operator-token"
-          ? "Enter a signed operator token to connect."
-          : "Enter a local tenant key to connect.",
-      );
+    if (!credentialReady) {
+      setStatusMessage(missingCredentialMessage);
       return;
     }
     setBusy(true);
@@ -1713,33 +1745,51 @@ function App() {
                     disabled={busy}
                     onChange={(event) => {
                       const mode = event.target.value;
-                      if (mode === "local-tenant" || mode === "operator-token")
+                      if (mode === "local-client" || mode === "operator-token")
                         changeConnection(() => setAuthenticationMode(mode));
                     }}
                   >
+                    <option value="local-client">Local client</option>
                     <option value="operator-token">Signed operator token</option>
-                    <option value="local-tenant">Local tenant key</option>
                   </select>
                 </label>
-                <label>
-                  <span className="field-label">
-                    {authenticationMode === "operator-token" ? "Operator JWT" : "Tenant key"}
-                  </span>
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={authenticationMode === "operator-token" ? operatorToken : tenantKey}
-                    onChange={(event) =>
-                      changeConnection(() =>
-                        authenticationMode === "operator-token"
-                          ? setOperatorToken(event.target.value)
-                          : setTenantKey(event.target.value),
-                      )
-                    }
-                    disabled={busy}
-                  />
-                </label>
+                {authenticationMode === "operator-token" ? (
+                  <label>
+                    <span className="field-label">Operator JWT</span>
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={operatorToken}
+                      onChange={(event) => changeConnection(() => setOperatorToken(event.target.value))}
+                      disabled={busy}
+                    />
+                  </label>
+                ) : (
+                  <>
+                    <label>
+                      <span className="field-label">Client ID</span>
+                      <input
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={clientId}
+                        onChange={(event) => changeConnection(() => setClientId(event.target.value))}
+                        disabled={busy}
+                      />
+                    </label>
+                    <label>
+                      <span className="field-label">Client secret</span>
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={clientSecret}
+                        onChange={(event) => changeConnection(() => setClientSecret(event.target.value))}
+                        disabled={busy}
+                      />
+                    </label>
+                  </>
+                )}
               </div>
               <div className="connection-actions">
                 <button type="button" className="secondary-button" onClick={loadLocalDemo} disabled={busy}>

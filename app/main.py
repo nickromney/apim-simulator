@@ -22,6 +22,7 @@ from starlette.routing import BaseRoute, Match
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.config import GatewayConfig, load_config, validate_policy_config
+from app.control_plane import TOKEN_PATH, build_token_router
 from app.cors_preflight import answer_preflight
 from app.debug_credentials import build_debug_router
 from app.email_notifications import NotificationRuntime
@@ -47,7 +48,7 @@ from app.request_pipeline import (
     cached_gateway_response,
     execute_gateway_request,
 )
-from app.security import OIDCVerifier, authenticate_request, require_admin, require_tenant_access, shared_keys_allowed
+from app.security import OIDCVerifier, authenticate_request, require_management_access
 from app.telemetry import (
     ObservabilityRuntime,
     configure_observability,
@@ -375,9 +376,10 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
             "gateway_endpoints": ["/apim/health", "/apim/startup"],
             "route_prefixes": route_prefixes,
             "management": {
-                "enabled": cfg.tenant_access.enabled,
-                "status_path": "/apim/management/status" if cfg.tenant_access.enabled else None,
-                "required_header": "X-Apim-Tenant-Key" if cfg.tenant_access.enabled else None,
+                "enabled": cfg.control_plane.enabled,
+                "status_path": "/apim/management/status" if cfg.control_plane.enabled else None,
+                "required_header": "Authorization: Bearer <token>" if cfg.control_plane.enabled else None,
+                "token_path": TOKEN_PATH if cfg.control_plane.enabled and cfg.control_plane.local_clients else None,
             },
             "operator_console": {
                 "url": operator_console_url,
@@ -398,14 +400,10 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
 
     @router.post("/apim/reload")
     async def reload_config(request: Request) -> dict[str, Any]:
-        """Reload configuration from file. Requires the admin token when one is set."""
+        """Reload configuration from file. Needs a token with the operate permission."""
         if getattr(request.app.state, "self_hosted_gateway", None) is not None:
             raise HTTPException(status_code=405, detail="Self-hosted gateway configuration is read-only")
-        cfg: GatewayConfig = request.app.state.gateway_config
-        if cfg.tenant_access.enabled or cfg.control_plane.enabled:
-            require_tenant_access(request, permission="operate")
-        else:
-            require_admin(request)
+        require_management_access(request, permission="operate")
         reload_fn = getattr(request.app.state, "config_reload_fn", None)
         if reload_fn is None:
             raise HTTPException(status_code=500, detail="Reload not available")
@@ -425,16 +423,8 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
         trace_store: dict[str, Any] = request.app.state.trace_store
         entry = trace_store.get(trace_id)
         api_id = entry.get("api_id") if entry is not None else None
-        # An admin token guards traces even when they may be read unauthenticated.
-        # With shared keys off, a signed identity takes its place.
-        signed_instead = bool(cfg.admin_token) and not shared_keys_allowed(cfg)
-        management_on = cfg.tenant_access.enabled or cfg.control_plane.enabled
-        if management_on and (signed_instead or not cfg.trace_allow_unauthenticated):
-            require_tenant_access(request, permission="debug", api_id=api_id)
-        elif cfg.admin_token:
-            require_admin(request)
-        elif not cfg.trace_allow_unauthenticated:
-            raise HTTPException(status_code=404, detail="Not found")
+        if not cfg.trace_allow_unauthenticated:
+            require_management_access(request, permission="debug", api_id=api_id)
 
         if entry is None:
             raise HTTPException(status_code=404, detail="Not found")
@@ -446,16 +436,6 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
         verifiers: dict[str, OIDCVerifier] = request.app.state.oidc_verifiers
         auth = authenticate_request(request, cfg, verifiers)
         return build_user_payload(auth, None, None)
-
-    @router.post("/apim/admin/subscriptions/{subscription_id}/rotate")
-    async def rotate_subscription_key(subscription_id: str, request: Request, key: str = "secondary") -> dict:
-        require_admin(request)
-        cfg: GatewayConfig = request.app.state.gateway_config.model_copy(deep=True)
-        updated, new_key = require_management_plane().rotate_subscription_key(cfg, subscription_id, key)
-        sub = updated.subscription.find_by_id(subscription_id)
-        if sub is None:
-            raise HTTPException(status_code=404, detail="Subscription not found")
-        return {"subscription_id": sub.id, "subscription_name": sub.name, "rotated": key, "new_key": new_key}
 
     return router
 
@@ -867,6 +847,7 @@ def create_app(
     from app.security_monitoring import build_security_monitoring_router
     from app.security_recovery import build_security_recovery_router
 
+    app.include_router(build_token_router())
     app.include_router(build_security_recovery_router(require_management_plane=_require_management_plane))
     app.include_router(build_security_governance_router(require_management_plane=_require_management_plane))
     app.include_router(build_security_monitoring_router())

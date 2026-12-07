@@ -2,6 +2,7 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.config import (
     ApiConfig,
@@ -17,7 +18,7 @@ from app.main import create_app
 pytestmark = pytest.mark.contract("MGMT-SERVICE-ARTIFACT-PROMOTION")
 
 PATH = "/apim/management/service/artifacts"
-HEADERS = {"X-Apim-Tenant-Key": "prune-test-key"}
+HEADERS = OPERATOR
 RETIRE_FRAGMENT = "<set-header name='x-retire'><value>old</value></set-header>"
 RETIRE_POLICY = "<policies><outbound><base /><include-fragment fragment-id='retire' /></outbound></policies>"
 LOCAL_FRAGMENT = "<set-header name='x-local'><value>local</value></set-header>"
@@ -40,7 +41,7 @@ def config():
     return GatewayConfig.model_validate(
         {
             "allow_anonymous": True,
-            "tenant_access": {"enabled": True, "primary_key": "prune-test-key"},
+            "control_plane": {"enabled": True},
             "products": {"keep": ProductConfig(name="Keep"), "retire": ProductConfig(name="Retire")},
             "apis": {
                 "keep": api("keep", ["keep"]),

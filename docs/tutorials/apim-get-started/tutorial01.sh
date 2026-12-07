@@ -4,13 +4,14 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 # shellcheck source-path=SCRIPTDIR
-# shellcheck source=../../../scripts/stack-env.sh
-source "$ROOT_DIR/scripts/stack-env.sh"
+# shellcheck source=../../../scripts/tutorial_lib.sh
+source "$ROOT_DIR/scripts/tutorial_lib.sh"
 stack_env_init
 
 DOCKER_BIN="${DOCKER_BIN:-docker}"
 APIM_BASE="${APIM_BASE:-$APIM_BASE_URL}"
-APIM_TENANT_KEY="${APIM_TENANT_KEY:-local-dev-tenant-key}"
+APIM_CLIENT_ID="${APIM_CLIENT_ID:-local-dev-client}"
+APIM_CLIENT_SECRET="${APIM_CLIENT_SECRET:-local-dev-client-secret}"
 OPENAPI_SOURCE="${OPENAPI_SOURCE:-$ROOT_DIR/examples/mock-backend/openapi.json}"
 APIM_UPSTREAM_BASE_URL="${APIM_UPSTREAM_BASE_URL-http://mock-backend:8080/api}"
 OPENAPI_SOURCE_DISPLAY="${OPENAPI_SOURCE_DISPLAY:-$(stack_env_display_path "$OPENAPI_SOURCE")}"
@@ -45,7 +46,8 @@ Flags:
 Environment overrides:
   DOCKER_BIN                   Docker CLI binary. Default: $DOCKER_BIN
   APIM_BASE                    Gateway base URL. Default: $APIM_BASE
-  APIM_TENANT_KEY              Management tenant key. Default: $APIM_TENANT_KEY
+  APIM_CLIENT_ID               Management client ID. Default: $APIM_CLIENT_ID
+  APIM_CLIENT_SECRET           Management client secret. Default: the local demo client secret
   OPENAPI_SOURCE               OpenAPI file path or URL. Default: $OPENAPI_SOURCE_DISPLAY
   APIM_UPSTREAM_BASE_URL       Explicit local backend. Default: $APIM_UPSTREAM_BASE_URL
   APIM_API_ID                  API identifier to create. Default: $APIM_API_ID
@@ -113,8 +115,10 @@ start_stack() {
 verify_api_metadata() {
   local response
 
-  echo '$ curl -sS -H "X-Apim-Tenant-Key: '"$APIM_TENANT_KEY"'" "'"$APIM_BASE"'/apim/management/apis/'"$APIM_API_ID"'"'
-  response="$(curl -fsS -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" "$APIM_BASE/apim/management/apis/$APIM_API_ID")"
+  print_token_request
+  # shellcheck disable=SC2016  # the variables are for the reader to expand
+  echo '$ curl -sS -H "Authorization: Bearer $TOKEN" "'"$APIM_BASE"'/apim/management/apis/'"$APIM_API_ID"'"'
+  response="$(management_curl "$APIM_BASE/apim/management/apis/$APIM_API_ID")"
 
   ACTUAL_JSON="$response" EXPECTED_API_ID="$APIM_API_ID" EXPECTED_API_PATH="$APIM_API_PATH" repo_python - <<'PY'
 import json
@@ -202,7 +206,7 @@ verify_petstore() {
   # environment string, so it goes through a file rather than the environment.
   metadata_file="$(mktemp)"
   trap 'rm -f "$metadata_file"; trap - RETURN' RETURN
-  curl -fsS -H "X-Apim-Tenant-Key: $APIM_TENANT_KEY" "$APIM_BASE/apim/management/apis/petstore" -o "$metadata_file"
+  management_curl "$APIM_BASE/apim/management/apis/petstore" -o "$metadata_file"
   METADATA_FILE="$metadata_file" repo_python - <<'PY'
 import json
 import os
@@ -324,7 +328,7 @@ wait_for_gateway
 
 echo "Importing OpenAPI source into API '$APIM_API_ID'"
 APIM_BASE_URL="$APIM_BASE" \
-APIM_TENANT_KEY="$APIM_TENANT_KEY" \
+APIM_CLIENT_ID="$APIM_CLIENT_ID" APIM_CLIENT_SECRET="$APIM_CLIENT_SECRET" \
 OPENAPI_SOURCE="$OPENAPI_SOURCE" \
 APIM_API_ID="$APIM_API_ID" \
 APIM_API_NAME="$APIM_API_NAME" \
@@ -334,7 +338,7 @@ repo_python "$ROOT_DIR/scripts/import_openapi.py"
 echo
 echo "Importing unchanged Microsoft tutorial Petstore fixture (OpenAPI 3.0.4)"
 APIM_BASE_URL="$APIM_BASE" \
-APIM_TENANT_KEY="$APIM_TENANT_KEY" \
+APIM_CLIENT_ID="$APIM_CLIENT_ID" APIM_CLIENT_SECRET="$APIM_CLIENT_SECRET" \
 OPENAPI_SOURCE="$PETSTORE_SOURCE" \
 APIM_API_ID=petstore \
 APIM_API_NAME="Swagger Petstore - OpenAPI 3.0" \

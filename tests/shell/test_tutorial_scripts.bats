@@ -12,7 +12,8 @@ setup() {
   mkdir -p "$TEST_BIN" "$STATE_DIR"
 
   export APIM_BASE="http://localhost:8000"
-  export APIM_TENANT_KEY="local-dev-tenant-key"
+  export APIM_CLIENT_ID="local-dev-client"
+  export APIM_CLIENT_SECRET="local-dev-client-secret"
   export GRAFANA_BASE="https://lgtm.apim.127.0.0.1.sslip.io:8443"
   export OPERATOR_CONSOLE_BASE="http://localhost:3007"
   export OPENAPI_SOURCE="$BATS_TEST_TMPDIR/mock-openapi.json"
@@ -116,6 +117,9 @@ while (($# > 0)); do
       data="$2"
       shift 2
       ;;
+    -d|--data-urlencode)
+      shift 2
+      ;;
     -D)
       headers_file="$2"
       shift 2
@@ -140,6 +144,11 @@ done
 
 printf 'curl %s %s\n' "$method" "$url" >>"$CALL_LOG"
 
+if [[ "$url" == */apim/management/* ]] && ! has_header "Authorization: Bearer test-token"; then
+  echo 'curl: (22) The requested URL returned error: 401' >&2
+  exit 22
+fi
+
 response_status=200
 response_body='{}'
 declare -a response_headers=()
@@ -151,6 +160,9 @@ trace_echo_id="trace-tutorial05-echo"
 trace_debug_id="trace-tutorial06-health"
 
 case "$url" in
+  "http://localhost:8000/apim/oauth2/v2.0/token")
+    response_body='{"token_type":"Bearer","expires_in":3600,"access_token":"test-token"}'
+    ;;
   "http://localhost:8000/apim/health")
     response_body='{"status":"healthy"}'
     ;;
@@ -557,7 +569,7 @@ while (($# > 0)); do
       method="$2"
       shift 2
       ;;
-    -H|-D|-o|-w|--data|--data-binary)
+    -H|-D|-o|-w|--data|--data-binary|-d|--data-urlencode)
       shift 2
       ;;
     -*)
@@ -573,6 +585,9 @@ done
 printf 'curl %s %s\n' "$method" "$url" >>"$CALL_LOG"
 
 case "$url" in
+  "http://localhost:8000/apim/oauth2/v2.0/token")
+    printf '{"token_type":"Bearer","expires_in":3600,"access_token":"test-token"}'
+    ;;
   "http://localhost:8000/apim/management/products/tutorial-product")
     echo 'curl: (22) The requested URL returned error: 404' >&2
     exit 22

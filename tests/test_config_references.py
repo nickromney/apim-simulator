@@ -10,12 +10,13 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from management_auth import OPERATOR
 
 from app.config import GatewayConfig, validate_policy_config
 from app.config_references import Reference, missing_references, references, referrers
 from app.main import create_app
 
-HEADERS = {"X-Apim-Tenant-Key": "t1"}
+HEADERS = OPERATOR
 POLICY = (
     "<policies><inbound>"
     '<set-backend-service backend-id="known" />'
@@ -29,7 +30,7 @@ POLICY = (
 def _config(**extra: Any) -> dict[str, Any]:
     config: dict[str, Any] = {
         "allow_anonymous": True,
-        "tenant_access": {"enabled": True, "primary_key": "t1"},
+        "control_plane": {"enabled": True},
         "workload_identity": {"mode": "demo"},
         "backends": {
             "known": {"url": "http://known.test"},
@@ -163,8 +164,7 @@ def test_hand_authored_route_naming_an_unknown_backend_is_rejected_at_load() -> 
 
 def test_delete_backend_used_only_by_a_hand_authored_route_is_refused() -> None:
     config = _routes_only(backend="known")
-    config.tenant_access.enabled = True
-    config.tenant_access.primary_key = "t1"
+    config.control_plane.enabled = True
     with TestClient(create_app(config=config)) as client:
         refused = client.delete("/apim/management/backends/known", headers=HEADERS)
     assert refused.status_code == 409, refused.text

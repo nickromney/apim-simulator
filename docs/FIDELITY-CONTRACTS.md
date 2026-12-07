@@ -314,14 +314,19 @@ metric backend behaviour do not claim Azure identity.
 
 ## Management and observability — local control-plane contract
 
-**Contract.** Tenant-key-protected local CRUD, inspection, replay, traces, and
+**Contract.** Bearer-token-protected local CRUD, inspection, replay, traces, and
 OTEL integration support development workflows. Resource IDs and JSON shapes
 are APIM-shaped projections, not ARM or SDK wire compatibility.
 
-**Inputs and defaults.** Management is available when `tenant_access.enabled`
-or `control_plane.enabled` is true. API discovery filters the API collection
-to the signed identity's API grants. Global readers and permitted legacy keys
-can read the full API collection. Writes synchronously update local config and
+**Inputs and defaults.** Management is available when `control_plane.enabled`
+is true and a local client is configured; otherwise `/apim/management/*` returns
+`404`. Every request needs `Authorization: Bearer <token>`: a missing or invalid
+token returns `401` and an insufficient role returns `403`. A token comes from
+`POST /apim/oauth2/v2.0/token` with `grant_type=client_credentials`, which stands
+in for Entra ID and lasts `control_plane.token_lifetime_seconds` (an hour by
+default). API discovery filters the API collection to the signed identity's API
+grants. Identities with a service-wide reader role can read the full API
+collection. Writes synchronously update local config and
 reload the gateway. Trace lookup uses the local trace ID and optional trace
 headers. Logger and diagnostic resources preserve descriptive settings.
 
