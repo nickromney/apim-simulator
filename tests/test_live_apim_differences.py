@@ -491,7 +491,7 @@ def test_gateway_errors_answer_as_a_live_apim_answered_them(monkeypatch: pytest.
 
     monkeypatch.setattr(jwt.api_jwt, "datetime", Captured)
     monkeypatch.setattr(app.policy_jwt, "datetime", Captured)
-    monkeypatch.setattr("app.policy.retry_sleep", _no_sleep, raising=False)
+    monkeypatch.setattr("app.policy_flow.retry_sleep", _no_sleep, raising=False)
     rows = _captured_rows()
     gateway = create_app(
         config=_captured_config(rows),
