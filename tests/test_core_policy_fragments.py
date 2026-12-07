@@ -656,7 +656,7 @@ def test_token_limit_takes_per_api_quota_and_platform_default(tmp_path: Path, mo
 
 
 class _Clock:
-    """Stands in for the `time` module inside app.policy, so a test can cross an hour boundary."""
+    """Stands in for the `time` module inside app.policy_llm, so a test can cross an hour boundary."""
 
     def __init__(self, start: datetime) -> None:
         self.now = start.timestamp()
@@ -673,7 +673,7 @@ def test_token_limit_period_is_per_api_and_defaults_to_the_named_value(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     clock = _Clock(datetime(2026, 3, 10, 10, 30, tzinfo=UTC))
-    monkeypatch.setattr("app.policy.time", clock)
+    monkeypatch.setattr("app.policy_llm.time", clock)
     quota = _set("core-token-limit-quota", "@(100)")
     config = _variant(
         tmp_path,
@@ -758,7 +758,7 @@ def test_two_token_quotas_on_one_api_are_both_enforced_and_both_counted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     clock = _Clock(datetime(2026, 3, 10, 10, 30, tzinfo=UTC))
-    monkeypatch.setattr("app.policy.time", clock)
+    monkeypatch.setattr("app.policy_llm.time", clock)
     inbound = (
         _set("core-token-limit-quota", "@(100)")
         + _set("core-token-limit-period", "Hourly")
