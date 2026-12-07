@@ -21,7 +21,7 @@ Running:
   docker compose \
     -f ./compose.yml \
     -f ./compose.public.yml \
-    up --build -d
+    up --build -d --force-recreate apim-simulator mock-backend
 Waiting for gateway health at http://localhost:8000/apim/health
 Importing OpenAPI source into API 'tutorial-api'
 {
@@ -34,24 +34,47 @@ Importing OpenAPI source into API 'tutorial-api'
   "import": {
     "format": "openapi+json",
     "operation_count": 2,
-    "upstream_base_url": "http://mock-backend:8080/api",
+    "upstream_base_url": null,
     "diagnostics": []
   }
 }
 
-Adding revision metadata
+Creating subscription 'tutorial-all-apis' for all APIs
+
+Keeping revision 1 current while preparing revision 2
 {
   "description": "Initial revision",
   "id": "1",
-  "is_current": false,
-  "is_online": false
+  "is_current": true,
+  "is_online": true
 }
 
 {
-  "description": "Current revision",
+  "description": "Added test operation",
   "id": "2",
-  "is_current": true,
+  "is_current": false,
   "source_api_id": "service/apim-simulator/apis/tutorial-api;rev=1"
+}
+
+Verifying isolation before release: only revision 2 has POST /test
+POST http://localhost:8000/tutorial-api/test
+{
+  "sampleField": null,
+  "status_code": 404
+}
+POST http://localhost:8000/tutorial-api;rev=1/test
+{
+  "sampleField": null,
+  "status_code": 404
+}
+POST http://localhost:8000/tutorial-api;rev=2/test
+{
+  "sampleField": "revision-two",
+  "status_code": 200
+}
+GET http://localhost:8000/tutorial-api;rev=1/health (original revision remains online)
+{
+  "status_code": 200
 }
 
 Creating release 'public'
@@ -61,9 +84,18 @@ Creating release 'public'
   "revision": "2"
 }
 
-Setup complete. Run ./docs/tutorials/apim-get-started/tutorial07.sh --verify to validate the revision metadata.
+Verifying release promotion on the default URL
+POST http://localhost:8000/tutorial-api/test
+{
+  "sampleField": "revision-two",
+  "status_code": 200
+}
+
+Taking revision 1 offline
+Setup complete. Run ./docs/tutorials/apim-get-started/tutorial07.sh --verify to validate revision routing.
 Verifying revision metadata
-$ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/apim/management/apis/tutorial-api"
+$ TOKEN=$(curl -sS -X POST "http://localhost:8000/apim/oauth2/v2.0/token" -d grant_type=client_credentials --data-urlencode "client_id=$APIM_CLIENT_ID" --data-urlencode "client_secret=$APIM_CLIENT_SECRET" | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')
+$ curl -sS -H "Authorization: Bearer $TOKEN" "http://localhost:8000/apim/management/apis/tutorial-api"
 {
   "id": "tutorial-api",
   "release_ids": [
@@ -76,7 +108,7 @@ $ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/a
   ]
 }
 
-$ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/apim/management/apis/tutorial-api/revisions"
+$ curl -sS -H "Authorization: Bearer $TOKEN" "http://localhost:8000/apim/management/apis/tutorial-api/revisions"
 {
   "revisions": [
     {
@@ -90,7 +122,7 @@ $ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/a
   ]
 }
 
-$ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/apim/management/apis/tutorial-api/releases"
+$ curl -sS -H "Authorization: Bearer $TOKEN" "http://localhost:8000/apim/management/apis/tutorial-api/releases"
 {
   "releases": [
     {
@@ -98,6 +130,32 @@ $ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/a
       "revision": "2"
     }
   ]
+}
+
+Verifying current, explicit, offline, and unknown revision routes
+POST http://localhost:8000/tutorial-api/test
+{
+  "sampleField": "revision-two",
+  "status_code": 200
+}
+POST http://localhost:8000/tutorial-api;rev=2/test
+{
+  "sampleField": "revision-two",
+  "status_code": 200
+}
+POST http://localhost:8000/tutorial-api;rev=1/test
+{
+  "sampleField": null,
+  "status_code": 404
+}
+POST http://localhost:8000/tutorial-api;rev=999/test
+{
+  "sampleField": null,
+  "status_code": 404
+}
+GET http://localhost:8000/tutorial-api;rev=1/health (offline revision)
+{
+  "status_code": 404
 }
 
 ```

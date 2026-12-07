@@ -30,8 +30,8 @@ EOF
 verify_tutorial() {
   echo "Verifying mocked response"
 
-  echo '$ curl -sS "'"$APIM_BASE"'/'"$MOCK_API_PATH"'/test"'
-  mocked_response="$(gateway_get "/$MOCK_API_PATH/test")"
+  echo '$ curl -sS -H "Ocp-Apim-Subscription-Key: '"$ALL_APIS_SUBSCRIPTION_KEY"'" "'"$APIM_BASE"'/'"$MOCK_API_PATH"'/test"'
+  mocked_response="$(gateway_get_with_subscription "/$MOCK_API_PATH/test" "$ALL_APIS_SUBSCRIPTION_KEY")"
   json_expect_summary \
     "$mocked_response" \
     '{"sampleField":"test"}' \
@@ -92,6 +92,7 @@ start_public_stack
 echo "Waiting for gateway health at $APIM_BASE/apim/health"
 wait_for_gateway
 
+create_all_apis_subscription
 echo "Creating blank API '$MOCK_API_ID'"
 api_response="$(management_put "/apim/management/apis/$MOCK_API_ID" "$(cat <<JSON
 {"name":"Mock Only","path":"$MOCK_API_PATH","upstream_base_url":"http://example.invalid"}

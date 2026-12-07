@@ -64,15 +64,15 @@ summary = {"product_id": product["id"], "api_ids": sorted(api["id"] for api in p
     'summary = {"id": data.get("id"), "version_header_name": data.get("version_header_name")}'
 
   echo
-  echo '$ curl -i -H "x-api-version: v1" "'"$APIM_BASE"'/'"$VERSIONED_PATH"'/echo"'
-  capture_http_request -H "x-api-version: v1" "$APIM_BASE/$VERSIONED_PATH/echo"
+  echo '$ curl -i -H "Ocp-Apim-Subscription-Key: '"$ALL_APIS_SUBSCRIPTION_KEY"'" -H "x-api-version: v1" "'"$APIM_BASE"'/'"$VERSIONED_PATH"'/echo"'
+  capture_http_request -H "Ocp-Apim-Subscription-Key: $ALL_APIS_SUBSCRIPTION_KEY" -H "x-api-version: v1" "$APIM_BASE/$VERSIONED_PATH/echo"
   captured_expect_summary \
     '{"path":"/api/echo","status_code":200,"x_version":null}' \
     'summary = {"path": (body_json or {}).get("path"), "status_code": status, "x_version": headers.get("x-version")}'
 
   echo
-  echo '$ curl -i -H "x-api-version: v2" "'"$APIM_BASE"'/'"$VERSIONED_PATH"'/echo"'
-  capture_http_request -H "x-api-version: v2" "$APIM_BASE/$VERSIONED_PATH/echo"
+  echo '$ curl -i -H "Ocp-Apim-Subscription-Key: '"$ALL_APIS_SUBSCRIPTION_KEY"'" -H "x-api-version: v2" "'"$APIM_BASE"'/'"$VERSIONED_PATH"'/echo"'
+  capture_http_request -H "Ocp-Apim-Subscription-Key: $ALL_APIS_SUBSCRIPTION_KEY" -H "x-api-version: v2" "$APIM_BASE/$VERSIONED_PATH/echo"
   captured_expect_summary \
     '{"path":"/api/echo","status_code":200,"x_version":"v2"}' \
     'summary = {"path": (body_json or {}).get("path"), "status_code": status, "x_version": headers.get("x-version")}'
@@ -132,6 +132,7 @@ start_public_stack
 echo "Waiting for gateway health at $APIM_BASE/apim/health"
 wait_for_gateway
 
+create_all_apis_subscription
 echo "Creating a published product and an unversioned source API"
 management_put "/apim/management/products/$VERSION_PRODUCT_ID" \
   "{\"name\":\"Version tutorial product\",\"state\":\"published\",\"require_subscription\":true}" >/dev/null

@@ -34,7 +34,7 @@ Importing OpenAPI source into API 'tutorial-api'
   "import": {
     "format": "openapi+json",
     "operation_count": 2,
-    "upstream_base_url": "http://mock-backend:8080/api",
+    "upstream_base_url": null,
     "diagnostics": []
   }
 }
@@ -44,9 +44,13 @@ Creating product 'tutorial-product'
   "id": "tutorial-product",
   "name": "Tutorial Product",
   "require_subscription": true,
+  "state": "not_published",
   "subscription_count": 0
 }
 
+{
+  "unpublished_product_hidden": true
+}
 Attaching API 'tutorial-api' to product 'tutorial-product'
 {
   "id": "tutorial-api",
@@ -56,6 +60,10 @@ Attaching API 'tutorial-api' to product 'tutorial-product'
   ]
 }
 
+Publishing product 'tutorial-product' for developer discovery
+{
+  "published_product_visible": true
+}
 Creating subscription 'tutorial-sub'
 {
   "id": "tutorial-sub",
@@ -66,16 +74,43 @@ Creating subscription 'tutorial-sub'
   ]
 }
 
+Rehearsing legal terms and subscription limits on a separate product
+{
+  "status_code": 400,
+  "terms_required": true
+}
+{
+  "id": "demo-dev-tutorial-product-signup",
+  "state": "active"
+}
+{
+  "limit_enforced": true,
+  "status_code": 409
+}
+
 Setup complete. Run ./docs/tutorials/apim-get-started/tutorial02.sh --verify to validate product access.
 Verifying product and subscription metadata
-$ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/apim/management/products/tutorial-product"
+$ TOKEN=$(curl -sS -X POST "http://localhost:8000/apim/oauth2/v2.0/token" -d grant_type=client_credentials --data-urlencode "client_id=$APIM_CLIENT_ID" --data-urlencode "client_secret=$APIM_CLIENT_SECRET" | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')
+$ curl -sS -H "Authorization: Bearer $TOKEN" "http://localhost:8000/apim/management/products/tutorial-product"
 {
   "id": "tutorial-product",
   "require_subscription": true,
+  "state": "published",
   "subscription_count": 1
 }
+{
+  "published_product_visible": true
+}
+{
+  "has_terms": true,
+  "state": "published",
+  "subscriptions_limit": 1
+}
+{
+  "signup_state": "active"
+}
 
-$ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/apim/management/subscriptions/tutorial-sub"
+$ curl -sS -H "Authorization: Bearer $TOKEN" "http://localhost:8000/apim/management/subscriptions/tutorial-sub"
 {
   "id": "tutorial-sub",
   "primary_key": "tutorial-key",
@@ -88,8 +123,8 @@ $ curl -sS -H "X-Apim-Tenant-Key: local-dev-tenant-key" "http://localhost:8000/a
 Verifying subscription-backed access
 $ curl -i "http://localhost:8000/tutorial-api/health"
 {
-  "statusCode": 401,
-  "message": "Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API."
+  "message": "Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.",
+  "status_code": 401
 }
 
 $ curl -sS -H "Ocp-Apim-Subscription-Key: tutorial-key" "http://localhost:8000/tutorial-api/health"

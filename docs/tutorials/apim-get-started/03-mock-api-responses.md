@@ -8,11 +8,11 @@ Create a mock response and call the API without a running backend.
 
 Start the stack with `make up`, open `http://localhost:3007`, and connect with the local demo credentials.
 
-1. Select **New API**, then **HTTP**. Create an API with ID `mock-only`, path `mock-only`, and upstream URL `http://example.invalid`.
+1. Select **Add API**, then **HTTP**. Create an API with ID `mock-only`, path `mock-only`, and upstream URL `http://example.invalid`.
 2. Select the API and create a `GET` operation with ID `test-call` and URL template `/test`.
 3. Select the operation and open **Settings**. Under **Response example and mocking**, enter status `200`, content type `application/json`, and body `{"sampleField":"test"}`. Select **Save response example**.
 4. Select **Enable mocking**. The editor reports that mocking is enabled.
-5. Open **Test** and select **Send request**. The response is `200` with `{"sampleField":"test"}`; the placeholder backend is not contacted.
+5. Open **Test**. The API needs a subscription key: under **Subscription key**, paste `tutorial-all-apis-key`, which [tutorial 1](01-import-your-first-api.md) creates. Select **Send request**. The response is `200` with `{"sampleField":"test"}`; the placeholder backend is not contacted.
 
 The editor changes a direct operation-level inbound `mock-response` policy. If mocking is conditional or appears in multiple places, edit the policy in **Design** instead. The editor preserves other policies and response metadata. Mocking uses the first non-null example for the matching status and content type.
 
@@ -57,10 +57,20 @@ curl -sS -X PUT -H "Authorization: Bearer $TOKEN" \
   --data '{"xml":"<policies><inbound><mock-response status-code=\"200\" content-type=\"application/json\" /></inbound><backend /><outbound /><on-error /></policies>"}'
 ```
 
+A new API needs a subscription key. Create the key that [tutorial 1](01-import-your-first-api.md) uses, or keep the one you already have:
+
+```bash
+curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  "$APIM_BASE/apim/management/subscriptions/tutorial-all-apis" \
+  --data '{"name":"Tutorial all APIs","scope":"all-apis","primary_key":"tutorial-all-apis-key"}'
+```
+
 Test the mocked API:
 
 ```bash
-curl -sS "$APIM_BASE/mock-only/test"
+curl -sS -H "Ocp-Apim-Subscription-Key: tutorial-all-apis-key" \
+  "$APIM_BASE/mock-only/test"
 ```
 
 ## Run the setup script

@@ -53,8 +53,16 @@ APIM_API_PATH=petstore \
 APIM_UPSTREAM_BASE_URL=http://mock-backend:8080/api/v3 \
 uv run --project . python scripts/import_openapi.py
 
-curl -i "$APIM_BASE/petstore/pet/findByStatus?status=pending"
-curl -i "$APIM_BASE/petstore/pet/findByTags?tags=cat&tags=dog"
+# Create a subscription key that works for every API.
+curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  "$APIM_BASE/apim/management/subscriptions/tutorial-all-apis" \
+  --data '{"name":"Tutorial all APIs","scope":"all-apis","primary_key":"tutorial-all-apis-key"}'
+
+curl -i -H "Ocp-Apim-Subscription-Key: tutorial-all-apis-key" \
+  "$APIM_BASE/petstore/pet/findByStatus?status=pending"
+curl -i -H "Ocp-Apim-Subscription-Key: tutorial-all-apis-key" \
+  "$APIM_BASE/petstore/pet/findByTags?tags=cat&tags=dog"
 
 # Keep the small health/echo API for the subsequent tutorial commands.
 APIM_BASE_URL="$APIM_BASE" \
@@ -65,6 +73,8 @@ APIM_API_PATH=tutorial-api \
 APIM_UPSTREAM_BASE_URL=http://mock-backend:8080/api \
 uv run --project . python scripts/import_openapi.py
 ```
+
+An imported API needs a subscription key. Without one, either lookup returns `401`.
 
 The pending lookup returns pet 1 with `status: pending`. The cat-and-dog tag
 lookup returns pets 1, 2, and 3. The import also creates `tutorial-api` for

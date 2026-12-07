@@ -11,13 +11,14 @@ The setup recreates the tutorial gateway. [Save any edits you want to keep](../.
 From the repo root:
 
 ```bash
+./docs/tutorials/apim-get-started/tutorial07.sh --setup
+./docs/tutorials/apim-get-started/tutorial07.sh --verify
+
 export APIM_BASE=http://localhost:8000
 TOKEN=$(curl -fsS -X POST "$APIM_BASE/apim/oauth2/v2.0/token" \
   -d grant_type=client_credentials -d client_id=local-dev-client \
   -d client_secret=local-dev-client-secret |
   python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
-./docs/tutorials/apim-get-started/tutorial07.sh --setup
-./docs/tutorials/apim-get-started/tutorial07.sh --verify
 ```
 
 The `TOKEN=` command signs in as the demo local client. The token lasts an hour. A `401` response means it has expired or the gateway restarted: run that command again to get a new one.
@@ -48,13 +49,18 @@ curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" \
   --data '{"notes":"Published revision","revision":"2"}'
 ```
 
+Setup also creates the subscription key `tutorial-all-apis-key`, which works for every API.
 After setup, inspect the current and explicit revision routes:
 
 ```bash
-curl -i -X POST "$APIM_BASE/tutorial-api/test"
-curl -i -X POST "$APIM_BASE/tutorial-api;rev=2/test"
-curl -i "$APIM_BASE/tutorial-api;rev=1/health"
-curl -i -X POST "$APIM_BASE/tutorial-api;rev=999/test"
+curl -i -X POST -H "Ocp-Apim-Subscription-Key: tutorial-all-apis-key" \
+  "$APIM_BASE/tutorial-api/test"
+curl -i -X POST -H "Ocp-Apim-Subscription-Key: tutorial-all-apis-key" \
+  "$APIM_BASE/tutorial-api;rev=2/test"
+curl -i -H "Ocp-Apim-Subscription-Key: tutorial-all-apis-key" \
+  "$APIM_BASE/tutorial-api;rev=1/health"
+curl -i -X POST -H "Ocp-Apim-Subscription-Key: tutorial-all-apis-key" \
+  "$APIM_BASE/tutorial-api;rev=999/test"
 ```
 
 Expected statuses are `200`, `200`, `404`, and `404`, respectively. The two

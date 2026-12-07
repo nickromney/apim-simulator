@@ -34,7 +34,7 @@ Importing OpenAPI source into API 'tutorial-api'
   "import": {
     "format": "openapi+json",
     "operation_count": 2,
-    "upstream_base_url": "http://mock-backend:8080/api",
+    "upstream_base_url": null,
     "diagnostics": []
   }
 }
@@ -62,9 +62,18 @@ $ curl -i -H "Ocp-Apim-Subscription-Key: tutorial-key" "http://localhost:8000/tu
 
 $ curl -i -H "Ocp-Apim-Subscription-Key: tutorial-key" "http://localhost:8000/tutorial-api/health"
 {
-  "body_text": "Rate limit exceeded",
+  "body_status_code": 429,
+  "rate_limit_message": true,
   "retry_after_present": true,
   "status_code": 429
+}
+
+Waiting 16 seconds to verify the 15-second rate-limit renewal
+{
+  "custom_header": "My custom value",
+  "path": "/api/health",
+  "status": "ok",
+  "status_code": 200
 }
 
 ```

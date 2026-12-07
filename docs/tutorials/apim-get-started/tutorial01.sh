@@ -149,8 +149,8 @@ PY
 verify_health_route() {
   local response
 
-  echo '$ curl -sS "'"$APIM_BASE"'/'"$APIM_API_PATH"'/health"'
-  response="$(curl -fsS "$APIM_BASE/$APIM_API_PATH/health")"
+  echo '$ curl -sS -H "Ocp-Apim-Subscription-Key: '"$ALL_APIS_SUBSCRIPTION_KEY"'" "'"$APIM_BASE"'/'"$APIM_API_PATH"'/health"'
+  response="$(gateway_get_with_subscription "/$APIM_API_PATH/health" "$ALL_APIS_SUBSCRIPTION_KEY")"
 
   ACTUAL_JSON="$response" repo_python - <<'PY'
 import json
@@ -170,8 +170,8 @@ PY
 verify_echo_route() {
   local response
 
-  echo '$ curl -sS "'"$APIM_BASE"'/'"$APIM_API_PATH"'/echo"'
-  response="$(curl -fsS "$APIM_BASE/$APIM_API_PATH/echo")"
+  echo '$ curl -sS -H "Ocp-Apim-Subscription-Key: '"$ALL_APIS_SUBSCRIPTION_KEY"'" "'"$APIM_BASE"'/'"$APIM_API_PATH"'/echo"'
+  response="$(gateway_get_with_subscription "/$APIM_API_PATH/echo" "$ALL_APIS_SUBSCRIPTION_KEY")"
 
   ACTUAL_JSON="$response" repo_python - <<'PY'
 import json
@@ -224,9 +224,9 @@ assert summary == expected, (summary, expected)
 print(json.dumps(summary, indent=2, sort_keys=True))
 PY
   echo "GET $APIM_BASE/petstore/pet/findByStatus?status=pending"
-  pending="$(curl -fsS "$APIM_BASE/petstore/pet/findByStatus?status=pending")"
+  pending="$(gateway_get_with_subscription "/petstore/pet/findByStatus?status=pending" "$ALL_APIS_SUBSCRIPTION_KEY")"
   echo "GET $APIM_BASE/petstore/pet/findByTags?tags=cat&tags=dog"
-  tags="$(curl -fsS "$APIM_BASE/petstore/pet/findByTags?tags=cat&tags=dog")"
+  tags="$(gateway_get_with_subscription "/petstore/pet/findByTags?tags=cat&tags=dog" "$ALL_APIS_SUBSCRIPTION_KEY")"
   PENDING_JSON="$pending" TAGS_JSON="$tags" repo_python - <<'PY'
 import json
 import os
@@ -345,5 +345,7 @@ APIM_API_NAME="Swagger Petstore - OpenAPI 3.0" \
 APIM_API_PATH=petstore \
 APIM_UPSTREAM_BASE_URL=http://mock-backend:8080/api/v3 \
 repo_python "$ROOT_DIR/scripts/import_openapi.py"
+echo
+create_all_apis_subscription
 echo
 echo "Setup complete. Run ./docs/tutorials/apim-get-started/tutorial01.sh --verify to validate the imported API."
