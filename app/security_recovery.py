@@ -66,6 +66,7 @@ def validate_recovery_security(previous: GatewayConfig, candidate: GatewayConfig
     )
     if not previous.control_plane.allow_legacy_tenant_keys and candidate.control_plane.allow_legacy_tenant_keys:
         failures.append("allow_legacy_tenant_keys")
+    failures += _recovery_shared_credential_failures(previous, candidate)
     failures += _disabled_flags(
         previous.security_governance,
         candidate.security_governance,
@@ -81,6 +82,20 @@ def validate_recovery_security(previous: GatewayConfig, candidate: GatewayConfig
             status_code=409,
             detail={"message": "Recovery would weaken current security controls", "controls": sorted(set(failures))},
         )
+
+
+def _recovery_shared_credential_failures(previous: GatewayConfig, candidate: GatewayConfig) -> list[str]:
+    """A backup must not bring back a tenant key or admin token that no longer works."""
+    failures = []
+    before, after = previous.tenant_access, candidate.tenant_access
+    if after.enabled and not before.enabled:
+        failures.append("tenant-access")
+    current_keys = {before.primary_key, before.secondary_key, None, ""}
+    if after.enabled and not {after.primary_key, after.secondary_key} <= current_keys:
+        failures.append("tenant-access-keys")
+    if candidate.admin_token and candidate.admin_token != previous.admin_token:
+        failures.append("admin-token")
+    return failures
 
 
 def _recovery_governance_failures(previous, candidate):

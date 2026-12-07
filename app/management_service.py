@@ -105,7 +105,8 @@ def _sync_current_revision_definitions(cfg: GatewayConfig) -> None:
 def _apply_revision_definition(api: ApiConfig, definition: dict[str, Any]) -> None:
     validated = ApiConfig.model_validate({**definition, "revisions": {}, "releases": {}})
     for field_name in ApiConfig.model_fields:
-        if field_name not in _REVISION_METADATA_FIELDS:
+        # The API, not a revision of it, belongs to a workspace.
+        if field_name not in _REVISION_METADATA_FIELDS | {"workspace"}:
             setattr(api, field_name, getattr(validated, field_name))
 
 
@@ -136,7 +137,7 @@ def _validate_open_product_associations(cfg: GatewayConfig) -> None:
 logger = logging.getLogger("apim-simulator")
 
 
-def _owner_from_body(body: Any, existing: Any) -> str | None:
+def owner_from_body(body: Any, existing: Any) -> str | None:
     """The workspace a write names, or the resource's current owner when it names none.
 
     A PUT that leaves out ``workspace`` keeps the resource where it is, so a
@@ -542,7 +543,7 @@ class ManagementService:
                     if "owner_id" in getattr(body, "model_fields_set", set())
                     else current.created_by
                 ),
-                workspace=_owner_from_body(body, current),
+                workspace=owner_from_body(body, current),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -965,7 +966,7 @@ class ManagementService:
             schemas=imported.schemas,
             revisions=existing.revisions if existing is not None else {},
             releases=existing.releases if existing is not None else {},
-            workspace=_owner_from_body(body, existing),
+            workspace=owner_from_body(body, existing),
         )
         if existing is None:
             _ensure_initial_api_revision(cfg.apis[api_id])
@@ -976,7 +977,7 @@ class ManagementService:
         self.validate_policy_xml(cfg, body.policies_xml, scope="api")
         existing = cfg.apis.get(api_id)
         _refuse_duplicate_api_name(
-            cfg, api_id, body.name or api_id, body.api_version_set, _owner_from_body(body, existing)
+            cfg, api_id, body.name or api_id, body.api_version_set, owner_from_body(body, existing)
         )
         api_config = ApiConfig(
             name=body.name or api_id,
@@ -1011,7 +1012,7 @@ class ManagementService:
                 if "gateways" in getattr(body, "model_fields_set", set())
                 else (existing.gateways if existing is not None else None)
             ),
-            workspace=_owner_from_body(body, existing),
+            workspace=owner_from_body(body, existing),
         )
         cfg.apis[api_id] = api_config
         if existing is None:
@@ -1045,6 +1046,7 @@ class ManagementService:
         )
         if body.definition is not None:
             definition.update(body.definition)
+        definition["workspace"] = api.workspace
         current_id = api.revision or next(
             (candidate_id for candidate_id, candidate in api.revisions.items() if candidate.is_current), None
         )
@@ -1238,7 +1240,7 @@ class ManagementService:
     def upsert_backend(self, cfg: GatewayConfig, backend_id: str, body: Any) -> GatewayConfig:
         existing = cfg.backends.get(backend_id)
         payload = body.model_dump(mode="json") if hasattr(body, "model_dump") else dict(body)
-        payload["workspace"] = _owner_from_body(body, existing)
+        payload["workspace"] = owner_from_body(body, existing)
         stored = existing.model_dump(mode="json") if existing is not None else {}
         # Certificate files and verification flags come from config; the
         # PUT body cannot set them, so it must not reset them either.

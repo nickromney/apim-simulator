@@ -53,7 +53,7 @@ from app.control_plane import api_visible_in_collection
 from app.diagnostic_logging import api_diagnostic_key, validate_diagnostic
 from app.email_notification_management import build_email_notification_router
 from app.management_body import ManagementBody
-from app.management_service import ManagementService
+from app.management_service import ManagementService, owner_from_body
 from app.named_values import mask_secret_data
 from app.operation_authoring import build_operation_authoring_router
 from app.policy_inspection import inspect_effective_policy
@@ -418,6 +418,13 @@ def _config_for_management_write(request: Request) -> GatewayConfig:
     return cfg.model_copy(deep=True)
 
 
+def _require_api_owner_write(request: Request, cfg: GatewayConfig, api_id: str, body: Any) -> None:
+    """Choosing an API's workspace opens that workspace's secrets to it, so it needs a service-wide role."""
+    existing = cfg.apis.get(api_id)
+    if owner_from_body(body, existing) != getattr(existing, "workspace", None):
+        require_tenant_access(request, permission="write", global_only=True)
+
+
 def _summary_payload(cfg: GatewayConfig, request: Request | None = None) -> dict[str, Any]:
     trace_store = getattr(request.app.state, "trace_store", None) if request is not None else None
     return project_summary(cfg, trace_store=trace_store)
@@ -697,6 +704,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
     async def import_api(api_id: str, request: Request, body: ApiImportRequest) -> dict[str, Any]:
         require_tenant_access(request)
         cfg = _config_for_management_write(request)
+        _require_api_owner_write(request, cfg, api_id, body)
         updated, imported = require_management_plane().import_api(cfg, api_id, body)
         api = _get_api_or_404(updated, api_id)
         return {
@@ -713,6 +721,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
     async def upsert_api(api_id: str, request: Request, body: ApiUpsert) -> dict[str, Any]:
         require_tenant_access(request)
         cfg = _config_for_management_write(request)
+        _require_api_owner_write(request, cfg, api_id, body)
         updated = require_management_plane().upsert_api(cfg, api_id, body)
         api = _get_api_or_404(updated, api_id)
         return _masked(updated, project_api(updated, api_id, api))
