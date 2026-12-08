@@ -158,7 +158,7 @@ def build_portal_customization_router(*, require_management_plane: Callable[[], 
         config(request)
         # The login shell has no draft data; every data endpoint requires a bearer token.
         page = PORTAL_EDITOR_HTML.replace("__SITE_CSS__", SITE_CSS).replace("__SITE_HEADER__", site_header("editor"))
-        return HTMLResponse(page.replace("__SITE_FOOTER__", site_footer()))
+        return HTMLResponse(page.replace("__SITE_FOOTER__", site_footer()), headers={"Cache-Control": "no-cache"})
 
     @router.get("/apim/portal/content")
     async def published(request: Request) -> dict[str, Any]:
@@ -174,7 +174,8 @@ def build_portal_customization_router(*, require_management_plane: Callable[[], 
                 user_header=cfg.portal.user_header,
                 slug=slug,
                 gateway_url=str(request.base_url).rstrip("/"),
-            )
+            ),
+            headers={"Cache-Control": "no-cache"},
         )
 
     @router.get("/apim/portal/media/{media_id}")

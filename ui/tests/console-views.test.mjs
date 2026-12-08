@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { scanPolicy } from "../src/policy-xml.ts";
 import { filterRequests } from "../src/request-filter.ts";
-import { bodySize, curlCommand, prettyJsonText, responseChanges, sameRequest } from "../src/response-view.ts";
+import { bodySize, curlCommand, prettyJsonText, responseChanges, responseHint, sameRequest } from "../src/response-view.ts";
 
 const response = (over = {}) => ({ status_code: 200, headers: {}, body_text: "", body_base64: null, ...over });
 
@@ -100,4 +100,11 @@ test("policy scan names the first mistake and its line", () => {
       .join(""),
     broken,
   );
+});
+
+test("a refused key says what to do next", () => {
+  const refused = (kind) => response({ status_code: 401, body_text: `Access denied due to ${kind} subscription key.` });
+  assert.match(responseHint(refused("missing")), /Choose a saved key/);
+  assert.match(responseHint(refused("invalid")), /does not open this API/);
+  assert.equal(responseHint(response()), "");
 });

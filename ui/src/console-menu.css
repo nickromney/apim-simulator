@@ -1,0 +1,238 @@
+/* The menu on the left, grouped as in the Azure portal, and the pages it opens. */
+.console-body {
+  display: grid;
+  grid-template-columns: 12.5rem minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.side-menu {
+  position: sticky;
+  top: 8px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 6px 0 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.side-menu h2 {
+  margin: 12px 14px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.side-menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.side-menu button,
+.side-menu a {
+  display: block;
+  width: 100%;
+  padding: 6px 14px;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+}
+.side-menu button:not(:disabled):hover,
+.side-menu a:hover {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+.side-menu button[aria-current="page"] {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.side-menu button:focus-visible,
+.side-menu a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.page-heading {
+  margin: 0 0 10px;
+}
+.page-heading h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.page-heading p {
+  max-width: 60rem;
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.workspace-grid:not(.app-page-apis) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.overview h3,
+.resource-page h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.overview-steps,
+.overview-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 10px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.overview-steps li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid var(--line);
+  counter-increment: step;
+}
+.overview-steps h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.overview-steps h4::before {
+  content: counter(step) ". ";
+}
+.overview-steps p {
+  flex: 1;
+  margin: 6px 0 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.step-done {
+  color: var(--muted);
+  font-weight: 400;
+}
+.overview-counts {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  margin: 0;
+}
+.overview-counts button {
+  width: 100%;
+  padding: 10px 14px;
+  background: none;
+  text-align: left;
+}
+.overview-counts strong {
+  display: block;
+  font-size: 20px;
+}
+
+.resource-page .button-row {
+  justify-content: flex-start;
+  margin-bottom: 10px;
+}
+.resource-page form {
+  max-width: 46rem;
+  margin-bottom: 12px;
+}
+.resource-page fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.resource-page label {
+  display: grid;
+  gap: 4px;
+}
+.resource-page .checkbox-field {
+  display: block;
+}
+.resource-page .checkbox-field input {
+  width: auto;
+}
+.resource-message:empty {
+  display: none;
+}
+.resource-message {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  white-space: pre-line;
+}
+.resource-table {
+  overflow-x: auto;
+}
+.resource-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.resource-table th,
+.resource-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.resource-table th {
+  color: var(--muted);
+  font-size: 12px;
+}
+.resource-table .link-button,
+html[data-theme="dark"] .resource-table .link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+  text-decoration: underline;
+}
+
+/* The menu takes a column, so the API page stacks sooner than it would alone. */
+@media (max-width: 1420px) {
+  .workspace-grid.app-page-apis {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .workspace-grid.app-page-apis > .workspace-panel {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 800px) {
+  .console-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side-menu {
+    position: static;
+    max-height: none;
+  }
+  .side-menu ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .side-menu button,
+  .side-menu a {
+    width: auto;
+  }
+}
+@media (max-width: 650px) {
+  .workspace-grid.app-page-apis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.page-intro {
+  max-width: 60rem;
+  margin-bottom: 14px;
+  line-height: 1.5;
+}
+.page-intro p {
+  margin: 0 0 8px;
+}
+.page-intro summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.page-intro a {
+  color: var(--accent);
+}

@@ -9,6 +9,7 @@ import {
   type ReplayRequest,
   type ReplayResponse,
   responseChanges,
+  responseHint,
   statusLine,
 } from "./response-view";
 import { StatusPill } from "./StatusPill";
@@ -69,6 +70,7 @@ export function ResponsePanel({
     ? `Binary body, shown as base64:\n${response.body_base64}`
     : (!raw && pretty) || text;
   const changes = previous ? responseChanges(previous, response) : null;
+  const hint = responseHint(response);
   const facts = [
     result.elapsed_ms == null ? "" : formatMs(result.elapsed_ms),
     formatBytes(bodySize(response)),
@@ -83,6 +85,7 @@ export function ResponsePanel({
           {request.method} {request.path}
         </code>
       </div>
+      {hint ? <p className="resource-message">{hint}</p> : null}
       {changes ? (
         <div className="response-changes">
           <strong>{changes.length ? "Changed since the last send" : "Same answer as the last send"}</strong>

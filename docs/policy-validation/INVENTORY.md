@@ -88,7 +88,7 @@ must list any remaining outcome without local execution evidence.
 ## Published local gateway evidence
 
 The aggregate runner at `examples/apim-policies/verify.py` passed twice through the
-published gateway and broker ports `localhost:8900` and `localhost:8901`.
+published gateway and broker ports `http://localhost:8900` and `http://localhost:8901`.
 Its assertions cover messaging fanout/queue delivery, correlated application
 HTTP events, reference-token grants/denials and one-way alerts, six throttling
 journeys, four authoring/debugging journeys, and five expression/context/resolver

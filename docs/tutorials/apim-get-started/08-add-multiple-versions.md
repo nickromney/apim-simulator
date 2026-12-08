@@ -28,8 +28,7 @@ Set `APIM_BASE`, `PATH_VERSIONED_PATH`, `PATH_VERSION_SET_ID`, `VERSION_PRODUCT_
 ## Create a version in the browser
 
 Start the stack with `make up`, then open the operator console at
-[http://localhost:3007](http://localhost:3007). Select **Load Local Demo**, then
-**Connect**. Choose an existing API with operations and a product association.
+[http://localhost:3007](http://localhost:3007). It connects by itself. Select **APIs** in the menu, then an existing API with operations and a product association.
 
 1. Select **Versions**.
 2. Enter a new **Version API ID** and **Version label**, such as `orders-v2` and `v2`.

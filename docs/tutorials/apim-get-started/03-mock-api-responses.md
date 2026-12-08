@@ -6,9 +6,9 @@ Create a mock response and call the API without a running backend.
 
 ## Use the operator console
 
-Start the stack with `make up`, open `http://localhost:3007`, and connect with the local demo credentials.
+Start the stack with `make up`, then open `http://localhost:3007`. It connects by itself.
 
-1. Select **Add API**, then **HTTP**. Create an API with ID `mock-only`, path `mock-only`, and upstream URL `http://example.invalid`.
+1. Select **APIs** in the menu, then **Add API**, then **HTTP**. Create an API with ID `mock-only`, path `mock-only`, and upstream URL `http://example.invalid`.
 2. Select the API and create a `GET` operation with ID `test-call` and URL template `/test`.
 3. Select the operation and open **Settings**. Under **Response example and mocking**, enter status `200`, content type `application/json`, and body `{"sampleField":"test"}`. Select **Save response example**.
 4. Select **Enable mocking**. The editor reports that mocking is enabled.

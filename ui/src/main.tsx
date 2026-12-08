@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 
 import App from "./App";
 import "./styles.css";
+import "./console-menu.css";
 
 const rootElement = document.getElementById("root");
 

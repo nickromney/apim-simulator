@@ -222,7 +222,7 @@ help-stacks:
 	@printf $(HELP_FMT) "up-gateway" "Start only the gateway and mock backend"
 	@printf $(HELP_FMT) "up-hello-oidc-subscription" "Start the subscription-plus-JWT hello API example with Keycloak"
 	@printf $(HELP_FMT) "up-hello-subscription" "Start the subscription-protected hello API example behind APIM"
-	@printf $(HELP_FMT) "up-ui" "Start the operator console on localhost:3007"
+	@printf $(HELP_FMT) "up-ui" "Start the operator console on http://localhost:3007"
 	@printf "\nStack Isolation:\n"
 	@printf $(HELP_FMT) "PORT_OFFSET=100 make up-ui" "Shift published ports by a fixed offset without changing defaults"
 	@printf $(HELP_FMT) "STACK_SLOT=1 make up-otel" "Shift published ports by a slot and isolate compose project names"

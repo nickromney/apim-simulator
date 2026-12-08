@@ -73,3 +73,15 @@ def test_a_home_page_the_operator_wrote_is_shown() -> None:
     page = render_portal_page(site, user_header="x-user")
     assert "<h1>Welcome</h1>" in page
     assert ">Our APIs.</p>" in page
+
+
+@pytest.mark.parametrize("path", ["/", "/apim/portal", "/apim/portal/editor", "/apim/portal/pages/home"])
+def test_a_browser_asks_whether_each_page_has_changed(client: TestClient, path: str) -> None:
+    response = client.get(path, headers={"Accept": "text/html"})
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.parametrize("config", ["ui/nginx.conf", "examples/todo-app/frontend-astro/nginx.conf"])
+def test_a_browser_asks_whether_each_site_has_changed(config: str) -> None:
+    assert '\n    add_header Cache-Control "no-cache";' in (ROOT / config).read_text()

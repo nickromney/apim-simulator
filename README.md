@@ -24,9 +24,9 @@ The first build downloads dependencies and container images. Subsequent local re
 
 | Address | Role | What you do here |
 | --- | --- | --- |
-| [localhost:3007](http://localhost:3007) | Operator console — **Manage APIs** | Define APIs and policies, inspect configuration, test and trace requests. Choose **Connect to simulator**. |
-| [localhost:8000](http://localhost:8000/api/echo) | Gateway and local API service | Applications, curl and Bruno call configured routes such as `/api/echo`. Local health, trace and management endpoints also live under `/apim/`. |
-| [localhost:8000/apim/portal](http://localhost:8000/apim/portal) | Consumer developer portal — **Explore APIs** | Discover products, request subscription keys and try APIs with the embedded Scalar client. |
+| [http://localhost:3007](http://localhost:3007) | Operator console — **Manage APIs** | Define APIs and policies, inspect configuration, test and trace requests. It connects by itself. |
+| [http://localhost:8000](http://localhost:8000/api/echo) | Gateway and local API service | Applications, curl and Bruno call configured routes such as `/api/echo`. Local health, trace and management endpoints also live under `/apim/`. |
+| [http://localhost:8000/apim/portal](http://localhost:8000/apim/portal) | Consumer developer portal — **Explore APIs** | Discover products, request subscription keys and try APIs with the embedded Scalar client. |
 
 There are two browser interfaces and one gateway service. The developer portal is served by that gateway on port `8000`; it is not another container or port. The console on `3007` calls the gateway's management API with a token for a local client. API consumers use the gateway with the API's required subscription key and/or bearer token.
 
@@ -34,9 +34,9 @@ In the portal, request a subscription to **API learning demo**, select its key a
 
 ```mermaid
 flowchart LR
-  Operator["Operator console<br/>localhost:3007"] -. "Configure: /apim/management/*" .-> Service
-  Consumer["Consumer portal<br/>localhost:8000/apim/portal"] -->|"Try an API"| Service
-  Client["Your app / curl / Bruno"] -->|"Call /api/*"| Service["Gateway service<br/>localhost:8000"]
+  Operator["Operator console<br/>http://localhost:3007"] -. "Configure: /apim/management/*" .-> Service
+  Consumer["Consumer portal<br/>http://localhost:8000/apim/portal"] -->|"Try an API"| Service
+  Client["Your app / curl / Bruno"] -->|"Call /api/*"| Service["Gateway service<br/>http://localhost:8000"]
   Service --> Backend["Local backend<br/>Docker network only"]
 ```
 
@@ -50,7 +50,7 @@ The default configuration is temporary: management edits are lost when the gatew
 
 - Keep this stack local-only. Do not expose it to the internet or use it as a production gateway.
 - Demo passwords, client secrets, and subscription keys in this repository are intentional and exist only for local examples, tutorials, and smoke tests.
-- Do not expose or port-forward the demo Keycloak service on `localhost:8180`, especially when running management-enabled stacks.
+- Do not expose or port-forward the demo Keycloak service on `http://localhost:8180`, especially when running management-enabled stacks.
 
 The [security lab](examples/apim-security/README.md) exercises real local TLS/mTLS, signed scoped identities, encrypted configuration and recovery, outbound restrictions, WAF/request limits, governance locks, durable audit and gateway failover. Run `make -C examples/apim-security up` followed by `make -C examples/apim-security verify`.
 
@@ -419,8 +419,8 @@ The operator console uses the same management surface. Start it with:
 make up-ui
 ```
 
-Then open `http://localhost:3007` and choose **Connect to simulator**. To sign in
-yourself, choose **Local client** (Client ID and Client secret) or **Signed
+Then open `http://localhost:3007`. It connects to the local demo by itself. To sign
+in as another client, choose **Manage**, then **Local client** (Client ID and Client secret) or **Signed
 operator token**.
 The console supports API/operation authoring, bounded OpenAPI import, scoped
 policy editing and effective-policy inspection, and metadata-driven request

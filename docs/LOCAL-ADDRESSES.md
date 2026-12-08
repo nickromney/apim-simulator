@@ -11,7 +11,8 @@ The default browser workflow uses three URLs:
 
 The root Compose files bind published ports to `127.0.0.1` by default. The
 operator console makes browser requests to the gateway URL entered in its
-connection field. Its **Load Local Demo** preset uses `http://localhost:8000`.
+connection field. It starts with the gateway of its own stack: the
+console on port 3007 uses `http://localhost:8000`, and on 3107 uses 8100.
 Those requests cross browser origins because port 3007 and port 8000 are
 different origins, so the simulator's management CORS allowlist includes the
 operator console origin. The consumer portal uses relative, same-origin routes

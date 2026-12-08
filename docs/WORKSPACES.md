@@ -27,11 +27,11 @@ APIM_CONFIG_SOURCE_PATH=/app/examples/workspaces/apim.json make up
 The example, [examples/workspaces/apim.json](../examples/workspaces/apim.json),
 has two workspaces and one service-level API:
 
-| API | Owner | Served by | Host to call |
+| API | Owner | Served by | Address to call |
 | --- | --- | --- | --- |
-| `/status/echo` | Service level | Managed gateway | `localhost:8000` |
-| `/payroll/echo` | `payroll` workspace | Managed gateway | `localhost:8000` |
-| `/orders/echo` | `orders` workspace | `orders-gw` workspace gateway | `orders-gw.gateway.localhost:8000` |
+| `/status/echo` | Service level | Managed gateway | `http://localhost:8000` |
+| `/payroll/echo` | `payroll` workspace | Managed gateway | `http://localhost:8000` |
+| `/orders/echo` | `orders` workspace | `orders-gw` workspace gateway | `http://orders-gw.gateway.localhost:8000` |
 
 Names under `.localhost` resolve to your own machine, so `curl` reaches the
 workspace gateway without any DNS or hosts-file change.

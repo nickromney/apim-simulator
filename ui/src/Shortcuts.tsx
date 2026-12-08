@@ -5,8 +5,8 @@ const SHORTCUTS: [string, string][] = [
   ["⌘ or Ctrl + Enter", "Send the request, or save the form you are in"],
   ["⌘ or Ctrl + S", "Save the form you are in"],
   ["/", "Search APIs and operations"],
-  ["1 to 4", "Open APIs, Products, Subscriptions or Request traces"],
-  ["?", "Show this list"],
+  ["1 to 9", "Open that page in the menu, counting from Overview"],
+  ["?", "Show or hide this list"],
 ];
 
 // Forms that send something rather than save it; Save must not trigger them.
@@ -21,9 +21,30 @@ function currentForm(): HTMLFormElement | null {
 
 export function Shortcuts() {
   const dialog = useRef<HTMLDialogElement>(null);
+  // A click outside the list closes it, so clicking Shortcuts again does too. That click lands on the
+  // dialog itself, as one on its padding does, so look at where it was.
+  useEffect(() => {
+    const list = dialog.current;
+    const onClick = (event: MouseEvent) => {
+      if (!list || event.target !== list) return;
+      const box = list.getBoundingClientRect();
+      const inside =
+        event.clientX >= box.left &&
+        event.clientX <= box.right &&
+        event.clientY >= box.top &&
+        event.clientY <= box.bottom;
+      if (!inside) list.close();
+    };
+    list?.addEventListener("click", onClick);
+    return () => list?.removeEventListener("click", onClick);
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.isComposing || event.altKey || dialog.current?.open) return;
+      if (event.isComposing || event.altKey) return;
+      if (dialog.current?.open) {
+        if (event.key === "?") dialog.current.close();
+        return;
+      }
       const command = event.metaKey || event.ctrlKey;
       if (command && (event.key === "Enter" || event.key.toLowerCase() === "s") && !event.shiftKey) {
         // Always ours on this page: the browser's own Save would save the HTML.
@@ -42,8 +63,8 @@ export function Shortcuts() {
         if (!search?.checkVisibility()) return;
         event.preventDefault();
         search.focus();
-      } else if (/^[1-4]$/.test(event.key))
-        document.querySelectorAll<HTMLButtonElement>(".service-nav button")[Number(event.key) - 1]?.click();
+      } else if (/^[1-9]$/.test(event.key))
+        document.querySelectorAll<HTMLButtonElement>(".side-menu button")[Number(event.key) - 1]?.click();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -54,7 +75,12 @@ export function Shortcuts() {
         Shortcuts
       </button>
       <dialog ref={dialog} className="shortcuts-dialog" aria-labelledby="shortcuts-title">
-        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <header>
+          <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+          <button type="button" aria-label="Close" title="Close" onClick={() => dialog.current?.close()}>
+            ✕
+          </button>
+        </header>
         <dl>
           {SHORTCUTS.map(([keys, action]) => (
             <div key={keys}>
@@ -63,9 +89,6 @@ export function Shortcuts() {
             </div>
           ))}
         </dl>
-        <form method="dialog">
-          <button type="submit">Close</button>
-        </form>
       </dialog>
     </>
   );

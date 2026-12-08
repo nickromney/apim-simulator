@@ -1,7 +1,9 @@
 import { type FormEvent, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiVersionsPanel } from "./ApiVersionsPanel";
+import { areaFromHash, firstCall, isResourceArea, type ManagementArea, menu, menuItems, resources } from "./areas";
 import MockResponseEditor from "./MockResponseEditor";
 import {
+  defaultGateway,
   localDemoClient,
   parseConnection,
   redactSecrets,
@@ -10,6 +12,7 @@ import {
   TokenError,
   TokenSession,
 } from "./management-auth";
+import { Overview } from "./Overview";
 import {
   type Example,
   fillOperationTestPath,
@@ -19,6 +22,7 @@ import {
 } from "./operation-test";
 import { PolicyEditor } from "./PolicyEditor";
 import ProductsPanel from "./ProductsPanel";
+import { ResourcePanel } from "./ResourcePanel";
 import { type ReplayResult as PanelResult, ResponsePanel } from "./ResponsePanel";
 import { type ReplayRequest, type ReplayResponse, sameRequest } from "./response-view";
 import { Shortcuts } from "./Shortcuts";
@@ -26,6 +30,7 @@ import { initialAppearance, SiteFooter, SiteHeader } from "./SiteChrome";
 import { StatusPill } from "./StatusPill";
 import { RequestList, TraceTimeline } from "./TracePanels";
 import { type RequestItem, resendRequest, type TraceEntry } from "./trace-view";
+import { WorkspacesIntro } from "./WorkspacesIntro";
 
 type PolicyScope = { scope_type: string; scope_name: string };
 type Representation = { content_type: string; schema_id?: string | null; examples?: Example[] };
@@ -139,7 +144,6 @@ type TraceItem = {
 };
 type ReplayResult = PanelResult<TraceItem>;
 type WorkflowTab = "policy" | "details" | "test" | "versions" | "revisions" | "changelog";
-type ManagementArea = "apis" | "products" | "subscriptions" | "traces";
 type AuthenticationMode = "operator-token" | "local-client";
 type ApiRevisionRecord = {
   id: string;
@@ -160,15 +164,15 @@ class ManagementResponseError extends Error {
   }
 }
 const defaultHeaders = "{}";
-function storedConnection(): { baseUrl: string; localDemo: boolean } {
+function storedConnection() {
   try {
     return parseConnection(window.localStorage.getItem(STORAGE_KEY), localDemoDefaults.baseUrl);
   } catch {
-    return { baseUrl: localDemoDefaults.baseUrl, localDemo: false };
+    return parseConnection(null, localDemoDefaults.baseUrl);
   }
 }
 const localDemoDefaults = {
-  baseUrl: "http://localhost:8000",
+  baseUrl: defaultGateway(window.location),
   clientId: localDemoClient.clientId,
   clientSecret: localDemoClient.clientSecret,
   replayMethod: "GET",
@@ -291,15 +295,6 @@ function apiRevisionPath(apiPath: string, revisionId: string, operationPath: str
   return suffix ? `${prefix}/${suffix}` : prefix;
 }
 
-/** What each management area is for, shown when you point at its tab. */
-const areaSummaries = {
-  apis: "Edit APIs, operations and policies, and send test calls.",
-  products:
-    "Create and publish products, then associate APIs. Published subscription products without group restrictions are visible to portal users; open products are visible only to administrators.",
-  subscriptions: "Inspect saved keys, approve or reject pending requests, and rotate keys.",
-  traces: "See every call the gateway answered, and step through the traced ones.",
-};
-
 function App() {
   const [appearance, setAppearance] = useState(initialAppearance);
   // Before the first paint, so a dark page never flashes light.
@@ -346,7 +341,7 @@ function App() {
   const [selectedOperationId, setSelectedOperationId] = useState("");
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<WorkflowTab>("details");
-  const [activeArea, setActiveArea] = useState<ManagementArea>("apis");
+  const [activeArea, setActiveArea] = useState<ManagementArea>(() => areaFromHash(window.location.hash));
   const [selectedScopeId, setSelectedScopeId] = useState("");
   const [revisions, setRevisions] = useState<ApiRevisionRecord[]>([]);
   const [selectedRevisionId, setSelectedRevisionId] = useState("");
@@ -393,6 +388,7 @@ function App() {
   const [apiDirty, setApiDirty] = useState(false);
   const [operationDirty, setOperationDirty] = useState(false);
   const [productDirty, setProductDirty] = useState(false);
+  const [resourceDirty, setResourceDirty] = useState(false);
   const [versionDirty, setVersionDirty] = useState(false);
   const [responseDirty, setResponseDirty] = useState(false);
   const [authoringReset, setAuthoringReset] = useState(0);
@@ -418,6 +414,7 @@ function App() {
   const [manualOpen, setManualOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState("Not connected.");
   const [busy, setBusy] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
   const scopeRequest = useRef(0);
   const dashboardRequest = useRef(0);
   const revisionRequest = useRef(0);
@@ -450,6 +447,7 @@ function App() {
     newRevisionDirty ||
     releaseDirty ||
     productDirty ||
+    resourceDirty ||
     versionDirty ||
     responseDirty;
   const revisionsBusy = revisionLoading || releaseLoading || busy;
@@ -467,20 +465,37 @@ function App() {
     authenticationMode === "local-client" &&
     clientId === localDemoDefaults.clientId &&
     clientSecret === localDemoDefaults.clientSecret;
+  // Someone who signed in as themselves is asked again, not signed in as the demo.
+  const ownClient = credentialReady ? !usingLocalDemo : stored.ownClient && !summary;
   useEffect(() => {
     try {
       // Replace legacy settings too, removing any previously persisted credentials. The local
       // demo is remembered as a flag: its client is published in this repository, not a secret.
-      window.localStorage.setItem(STORAGE_KEY, serialiseConnection(baseUrl, usingLocalDemo));
+      window.localStorage.setItem(STORAGE_KEY, serialiseConnection({ baseUrl, localDemo: usingLocalDemo, ownClient }));
     } catch {
       // Storage restrictions must not prevent an in-memory connection.
     }
-  }, [baseUrl, usingLocalDemo]);
+  }, [baseUrl, usingLocalDemo, ownClient]);
+
+  // The address names the page, so a reload comes back to it.
+  useEffect(() => {
+    window.history.replaceState(null, "", `#${activeArea}`);
+  }, [activeArea]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: connects once per request, with the values rendered beside it.
   useEffect(() => {
     if (connectRequest > 0) void refreshDashboard();
   }, [connectRequest]);
+
+  // The page may be open before the gateway is up, so keep trying until it answers.
+  useEffect(() => {
+    if (!unreachable || summary || !usingLocalDemo) return;
+    const timer = window.setInterval(() => {
+      // Not while someone is filling in the connection form.
+      if (!connectionControl.current?.open) setConnectRequest((request) => request + 1);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [unreachable, summary, usingLocalDemo]);
 
   // The request list and the ledger follow the gateway while they are on screen, so a call
   // shows up without Refresh.
@@ -609,7 +624,8 @@ function App() {
         `${[response.status, response.statusText].filter(Boolean).join(" ")}: ${reason}`,
       );
     }
-    return (await response.json()) as T;
+    // A delete of something already gone answers 204, with no body.
+    return (response.status === 204 ? undefined : await response.json()) as T;
   }
 
   async function permittedMetadata<T>(path: string, deniedValue: T): Promise<T> {
@@ -669,6 +685,7 @@ function App() {
     setReleaseDirty(false);
     setNewRevisionDirty(false);
     setProductDirty(false);
+    setResourceDirty(false);
     setVersionDirty(false);
     setResponseDirty(false);
     setAuthoringReset((value) => value + 1);
@@ -682,6 +699,9 @@ function App() {
     revisionRequest.current += 1;
     releaseRequest.current += 1;
     tokenSession.current.discard();
+    // A connection under way is now out of date, and will not clear this itself.
+    setBusy(false);
+    setUnreachable(false);
     setSummary(null);
     setTraces([]);
     setReplayResult(null);
@@ -842,8 +862,17 @@ function App() {
             : "Console is in sync with the simulator.",
         );
     } catch (error) {
-      if (requestId === dashboardRequest.current)
-        setStatusMessage(error instanceof Error ? error.message : "Unable to refresh the console.");
+      if (requestId === dashboardRequest.current) {
+        const waiting = error instanceof TokenError && error.status === 0;
+        setUnreachable(waiting);
+        setStatusMessage(
+          waiting && usingLocalDemo && !summary
+            ? `Waiting for the gateway at ${baseUrl}. Start it with make up, and this page connects by itself.`
+            : error instanceof Error
+              ? error.message
+              : "Unable to refresh the console.",
+        );
+      }
       if (raiseOnFailure) throw error;
     } finally {
       if (requestId === dashboardRequest.current) setBusy(false);
@@ -1656,6 +1685,23 @@ function App() {
     await sendReplay({ method: manualMethod, path: manualPath, headers, body_text: manualBody || undefined });
   }
 
+  function openArea(area: ManagementArea) {
+    if (area === activeArea || !discardUnsaved()) return;
+    setActiveArea(area);
+    if (summary) void refreshDashboard(selectedScopeId, selectedApiId, true, selectedOperationId);
+  }
+
+  /** Open the API page at a call a newcomer can make. */
+  function openFirstCall(tab: "test" | "policy") {
+    const first = summary && firstCall(summary.apis, summary.products);
+    if (!first) return openArea("apis");
+    selectOperation(first.api, first.operation);
+    setActiveTab(tab);
+    setActiveArea("apis");
+  }
+
+  const page = menuItems.find((item) => item.area === activeArea) ?? menuItems[0];
+  const gatewayUrl = baseUrl.replace(/\/$/, "");
   const selectedScope = scopes.find((scope) => scopeId(scope) === selectedScopeId) ?? null;
   const stagePolicyXml = effectiveMode ? effectiveXml : policyXml;
   const policyStages = [
@@ -1672,32 +1718,6 @@ function App() {
         <div className="ambient ambient-right" />
         {busy ? <div className="busy-bar" /> : null}
         <div className="console-bar">
-          <nav className="service-nav" aria-label="Management areas">
-            {(["apis", "products", "subscriptions", "traces"] as const).map((area) => (
-              <button
-                key={area}
-                type="button"
-                title={areaSummaries[area]}
-                className={activeArea === area ? "active" : ""}
-                aria-current={activeArea === area ? "page" : undefined}
-                disabled={busy}
-                onClick={() => {
-                  if (area === activeArea || !discardUnsaved()) return;
-                  setActiveArea(area);
-                  if (summary) void refreshDashboard(selectedScopeId, selectedApiId, true, selectedOperationId);
-                }}
-              >
-                {area === "apis"
-                  ? "APIs"
-                  : area === "products"
-                    ? "Products"
-                    : area === "subscriptions"
-                      ? "Subscriptions"
-                      : "Request traces"}
-              </button>
-            ))}
-          </nav>
-
           <details className="connection-control" ref={connectionControl}>
             <summary>
               <span
@@ -1797,10 +1817,9 @@ function App() {
                 </button>
               </div>
               <p className="connection-hint">
-                This console runs at <code>{window.location.host}</code> and sends management requests to the gateway at{" "}
-                <code>{baseUrl.replace(/\/$/, "")}</code>. The consumer portal is served by that gateway at{" "}
-                <code>{baseUrl.replace(/\/$/, "")}/apim/portal</code>. With default ports, these are{" "}
-                <code>localhost:3007</code> and <code>localhost:8000</code>. The local demo preset targets the
+                This console runs at <code>{window.location.origin}</code> and sends management requests to the gateway
+                at <code>{baseUrl.replace(/\/$/, "")}</code>. The consumer portal is served by that gateway at{" "}
+                <code>{baseUrl.replace(/\/$/, "")}/apim/portal</code>. The local demo preset targets the
                 management-enabled gateway. Credentials stay in memory; only the gateway URL is saved, and whether you
                 are using the local demo, so a reload reconnects to it.
               </p>
@@ -1821,374 +1840,311 @@ function App() {
           </section>
         </div>
 
-        <main className={`workspace-grid app-page-${activeArea}`} hidden={!summary}>
-          <aside className="panel explorer-panel" hidden={activeArea !== "apis"}>
-            <div className="panel-head">
-              <div>
-                <h2>API Explorer</h2>
-              </div>
-              <button type="button" className="small-button" onClick={addApi} disabled={busy}>
-                Add API
-              </button>
-            </div>
-            <label className="search-field">
-              <span className="field-label">Search APIs and operations</span>
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Name, path, method…"
-              />
-            </label>
-            <div className="explorer-tree api-tree">
-              {filteredApis.map((api) => (
-                <section key={api.id} className="tree-api">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className={selectedApiId === api.id ? "tree-item selected" : "tree-item"}
-                    onClick={() => selectApi(api)}
-                  >
-                    <span>
-                      <strong>{api.name}</strong>
-                      <small>
-                        /{api.path}
-                        {api.api_version_set ? ` · ${api.api_version ?? "Original"}` : ""}
-                      </small>
-                    </span>
-                    <span className="tree-count">{api.operations.length}</span>
-                  </button>
-                </section>
-              ))}
-              {filteredApis.length === 0 ? <p className="empty">No APIs match this search.</p> : null}
-            </div>
-            <div className="explorer-foot">
-              <span>{summary?.routes.length ?? 0} routes</span>
-              <span>{summary?.products.length ?? 0} products</span>
-              <span>{summary?.backends.length ?? 0} backends</span>
-            </div>
-          </aside>
-
-          <aside className="panel operation-browser" hidden={activeArea !== "apis"}>
-            <h2>Operations</h2>
-            {selectedApi ? (
-              <button
-                type="button"
-                className={!selectedOperationId ? "tree-item selected" : "tree-item"}
-                disabled={busy || revisionLoading || releaseLoading}
-                onClick={() => selectApi(selectedApi, true)}
-              >
-                All operations
-              </button>
-            ) : null}
-            {selectedApi?.operations
-              .filter(
-                (operation) =>
-                  !search.trim() ||
-                  `${selectedApi.id} ${selectedApi.name} ${operation.id} ${operation.name} ${operation.method} ${operation.url_template}`
-                    .toLowerCase()
-                    .includes(search.trim().toLowerCase()),
-              )
-              .map((operation) => (
-                <button
-                  key={operation.id}
-                  type="button"
-                  disabled={busy}
-                  className={
-                    selectedOperationId === operation.id
-                      ? "tree-item tree-operation selected"
-                      : "tree-item tree-operation"
-                  }
-                  onClick={() => selectOperation(selectedApi, operation)}
-                >
-                  <span className="method-pill">{operation.method}</span>
-                  <span className="tree-operation-name">
-                    <strong>{operation.name}</strong>
-                    <small>{operation.url_template}</small>
-                  </span>
-                </button>
-              ))}
-            {!selectedApi ? <p className="empty">Select an API to view its operations.</p> : null}
-          </aside>
-
-          <section className="panel workspace-panel" hidden={activeArea !== "apis"}>
-            <div className="resource-heading">
-              <div>
-                <p className="eyebrow">
-                  {selectedOperation ? `${selectedOperation.method} operation` : selectedApi ? "API" : "Authoring"}
-                </p>
-                <h2>{selectedOperation?.name ?? selectedApi?.name ?? (isNewApi ? "Create API" : "Select an API")}</h2>
-                <p>
-                  {selectedOperation?.url_template ??
-                    (selectedApi
-                      ? `/${selectedApi.path} · ${selectedApi.upstream_base_url || "No upstream URL"}`
-                      : isNewApi
-                        ? "Choose a source and configure the API."
-                        : "Select an API or add one to begin.")}
-                </p>
-              </div>
-              {selectedApi ? (
-                <button
-                  type="button"
-                  className="danger-button"
-                  onClick={() => void deleteApi()}
-                  disabled={busy || hasUnsaved}
-                >
-                  Delete API
-                </button>
-              ) : null}
-            </div>
-            <nav className="workflow-tabs" aria-label="API workflow">
-              {(["policy", "details", "test", "versions", "revisions", "changelog"] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  className={activeTab === tab ? "active" : ""}
-                  disabled={
-                    busy || ((tab === "versions" || tab === "revisions" || tab === "changelog") && !selectedApi)
-                  }
-                  onClick={() => {
-                    if (!discardUnsaved()) return;
-                    setActiveTab(tab);
-                    if (!selectedApi) return;
-                    if (tab === "revisions") {
-                      void Promise.all([loadApiRevisions(selectedApi.id), loadApiReleases(selectedApi.id)]);
-                    }
-                    if (tab === "changelog") {
-                      void loadApiRevisions(selectedApi.id).then((items) => {
-                        const currentRevision = items.find((revision) => revision.is_current)?.id ?? items[0]?.id ?? "";
-                        setReleaseRevisionId(currentRevision);
-                        return loadApiReleases(selectedApi.id, currentRevision);
-                      });
-                    }
-                  }}
-                >
-                  {tab === "details"
-                    ? "Settings"
-                    : tab === "policy"
-                      ? "Design"
-                      : tab === "test"
-                        ? "Test"
-                        : tab === "versions"
-                          ? "Versions"
-                          : tab === "revisions"
-                            ? "Revisions"
-                            : "Changelog"}
-                </button>
-              ))}
-            </nav>
-
-            {activeTab === "details" ? (
-              isNewApi && apiCreationMode === "choose" ? (
-                <section className="api-create-chooser">
-                  <div className="form-title">
-                    <div>
-                      <h3>Add API</h3>
-                      <p>Choose how to define the API in your local simulator.</p>
-                    </div>
-                    <button type="button" className="secondary-button" onClick={cancelApiCreation}>
-                      Cancel
-                    </button>
-                  </div>
-                  <div className="api-create-options">
-                    <button type="button" className="api-create-option" onClick={() => setApiCreationMode("http")}>
-                      <strong>HTTP</strong>
-                      <span>Set an API suffix and web service URL, then add operations.</span>
-                    </button>
-                    <button type="button" className="api-create-option" onClick={() => setApiCreationMode("openapi")}>
-                      <strong>OpenAPI</strong>
-                      <span>Import supported OpenAPI or Swagger content from a file or URL.</span>
-                    </button>
-                  </div>
-                </section>
-              ) : isNewApi && apiCreationMode === "openapi" ? (
-                <form className="api-create-form" onSubmit={(event) => void createApiFromOpenApi(event)}>
-                  <div className="form-title">
-                    <div>
-                      <h3>Create from OpenAPI</h3>
-                      <p>The API is saved first, then the specification creates its operations.</p>
-                    </div>
-                    <div className="button-row">
+        <div className="console-body">
+          <nav className="side-menu" aria-label="Management areas">
+            {menu.map(({ group, items, portal }) => (
+              <section key={group} aria-label={group || undefined}>
+                {group ? <h2>{group}</h2> : null}
+                <ul>
+                  {portal ? (
+                    <>
+                      <li>
+                        <a href={`${gatewayUrl}/apim/portal?appearance=${appearance}`}>Portal overview ↗</a>
+                      </li>
+                      <li>
+                        <a href={`${gatewayUrl}/apim/portal/editor?appearance=${appearance}`}>Edit portal ↗</a>
+                      </li>
+                    </>
+                  ) : null}
+                  {items.map(({ area, label, summary: hint }) => (
+                    <li key={area}>
                       <button
                         type="button"
-                        className="secondary-button"
-                        onClick={() => setApiCreationMode("choose")}
+                        title={hint}
+                        aria-current={activeArea === area ? "page" : undefined}
                         disabled={busy}
+                        onClick={() => openArea(area)}
                       >
-                        Back
+                        {label}
                       </button>
-                      <button type="button" className="secondary-button" onClick={cancelApiCreation} disabled={busy}>
-                        Cancel
-                      </button>
-                    </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </nav>
+          <div>
+            <header className="page-heading" hidden={!summary}>
+              <h1>{page.label}</h1>
+              <p>{page.summary}</p>
+            </header>
+            <main className={`workspace-grid app-page-${activeArea}`} hidden={!summary}>
+              {summary && activeArea === "overview" ? (
+                <section className="panel">
+                  <Overview
+                    gateway={gatewayUrl}
+                    counts={[
+                      { label: "APIs", count: summary.apis.length, onOpen: () => openArea("apis") },
+                      { label: "Products", count: summary.products.length, onOpen: () => openArea("products") },
+                      {
+                        label: "Subscriptions",
+                        count: summary.subscriptions.length,
+                        onOpen: () => openArea("subscriptions"),
+                      },
+                      { label: "Backends", count: summary.backends.length, onOpen: () => openArea("backends") },
+                      { label: "Traces", count: traces.length, onOpen: () => openArea("traces") },
+                    ]}
+                    hasApi={summary.apis.length > 0}
+                    hasCalled={traces.length > 0}
+                    onTest={() => openFirstCall("test")}
+                    onTraces={() => openArea("traces")}
+                    onPolicy={() => openFirstCall("policy")}
+                  />
+                </section>
+              ) : null}
+              {summary && isResourceArea(activeArea) ? (
+                <section className="panel">
+                  {activeArea === "workspaces" ? <WorkspacesIntro /> : null}
+                  <ResourcePanel
+                    key={`${activeArea}:${authoringReset}`}
+                    resource={resources[activeArea]}
+                    request={apiFetch}
+                    version={summary}
+                    disabled={busy}
+                    onChanged={() => refreshDashboard(selectedScopeId, selectedApiId, true, selectedOperationId)}
+                    onDirtyChange={setResourceDirty}
+                  />
+                </section>
+              ) : null}
+              <aside className="panel explorer-panel" hidden={activeArea !== "apis"}>
+                <div className="panel-head">
+                  <div>
+                    <h2>API Explorer</h2>
                   </div>
-                  <fieldset className="authoring-fields" disabled={busy}>
-                    <div className="form-grid">
-                      <label>
-                        <span className="field-label">Display name</span>
-                        <input
-                          value={apiDraft.name}
-                          onChange={(event) => {
-                            setApiDraft({ ...apiDraft, name: event.target.value });
-                            setApiDirty(true);
-                          }}
-                        />
-                      </label>
-                      <label>
-                        <span className="field-label">Name (resource ID)</span>
-                        <input
-                          value={apiDraft.id}
-                          onChange={(event) => {
-                            setApiDraft({ ...apiDraft, id: event.target.value });
-                            setApiDirty(true);
-                          }}
-                        />
-                      </label>
-                      <label>
-                        <span className="field-label">API URL suffix</span>
-                        <input
-                          value={apiDraft.path}
-                          onChange={(event) => {
-                            setApiDraft({ ...apiDraft, path: event.target.value });
-                            setApiDirty(true);
-                          }}
-                        />
-                      </label>
-                      <label>
-                        <span className="field-label">Web service URL</span>
-                        <input
-                          value={apiDraft.upstream_base_url}
-                          onChange={(event) => {
-                            setApiDraft({ ...apiDraft, upstream_base_url: event.target.value });
-                            setApiDirty(true);
-                          }}
-                          placeholder="https://backend.example"
-                        />
-                      </label>
-                      <label className="wide-field">
-                        <span className="field-label">Specification file</span>
-                        <input
-                          type="file"
-                          accept=".json,.yaml,.yml,application/json,text/yaml,application/yaml"
-                          onChange={(event) => {
-                            const file = event.currentTarget.files?.[0];
-                            if (!file) return;
-                            setOpenApiUrl("");
-                            setImportValue("");
-                            setImportFormat(file.name.toLowerCase().endsWith(".json") ? "openapi+json" : "openapi");
-                            void file
-                              .text()
-                              .then((content) => {
-                                setImportValue(content);
-                                setImportDirty(true);
-                              })
-                              .catch((error: unknown) => {
-                                setStatusMessage(
-                                  error instanceof Error ? error.message : "Unable to read specification file.",
-                                );
-                              });
-                          }}
-                        />
-                      </label>
-                      <label className="wide-field">
-                        <span className="field-label">Or specification URL</span>
-                        <input
-                          type="url"
-                          value={openApiUrl}
-                          onChange={(event) => {
-                            const url = event.target.value;
-                            setOpenApiUrl(url);
-                            setImportValue(url);
-                            setImportFormat("openapi-link");
-                            setImportDirty(true);
-                          }}
-                          placeholder="https://example.com/openapi.yaml"
-                        />
-                      </label>
-                    </div>
-                    <label className="checkbox-field">
-                      <input
-                        type="checkbox"
-                        checked={apiDraft.translate_required_query_parameters === "template"}
-                        onChange={(event) => {
-                          setApiDraft({
-                            ...apiDraft,
-                            translate_required_query_parameters: event.target.checked ? "template" : "query",
-                          });
-                          setApiDirty(true);
-                        }}
-                      />
-                      <span>Include required query parameters in operation templates</span>
-                    </label>
-                  </fieldset>
-                  <div className="form-actions">
+                  <button type="button" className="small-button" onClick={addApi} disabled={busy}>
+                    Add API
+                  </button>
+                </div>
+                <label className="search-field">
+                  <span className="field-label">Search APIs and operations</span>
+                  <input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Name, path, method…"
+                  />
+                </label>
+                <div className="explorer-tree api-tree">
+                  {filteredApis.map((api) => (
+                    <section key={api.id} className="tree-api">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={selectedApiId === api.id ? "tree-item selected" : "tree-item"}
+                        onClick={() => selectApi(api)}
+                      >
+                        <span>
+                          <strong>{api.name}</strong>
+                          <small>
+                            /{api.path}
+                            {api.api_version_set ? ` · ${api.api_version ?? "Original"}` : ""}
+                          </small>
+                        </span>
+                        <span className="tree-count">{api.operations.length}</span>
+                      </button>
+                    </section>
+                  ))}
+                  {filteredApis.length === 0 ? <p className="empty">No APIs match this search.</p> : null}
+                </div>
+                <div className="explorer-foot">
+                  <span>{summary?.routes.length ?? 0} routes</span>
+                  <span>{summary?.products.length ?? 0} products</span>
+                  <span>{summary?.backends.length ?? 0} backends</span>
+                </div>
+              </aside>
+
+              <aside className="panel operation-browser" hidden={activeArea !== "apis"}>
+                <h2>Operations</h2>
+                {selectedApi ? (
+                  <button
+                    type="button"
+                    className={!selectedOperationId ? "tree-item selected" : "tree-item"}
+                    disabled={busy || revisionLoading || releaseLoading}
+                    onClick={() => selectApi(selectedApi, true)}
+                  >
+                    All operations
+                  </button>
+                ) : null}
+                {selectedApi?.operations
+                  .filter(
+                    (operation) =>
+                      !search.trim() ||
+                      `${selectedApi.id} ${selectedApi.name} ${operation.id} ${operation.name} ${operation.method} ${operation.url_template}`
+                        .toLowerCase()
+                        .includes(search.trim().toLowerCase()),
+                  )
+                  .map((operation) => (
                     <button
-                      type="submit"
-                      disabled={
-                        busy ||
-                        !apiDraft.id.trim() ||
-                        !apiDraft.path.trim() ||
-                        !(openApiUrl.trim() || importValue.trim())
+                      key={operation.id}
+                      type="button"
+                      disabled={busy}
+                      className={
+                        selectedOperationId === operation.id
+                          ? "tree-item tree-operation selected"
+                          : "tree-item tree-operation"
                       }
+                      onClick={() => selectOperation(selectedApi, operation)}
                     >
-                      {busy ? "Creating API…" : "Create API"}
+                      <span className="method-pill">{operation.method}</span>
+                      <span className="tree-operation-name">
+                        <strong>{operation.name}</strong>
+                        <small>{operation.url_template}</small>
+                      </span>
                     </button>
-                    <span>Supported formats follow the simulator’s OpenAPI import endpoint.</span>
+                  ))}
+                {!selectedApi ? <p className="empty">Select an API to view its operations.</p> : null}
+              </aside>
+
+              <section className="panel workspace-panel" hidden={activeArea !== "apis"}>
+                <div className="resource-heading">
+                  <div>
+                    <p className="eyebrow">
+                      {selectedOperation ? `${selectedOperation.method} operation` : selectedApi ? "API" : "Authoring"}
+                    </p>
+                    <h2>
+                      {selectedOperation?.name ?? selectedApi?.name ?? (isNewApi ? "Create API" : "Select an API")}
+                    </h2>
+                    <p>
+                      {selectedOperation?.url_template ??
+                        (selectedApi
+                          ? `/${selectedApi.path} · ${selectedApi.upstream_base_url || "No upstream URL"}`
+                          : isNewApi
+                            ? "Choose a source and configure the API."
+                            : "Select an API or add one to begin.")}
+                    </p>
                   </div>
-                </form>
-              ) : (
-                <div className="details-layout">
-                  <section className="compact-form api-form">
-                    <form onSubmit={(event) => void saveApi(event)}>
+                  {selectedApi ? (
+                    <button
+                      type="button"
+                      className="danger-button"
+                      onClick={() => void deleteApi()}
+                      disabled={busy || hasUnsaved}
+                    >
+                      Delete API
+                    </button>
+                  ) : null}
+                </div>
+                <nav className="workflow-tabs" aria-label="API workflow">
+                  {(["policy", "details", "test", "versions", "revisions", "changelog"] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      className={activeTab === tab ? "active" : ""}
+                      disabled={
+                        busy || ((tab === "versions" || tab === "revisions" || tab === "changelog") && !selectedApi)
+                      }
+                      onClick={() => {
+                        if (!discardUnsaved()) return;
+                        setActiveTab(tab);
+                        if (!selectedApi) return;
+                        if (tab === "revisions") {
+                          void Promise.all([loadApiRevisions(selectedApi.id), loadApiReleases(selectedApi.id)]);
+                        }
+                        if (tab === "changelog") {
+                          void loadApiRevisions(selectedApi.id).then((items) => {
+                            const currentRevision =
+                              items.find((revision) => revision.is_current)?.id ?? items[0]?.id ?? "";
+                            setReleaseRevisionId(currentRevision);
+                            return loadApiReleases(selectedApi.id, currentRevision);
+                          });
+                        }
+                      }}
+                    >
+                      {tab === "details"
+                        ? "Settings"
+                        : tab === "policy"
+                          ? "Design"
+                          : tab === "test"
+                            ? "Test"
+                            : tab === "versions"
+                              ? "Versions"
+                              : tab === "revisions"
+                                ? "Revisions"
+                                : "Changelog"}
+                    </button>
+                  ))}
+                </nav>
+
+                {activeTab === "details" ? (
+                  isNewApi && apiCreationMode === "choose" ? (
+                    <section className="api-create-chooser">
                       <div className="form-title">
                         <div>
-                          <h3>API settings</h3>
-                          <p>Local API metadata and routing defaults.</p>
+                          <h3>Add API</h3>
+                          <p>Choose how to define the API in your local simulator.</p>
+                        </div>
+                        <button type="button" className="secondary-button" onClick={cancelApiCreation}>
+                          Cancel
+                        </button>
+                      </div>
+                      <div className="api-create-options">
+                        <button type="button" className="api-create-option" onClick={() => setApiCreationMode("http")}>
+                          <strong>HTTP</strong>
+                          <span>Set an API suffix and web service URL, then add operations.</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="api-create-option"
+                          onClick={() => setApiCreationMode("openapi")}
+                        >
+                          <strong>OpenAPI</strong>
+                          <span>Import supported OpenAPI or Swagger content from a file or URL.</span>
+                        </button>
+                      </div>
+                    </section>
+                  ) : isNewApi && apiCreationMode === "openapi" ? (
+                    <form className="api-create-form" onSubmit={(event) => void createApiFromOpenApi(event)}>
+                      <div className="form-title">
+                        <div>
+                          <h3>Create from OpenAPI</h3>
+                          <p>The API is saved first, then the specification creates its operations.</p>
                         </div>
                         <div className="button-row">
-                          {isNewApi ? (
-                            <>
-                              <button
-                                type="button"
-                                className="secondary-button"
-                                onClick={() => setApiCreationMode("choose")}
-                                disabled={busy}
-                              >
-                                Change API type
-                              </button>
-                              <button
-                                type="button"
-                                className="secondary-button"
-                                onClick={cancelApiCreation}
-                                disabled={busy}
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          ) : null}
-                          <button type="submit" disabled={busy || !apiDirty}>
-                            {isNewApi ? "Create API" : "Save API"}
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => setApiCreationMode("choose")}
+                            disabled={busy}
+                          >
+                            Back
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={cancelApiCreation}
+                            disabled={busy}
+                          >
+                            Cancel
                           </button>
                         </div>
                       </div>
                       <fieldset className="authoring-fields" disabled={busy}>
                         <div className="form-grid">
                           <label>
-                            <span className="field-label">Name (resource ID)</span>
-                            <input
-                              value={apiDraft.id}
-                              onChange={(event) => {
-                                setApiDraft({ ...apiDraft, id: event.target.value });
-                                setApiDirty(true);
-                              }}
-                              disabled={!isNewApi}
-                            />
-                          </label>
-                          <label>
                             <span className="field-label">Display name</span>
                             <input
                               value={apiDraft.name}
                               onChange={(event) => {
                                 setApiDraft({ ...apiDraft, name: event.target.value });
+                                setApiDirty(true);
+                              }}
+                            />
+                          </label>
+                          <label>
+                            <span className="field-label">Name (resource ID)</span>
+                            <input
+                              value={apiDraft.id}
+                              onChange={(event) => {
+                                setApiDraft({ ...apiDraft, id: event.target.value });
                                 setApiDirty(true);
                               }}
                             />
@@ -2214,1204 +2170,1391 @@ function App() {
                               placeholder="https://backend.example"
                             />
                           </label>
-                          <label>
-                            <span className="field-label">Upstream path prefix</span>
+                          <label className="wide-field">
+                            <span className="field-label">Specification file</span>
                             <input
-                              value={apiDraft.upstream_path_prefix}
+                              type="file"
+                              accept=".json,.yaml,.yml,application/json,text/yaml,application/yaml"
                               onChange={(event) => {
-                                setApiDraft({ ...apiDraft, upstream_path_prefix: event.target.value });
-                                setApiDirty(true);
-                              }}
-                            />
-                          </label>
-                          <label className="checkbox-field">
-                            <input
-                              type="checkbox"
-                              checked={apiDraft.translate_required_query_parameters === "template"}
-                              onChange={(event) => {
-                                setApiDraft({
-                                  ...apiDraft,
-                                  translate_required_query_parameters: event.target.checked ? "template" : "query",
-                                });
-                                setApiDirty(true);
-                              }}
-                            />
-                            <span>Include required query parameters in operation templates</span>
-                          </label>
-                        </div>
-                      </fieldset>
-                    </form>
-                    <div className="form-title import-title">
-                      <div>
-                        <h3>OpenAPI import</h3>
-                        <p>Import OpenAPI 2 JSON or OpenAPI 3.0.x into this API.</p>
-                      </div>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => {
-                          if (showImport && !discardUnsaved()) return;
-                          setShowImport((open) => !open);
-                          setImportDirty(false);
-                        }}
-                        disabled={!selectedApi}
-                      >
-                        {" "}
-                        {showImport ? "Close import" : "Import document"}
-                      </button>
-                    </div>
-                    {showImport ? (
-                      <form className="import-form" onSubmit={(event) => void importOpenApi(event)}>
-                        <fieldset className="authoring-fields" disabled={busy}>
-                          <div className="form-grid">
-                            <label>
-                              <span className="field-label">Document format</span>
-                              <select
-                                value={importFormat}
-                                onChange={(event) => {
-                                  setImportFormat(event.target.value);
-                                  setImportDirty(true);
-                                }}
-                              >
-                                <option value="openapi+json">OpenAPI JSON</option>
-                                <option value="openapi">OpenAPI YAML or JSON</option>
-                                <option value="swagger-json">Swagger 2 JSON</option>
-                                <option value="openapi-link">OpenAPI link</option>
-                                <option value="openapi+json-link">OpenAPI JSON link</option>
-                                <option value="swagger-link-json">Swagger JSON link</option>
-                              </select>
-                            </label>
-                            <label>
-                              <span className="field-label">Upstream override</span>
-                              <input
-                                value={importUpstream}
-                                onChange={(event) => {
-                                  setImportUpstream(event.target.value);
-                                  setImportDirty(true);
-                                }}
-                                placeholder="Optional local backend URL"
-                              />
-                            </label>
-                          </div>
-                          <label>
-                            <span className="field-label">Specification or URL</span>
-                            <textarea
-                              value={importValue}
-                              onChange={(event) => {
-                                setImportValue(event.target.value);
-                                setImportDirty(true);
-                              }}
-                              rows={8}
-                              placeholder="Paste the document, or enter a link for a link format."
-                            />
-                          </label>
-                        </fieldset>
-                        <div className="form-actions">
-                          <button type="submit" disabled={busy || !importValue.trim()}>
-                            {busy ? "Importing…" : "Import and update API"}
-                          </button>
-                          <span>
-                            Import refreshes operations and schemas. Matching operation policies are retained.
-                          </span>
-                        </div>
-                      </form>
-                    ) : null}
-                  </section>
-
-                  {selectedApi ? (
-                    <form className="compact-form operation-form" onSubmit={(event) => void saveOperation(event)}>
-                      <div className="form-title">
-                        <div>
-                          <h3>Operation</h3>
-                          <p>
-                            {selectedOperation
-                              ? `Editing ${selectedOperation.id}`
-                              : "Create or edit a route operation."}
-                          </p>
-                        </div>
-                        <div className="button-row">
-                          <button type="button" className="secondary-button" onClick={addOperation} disabled={busy}>
-                            Add operation
-                          </button>
-                          {selectedOperation ? (
-                            <button
-                              type="button"
-                              className="danger-button"
-                              onClick={() => void deleteOperation()}
-                              disabled={busy || operationDirty}
-                            >
-                              Delete
-                            </button>
-                          ) : null}
-                          <button type="submit" disabled={busy || !operationDirty}>
-                            {selectedOperation ? "Save" : "Create"}
-                          </button>
-                        </div>
-                      </div>
-                      <fieldset className="authoring-fields" disabled={busy}>
-                        <div className="form-grid">
-                          <label>
-                            <span className="field-label">Operation ID</span>
-                            <input
-                              value={operationDraft.id}
-                              onChange={(event) => {
-                                setOperationDraft({ ...operationDraft, id: event.target.value });
-                                setOperationDirty(true);
-                              }}
-                              disabled={Boolean(selectedOperation)}
-                            />
-                          </label>
-                          <label>
-                            <span className="field-label">Display name</span>
-                            <input
-                              value={operationDraft.name}
-                              onChange={(event) => {
-                                setOperationDraft({ ...operationDraft, name: event.target.value });
-                                setOperationDirty(true);
-                              }}
-                            />
-                          </label>
-                          <label>
-                            <span className="field-label">Method</span>
-                            <select
-                              value={operationDraft.method}
-                              onChange={(event) => {
-                                setOperationDraft({ ...operationDraft, method: event.target.value });
-                                setOperationDirty(true);
-                              }}
-                            >
-                              {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((method) => (
-                                <option key={method}>{method}</option>
-                              ))}
-                            </select>
-                          </label>
-                          <label>
-                            <span className="field-label">URL template</span>
-                            <input
-                              value={operationDraft.url_template}
-                              onChange={(event) => {
-                                setOperationDraft({ ...operationDraft, url_template: event.target.value });
-                                setOperationDirty(true);
+                                const file = event.currentTarget.files?.[0];
+                                if (!file) return;
+                                setOpenApiUrl("");
+                                setImportValue("");
+                                setImportFormat(file.name.toLowerCase().endsWith(".json") ? "openapi+json" : "openapi");
+                                void file
+                                  .text()
+                                  .then((content) => {
+                                    setImportValue(content);
+                                    setImportDirty(true);
+                                  })
+                                  .catch((error: unknown) => {
+                                    setStatusMessage(
+                                      error instanceof Error ? error.message : "Unable to read specification file.",
+                                    );
+                                  });
                               }}
                             />
                           </label>
                           <label className="wide-field">
-                            <span className="field-label">Description</span>
+                            <span className="field-label">Or specification URL</span>
                             <input
-                              value={operationDraft.description}
+                              type="url"
+                              value={openApiUrl}
                               onChange={(event) => {
-                                setOperationDraft({ ...operationDraft, description: event.target.value });
-                                setOperationDirty(true);
+                                const url = event.target.value;
+                                setOpenApiUrl(url);
+                                setImportValue(url);
+                                setImportFormat("openapi-link");
+                                setImportDirty(true);
                               }}
+                              placeholder="https://example.com/openapi.yaml"
                             />
                           </label>
                         </div>
+                        <label className="checkbox-field">
+                          <input
+                            type="checkbox"
+                            checked={apiDraft.translate_required_query_parameters === "template"}
+                            onChange={(event) => {
+                              setApiDraft({
+                                ...apiDraft,
+                                translate_required_query_parameters: event.target.checked ? "template" : "query",
+                              });
+                              setApiDirty(true);
+                            }}
+                          />
+                          <span>Include required query parameters in operation templates</span>
+                        </label>
                       </fieldset>
-                      {selectedOperation ? (
-                        <div className="metadata-strip">
-                          <span>{selectedOperation.template_parameters?.length ?? 0} template parameters</span>
-                          <span>{selectedOperation.request?.representations?.length ?? 0} request representations</span>
-                          <span>{selectedOperation.responses?.length ?? 0} responses</span>
-                          <span>
-                            {selectedOperation.request?.headers?.length ?? 0} headers ·{" "}
-                            {selectedOperation.request?.query_parameters?.length ?? 0} query
-                          </span>
-                        </div>
-                      ) : null}
+                      <div className="form-actions">
+                        <button
+                          type="submit"
+                          disabled={
+                            busy ||
+                            !apiDraft.id.trim() ||
+                            !apiDraft.path.trim() ||
+                            !(openApiUrl.trim() || importValue.trim())
+                          }
+                        >
+                          {busy ? "Creating API…" : "Create API"}
+                        </button>
+                        <span>Supported formats follow the simulator’s OpenAPI import endpoint.</span>
+                      </div>
                     </form>
                   ) : (
-                    <div className="empty-card">
-                      <strong>Save this API first</strong>
-                      <span>Then add operations directly or import an OpenAPI document.</span>
-                    </div>
-                  )}
-                </div>
-              )
-            ) : null}
-
-            {activeTab === "details" && selectedApi && selectedOperation ? (
-              <MockResponseEditor
-                key={`${selectedApi.id}:${selectedOperation.id}:${authoringReset}`}
-                request={apiFetch}
-                apiId={selectedApi.id}
-                operationId={selectedOperation.id}
-                disabled={busy || apiDirty || operationDirty || policyDirty || importDirty}
-                onChanged={() => refreshDashboard(selectedScopeId, selectedApi.id, true, selectedOperation.id, true)}
-                onDirtyChange={setResponseDirty}
-                onBusyChange={setBusy}
-              />
-            ) : null}
-
-            {activeTab === "versions" && selectedApi ? (
-              <ApiVersionsPanel
-                key={`${selectedApi.id}:${authoringReset}`}
-                request={apiFetch}
-                api={selectedApi}
-                versionSets={summary?.api_version_sets ?? []}
-                disabled={busy}
-                onCreated={async (apiId) => {
-                  await refreshDashboard(undefined, apiId, true, undefined, true);
-                  setActiveTab("versions");
-                }}
-                onDirtyChange={setVersionDirty}
-                onBusyChange={setBusy}
-              />
-            ) : null}
-
-            {activeTab === "revisions" ? (
-              <div className="revision-workspace">
-                <form className="revision-create-form" onSubmit={(event) => void createApiRevision(event)}>
-                  <div>
-                    <h3>Create revision</h3>
-                    <p>A new revision starts as a snapshot of the current API. Edit or promote it after creation.</p>
-                  </div>
-                  <label>
-                    <span className="field-label">Revision identifier</span>
-                    <input
-                      value={newRevisionId}
-                      onChange={(event) => {
-                        setNewRevisionId(event.target.value);
-                        setNewRevisionDirty(true);
-                      }}
-                      disabled={revisionLoading || busy || releaseLoading}
-                    />
-                  </label>
-                  <label>
-                    <span className="field-label">Description</span>
-                    <input
-                      value={newRevisionDescription}
-                      onChange={(event) => {
-                        setNewRevisionDescription(event.target.value);
-                        setNewRevisionDirty(true);
-                      }}
-                      disabled={revisionLoading || busy || releaseLoading}
-                    />
-                  </label>
-                  <button
-                    type="submit"
-                    disabled={
-                      revisionLoading ||
-                      busy ||
-                      releaseLoading ||
-                      !newRevisionId.trim() ||
-                      revisions.some((revision) => revision.id === newRevisionId.trim())
-                    }
-                  >
-                    {revisionLoading ? "Working…" : "Create revision"}
-                  </button>
-                </form>
-                <div className="revision-layout">
-                  <aside className="revision-list">
-                    <div className="form-title">
-                      <h3>API revisions</h3>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => {
-                          if (!selectedApi || !discardUnsaved()) return;
-                          void loadApiRevisions(selectedApi.id);
-                        }}
-                        disabled={!selectedApi || revisionLoading || releaseLoading || busy}
-                      >
-                        Refresh
-                      </button>
-                    </div>
-                    {revisions.map((revision) => (
-                      <button
-                        type="button"
-                        key={revision.id}
-                        className={
-                          selectedRevisionId === revision.id ? "revision-list-item selected" : "revision-list-item"
-                        }
-                        onClick={async () => {
-                          if (!discardUnsaved() || !selectedApi) return;
-                          const requestId = ++revisionRequest.current;
-                          setRevisionLoading(true);
-                          try {
-                            await loadApiRevision(selectedApi.id, revision.id, requestId);
-                          } catch (error) {
-                            if (requestId === revisionRequest.current) {
-                              setStatusMessage(error instanceof Error ? error.message : "Unable to load revision.");
-                            }
-                          } finally {
-                            if (requestId === revisionRequest.current) setRevisionLoading(false);
-                          }
-                        }}
-                        disabled={revisionLoading || releaseLoading || busy}
-                      >
-                        <strong>{revision.id}</strong>
-                        <span>{revision.description || "No description"}</span>
-                        <small>
-                          {revision.is_current ? "Current" : "Revision"} ·{" "}
-                          {revision.is_online === false
-                            ? "Offline"
-                            : revision.is_online === true
-                              ? "Online"
-                              : "Online status unset"}
-                        </small>
-                      </button>
-                    ))}
-                    {revisions.length === 0 ? <p className="empty">No revisions are available for this API.</p> : null}
-                  </aside>
-                  {selectedRevisionId ? (
-                    <form
-                      className="revision-editor"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void saveApiRevision();
-                      }}
-                    >
-                      <div className="form-title">
-                        <div>
-                          <h3>Revision {selectedRevisionId}</h3>
-                          <p>Edit this revision snapshot independently from the current API.</p>
-                        </div>
-                        <div className="button-row">
-                          <button type="submit" disabled={revisionsBusy || !revisionDirty}>
-                            Save revision
+                    <div className="details-layout">
+                      <section className="compact-form api-form">
+                        <form onSubmit={(event) => void saveApi(event)}>
+                          <div className="form-title">
+                            <div>
+                              <h3>API settings</h3>
+                              <p>Local API metadata and routing defaults.</p>
+                            </div>
+                            <div className="button-row">
+                              {isNewApi ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="secondary-button"
+                                    onClick={() => setApiCreationMode("choose")}
+                                    disabled={busy}
+                                  >
+                                    Change API type
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="secondary-button"
+                                    onClick={cancelApiCreation}
+                                    disabled={busy}
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              ) : null}
+                              <button type="submit" disabled={busy || !apiDirty}>
+                                {isNewApi ? "Create API" : "Save API"}
+                              </button>
+                            </div>
+                          </div>
+                          <fieldset className="authoring-fields" disabled={busy}>
+                            <div className="form-grid">
+                              <label>
+                                <span className="field-label">Name (resource ID)</span>
+                                <input
+                                  value={apiDraft.id}
+                                  onChange={(event) => {
+                                    setApiDraft({ ...apiDraft, id: event.target.value });
+                                    setApiDirty(true);
+                                  }}
+                                  disabled={!isNewApi}
+                                />
+                              </label>
+                              <label>
+                                <span className="field-label">Display name</span>
+                                <input
+                                  value={apiDraft.name}
+                                  onChange={(event) => {
+                                    setApiDraft({ ...apiDraft, name: event.target.value });
+                                    setApiDirty(true);
+                                  }}
+                                />
+                              </label>
+                              <label>
+                                <span className="field-label">API URL suffix</span>
+                                <input
+                                  value={apiDraft.path}
+                                  onChange={(event) => {
+                                    setApiDraft({ ...apiDraft, path: event.target.value });
+                                    setApiDirty(true);
+                                  }}
+                                />
+                              </label>
+                              <label>
+                                <span className="field-label">Web service URL</span>
+                                <input
+                                  value={apiDraft.upstream_base_url}
+                                  onChange={(event) => {
+                                    setApiDraft({ ...apiDraft, upstream_base_url: event.target.value });
+                                    setApiDirty(true);
+                                  }}
+                                  placeholder="https://backend.example"
+                                />
+                              </label>
+                              <label>
+                                <span className="field-label">Upstream path prefix</span>
+                                <input
+                                  value={apiDraft.upstream_path_prefix}
+                                  onChange={(event) => {
+                                    setApiDraft({ ...apiDraft, upstream_path_prefix: event.target.value });
+                                    setApiDirty(true);
+                                  }}
+                                />
+                              </label>
+                              <label className="checkbox-field">
+                                <input
+                                  type="checkbox"
+                                  checked={apiDraft.translate_required_query_parameters === "template"}
+                                  onChange={(event) => {
+                                    setApiDraft({
+                                      ...apiDraft,
+                                      translate_required_query_parameters: event.target.checked ? "template" : "query",
+                                    });
+                                    setApiDirty(true);
+                                  }}
+                                />
+                                <span>Include required query parameters in operation templates</span>
+                              </label>
+                            </div>
+                          </fieldset>
+                        </form>
+                        <div className="form-title import-title">
+                          <div>
+                            <h3>OpenAPI import</h3>
+                            <p>Import OpenAPI 2 JSON or OpenAPI 3.0.x into this API.</p>
+                          </div>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => {
+                              if (showImport && !discardUnsaved()) return;
+                              setShowImport((open) => !open);
+                              setImportDirty(false);
+                            }}
+                            disabled={!selectedApi}
+                          >
+                            {" "}
+                            {showImport ? "Close import" : "Import document"}
                           </button>
-                          {!selectedRevisionIsCurrent ? (
-                            <button type="button" onClick={() => void promoteRevision()} disabled={revisionsBusy}>
-                              {promoteWithChangelog ? "Promote and publish" : "Make current"}
-                            </button>
-                          ) : null}
                         </div>
+                        {showImport ? (
+                          <form className="import-form" onSubmit={(event) => void importOpenApi(event)}>
+                            <fieldset className="authoring-fields" disabled={busy}>
+                              <div className="form-grid">
+                                <label>
+                                  <span className="field-label">Document format</span>
+                                  <select
+                                    value={importFormat}
+                                    onChange={(event) => {
+                                      setImportFormat(event.target.value);
+                                      setImportDirty(true);
+                                    }}
+                                  >
+                                    <option value="openapi+json">OpenAPI JSON</option>
+                                    <option value="openapi">OpenAPI YAML or JSON</option>
+                                    <option value="swagger-json">Swagger 2 JSON</option>
+                                    <option value="openapi-link">OpenAPI link</option>
+                                    <option value="openapi+json-link">OpenAPI JSON link</option>
+                                    <option value="swagger-link-json">Swagger JSON link</option>
+                                  </select>
+                                </label>
+                                <label>
+                                  <span className="field-label">Upstream override</span>
+                                  <input
+                                    value={importUpstream}
+                                    onChange={(event) => {
+                                      setImportUpstream(event.target.value);
+                                      setImportDirty(true);
+                                    }}
+                                    placeholder="Optional local backend URL"
+                                  />
+                                </label>
+                              </div>
+                              <label>
+                                <span className="field-label">Specification or URL</span>
+                                <textarea
+                                  value={importValue}
+                                  onChange={(event) => {
+                                    setImportValue(event.target.value);
+                                    setImportDirty(true);
+                                  }}
+                                  rows={8}
+                                  placeholder="Paste the document, or enter a link for a link format."
+                                />
+                              </label>
+                            </fieldset>
+                            <div className="form-actions">
+                              <button type="submit" disabled={busy || !importValue.trim()}>
+                                {busy ? "Importing…" : "Import and update API"}
+                              </button>
+                              <span>
+                                Import refreshes operations and schemas. Matching operation policies are retained.
+                              </span>
+                            </div>
+                          </form>
+                        ) : null}
+                      </section>
+
+                      {selectedApi ? (
+                        <form className="compact-form operation-form" onSubmit={(event) => void saveOperation(event)}>
+                          <div className="form-title">
+                            <div>
+                              <h3>Operation</h3>
+                              <p>
+                                {selectedOperation
+                                  ? `Editing ${selectedOperation.id}`
+                                  : "Create or edit a route operation."}
+                              </p>
+                            </div>
+                            <div className="button-row">
+                              <button type="button" className="secondary-button" onClick={addOperation} disabled={busy}>
+                                Add operation
+                              </button>
+                              {selectedOperation ? (
+                                <button
+                                  type="button"
+                                  className="danger-button"
+                                  onClick={() => void deleteOperation()}
+                                  disabled={busy || operationDirty}
+                                >
+                                  Delete
+                                </button>
+                              ) : null}
+                              <button type="submit" disabled={busy || !operationDirty}>
+                                {selectedOperation ? "Save" : "Create"}
+                              </button>
+                            </div>
+                          </div>
+                          <fieldset className="authoring-fields" disabled={busy}>
+                            <div className="form-grid">
+                              <label>
+                                <span className="field-label">Operation ID</span>
+                                <input
+                                  value={operationDraft.id}
+                                  onChange={(event) => {
+                                    setOperationDraft({ ...operationDraft, id: event.target.value });
+                                    setOperationDirty(true);
+                                  }}
+                                  disabled={Boolean(selectedOperation)}
+                                />
+                              </label>
+                              <label>
+                                <span className="field-label">Display name</span>
+                                <input
+                                  value={operationDraft.name}
+                                  onChange={(event) => {
+                                    setOperationDraft({ ...operationDraft, name: event.target.value });
+                                    setOperationDirty(true);
+                                  }}
+                                />
+                              </label>
+                              <label>
+                                <span className="field-label">Method</span>
+                                <select
+                                  value={operationDraft.method}
+                                  onChange={(event) => {
+                                    setOperationDraft({ ...operationDraft, method: event.target.value });
+                                    setOperationDirty(true);
+                                  }}
+                                >
+                                  {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((method) => (
+                                    <option key={method}>{method}</option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label>
+                                <span className="field-label">URL template</span>
+                                <input
+                                  value={operationDraft.url_template}
+                                  onChange={(event) => {
+                                    setOperationDraft({ ...operationDraft, url_template: event.target.value });
+                                    setOperationDirty(true);
+                                  }}
+                                />
+                              </label>
+                              <label className="wide-field">
+                                <span className="field-label">Description</span>
+                                <input
+                                  value={operationDraft.description}
+                                  onChange={(event) => {
+                                    setOperationDraft({ ...operationDraft, description: event.target.value });
+                                    setOperationDirty(true);
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          </fieldset>
+                          {selectedOperation ? (
+                            <div className="metadata-strip">
+                              <span>{selectedOperation.template_parameters?.length ?? 0} template parameters</span>
+                              <span>
+                                {selectedOperation.request?.representations?.length ?? 0} request representations
+                              </span>
+                              <span>{selectedOperation.responses?.length ?? 0} responses</span>
+                              <span>
+                                {selectedOperation.request?.headers?.length ?? 0} headers ·{" "}
+                                {selectedOperation.request?.query_parameters?.length ?? 0} query
+                              </span>
+                            </div>
+                          ) : null}
+                        </form>
+                      ) : (
+                        <div className="empty-card">
+                          <strong>Save this API first</strong>
+                          <span>Then add operations directly or import an OpenAPI document.</span>
+                        </div>
+                      )}
+                    </div>
+                  )
+                ) : null}
+
+                {activeTab === "details" && selectedApi && selectedOperation ? (
+                  <MockResponseEditor
+                    key={`${selectedApi.id}:${selectedOperation.id}:${authoringReset}`}
+                    request={apiFetch}
+                    apiId={selectedApi.id}
+                    operationId={selectedOperation.id}
+                    disabled={busy || apiDirty || operationDirty || policyDirty || importDirty}
+                    onChanged={() =>
+                      refreshDashboard(selectedScopeId, selectedApi.id, true, selectedOperation.id, true)
+                    }
+                    onDirtyChange={setResponseDirty}
+                    onBusyChange={setBusy}
+                  />
+                ) : null}
+
+                {activeTab === "versions" && selectedApi ? (
+                  <ApiVersionsPanel
+                    key={`${selectedApi.id}:${authoringReset}`}
+                    request={apiFetch}
+                    api={selectedApi}
+                    versionSets={summary?.api_version_sets ?? []}
+                    disabled={busy}
+                    onCreated={async (apiId) => {
+                      await refreshDashboard(undefined, apiId, true, undefined, true);
+                      setActiveTab("versions");
+                    }}
+                    onDirtyChange={setVersionDirty}
+                    onBusyChange={setBusy}
+                  />
+                ) : null}
+
+                {activeTab === "revisions" ? (
+                  <div className="revision-workspace">
+                    <form className="revision-create-form" onSubmit={(event) => void createApiRevision(event)}>
+                      <div>
+                        <h3>Create revision</h3>
+                        <p>
+                          A new revision starts as a snapshot of the current API. Edit or promote it after creation.
+                        </p>
                       </div>
-                      {!selectedRevisionIsCurrent ? (
-                        <div className="revision-release-options">
-                          <label className="checkbox-field">
-                            <input
-                              type="checkbox"
-                              checked={promoteWithChangelog}
-                              disabled={revisionsBusy}
-                              onChange={(event) => {
-                                setPromoteWithChangelog(event.target.checked);
-                                setRevisionDirty(true);
-                              }}
-                            />
-                            <span>Create changelog entry when promoting</span>
-                          </label>
-                          {promoteWithChangelog ? (
+                      <label>
+                        <span className="field-label">Revision identifier</span>
+                        <input
+                          value={newRevisionId}
+                          onChange={(event) => {
+                            setNewRevisionId(event.target.value);
+                            setNewRevisionDirty(true);
+                          }}
+                          disabled={revisionLoading || busy || releaseLoading}
+                        />
+                      </label>
+                      <label>
+                        <span className="field-label">Description</span>
+                        <input
+                          value={newRevisionDescription}
+                          onChange={(event) => {
+                            setNewRevisionDescription(event.target.value);
+                            setNewRevisionDirty(true);
+                          }}
+                          disabled={revisionLoading || busy || releaseLoading}
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={
+                          revisionLoading ||
+                          busy ||
+                          releaseLoading ||
+                          !newRevisionId.trim() ||
+                          revisions.some((revision) => revision.id === newRevisionId.trim())
+                        }
+                      >
+                        {revisionLoading ? "Working…" : "Create revision"}
+                      </button>
+                    </form>
+                    <div className="revision-layout">
+                      <aside className="revision-list">
+                        <div className="form-title">
+                          <h3>API revisions</h3>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => {
+                              if (!selectedApi || !discardUnsaved()) return;
+                              void loadApiRevisions(selectedApi.id);
+                            }}
+                            disabled={!selectedApi || revisionLoading || releaseLoading || busy}
+                          >
+                            Refresh
+                          </button>
+                        </div>
+                        {revisions.map((revision) => (
+                          <button
+                            type="button"
+                            key={revision.id}
+                            className={
+                              selectedRevisionId === revision.id ? "revision-list-item selected" : "revision-list-item"
+                            }
+                            onClick={async () => {
+                              if (!discardUnsaved() || !selectedApi) return;
+                              const requestId = ++revisionRequest.current;
+                              setRevisionLoading(true);
+                              try {
+                                await loadApiRevision(selectedApi.id, revision.id, requestId);
+                              } catch (error) {
+                                if (requestId === revisionRequest.current) {
+                                  setStatusMessage(error instanceof Error ? error.message : "Unable to load revision.");
+                                }
+                              } finally {
+                                if (requestId === revisionRequest.current) setRevisionLoading(false);
+                              }
+                            }}
+                            disabled={revisionLoading || releaseLoading || busy}
+                          >
+                            <strong>{revision.id}</strong>
+                            <span>{revision.description || "No description"}</span>
+                            <small>
+                              {revision.is_current ? "Current" : "Revision"} ·{" "}
+                              {revision.is_online === false
+                                ? "Offline"
+                                : revision.is_online === true
+                                  ? "Online"
+                                  : "Online status unset"}
+                            </small>
+                          </button>
+                        ))}
+                        {revisions.length === 0 ? (
+                          <p className="empty">No revisions are available for this API.</p>
+                        ) : null}
+                      </aside>
+                      {selectedRevisionId ? (
+                        <form
+                          className="revision-editor"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            void saveApiRevision();
+                          }}
+                        >
+                          <div className="form-title">
+                            <div>
+                              <h3>Revision {selectedRevisionId}</h3>
+                              <p>Edit this revision snapshot independently from the current API.</p>
+                            </div>
+                            <div className="button-row">
+                              <button type="submit" disabled={revisionsBusy || !revisionDirty}>
+                                Save revision
+                              </button>
+                              {!selectedRevisionIsCurrent ? (
+                                <button type="button" onClick={() => void promoteRevision()} disabled={revisionsBusy}>
+                                  {promoteWithChangelog ? "Promote and publish" : "Make current"}
+                                </button>
+                              ) : null}
+                            </div>
+                          </div>
+                          {!selectedRevisionIsCurrent ? (
+                            <div className="revision-release-options">
+                              <label className="checkbox-field">
+                                <input
+                                  type="checkbox"
+                                  checked={promoteWithChangelog}
+                                  disabled={revisionsBusy}
+                                  onChange={(event) => {
+                                    setPromoteWithChangelog(event.target.checked);
+                                    setRevisionDirty(true);
+                                  }}
+                                />
+                                <span>Create changelog entry when promoting</span>
+                              </label>
+                              {promoteWithChangelog ? (
+                                <label>
+                                  <span className="field-label">Change notes</span>
+                                  <textarea
+                                    rows={3}
+                                    value={revisionChangelogNotes}
+                                    disabled={revisionsBusy}
+                                    onChange={(event) => {
+                                      setRevisionChangelogNotes(event.target.value);
+                                      setRevisionDirty(true);
+                                    }}
+                                  />
+                                </label>
+                              ) : null}
+                            </div>
+                          ) : null}
+                          <div className="form-grid">
                             <label>
-                              <span className="field-label">Change notes</span>
-                              <textarea
-                                rows={3}
-                                value={revisionChangelogNotes}
+                              <span className="field-label">Description</span>
+                              <input
+                                value={revisionDescription}
                                 disabled={revisionsBusy}
                                 onChange={(event) => {
-                                  setRevisionChangelogNotes(event.target.value);
+                                  setRevisionDescription(event.target.value);
                                   setRevisionDirty(true);
                                 }}
                               />
                             </label>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      <div className="form-grid">
-                        <label>
-                          <span className="field-label">Description</span>
-                          <input
-                            value={revisionDescription}
-                            disabled={revisionsBusy}
-                            onChange={(event) => {
-                              setRevisionDescription(event.target.value);
-                              setRevisionDirty(true);
-                            }}
-                          />
-                        </label>
-                        <label className="checkbox-field">
-                          <input
-                            type="checkbox"
-                            checked={revisionOnline}
-                            disabled={revisionsBusy}
-                            onChange={(event) => {
-                              setRevisionOnline(event.target.checked);
-                              setRevisionDirty(true);
-                            }}
-                          />
-                          <span>Online</span>
-                        </label>
-                        <label>
-                          <span className="field-label">Display name</span>
-                          <input
-                            value={String(revisionDefinition.name ?? "")}
-                            disabled={!selectedRevisionIsCurrent || revisionsBusy}
-                            onChange={(event) => {
-                              setRevisionDefinition({ ...revisionDefinition, name: event.target.value });
-                              setRevisionDirty(true);
-                            }}
-                          />
-                        </label>
-                        <label>
-                          <span className="field-label">API URL suffix</span>
-                          <input
-                            value={String(revisionDefinition.path ?? "")}
-                            disabled={!selectedRevisionIsCurrent || revisionsBusy}
-                            onChange={(event) => {
-                              setRevisionDefinition({ ...revisionDefinition, path: event.target.value });
-                              setRevisionDirty(true);
-                            }}
-                          />
-                        </label>
-                        <label>
-                          <span className="field-label">Web service URL</span>
-                          <input
-                            value={String(revisionDefinition.upstream_base_url ?? "")}
-                            disabled={revisionsBusy}
-                            onChange={(event) => {
-                              setRevisionDefinition({ ...revisionDefinition, upstream_base_url: event.target.value });
-                              setRevisionDirty(true);
-                            }}
-                          />
-                        </label>
-                        <label>
-                          <span className="field-label">Upstream path prefix</span>
-                          <input
-                            value={String(revisionDefinition.upstream_path_prefix ?? "")}
-                            disabled={revisionsBusy}
-                            onChange={(event) => {
-                              setRevisionDefinition({
-                                ...revisionDefinition,
-                                upstream_path_prefix: event.target.value,
-                              });
-                              setRevisionDirty(true);
-                            }}
-                          />
-                        </label>
-                        <label className="wide-field">
-                          <span className="field-label">API policy XML</span>
-                          <textarea
-                            rows={14}
-                            value={String(revisionDefinition.policies_xml ?? "")}
-                            disabled={revisionsBusy}
-                            onChange={(event) => {
-                              setRevisionDefinition({ ...revisionDefinition, policies_xml: event.target.value });
-                              setRevisionDirty(true);
-                            }}
-                          />
-                        </label>
-                      </div>
-                      <section className="revision-operation-editor">
-                        <div className="form-title">
-                          <div>
-                            <h3>Operations in this revision</h3>
-                            <p>Operation changes are saved with this revision snapshot.</p>
-                          </div>
-                          <label>
-                            <span className="field-label">Operation</span>
-                            <select
-                              value={revisionOperationId}
-                              disabled={revisionsBusy}
-                              onChange={(event) => {
-                                const operationId = event.target.value;
-                                setRevisionOperationId(operationId);
-                                setReplayResult(null);
-                                const operation = revisionOperationMap[operationId];
-                                if (selectedApi && operation) {
-                                  setRevisionTestPath(
-                                    apiRevisionPath(
-                                      String(revisionDefinition.path ?? selectedApi.path),
-                                      selectedRevisionId,
-                                      String(operation.url_template ?? "/"),
-                                    ),
-                                  );
-                                }
-                              }}
-                            >
-                              {Object.keys(revisionOperationMap).map((operationId) => (
-                                <option key={operationId} value={operationId}>
-                                  {operationId}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        </div>
-                        {selectedRevisionOperation ? (
-                          <div className="form-grid">
+                            <label className="checkbox-field">
+                              <input
+                                type="checkbox"
+                                checked={revisionOnline}
+                                disabled={revisionsBusy}
+                                onChange={(event) => {
+                                  setRevisionOnline(event.target.checked);
+                                  setRevisionDirty(true);
+                                }}
+                              />
+                              <span>Online</span>
+                            </label>
                             <label>
                               <span className="field-label">Display name</span>
                               <input
-                                value={String(selectedRevisionOperation.name ?? "")}
-                                disabled={revisionsBusy}
-                                onChange={(event) => updateRevisionOperation("name", event.target.value)}
+                                value={String(revisionDefinition.name ?? "")}
+                                disabled={!selectedRevisionIsCurrent || revisionsBusy}
+                                onChange={(event) => {
+                                  setRevisionDefinition({ ...revisionDefinition, name: event.target.value });
+                                  setRevisionDirty(true);
+                                }}
                               />
                             </label>
                             <label>
-                              <span className="field-label">Method</span>
-                              <select
-                                value={String(selectedRevisionOperation.method ?? "GET")}
+                              <span className="field-label">API URL suffix</span>
+                              <input
+                                value={String(revisionDefinition.path ?? "")}
+                                disabled={!selectedRevisionIsCurrent || revisionsBusy}
+                                onChange={(event) => {
+                                  setRevisionDefinition({ ...revisionDefinition, path: event.target.value });
+                                  setRevisionDirty(true);
+                                }}
+                              />
+                            </label>
+                            <label>
+                              <span className="field-label">Web service URL</span>
+                              <input
+                                value={String(revisionDefinition.upstream_base_url ?? "")}
                                 disabled={revisionsBusy}
-                                onChange={(event) => updateRevisionOperation("method", event.target.value)}
-                              >
+                                onChange={(event) => {
+                                  setRevisionDefinition({
+                                    ...revisionDefinition,
+                                    upstream_base_url: event.target.value,
+                                  });
+                                  setRevisionDirty(true);
+                                }}
+                              />
+                            </label>
+                            <label>
+                              <span className="field-label">Upstream path prefix</span>
+                              <input
+                                value={String(revisionDefinition.upstream_path_prefix ?? "")}
+                                disabled={revisionsBusy}
+                                onChange={(event) => {
+                                  setRevisionDefinition({
+                                    ...revisionDefinition,
+                                    upstream_path_prefix: event.target.value,
+                                  });
+                                  setRevisionDirty(true);
+                                }}
+                              />
+                            </label>
+                            <label className="wide-field">
+                              <span className="field-label">API policy XML</span>
+                              <textarea
+                                rows={14}
+                                value={String(revisionDefinition.policies_xml ?? "")}
+                                disabled={revisionsBusy}
+                                onChange={(event) => {
+                                  setRevisionDefinition({ ...revisionDefinition, policies_xml: event.target.value });
+                                  setRevisionDirty(true);
+                                }}
+                              />
+                            </label>
+                          </div>
+                          <section className="revision-operation-editor">
+                            <div className="form-title">
+                              <div>
+                                <h3>Operations in this revision</h3>
+                                <p>Operation changes are saved with this revision snapshot.</p>
+                              </div>
+                              <label>
+                                <span className="field-label">Operation</span>
+                                <select
+                                  value={revisionOperationId}
+                                  disabled={revisionsBusy}
+                                  onChange={(event) => {
+                                    const operationId = event.target.value;
+                                    setRevisionOperationId(operationId);
+                                    setReplayResult(null);
+                                    const operation = revisionOperationMap[operationId];
+                                    if (selectedApi && operation) {
+                                      setRevisionTestPath(
+                                        apiRevisionPath(
+                                          String(revisionDefinition.path ?? selectedApi.path),
+                                          selectedRevisionId,
+                                          String(operation.url_template ?? "/"),
+                                        ),
+                                      );
+                                    }
+                                  }}
+                                >
+                                  {Object.keys(revisionOperationMap).map((operationId) => (
+                                    <option key={operationId} value={operationId}>
+                                      {operationId}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            </div>
+                            {selectedRevisionOperation ? (
+                              <div className="form-grid">
+                                <label>
+                                  <span className="field-label">Display name</span>
+                                  <input
+                                    value={String(selectedRevisionOperation.name ?? "")}
+                                    disabled={revisionsBusy}
+                                    onChange={(event) => updateRevisionOperation("name", event.target.value)}
+                                  />
+                                </label>
+                                <label>
+                                  <span className="field-label">Method</span>
+                                  <select
+                                    value={String(selectedRevisionOperation.method ?? "GET")}
+                                    disabled={revisionsBusy}
+                                    onChange={(event) => updateRevisionOperation("method", event.target.value)}
+                                  >
+                                    {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((method) => (
+                                      <option key={method}>{method}</option>
+                                    ))}
+                                  </select>
+                                </label>
+                                <label>
+                                  <span className="field-label">URL template</span>
+                                  <input
+                                    value={String(selectedRevisionOperation.url_template ?? "/")}
+                                    disabled={revisionsBusy}
+                                    onChange={(event) => updateRevisionOperation("url_template", event.target.value)}
+                                  />
+                                </label>
+                                <label>
+                                  <span className="field-label">Description</span>
+                                  <input
+                                    value={String(selectedRevisionOperation.description ?? "")}
+                                    disabled={revisionsBusy}
+                                    onChange={(event) => updateRevisionOperation("description", event.target.value)}
+                                  />
+                                </label>
+                              </div>
+                            ) : (
+                              <p className="empty">This revision has no operations.</p>
+                            )}
+                          </section>
+                          {selectedRevisionOperation ? (
+                            <section className="revision-test-panel">
+                              <div className="form-title">
+                                <div>
+                                  <h3>Test revision {selectedRevisionId}</h3>
+                                  <p>The request URL includes the selected API revision.</p>
+                                </div>
+                                <button type="button" onClick={() => void runRevisionTest()} disabled={revisionsBusy}>
+                                  {busy ? "Sending…" : "Send request"}
+                                </button>
+                              </div>
+                              <label>
+                                <span className="field-label">Request URL path</span>
+                                <input
+                                  value={revisionTestPath}
+                                  disabled={revisionsBusy}
+                                  onChange={(event) => setRevisionTestPath(event.target.value)}
+                                />
+                              </label>
+                              <div className="form-grid">
+                                <label>
+                                  <span className="field-label">Headers (JSON)</span>
+                                  <textarea
+                                    rows={4}
+                                    value={manualHeaders}
+                                    disabled={revisionsBusy}
+                                    onChange={(event) => setManualHeaders(event.target.value)}
+                                  />
+                                </label>
+                                <label>
+                                  <span className="field-label">Request body</span>
+                                  <textarea
+                                    rows={4}
+                                    value={manualBody}
+                                    disabled={revisionsBusy}
+                                    onChange={(event) => setManualBody(event.target.value)}
+                                  />
+                                </label>
+                              </div>
+                              <ResponsePanel
+                                result={replayResult}
+                                previous={previousResponse}
+                                baseUrl={baseUrl}
+                                onTrace={openTrace}
+                              />
+                            </section>
+                          ) : null}
+                          <p className="revision-contents">
+                            Snapshot includes{" "}
+                            {
+                              Object.keys((revisionDefinition.operations as Record<string, unknown> | undefined) ?? {})
+                                .length
+                            }{" "}
+                            operations and{" "}
+                            {
+                              Object.keys((revisionDefinition.schemas as Record<string, unknown> | undefined) ?? {})
+                                .length
+                            }{" "}
+                            schemas. Operation definitions are editable above; other operation and schema metadata
+                            remains in Settings.
+                          </p>
+                        </form>
+                      ) : (
+                        <div className="empty-card">
+                          <strong>Select a revision</strong>
+                          <span>Choose a revision to inspect its API settings and policy snapshot.</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+
+                {activeTab === "changelog" ? (
+                  <div className="changelog-workspace">
+                    <form className="release-create-form" onSubmit={(event) => void createApiRelease(event)}>
+                      <div>
+                        <h3>Create release</h3>
+                        <p>Publishing a release promotes its selected revision to current and records these notes.</p>
+                      </div>
+                      <div className="form-grid">
+                        <label>
+                          <span className="field-label">Release identifier</span>
+                          <input
+                            value={releaseId}
+                            onChange={(event) => {
+                              setReleaseId(event.target.value);
+                              setReleaseDirty(true);
+                            }}
+                            disabled={revisionsBusy}
+                          />
+                        </label>
+                        <label>
+                          <span className="field-label">Revision</span>
+                          <select
+                            value={releaseRevisionId}
+                            onChange={(event) => {
+                              setReleaseRevisionId(event.target.value);
+                              setReleaseDirty(true);
+                            }}
+                            disabled={revisionsBusy || revisions.length === 0}
+                          >
+                            <option value="">Choose a revision</option>
+                            {revisions.map((revision) => (
+                              <option key={revision.id} value={revision.id}>
+                                {revision.id}
+                                {revision.is_current ? " · current" : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="wide-field">
+                          <span className="field-label">Change notes</span>
+                          <textarea
+                            rows={4}
+                            value={releaseNotes}
+                            onChange={(event) => {
+                              setReleaseNotes(event.target.value);
+                              setReleaseDirty(true);
+                            }}
+                            disabled={revisionsBusy}
+                          />
+                        </label>
+                      </div>
+                      <button type="submit" disabled={revisionsBusy || !releaseId.trim() || !releaseRevisionId}>
+                        {busy ? "Publishing…" : "Create release"}
+                      </button>
+                    </form>
+                    <section className="release-list">
+                      <div className="form-title">
+                        <div>
+                          <h3>Change log</h3>
+                          <p>Published releases for {selectedApi?.name ?? "this API"}.</p>
+                        </div>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => selectedApi && void loadApiReleases(selectedApi.id)}
+                          disabled={revisionsBusy || !selectedApi}
+                        >
+                          Refresh
+                        </button>
+                      </div>
+                      {releases.map((release) => (
+                        <article className="release-entry" key={release.id}>
+                          <div>
+                            <strong>{release.name || release.id}</strong>
+                            <span>Revision {release.revision}</span>
+                          </div>
+                          <p>{release.notes || "No change notes provided."}</p>
+                        </article>
+                      ))}
+                      {releases.length === 0 ? (
+                        <p className="empty">No releases have been published for this API.</p>
+                      ) : null}
+                    </section>
+                  </div>
+                ) : null}
+
+                {activeTab === "policy" ? (
+                  <div className="policy-workspace">
+                    <form
+                      className="policy-form"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void savePolicy();
+                      }}
+                    >
+                      <fieldset className="policy-design-grid" aria-label="Policy pipeline stages">
+                        <button
+                          className="policy-stage-card policy-stage-frontend"
+                          type="button"
+                          onClick={() => {
+                            if (discardUnsaved()) setActiveTab("details");
+                          }}
+                          disabled={!selectedApi || busy}
+                        >
+                          <span>Frontend</span>
+                          <strong>
+                            {selectedOperation
+                              ? `${selectedOperation.method} ${selectedOperation.url_template}`
+                              : selectedApi
+                                ? `/${selectedApi.path}`
+                                : "API operation"}
+                          </strong>
+                          <small>{selectedOperation ? "Operation definition" : "API settings"}</small>
+                        </button>
+                        {policyStages.map(({ key, label }) => {
+                          const names = policyStageNames(stagePolicyXml, key);
+                          return (
+                            <a className="policy-stage-card" href="#policy-xml-editor" key={key}>
+                              <span>{label}</span>
+                              <strong>
+                                {names.length ? names.map(policyDisplayName).join(" · ") : "No policies defined"}
+                              </strong>
+                              <small>{effectiveMode ? "Effective policy stage" : "Authored policy stage"}</small>
+                            </a>
+                          );
+                        })}
+                      </fieldset>
+                      <div className="policy-toolbar">
+                        <label className="scope-select">
+                          <span className="field-label">Policy scope</span>
+                          <select
+                            value={selectedScopeId}
+                            disabled={busy || policyLoading}
+                            onChange={(event) => {
+                              const scope = scopes.find((item) => scopeId(item) === event.target.value);
+                              if (scope && discardUnsaved()) {
+                                setEffectiveMode(false);
+                                void loadPolicy(scope);
+                              }
+                            }}
+                          >
+                            {scopes.map((scope) => (
+                              <option key={scopeId(scope)} value={scopeId(scope)}>
+                                {scope.scope_type} / {scope.scope_name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="product-select">
+                          <span className="field-label">Product context</span>
+                          <select
+                            value={effectiveProductId}
+                            disabled={busy || policyLoading}
+                            onChange={(event) => {
+                              const productId = event.target.value;
+                              setEffectiveProductId(productId);
+                              if (effectiveMode && selectedScope) void loadEffectivePolicy(selectedScope, productId);
+                            }}
+                          >
+                            <option value="">No product context</option>
+                            {summary?.products.map((product) => (
+                              <option key={product.id} value={product.id}>
+                                {product.name} ({product.id})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          className={effectiveMode ? "secondary-button active-mode" : "secondary-button"}
+                          onClick={() => {
+                            if (!selectedScope) return;
+                            setEffectiveMode((current) => !current);
+                            if (!effectiveMode) void loadEffectivePolicy(selectedScope);
+                          }}
+                          disabled={busy || policyLoading || !selectedScope}
+                        >
+                          {" "}
+                          {effectiveMode ? "Edit scope policy" : "Show effective policy"}
+                        </button>
+                      </div>
+                      <div className="policy-editor" id="policy-xml-editor">
+                        <span className="field-label">
+                          {effectiveMode ? "Effective XML · read only" : "Editable XML"}
+                        </span>
+                        <PolicyEditor
+                          label={effectiveMode ? "Effective policy XML" : "Policy XML"}
+                          value={effectiveMode ? effectiveXml : policyXml}
+                          onChange={(xml) => {
+                            setPolicyXml(xml);
+                            setPolicyDirty(true);
+                          }}
+                          readOnly={effectiveMode || busy || policyLoading}
+                        />
+                      </div>
+                      <div className="form-actions">
+                        <button
+                          type="submit"
+                          disabled={busy || policyLoading || effectiveMode || !policyDirty || !selectedScopeId}
+                        >
+                          Save policy
+                        </button>
+                        {replayResult ? (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={busy || policyLoading || effectiveMode || !selectedScopeId}
+                            onClick={() =>
+                              void (policyDirty ? savePolicy(replayResult.request) : sendReplay(replayResult.request))
+                            }
+                          >
+                            {policyDirty ? "Save and resend" : "Resend"} {replayResult.request.method}{" "}
+                            {replayResult.request.path}
+                          </button>
+                        ) : null}
+                        {policyDirty && selectedScope ? (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={busy || policyLoading}
+                            onClick={() => {
+                              if (discardUnsaved()) void loadPolicy(selectedScope);
+                            }}
+                          >
+                            Revert
+                          </button>
+                        ) : null}
+                        <span>{policyMessage}</span>
+                      </div>
+                    </form>
+                    {replayResult ? (
+                      <ResponsePanel
+                        result={replayResult}
+                        previous={previousResponse}
+                        baseUrl={baseUrl}
+                        onTrace={openTrace}
+                      />
+                    ) : null}
+                    <div className="scope-note">
+                      <strong>Supported scopes</strong>
+                      <span>
+                        Global, product, API, operation, and legacy route policies. Effective XML shows inherited policy
+                        order for the selected scope and product context.
+                      </span>
+                    </div>
+                  </div>
+                ) : null}
+
+                {activeTab === "test" ? (
+                  <div className="test-workspace">
+                    {selectedApi && selectedOperation ? (
+                      <form className="test-form" onSubmit={(event) => void runApiTest(event)}>
+                        <div className="form-title">
+                          <div>
+                            <h3>Try this operation</h3>
+                            <p>Values come from the operation template and imported request metadata.</p>
+                          </div>
+                          <button type="submit" disabled={busy}>
+                            {busy ? "Sending…" : "Send request"}
+                          </button>
+                        </div>
+                        <div className="test-target">
+                          <span className="method-pill">{selectedOperation.method}</span>
+                          <code>{testPath}</code>
+                        </div>
+                        {testParameters?.path.map((parameter) => (
+                          <label key={`path-${parameter.name}`}>
+                            <span className="field-label">
+                              Path · {parameter.name}
+                              {parameter.required ? " *" : ""}
+                            </span>
+                            <input
+                              value={testPathParams[parameter.name] ?? ""}
+                              onChange={(event) =>
+                                setTestPathParams({ ...testPathParams, [parameter.name]: event.target.value })
+                              }
+                            />
+                          </label>
+                        ))}
+                        {testParameters?.query.map((parameter) => (
+                          <label key={`query-${parameter.name}`}>
+                            <span className="field-label">
+                              Query · {parameter.name}
+                              {parameter.required ? " *" : ""}
+                            </span>
+                            <input
+                              value={testQuery[parameter.name] ?? ""}
+                              onChange={(event) => setTestQuery({ ...testQuery, [parameter.name]: event.target.value })}
+                              placeholder={parameter.values?.join(" · ")}
+                            />
+                          </label>
+                        ))}
+                        {(selectedOperation.request?.headers ?? []).map((parameter) => (
+                          <label key={`header-${parameter.name}`}>
+                            <span className="field-label">
+                              Header · {parameter.name}
+                              {parameter.required ? " *" : ""}
+                            </span>
+                            <input
+                              value={testHeaders[parameter.name] ?? ""}
+                              onChange={(event) =>
+                                setTestHeaders({ ...testHeaders, [parameter.name]: event.target.value })
+                              }
+                            />
+                          </label>
+                        ))}
+                        <label>
+                          <span className="field-label">Subscription key · optional</span>
+                          <div className="subscription-key-row">
+                            <input
+                              value={testSubscriptionKey}
+                              onChange={(event) => setTestSubscriptionKey(event.target.value)}
+                              placeholder="Paste a subscription key"
+                            />
+                            <select
+                              value=""
+                              onChange={(event) => {
+                                const [which, ...rest] = event.target.value.split(":");
+                                const subscription = summary?.subscriptions.find((item) => item.id === rest.join(":"));
+                                if (subscription)
+                                  setTestSubscriptionKey(
+                                    subscription.keys[which === "secondary" ? "secondary" : "primary"],
+                                  );
+                              }}
+                            >
+                              <option value="">Choose a saved key</option>
+                              {summary?.subscriptions.flatMap((subscription) =>
+                                (["primary", "secondary"] as const).map((which) => (
+                                  <option key={`${which}:${subscription.id}`} value={`${which}:${subscription.id}`}>
+                                    {subscription.name} · {which} · {subscription.state}
+                                  </option>
+                                )),
+                              )}
+                            </select>
+                          </div>
+                        </label>
+                        {selectedOperation.request?.representations?.length ? (
+                          <label>
+                            <span className="field-label">
+                              Request body · {selectedOperation.request.representations[0].content_type}
+                            </span>
+                            <textarea value={testBody} onChange={(event) => setTestBody(event.target.value)} rows={9} />
+                          </label>
+                        ) : null}
+                        <details className="request-metadata">
+                          <summary>Imported request metadata</summary>
+                          <pre>
+                            {prettyJson({
+                              parameters: selectedOperation.template_parameters ?? [],
+                              request: selectedOperation.request ?? null,
+                              responses: selectedOperation.responses ?? [],
+                            })}
+                          </pre>
+                        </details>
+                      </form>
+                    ) : (
+                      <div className="empty-card">
+                        <strong>Select an operation</strong>
+                        <span>Choose one in the API explorer to build a request from its metadata.</span>
+                      </div>
+                    )}
+
+                    <div className="manual-replay">
+                      <details open={manualOpen} onToggle={(event) => setManualOpen(event.currentTarget.open)}>
+                        <summary>Manual replay</summary>
+                        <form className="replay-form" onSubmit={(event) => void runManualReplay(event)}>
+                          <div className="form-grid">
+                            <label>
+                              <span className="field-label">Method</span>
+                              <select value={manualMethod} onChange={(event) => setManualMethod(event.target.value)}>
                                 {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((method) => (
                                   <option key={method}>{method}</option>
                                 ))}
                               </select>
                             </label>
                             <label>
-                              <span className="field-label">URL template</span>
-                              <input
-                                value={String(selectedRevisionOperation.url_template ?? "/")}
-                                disabled={revisionsBusy}
-                                onChange={(event) => updateRevisionOperation("url_template", event.target.value)}
-                              />
+                              <span className="field-label">Path</span>
+                              <input value={manualPath} onChange={(event) => setManualPath(event.target.value)} />
                             </label>
-                            <label>
-                              <span className="field-label">Description</span>
-                              <input
-                                value={String(selectedRevisionOperation.description ?? "")}
-                                disabled={revisionsBusy}
-                                onChange={(event) => updateRevisionOperation("description", event.target.value)}
-                              />
-                            </label>
-                          </div>
-                        ) : (
-                          <p className="empty">This revision has no operations.</p>
-                        )}
-                      </section>
-                      {selectedRevisionOperation ? (
-                        <section className="revision-test-panel">
-                          <div className="form-title">
-                            <div>
-                              <h3>Test revision {selectedRevisionId}</h3>
-                              <p>The request URL includes the selected API revision.</p>
-                            </div>
-                            <button type="button" onClick={() => void runRevisionTest()} disabled={revisionsBusy}>
-                              {busy ? "Sending…" : "Send request"}
-                            </button>
                           </div>
                           <label>
-                            <span className="field-label">Request URL path</span>
-                            <input
-                              value={revisionTestPath}
-                              disabled={revisionsBusy}
-                              onChange={(event) => setRevisionTestPath(event.target.value)}
+                            <span className="field-label">Headers (JSON)</span>
+                            <textarea
+                              value={manualHeaders}
+                              onChange={(event) => setManualHeaders(event.target.value)}
+                              rows={4}
                             />
                           </label>
-                          <div className="form-grid">
-                            <label>
-                              <span className="field-label">Headers (JSON)</span>
-                              <textarea
-                                rows={4}
-                                value={manualHeaders}
-                                disabled={revisionsBusy}
-                                onChange={(event) => setManualHeaders(event.target.value)}
-                              />
-                            </label>
-                            <label>
-                              <span className="field-label">Request body</span>
-                              <textarea
-                                rows={4}
-                                value={manualBody}
-                                disabled={revisionsBusy}
-                                onChange={(event) => setManualBody(event.target.value)}
-                              />
-                            </label>
-                          </div>
-                          <ResponsePanel
-                            result={replayResult}
-                            previous={previousResponse}
-                            baseUrl={baseUrl}
-                            onTrace={openTrace}
-                          />
-                        </section>
-                      ) : null}
-                      <p className="revision-contents">
-                        Snapshot includes{" "}
-                        {
-                          Object.keys((revisionDefinition.operations as Record<string, unknown> | undefined) ?? {})
-                            .length
-                        }{" "}
-                        operations and{" "}
-                        {Object.keys((revisionDefinition.schemas as Record<string, unknown> | undefined) ?? {}).length}{" "}
-                        schemas. Operation definitions are editable above; other operation and schema metadata remains
-                        in Settings.
-                      </p>
-                    </form>
-                  ) : (
-                    <div className="empty-card">
-                      <strong>Select a revision</strong>
-                      <span>Choose a revision to inspect its API settings and policy snapshot.</span>
+                          <label>
+                            <span className="field-label">Body</span>
+                            <textarea
+                              value={manualBody}
+                              onChange={(event) => setManualBody(event.target.value)}
+                              rows={5}
+                            />
+                          </label>
+                          <button type="submit" disabled={busy}>
+                            Run manual replay
+                          </button>
+                        </form>
+                      </details>
                     </div>
-                  )}
-                </div>
-              </div>
-            ) : null}
-
-            {activeTab === "changelog" ? (
-              <div className="changelog-workspace">
-                <form className="release-create-form" onSubmit={(event) => void createApiRelease(event)}>
-                  <div>
-                    <h3>Create release</h3>
-                    <p>Publishing a release promotes its selected revision to current and records these notes.</p>
-                  </div>
-                  <div className="form-grid">
-                    <label>
-                      <span className="field-label">Release identifier</span>
-                      <input
-                        value={releaseId}
-                        onChange={(event) => {
-                          setReleaseId(event.target.value);
-                          setReleaseDirty(true);
-                        }}
-                        disabled={revisionsBusy}
-                      />
-                    </label>
-                    <label>
-                      <span className="field-label">Revision</span>
-                      <select
-                        value={releaseRevisionId}
-                        onChange={(event) => {
-                          setReleaseRevisionId(event.target.value);
-                          setReleaseDirty(true);
-                        }}
-                        disabled={revisionsBusy || revisions.length === 0}
-                      >
-                        <option value="">Choose a revision</option>
-                        {revisions.map((revision) => (
-                          <option key={revision.id} value={revision.id}>
-                            {revision.id}
-                            {revision.is_current ? " · current" : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="wide-field">
-                      <span className="field-label">Change notes</span>
-                      <textarea
-                        rows={4}
-                        value={releaseNotes}
-                        onChange={(event) => {
-                          setReleaseNotes(event.target.value);
-                          setReleaseDirty(true);
-                        }}
-                        disabled={revisionsBusy}
-                      />
-                    </label>
-                  </div>
-                  <button type="submit" disabled={revisionsBusy || !releaseId.trim() || !releaseRevisionId}>
-                    {busy ? "Publishing…" : "Create release"}
-                  </button>
-                </form>
-                <section className="release-list">
-                  <div className="form-title">
-                    <div>
-                      <h3>Change log</h3>
-                      <p>Published releases for {selectedApi?.name ?? "this API"}.</p>
-                    </div>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => selectedApi && void loadApiReleases(selectedApi.id)}
-                      disabled={revisionsBusy || !selectedApi}
-                    >
-                      Refresh
-                    </button>
-                  </div>
-                  {releases.map((release) => (
-                    <article className="release-entry" key={release.id}>
-                      <div>
-                        <strong>{release.name || release.id}</strong>
-                        <span>Revision {release.revision}</span>
-                      </div>
-                      <p>{release.notes || "No change notes provided."}</p>
-                    </article>
-                  ))}
-                  {releases.length === 0 ? (
-                    <p className="empty">No releases have been published for this API.</p>
-                  ) : null}
-                </section>
-              </div>
-            ) : null}
-
-            {activeTab === "policy" ? (
-              <div className="policy-workspace">
-                <form
-                  className="policy-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void savePolicy();
-                  }}
-                >
-                  <fieldset className="policy-design-grid" aria-label="Policy pipeline stages">
-                    <button
-                      className="policy-stage-card policy-stage-frontend"
-                      type="button"
-                      onClick={() => {
-                        if (discardUnsaved()) setActiveTab("details");
-                      }}
-                      disabled={!selectedApi || busy}
-                    >
-                      <span>Frontend</span>
-                      <strong>
-                        {selectedOperation
-                          ? `${selectedOperation.method} ${selectedOperation.url_template}`
-                          : selectedApi
-                            ? `/${selectedApi.path}`
-                            : "API operation"}
-                      </strong>
-                      <small>{selectedOperation ? "Operation definition" : "API settings"}</small>
-                    </button>
-                    {policyStages.map(({ key, label }) => {
-                      const names = policyStageNames(stagePolicyXml, key);
-                      return (
-                        <a className="policy-stage-card" href="#policy-xml-editor" key={key}>
-                          <span>{label}</span>
-                          <strong>
-                            {names.length ? names.map(policyDisplayName).join(" · ") : "No policies defined"}
-                          </strong>
-                          <small>{effectiveMode ? "Effective policy stage" : "Authored policy stage"}</small>
-                        </a>
-                      );
-                    })}
-                  </fieldset>
-                  <div className="policy-toolbar">
-                    <label className="scope-select">
-                      <span className="field-label">Policy scope</span>
-                      <select
-                        value={selectedScopeId}
-                        disabled={busy || policyLoading}
-                        onChange={(event) => {
-                          const scope = scopes.find((item) => scopeId(item) === event.target.value);
-                          if (scope && discardUnsaved()) {
-                            setEffectiveMode(false);
-                            void loadPolicy(scope);
-                          }
-                        }}
-                      >
-                        {scopes.map((scope) => (
-                          <option key={scopeId(scope)} value={scopeId(scope)}>
-                            {scope.scope_type} / {scope.scope_name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="product-select">
-                      <span className="field-label">Product context</span>
-                      <select
-                        value={effectiveProductId}
-                        disabled={busy || policyLoading}
-                        onChange={(event) => {
-                          const productId = event.target.value;
-                          setEffectiveProductId(productId);
-                          if (effectiveMode && selectedScope) void loadEffectivePolicy(selectedScope, productId);
-                        }}
-                      >
-                        <option value="">No product context</option>
-                        {summary?.products.map((product) => (
-                          <option key={product.id} value={product.id}>
-                            {product.name} ({product.id})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      className={effectiveMode ? "secondary-button active-mode" : "secondary-button"}
-                      onClick={() => {
-                        if (!selectedScope) return;
-                        setEffectiveMode((current) => !current);
-                        if (!effectiveMode) void loadEffectivePolicy(selectedScope);
-                      }}
-                      disabled={busy || policyLoading || !selectedScope}
-                    >
-                      {" "}
-                      {effectiveMode ? "Edit scope policy" : "Show effective policy"}
-                    </button>
-                  </div>
-                  <div className="policy-editor" id="policy-xml-editor">
-                    <span className="field-label">{effectiveMode ? "Effective XML · read only" : "Editable XML"}</span>
-                    <PolicyEditor
-                      label={effectiveMode ? "Effective policy XML" : "Policy XML"}
-                      value={effectiveMode ? effectiveXml : policyXml}
-                      onChange={(xml) => {
-                        setPolicyXml(xml);
-                        setPolicyDirty(true);
-                      }}
-                      readOnly={effectiveMode || busy || policyLoading}
+                    <ResponsePanel
+                      result={replayResult}
+                      previous={previousResponse}
+                      baseUrl={baseUrl}
+                      onTrace={openTrace}
                     />
                   </div>
-                  <div className="form-actions">
-                    <button
-                      type="submit"
-                      disabled={busy || policyLoading || effectiveMode || !policyDirty || !selectedScopeId}
-                    >
-                      Save policy
-                    </button>
-                    {replayResult ? (
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        disabled={busy || policyLoading || effectiveMode || !selectedScopeId}
-                        onClick={() =>
-                          void (policyDirty ? savePolicy(replayResult.request) : sendReplay(replayResult.request))
-                        }
-                      >
-                        {policyDirty ? "Save and resend" : "Resend"} {replayResult.request.method}{" "}
-                        {replayResult.request.path}
-                      </button>
-                    ) : null}
-                    {policyDirty && selectedScope ? (
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        disabled={busy || policyLoading}
-                        onClick={() => {
-                          if (discardUnsaved()) void loadPolicy(selectedScope);
-                        }}
-                      >
-                        Revert
-                      </button>
-                    ) : null}
-                    <span>{policyMessage}</span>
-                  </div>
-                </form>
-                {replayResult ? (
-                  <ResponsePanel
-                    result={replayResult}
-                    previous={previousResponse}
-                    baseUrl={baseUrl}
-                    onTrace={openTrace}
+                ) : null}
+              </section>
+
+              <section className="panel" hidden={activeArea !== "products"}>
+                {summary ? (
+                  <ProductsPanel
+                    key={authoringReset}
+                    request={apiFetch}
+                    products={summary.products}
+                    apis={summary.apis}
+                    disabled={busy}
+                    onChanged={() => refreshDashboard(selectedScopeId, selectedApiId, true, selectedOperationId, true)}
+                    onDirtyChange={setProductDirty}
+                    onBusyChange={setBusy}
                   />
                 ) : null}
-                <div className="scope-note">
-                  <strong>Supported scopes</strong>
-                  <span>
-                    Global, product, API, operation, and legacy route policies. Effective XML shows inherited policy
-                    order for the selected scope and product context.
-                  </span>
-                </div>
-              </div>
-            ) : null}
+              </section>
 
-            {activeTab === "test" ? (
-              <div className="test-workspace">
-                {selectedApi && selectedOperation ? (
-                  <form className="test-form" onSubmit={(event) => void runApiTest(event)}>
-                    <div className="form-title">
-                      <div>
-                        <h3>Try this operation</h3>
-                        <p>Values come from the operation template and imported request metadata.</p>
-                      </div>
-                      <button type="submit" disabled={busy}>
-                        {busy ? "Sending…" : "Send request"}
-                      </button>
-                    </div>
-                    <div className="test-target">
-                      <span className="method-pill">{selectedOperation.method}</span>
-                      <code>{testPath}</code>
-                    </div>
-                    {testParameters?.path.map((parameter) => (
-                      <label key={`path-${parameter.name}`}>
-                        <span className="field-label">
-                          Path · {parameter.name}
-                          {parameter.required ? " *" : ""}
-                        </span>
-                        <input
-                          value={testPathParams[parameter.name] ?? ""}
-                          onChange={(event) =>
-                            setTestPathParams({ ...testPathParams, [parameter.name]: event.target.value })
-                          }
-                        />
-                      </label>
-                    ))}
-                    {testParameters?.query.map((parameter) => (
-                      <label key={`query-${parameter.name}`}>
-                        <span className="field-label">
-                          Query · {parameter.name}
-                          {parameter.required ? " *" : ""}
-                        </span>
-                        <input
-                          value={testQuery[parameter.name] ?? ""}
-                          onChange={(event) => setTestQuery({ ...testQuery, [parameter.name]: event.target.value })}
-                          placeholder={parameter.values?.join(" · ")}
-                        />
-                      </label>
-                    ))}
-                    {(selectedOperation.request?.headers ?? []).map((parameter) => (
-                      <label key={`header-${parameter.name}`}>
-                        <span className="field-label">
-                          Header · {parameter.name}
-                          {parameter.required ? " *" : ""}
-                        </span>
-                        <input
-                          value={testHeaders[parameter.name] ?? ""}
-                          onChange={(event) => setTestHeaders({ ...testHeaders, [parameter.name]: event.target.value })}
-                        />
-                      </label>
-                    ))}
-                    <label>
-                      <span className="field-label">Subscription key · optional</span>
-                      <div className="subscription-key-row">
-                        <input
-                          value={testSubscriptionKey}
-                          onChange={(event) => setTestSubscriptionKey(event.target.value)}
-                          placeholder="Paste a subscription key"
-                        />
-                        <select
-                          value=""
-                          onChange={(event) => {
-                            const [which, ...rest] = event.target.value.split(":");
-                            const subscription = summary?.subscriptions.find((item) => item.id === rest.join(":"));
-                            if (subscription)
-                              setTestSubscriptionKey(
-                                subscription.keys[which === "secondary" ? "secondary" : "primary"],
-                              );
-                          }}
-                        >
-                          <option value="">Choose a saved key</option>
-                          {summary?.subscriptions.flatMap((subscription) =>
-                            (["primary", "secondary"] as const).map((which) => (
-                              <option key={`${which}:${subscription.id}`} value={`${which}:${subscription.id}`}>
-                                {subscription.name} · {which} · {subscription.state}
-                              </option>
-                            )),
-                          )}
-                        </select>
-                      </div>
-                    </label>
-                    {selectedOperation.request?.representations?.length ? (
-                      <label>
-                        <span className="field-label">
-                          Request body · {selectedOperation.request.representations[0].content_type}
-                        </span>
-                        <textarea value={testBody} onChange={(event) => setTestBody(event.target.value)} rows={9} />
-                      </label>
-                    ) : null}
-                    <details className="request-metadata">
-                      <summary>Imported request metadata</summary>
-                      <pre>
-                        {prettyJson({
-                          parameters: selectedOperation.template_parameters ?? [],
-                          request: selectedOperation.request ?? null,
-                          responses: selectedOperation.responses ?? [],
-                        })}
-                      </pre>
-                    </details>
-                  </form>
-                ) : (
-                  <div className="empty-card">
-                    <strong>Select an operation</strong>
-                    <span>Choose one in the API explorer to build a request from its metadata.</span>
+              <section className="panel" hidden={activeArea !== "traces"}>
+                <div className="panel-head">
+                  <div>
+                    <h2>Requests</h2>
                   </div>
-                )}
-
-                <div className="manual-replay">
-                  <details open={manualOpen} onToggle={(event) => setManualOpen(event.currentTarget.open)}>
-                    <summary>Manual replay</summary>
-                    <form className="replay-form" onSubmit={(event) => void runManualReplay(event)}>
-                      <div className="form-grid">
-                        <label>
-                          <span className="field-label">Method</span>
-                          <select value={manualMethod} onChange={(event) => setManualMethod(event.target.value)}>
-                            {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((method) => (
-                              <option key={method}>{method}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          <span className="field-label">Path</span>
-                          <input value={manualPath} onChange={(event) => setManualPath(event.target.value)} />
-                        </label>
-                      </div>
-                      <label>
-                        <span className="field-label">Headers (JSON)</span>
-                        <textarea
-                          value={manualHeaders}
-                          onChange={(event) => setManualHeaders(event.target.value)}
-                          rows={4}
-                        />
-                      </label>
-                      <label>
-                        <span className="field-label">Body</span>
-                        <textarea value={manualBody} onChange={(event) => setManualBody(event.target.value)} rows={5} />
-                      </label>
-                      <button type="submit" disabled={busy}>
-                        Run manual replay
-                      </button>
-                    </form>
-                  </details>
+                  <span className="count-chip">{requests.length} recent</span>
                 </div>
-                <ResponsePanel
-                  result={replayResult}
-                  previous={previousResponse}
-                  baseUrl={baseUrl}
-                  onTrace={openTrace}
+                <RequestList
+                  items={requests}
+                  now={requestsSeenAt}
+                  selectedTraceId={selectedTraceId}
+                  onOpenTrace={setSelectedTraceId}
+                  onResend={editAndResend}
                 />
-              </div>
-            ) : null}
-          </section>
+              </section>
 
-          <section className="panel" hidden={activeArea !== "products"}>
-            {summary ? (
-              <ProductsPanel
-                key={authoringReset}
-                request={apiFetch}
-                products={summary.products}
-                apis={summary.apis}
-                disabled={busy}
-                onChanged={() => refreshDashboard(selectedScopeId, selectedApiId, true, selectedOperationId, true)}
-                onDirtyChange={setProductDirty}
-                onBusyChange={setBusy}
-              />
-            ) : null}
-          </section>
-
-          <section className="panel" hidden={activeArea !== "traces"}>
-            <div className="panel-head">
-              <div>
-                <h2>Requests</h2>
-              </div>
-              <span className="count-chip">{requests.length} recent</span>
-            </div>
-            <RequestList
-              items={requests}
-              now={requestsSeenAt}
-              selectedTraceId={selectedTraceId}
-              onOpenTrace={setSelectedTraceId}
-              onResend={editAndResend}
-            />
-          </section>
-
-          <section className="panel trace-panel" hidden={activeArea !== "traces"}>
-            <div className="panel-head">
-              <div>
-                <h2>Trace Ledger</h2>
-              </div>
-              <span className="count-chip">{traces.length} recent</span>
-            </div>
-            <div className="trace-layout">
-              <ul className="trace-list">
-                {traces.map((trace) => (
-                  <li key={trace.trace_id}>
-                    <button
-                      type="button"
-                      className={selectedTrace?.trace_id === trace.trace_id ? "trace-chip active" : "trace-chip"}
-                      onClick={() => setSelectedTraceId(trace.trace_id)}
-                    >
-                      <strong>{trace.route}</strong>
-                      <StatusPill status={trace.status} />
-                      <small>
-                        {trace.created_at} · {trace.forwarded_proto || "direct"}
-                      </small>
-                    </button>
-                  </li>
-                ))}
-                {traces.length === 0 ? (
-                  <li className="empty">
-                    No traces captured yet. The gateway traces every call sent from the <strong>Test</strong> tab. A
-                    call from elsewhere is traced when it carries a debug token in the{" "}
-                    <code>Apim-Debug-Authorization</code> header, as on Azure. Get a token for one API, valid for up to
-                    an hour, with your management bearer token:
-                    <code className="empty-command">
-                      {`curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"apiId":"<api-id>","purposes":["tracing"]}' ${baseUrl.replace(/\/$/, "")}/apim/management/gateways/managed/listDebugCredentials`}
-                    </code>
-                    A call refused for a missing subscription key is not recorded. This list updates by itself while it
-                    is open.
-                  </li>
-                ) : null}
-              </ul>
-              <div className="trace-detail">
-                {selectedTrace ? (
-                  <TraceDetails trace={selectedTrace} />
-                ) : (
-                  "Select a trace to inspect request, routing, and policy details."
-                )}
-              </div>
-            </div>
-          </section>
-
-          <section className="panel subscription-panel" hidden={activeArea !== "subscriptions"}>
-            <h2 className="visually-hidden">Subscriptions</h2>
-            {summary?.subscriptions.length === 0 ? (
-              <p>No subscriptions yet. Request one in the developer portal.</p>
-            ) : null}
-            <div className="subscription-grid">
-              {summary?.subscriptions.map((subscription) => (
-                <article key={subscription.id} className="subscription-card">
-                  <header>
-                    <div>
-                      <h3>{subscription.name}</h3>
-                      <p>{subscription.id}</p>
-                    </div>
-                    <span
-                      className={subscription.state === "submitted" ? "state-pill state-pill-pending" : "state-pill"}
-                    >
-                      {subscription.state}
-                    </span>
-                  </header>
-                  <dl>
-                    <div>
-                      <dt>Primary</dt>
-                      <dd>{subscription.keys.primary}</dd>
-                    </div>
-                    <div>
-                      <dt>Secondary</dt>
-                      <dd>{subscription.keys.secondary}</dd>
-                    </div>
-                    <div>
-                      <dt>Products</dt>
-                      <dd>{subscription.products.join(", ") || "None"}</dd>
-                    </div>
-                  </dl>
-                  <div className="subscription-actions">
-                    {subscription.state === "submitted" ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => void setSubscriptionState(subscription.id, "active")}
-                          disabled={busy}
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => void setSubscriptionState(subscription.id, "rejected")}
-                          disabled={busy}
-                        >
-                          Reject
-                        </button>
-                      </>
-                    ) : null}
-                    <button type="button" onClick={() => void rotateKey(subscription.id, "primary")} disabled={busy}>
-                      Rotate primary
-                    </button>
-                    <button type="button" onClick={() => void rotateKey(subscription.id, "secondary")} disabled={busy}>
-                      Rotate secondary
-                    </button>
+              <section className="panel trace-panel" hidden={activeArea !== "traces"}>
+                <div className="panel-head">
+                  <div>
+                    <h2>Trace Ledger</h2>
                   </div>
-                </article>
-              )) ?? <p className="empty">No subscriptions loaded.</p>}
-            </div>
-          </section>
-        </main>
-        {!summary ? (
-          <section className="welcome-panel" aria-labelledby="welcome-title">
-            <span className="welcome-kicker">Local APIM control plane</span>
-            <h2 id="welcome-title">Connect to your simulator</h2>
-            <p>
-              Browse APIs, edit policies, replay requests, and inspect traces from one workspace. Connect to a
-              management-enabled local gateway to get started.
-            </p>
-            <div className="welcome-actions">
-              <button type="button" onClick={connect} disabled={busy}>
-                {busy ? "Connecting…" : "Connect to simulator"}
-              </button>
-              <button type="button" className="secondary-button" onClick={openConnectionSettings}>
-                Connection settings
-              </button>
-            </div>
-            <p>
-              New here?{" "}
-              <a href={`${baseUrl.replace(/\/$/, "")}/apim/portal#getting-started`}>Start with your first API call</a>.
-            </p>
-            <small>
-              For the default demo, start the stack with <code>make up</code>. Try the consumer journey in the developer
-              portal, then return here to inspect the request trace.
-            </small>
-          </section>
-        ) : null}
+                  <span className="count-chip">{traces.length} recent</span>
+                </div>
+                <div className="trace-layout">
+                  <ul className="trace-list">
+                    {traces.map((trace) => (
+                      <li key={trace.trace_id}>
+                        <button
+                          type="button"
+                          className={selectedTrace?.trace_id === trace.trace_id ? "trace-chip active" : "trace-chip"}
+                          onClick={() => setSelectedTraceId(trace.trace_id)}
+                        >
+                          <strong>{trace.route}</strong>
+                          <StatusPill status={trace.status} />
+                          <small>
+                            {trace.created_at} · {trace.forwarded_proto || "direct"}
+                          </small>
+                        </button>
+                      </li>
+                    ))}
+                    {traces.length === 0 ? (
+                      <li className="empty">
+                        No traces captured yet. The gateway traces every call sent from the <strong>Test</strong> tab. A
+                        call from elsewhere is traced when it carries a debug token in the{" "}
+                        <code>Apim-Debug-Authorization</code> header, as on Azure. Get a token for one API, valid for up
+                        to an hour, with your management bearer token:
+                        <code className="empty-command">
+                          {`curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"apiId":"<api-id>","purposes":["tracing"]}' ${baseUrl.replace(/\/$/, "")}/apim/management/gateways/managed/listDebugCredentials`}
+                        </code>
+                        A call refused for a missing subscription key is not recorded. This list updates by itself while
+                        it is open.
+                      </li>
+                    ) : null}
+                  </ul>
+                  <div className="trace-detail">
+                    {selectedTrace ? (
+                      <TraceDetails trace={selectedTrace} />
+                    ) : (
+                      "Select a trace to inspect request, routing, and policy details."
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              <section className="panel subscription-panel" hidden={activeArea !== "subscriptions"}>
+                <h2 className="visually-hidden">Subscriptions</h2>
+                {summary?.subscriptions.length === 0 ? (
+                  <p>No subscriptions yet. Request one in the developer portal.</p>
+                ) : null}
+                <div className="subscription-grid">
+                  {summary?.subscriptions.map((subscription) => (
+                    <article key={subscription.id} className="subscription-card">
+                      <header>
+                        <div>
+                          <h3>{subscription.name}</h3>
+                          <p>{subscription.id}</p>
+                        </div>
+                        <span
+                          className={
+                            subscription.state === "submitted" ? "state-pill state-pill-pending" : "state-pill"
+                          }
+                        >
+                          {subscription.state}
+                        </span>
+                      </header>
+                      <dl>
+                        <div>
+                          <dt>Primary</dt>
+                          <dd>{subscription.keys.primary}</dd>
+                        </div>
+                        <div>
+                          <dt>Secondary</dt>
+                          <dd>{subscription.keys.secondary}</dd>
+                        </div>
+                        <div>
+                          <dt>Products</dt>
+                          <dd>{subscription.products.join(", ") || "None"}</dd>
+                        </div>
+                      </dl>
+                      <div className="subscription-actions">
+                        {subscription.state === "submitted" ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => void setSubscriptionState(subscription.id, "active")}
+                              disabled={busy}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              onClick={() => void setSubscriptionState(subscription.id, "rejected")}
+                              disabled={busy}
+                            >
+                              Reject
+                            </button>
+                          </>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => void rotateKey(subscription.id, "primary")}
+                          disabled={busy}
+                        >
+                          Rotate primary
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void rotateKey(subscription.id, "secondary")}
+                          disabled={busy}
+                        >
+                          Rotate secondary
+                        </button>
+                      </div>
+                    </article>
+                  )) ?? <p className="empty">No subscriptions loaded.</p>}
+                </div>
+              </section>
+            </main>
+            {!summary ? (
+              <section className="welcome-panel" aria-labelledby="welcome-title">
+                <span className="welcome-kicker">Local APIM control plane</span>
+                <h2 id="welcome-title">Connect to your simulator</h2>
+                <p>
+                  Browse APIs, edit policies, replay requests, and inspect traces from one workspace. Connect to a
+                  management-enabled local gateway to get started.
+                </p>
+                <div className="welcome-actions">
+                  <button type="button" onClick={connect} disabled={busy}>
+                    {busy ? "Connecting…" : "Connect to simulator"}
+                  </button>
+                  <button type="button" className="secondary-button" onClick={openConnectionSettings}>
+                    Connection settings
+                  </button>
+                </div>
+                <p>
+                  New here?{" "}
+                  <a href={`${baseUrl.replace(/\/$/, "")}/apim/portal#getting-started`}>
+                    Start with your first API call
+                  </a>
+                  .
+                </p>
+                <small>
+                  For the default demo, start the stack with <code>make up</code>. Try the consumer journey in the
+                  developer portal, then return here to inspect the request trace.
+                </small>
+              </section>
+            ) : null}
+          </div>
+        </div>
       </div>
       <SiteFooter>
         <Shortcuts />

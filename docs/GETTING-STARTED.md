@@ -20,9 +20,9 @@ There are two browser interfaces and one gateway:
 
 | Address | Use it for |
 | --- | --- |
-| [localhost:8000](http://localhost:8000/) | Sending API requests to the gateway; opened in a browser, it lists these addresses and a call to try |
-| [localhost:8000/apim/portal](http://localhost:8000/apim/portal#getting-started) | Discovering APIs and obtaining a consumer subscription key |
-| [localhost:3007](http://localhost:3007) | Managing APIs and inspecting traces as an operator |
+| [http://localhost:8000](http://localhost:8000/) | Sending API requests to the gateway; opened in a browser, it lists these addresses and a call to try |
+| [http://localhost:8000/apim/portal](http://localhost:8000/apim/portal#getting-started) | Discovering APIs and obtaining a consumer subscription key |
+| [http://localhost:3007](http://localhost:3007) | Managing APIs and inspecting traces as an operator |
 
 The portal is a page served by the gateway. The console is a separate application. Both help you work with the same gateway; API traffic goes from the caller to the gateway and then, when allowed, to the backend.
 
@@ -91,8 +91,8 @@ As on Azure, the gateway traces a call only for someone signed in to manage it. 
 
 Open [the operator console](http://localhost:3007):
 
-1. Choose **Connect to simulator**. The console reconnects to the local demo when you reload the page. It signs in as the default fixture's local client (`local-dev-client`), which is separate from your consumer key. If you are already connected, the connection panel is available under **Connected** → **Manage**.
-2. Select the **Subscription demo** API and its **Echo** operation, then choose **Test**.
+1. Wait for **Connected**. The console connects by itself and signs in as the default fixture's local client (`local-dev-client`), which is separate from your consumer key. If you are already connected, the connection panel is available under **Connected** → **Manage**.
+2. Select **APIs** in the menu, the **Subscription demo** API and its **Echo** operation, then choose **Test**.
 3. Paste your active key into **Subscription key** and choose **Send request**. Expect `200` again: tracing observes the call without changing its access requirements.
 4. Read the timeline under the response. It shows the selected route, the upstream URL and each policy step. The upstream should be `http://mock-backend:8080/api/echo`.
 5. Choose **Request traces**. The list updates every few seconds while it is open. In the **Trace Ledger**, select the same call and expand **Raw trace JSON**; note its `trace_id`. The forwarding attempt count should be `1`.
@@ -119,7 +119,7 @@ The missing-key `401` from step 6 does not create a trace entry: the subscriptio
 | **API learning demo** is missing | You are using the default fixture and **Demo Developer**. Existing management edits or another example can change the catalog; follow the [backup/reset guide](LOCAL-LIFECYCLE.md) before resetting anything. |
 | Key dropdown is empty | The request succeeded, a subscription is listed under the same demo user, and its state is **active**. Reload the portal if needed. |
 | Selected key still returns `401` | The selected subscription is active, the route is `/demo/echo`, and the Scalar request includes `Ocp-Apim-Subscription-Key`. Reopen **Test Request** after changing the key. |
-| Console connection fails | **Load Local Demo** targets the default `8000` gateway. For another slot, correct **Gateway base URL** before **Connect**. |
+| Console connection fails | The console uses the gateway whose port matches its own: `3007` uses `8000`, and `3107` uses `8100`. If yours differs, correct **Gateway base URL** under **Configure**. |
 | No request trace appears | Send the call from the console's **Test** tab, or with a debug token; the open trace list picks it up within a few seconds. Traces are in memory and disappear on a gateway restart. |
 
 ## Finish, then choose the next question
