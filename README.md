@@ -34,11 +34,9 @@ In the portal, request a subscription to **API learning demo**, select its key a
 
 ```mermaid
 flowchart TB
-  Operator["Operator console<br/>http://localhost:3007"] -. "Manage: /apim/management/*" .-> Gateway
-  Client["Your app / curl / Bruno"] -->|"Call /api/echo"| Gateway
-  subgraph Service["Gateway service, http://localhost:8000"]
-    Portal["Developer portal<br/>/apim/portal"] -->|"Try /demo/echo"| Gateway["Gateway"]
-  end
+  Operator["Operator console<br/>localhost:3007"] -. "Manage" .-> Gateway["Gateway<br/>localhost:8000"]
+  Portal["Developer portal<br/>localhost:8000/apim/portal"] -->|"Try /demo/echo"| Gateway
+  Client["Your app, Bruno or curl"] -->|"Call /api/echo"| Gateway
   Gateway --> Backend["Mock backend<br/>Docker network only"]
 ```
 
