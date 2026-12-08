@@ -208,7 +208,6 @@ RESOURCES_BY_NAME = {resource.name: resource for resource in RESOURCES}
 KEEPS_OMITTED = "by design, a PUT keeps fields it leaves out; an explicit null clears them"
 
 KNOWN_GAPS: dict[tuple[str, str], str] = {
-    ("replace", "product"): KEEPS_OMITTED,
     ("replace", "api_operation"): KEEPS_OMITTED,
     ("replace", "workspace"): KEEPS_OMITTED,
 }

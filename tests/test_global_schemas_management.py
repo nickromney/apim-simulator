@@ -69,7 +69,7 @@ def test_global_schema_lifecycle_drives_validate_content() -> None:
         deleted = client.delete("/apim/management/schemas/calculation", headers=HEADERS)
         assert deleted.json() == {"deleted": True, "schema_id": "calculation", "remaining": 0}
         assert client.get("/apim/management/schemas/calculation", headers=HEADERS).status_code == 404
-        assert client.delete("/apim/management/schemas/calculation", headers=HEADERS).status_code == 404
+        assert client.delete("/apim/management/schemas/calculation", headers=HEADERS).status_code == 204
 
 
 def test_global_schema_writes_require_management_access_and_valid_json() -> None:

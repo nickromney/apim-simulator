@@ -160,7 +160,7 @@ json_expect_summary \
 echo
 
 echo "Publishing product '$APIM_PRODUCT_ID' for developer discovery"
-management_put "/apim/management/products/$APIM_PRODUCT_ID" "{\"name\":\"$APIM_PRODUCT_NAME\",\"state\":\"published\"}" >/dev/null
+management_put "/apim/management/products/$APIM_PRODUCT_ID" "{\"name\":\"$APIM_PRODUCT_NAME\",\"description\":\"$APIM_PRODUCT_DESCRIPTION\",\"state\":\"published\",\"require_subscription\":true}" >/dev/null
 catalog_after="$(portal_get "/apim/portal/catalog" "$APIM_PORTAL_USER")"
 json_expect_summary "$catalog_after" '{"published_product_visible":true}' \
   'summary = {"published_product_visible":any(p["id"] == "'"$APIM_PRODUCT_ID"'" for p in data["products"])}'

@@ -161,7 +161,7 @@ def test_delete_backend_referenced_by_api_field_is_refused_until_cleared() -> No
     with _client(backends=KNOWN, api={"backend": "known"}) as client:
         refused = client.delete("/apim/management/backends/known", headers=HEADERS)
         listing = client.get("/apim/management/backends", headers=HEADERS)
-    assert refused.status_code == 409, refused.text
+    assert refused.status_code == 400, refused.text
     assert "API chat" in refused.text
     assert [item["id"] for item in listing.json()] == ["known"]
 
@@ -169,7 +169,7 @@ def test_delete_backend_referenced_by_api_field_is_refused_until_cleared() -> No
 def test_delete_backend_referenced_by_policy_is_refused_then_allowed_once_cleared() -> None:
     with _client(backends=KNOWN, api={"policies_xml": SET_BACKEND.format(id="known")}) as client:
         refused = client.delete("/apim/management/backends/known", headers=HEADERS)
-        assert refused.status_code == 409, refused.text
+        assert refused.status_code == 400, refused.text
         assert "known" in refused.text
         cleared = client.put(
             "/apim/management/policies/api/chat",
@@ -185,14 +185,14 @@ def test_delete_backend_referenced_by_policy_fragment_is_refused() -> None:
     config = {"route-it": '<set-backend-service backend-id="known" />'}
     with _client(backends=KNOWN, policy_fragments=config) as client:
         refused = client.delete("/apim/management/backends/known", headers=HEADERS)
-    assert refused.status_code == 409, refused.text
+    assert refused.status_code == 400, refused.text
 
 
 def test_delete_backend_referenced_as_pool_member_is_refused() -> None:
     backends = {**KNOWN, "pool": {"type": "pool", "pool": [{"backend_id": "known"}]}}
     with _client(backends=backends) as client:
         refused = client.delete("/apim/management/backends/known", headers=HEADERS)
-    assert refused.status_code == 409, refused.text
+    assert refused.status_code == 400, refused.text
 
 
 def test_delete_unreferenced_backend_succeeds() -> None:

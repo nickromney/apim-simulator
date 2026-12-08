@@ -21,6 +21,6 @@ script:pre-request {
 
 tests {
   test("Remove previous demo subscription", function () {
-    expect([200,404]).to.include(res.getStatus());
+    expect([200,204]).to.include(res.getStatus());
   });
 }

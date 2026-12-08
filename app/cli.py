@@ -156,6 +156,9 @@ def _build_parser() -> argparse.ArgumentParser:
     delete_product_parser = subparsers.add_parser("delete-product", help="Delete a product.")
     delete_product_parser.add_argument("product_id")
     delete_product_parser.add_argument("--yes", action="store_true", help="Confirm deletion (required).")
+    delete_product_parser.add_argument(
+        "--delete-subscriptions", action="store_true", help="Also delete its subscriptions; required if it has any."
+    )
 
     subparsers.add_parser("subscriptions", help="List subscriptions.")
 
@@ -505,7 +508,7 @@ def _request_plan(args: argparse.Namespace) -> dict[str, Any]:
         return {"schema_version": 1, "command": "inspect", "base_url": base_url, **_inspection_plan()}
     command = _COMMANDS[args.command]
     fields = {key: quote(str(value), safe="") for key, value in vars(args).items()}
-    params = {}
+    params = {"deleteSubscriptions": "true"} if getattr(args, "delete_subscriptions", False) else {}
     if args.command == "policy":
         if args.product_id and not args.effective:
             raise CliUsageError("--product-id requires --effective")
@@ -715,6 +718,8 @@ def _service_in_sync(result: Any, prune: bool) -> bool:
 
 
 def _response_result(args: argparse.Namespace, response: httpx.Response) -> tuple[Any, bool]:
+    if response.status_code == 204:  # deleting something that is already gone
+        return {"deleted": False}, True
     try:
         result = response.json()
         in_sync = _service_in_sync(result, args.prune) if args.command == "verify-service" else True

@@ -49,10 +49,10 @@ an explicit `null` clears it.
   already did. The provider sends every attribute, nulls included, so removing
   one from configuration clears it.
 
-Kept by design: products, operations and workspaces still keep omitted
-fields, because existing clients rely on it (a product PUT of `{"state":
-"published"}` keeps its name and terms; an operation PUT keeps metadata from
-an OpenAPI import). The contract test records this as `KEEPS_OMITTED`.
+Kept by design: operations and workspaces still keep omitted fields, because
+existing clients rely on it (an operation PUT keeps metadata from an OpenAPI
+import). Since 2026-12-08 a product PUT resets what it leaves out, as Azure's
+does, and needs a `name`. The contract test records this as `KEEPS_OMITTED`.
 
 Also fixed on this branch:
 

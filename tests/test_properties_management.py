@@ -18,7 +18,7 @@ from hypothesis import strategies as st
 from management_auth import OPERATOR
 from starlette.requests import Request
 
-from app.config import GatewayConfig
+from app.config import BackendConfig, GatewayConfig
 from app.control_plane import ControlPlaneConfig, request_api_id
 from app.main import create_app
 from app.policy_format import as_azure_returns
@@ -140,7 +140,9 @@ def test_reading_a_resource_and_writing_it_back_changes_nothing_stored(
         "named-values/nv": {"display_name": "nv", "value": named_value, "secret": True},
         "loggers/eh": {"logger_type": "azureEventHub", "eventhub": {"name": "hub", "connection_string": connection}},
     }
-    for path, body in stored.items():
+    # Loaded rather than saved: a save refuses the query some of these URLs carry.
+    management.app.state.gateway_config.backends["b"] = BackendConfig(**backend)
+    for path, body in list(stored.items())[1:]:
         assert management.put(f"{MANAGEMENT}/{path}", headers=HEADERS, json=body).status_code == 200
     before = management.app.state.gateway_config.model_dump(mode="json")
 

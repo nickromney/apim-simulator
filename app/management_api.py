@@ -12,10 +12,10 @@ import base64
 import logging
 import time
 from collections.abc import Callable
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -54,6 +54,7 @@ from app.debug_credentials import replay_credential
 from app.diagnostic_logging import api_diagnostic_key, validate_diagnostic
 from app.email_notification_management import build_email_notification_router
 from app.management_body import ManagementBody
+from app.management_checks import ManagementRoute, check_if_match
 from app.management_service import ManagementService, owner_from_body
 from app.named_values import mask_secret_data
 from app.operation_authoring import build_operation_authoring_router
@@ -418,6 +419,7 @@ def _masked(cfg: GatewayConfig, payload: Any) -> Any:
 def _config_for_management_write(request: Request) -> GatewayConfig:
     """Keep endpoint edits isolated until the service publishes them."""
     cfg: GatewayConfig = request.app.state.gateway_config
+    check_if_match(request, cfg)
     return cfg.model_copy(deep=True)
 
 
@@ -573,7 +575,7 @@ def _get_named_value_or_404(cfg: GatewayConfig, named_value_id: str) -> NamedVal
 
 def _build_service_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - one branch per route registered, not per decision; see docs/complexity.md
     """Routes for the tenant's own identity, counts and summary."""
-    router = APIRouter()
+    router = APIRouter(route_class=ManagementRoute)
 
     @router.get("/apim/management/status")
     async def management_status(request: Request) -> dict[str, Any]:
@@ -650,7 +652,7 @@ def _build_service_router(*, require_management_plane: Callable[[], ManagementSe
 
 def _build_apis_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - one branch per route registered, not per decision; see docs/complexity.md
     """Routes for APIs and everything nested under one: operations, schemas, revisions, releases, tags."""
-    router = APIRouter()
+    router = APIRouter(route_class=ManagementRoute)
 
     @router.get("/apim/management/apis")
     async def list_apis(request: Request) -> list[dict[str, Any]]:
@@ -956,7 +958,7 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
 
 def _build_policy_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - one branch per route registered, not per decision; see docs/complexity.md
     """Routes for policy documents at each scope, plus the trace store and request replay."""
-    router = APIRouter()
+    router = APIRouter(route_class=ManagementRoute)
 
     def _policy_scope_target(cfg: GatewayConfig, scope_type: str, scope_name: str) -> Any:
         return require_management_plane().policy_scope_target(cfg, scope_type, scope_name)
@@ -1108,7 +1110,7 @@ async def _read_product_artifact_request(request: Request) -> ProductArtifactReq
 
 def _build_products_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - one branch per route registered, not per decision; see docs/complexity.md
     """Routes for products, their group and tag grants, and the tag catalogue."""
-    router = APIRouter()
+    router = APIRouter(route_class=ManagementRoute)
 
     @router.get("/apim/management/products")
     async def list_products(request: Request) -> list[dict[str, Any]]:
@@ -1164,10 +1166,14 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
         return _masked(updated, project_product(updated, product_id, product))
 
     @router.delete("/apim/management/products/{product_id}")
-    async def delete_product(product_id: str, request: Request) -> dict[str, Any]:
+    async def delete_product(
+        product_id: str,
+        request: Request,
+        delete_subscriptions: Annotated[bool, Query(alias="deleteSubscriptions")] = False,
+    ) -> dict[str, Any]:
         require_management_access(request)
         cfg = _config_for_management_write(request)
-        updated = require_management_plane().delete_product(cfg, product_id)
+        updated = require_management_plane().delete_product(cfg, product_id, delete_subscriptions=delete_subscriptions)
         return {"deleted": True, "product_id": product_id, "remaining": len(updated.products)}
 
     @router.get("/apim/management/products/{product_id}/apis/{api_id}")
@@ -1292,7 +1298,7 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
 
 def _build_subscriptions_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - one branch per route registered, not per decision; see docs/complexity.md
     """Routes for subscription keys and their lifecycle."""
-    router = APIRouter()
+    router = APIRouter(route_class=ManagementRoute)
 
     @router.get("/apim/management/subscriptions")
     async def list_subscriptions(request: Request) -> list[dict[str, Any]]:
@@ -1386,7 +1392,7 @@ def _build_subscriptions_router(*, require_management_plane: Callable[[], Manage
 
 def _build_portal_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - one branch per route registered, not per decision; see docs/complexity.md
     """Routes for the developer portal's self-service surface."""
-    router = APIRouter()
+    router = APIRouter(route_class=ManagementRoute)
 
     def _require_portal_enabled(cfg: GatewayConfig) -> None:
         if not cfg.portal.enabled:
@@ -1404,7 +1410,8 @@ def _build_portal_router(*, require_management_plane: Callable[[], ManagementSer
                 cfg.portal_content.published,
                 user_header=cfg.portal.user_header,
                 gateway_url=str(request.base_url).rstrip("/"),
-            )
+            ),
+            headers={"Cache-Control": "no-cache"},
         )
 
     @router.get("/apim/portal/users")
@@ -1474,7 +1481,7 @@ def _build_portal_router(*, require_management_plane: Callable[[], ManagementSer
 
 def _build_infrastructure_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - one branch per route registered, not per decision; see docs/complexity.md
     """Routes for backends, named values, loggers and diagnostics."""
-    router = APIRouter()
+    router = APIRouter(route_class=ManagementRoute)
 
     @router.get("/apim/management/backends")
     async def list_backends(request: Request) -> list[dict[str, Any]]:
@@ -1645,7 +1652,7 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
 
 def _build_versioning_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - one branch per route registered, not per decision; see docs/complexity.md
     """Routes for API version sets and reusable policy fragments."""
-    router = APIRouter()
+    router = APIRouter(route_class=ManagementRoute)
 
     @router.get("/apim/management/api-version-sets")
     async def list_api_version_sets(request: Request) -> list[dict[str, Any]]:
@@ -1725,7 +1732,7 @@ def _build_workspaces_router(*, require_management_plane: Callable[[], Managemen
     Creating, changing and deleting workspaces and gateways is a platform-team
     action, so a grant scoped to one workspace cannot do it.
     """
-    router = APIRouter()
+    router = APIRouter(route_class=ManagementRoute)
 
     def _workspace_or_404(cfg: GatewayConfig, workspace_id: str) -> Any:
         workspace = cfg.workspaces.get(workspace_id)
@@ -1808,7 +1815,7 @@ def _build_workspaces_router(*, require_management_plane: Callable[[], Managemen
 
 def _build_identity_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - one branch per route registered, not per decision; see docs/complexity.md
     """Routes for users, groups and group membership."""
-    router = APIRouter()
+    router = APIRouter(route_class=ManagementRoute)
 
     @router.get("/apim/management/users")
     async def list_users(request: Request) -> list[dict[str, Any]]:
@@ -1904,7 +1911,7 @@ def _build_identity_router(*, require_management_plane: Callable[[], ManagementS
 
 def _build_imports_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - one branch per route registered, not per decision; see docs/complexity.md
     """Routes for bulk import of an OpenTofu state document."""
-    router = APIRouter()
+    router = APIRouter(route_class=ManagementRoute)
 
     @router.post("/apim/management/import/tofu-show")
     async def import_tofu_show_json(request: Request, tf: dict[str, Any]) -> dict:
@@ -1936,7 +1943,7 @@ def build_management_router(*, require_management_plane: Callable[[], Management
     routes must all be registered ahead of the gateway catch-all, which would
     otherwise shadow every one of them.
     """
-    router = APIRouter()
+    router = APIRouter(route_class=ManagementRoute)
     for build in (
         _build_service_router,
         _build_apis_router,

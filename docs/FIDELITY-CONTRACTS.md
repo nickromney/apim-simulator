@@ -341,6 +341,19 @@ Replay executes through the same local
 gateway pipeline. Trace summaries expose policy steps, routing, selected
 backend, cache/throttle actions, and forwarded-header fields where enabled.
 
+**Saves and deletes.** These match answers recorded from a live service on
+2026-12-08, held in `tests/test_live_apim_saves.py`:
+
+- A value Azure would refuse returns `400` with Azure's message: a malformed
+  URL, name or email, a name or path already taken, a scope that does not exist,
+  or a subscription state change Azure does not allow.
+- A product `PUT` resets the fields it leaves out.
+- Deleting a resource that others use returns `400` and names them. Deleting a
+  product that has subscriptions needs `?deleteSubscriptions=true`.
+- Deleting a resource that is not there returns `204`.
+- A single resource is returned with an `ETag`. A write with an `If-Match` that
+  no longer matches returns `412`. Without `If-Match` the write goes ahead.
+
 **Errors and exclusions.** ARM authentication, asynchronous ARM operation
 semantics, Azure RBAC, Application Insights ingestion, and
 full diagnostic logger routing are unsupported. OTEL/Grafana and local traces
