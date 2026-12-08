@@ -1,0 +1,16 @@
+# What the README diagram shows. Draw it with `make diagrams`.
+direction: right
+
+callers: Callers {
+  class: group
+  console: Operator console\nlocalhost:3007 {class: gateway}
+  portal: Developer portal\n/apim/portal {class: model}
+  app: Your app,\nBruno or curl {class: caller}
+}
+gateway: Gateway\nlocalhost:8000 {class: gateway; height: 330}
+backend: Mock backend\n(Docker network) {class: trace}
+
+callers.console -> gateway: Manage {class: manage-flow}
+callers.portal -> gateway: /demo/echo {class: model-flow}
+callers.app -> gateway: /api/echo {class: call-flow}
+gateway -> backend {class: trace-flow}

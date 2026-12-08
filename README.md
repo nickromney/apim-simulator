@@ -32,13 +32,10 @@ The gateway also serves the developer portal, so the portal is not another conta
 
 In the portal, request a subscription to **API learning demo**, select its key and try `/demo/echo`. This protected route reaches the same mock backend as anonymous `/api/echo`; a call without a valid subscription key returns `401`.
 
-```mermaid
-flowchart TB
-  Operator["Operator console<br/>localhost:3007"] -. "Manage" .-> Gateway["Gateway<br/>localhost:8000"]
-  Portal["Developer portal<br/>localhost:8000/apim/portal"] -->|"Try /demo/echo"| Gateway
-  Client["Your app, Bruno or curl"] -->|"Call /api/echo"| Gateway
-  Gateway --> Backend["Mock backend<br/>Docker network only"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/dark.svg">
+  <img src="diagrams/light.svg" alt="The operator console, the developer portal and your app all call the gateway on localhost:8000, which forwards API calls to a mock backend.">
+</picture>
 
 If APIs are new to you, start with the [ten-minute API lesson](docs/API-BASICS.md). Use `localhost` unless hostnames or certificates are part of your test; the edge and TLS stacks use [`sslip.io`](https://sslip.io/) names for that, as the [local address guide](docs/LOCAL-ADDRESSES.md) explains.
 
@@ -122,7 +119,8 @@ because it can kill no mutant in `app/`.
 
 ### Complexity and mutation testing
 
-Two more checks have their own guides: [complexity](docs/complexity.md) and
+To redraw the diagram at the top, run `make diagrams`, which needs
+[D2](https://d2lang.com/). Two more checks have their own guides: [complexity](docs/complexity.md) and
 [mutation testing](docs/mutation-testing.md).
 
 ```bash

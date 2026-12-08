@@ -245,6 +245,7 @@ help-dev:
 	@printf $(HELP_FMT) "compat-report" "Run static Terraform/APIM compatibility analysis (requires TOFU_SHOW=...)"
 	@printf $(HELP_FMT) "complexity" "Fail if any function is over the complexity ratchet"
 	@printf $(HELP_FMT) "complexity-report" "List the most complex functions (THRESHOLD=8)"
+	@printf $(HELP_FMT) "diagrams" "Draw the README diagram (needs D2)"
 	@printf $(HELP_FMT) "doctor" "Alias for prereqs"
 	@printf $(HELP_FMT) "ensure-certs" "Generate the local TLS certificates with mkcert"
 	@printf $(HELP_FMT) "fmt" "Format Python code with Ruff"
@@ -320,6 +321,13 @@ help-config:
 	  printf $(HELP_FMT) "compose-config-self-hosted-gateway" "Render docker compose config for the self-hosted gateway example"; \
 	  printf $(HELP_FMT) "compose-config-ui" "Render docker compose config for the console stack"; \
 	} | LC_ALL=C sort
+
+.PHONY: diagrams
+
+diagrams:
+	@set -e; for theme in light dark; do \
+	  d2 --layout elk --pad 10 diagrams/$$theme.d2 diagrams/$$theme.svg; \
+	done
 
 .PHONY: prereqs doctor
 
