@@ -33,7 +33,7 @@ The gateway also serves the developer portal, so the portal is not another conta
 In the portal, request a subscription to **API learning demo**, select its key and try `/demo/echo`. This protected route reaches the same mock backend as anonymous `/api/echo`; a call without a valid subscription key returns `401`.
 
 ```mermaid
-flowchart LR
+flowchart TB
   Operator["Operator console<br/>http://localhost:3007"] -. "Manage: /apim/management/*" .-> Gateway
   Client["Your app / curl / Bruno"] -->|"Call /api/echo"| Gateway
   subgraph Service["Gateway service, http://localhost:8000"]
