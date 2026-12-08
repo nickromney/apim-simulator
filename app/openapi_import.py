@@ -44,7 +44,7 @@ class ImportedOperation:
     request: OperationRequestMetadataConfig | None = None
     responses: list[OperationResponseMetadataConfig] = field(default_factory=list)
     source_operation_id: str | None = None
-    generated_name: str | None = None
+    summary: str | None = None
 
 
 @dataclass(frozen=True)
@@ -85,9 +85,7 @@ def _swagger_schemas(document: dict[str, Any]) -> dict[str, Any]:
 
 
 def _openapi_schemas(document: dict[str, Any], version: str) -> dict[str, Any]:
-    if version.startswith("3.1"):
-        raise ValueError("OpenAPI 3.1 is unsupported by the simulator import contract")
-    if not re.fullmatch(r"3\.0\.[0-4]", version):
+    if not re.fullmatch(r"3\.(0\.[0-4]|1\.\d+)", version):
         raise ValueError(f"Unsupported OpenAPI version: {version}")
     components = document.get("components", {})
     if not isinstance(components, dict):
@@ -316,19 +314,18 @@ def _merged_parameter_items(path_items: Any, operation_items: Any) -> list[dict[
 
 def _operation_name(method: str, path: str, payload: dict[str, Any]) -> str:
     operation_id = payload.get("operationId")
-    if not isinstance(operation_id, str) or not operation_id.strip():
-        operation_id = f"{method}-{path}"
-    normalized = re.sub(r"[^a-z0-9]+", "-", operation_id.lower()).strip("-")[:76].rstrip("-")
-    if not normalized:
-        normalized = re.sub(r"[^a-z0-9]+", "-", f"{method}-{path}".lower()).strip("-")[:76].rstrip("-")
-    return normalized
+    # A live service keeps the case of an operationId, though Learn says it is lowered.
+    candidates = (operation_id if isinstance(operation_id, str) else "", f"{method}-{path}".lower())
+    names = (re.sub(r"[^A-Za-z0-9]+", "-", item).strip("-")[:76].rstrip("-") for item in candidates)
+    return next((name for name in names if name), "")
 
 
 def _deduplicate_name(name: str, counts: dict[str, int], used: set[str]) -> str:
-    count = counts.get(name, 0)
-    if count == 0 and name not in used:
-        counts[name] = 1
-        used.add(name)
+    key = name.casefold()
+    count = counts.get(key, 0)
+    if count == 0 and key not in used:
+        counts[key] = 1
+        used.add(key)
         return name
     if count == 0:
         count = 1
@@ -336,9 +333,9 @@ def _deduplicate_name(name: str, counts: dict[str, int], used: set[str]) -> str:
         suffix = f"-{count}"
         candidate = f"{name[:76].rstrip('-')}{suffix}"
         count += 1
-        if candidate not in used:
-            counts[name] = count
-            used.add(candidate)
+        if candidate.casefold() not in used:
+            counts[key] = count
+            used.add(candidate.casefold())
             return candidate
     raise ValueError(f"More than 999 operations normalize to {name!r}")
 
@@ -418,7 +415,9 @@ def _parameter_groups(
         raise ValueError("Required path and query parameter names must be unique in the URL template")
     template_parameters = list(path_params)
     if translate != "query":
+        # Azure moves a required query parameter into the URL template, so it is declared there alone.
         template_parameters.extend(item for item in query_params if item.required)
+        query_params = [item for item in query_params if not item.required]
     return template_parameters, query_params, header_params, body_parameters
 
 
@@ -533,6 +532,24 @@ def _response_headers(
             raise ValueError("Referenced response headers are unsupported")
         result.append(_parameter({**header, "name": name, "in": "header"}, version, schemas))
     return result
+
+
+def _as_azure_stores(operation: ImportedOperation) -> ImportedOperation:
+    """An operation as a live service stores it (2026-12-08), rather than as the document words it.
+
+    The summary stands in for a missing description. A `default` response on its
+    own becomes 200; beside others it becomes 400 and 500, where they are not declared.
+    """
+    responses = [item for item in operation.responses if item.status_code != "default"]
+    declared = {item.status_code for item in responses}
+    statuses = (400, 500) if declared else (200,)
+    for default in operation.responses:
+        if default.status_code == "default":
+            responses += [
+                default.model_copy(update={"status_code": status}) for status in statuses if status not in declared
+            ]
+    description = operation.summary if operation.description is None else operation.description
+    return replace(operation, responses=responses, description=description)
 
 
 def _responses(
@@ -671,13 +688,13 @@ def _import_operation(
         name=name,
         method=method.upper(),
         url_template=imported_path,
-        display_name=str(payload.get("summary") or raw_id or name)[:300],
+        display_name=str(payload.get("summary") or raw_id or f"{path} - {method.upper()}")[:300],
         description=payload.get("description"),
+        summary=payload.get("summary"),
         template_parameters=template,
         request=request,
         responses=_responses(operation, version, schemas),
         source_operation_id=str(raw_id) if raw_id else None,
-        generated_name=_operation_name(method, path, {}),
     )
 
 
@@ -727,7 +744,9 @@ def parse_api_import(
     content_value: str,
     fetcher: Callable[[str], str] | None = None,
     translate_required_query_parameters: str = "template",
+    as_written: bool = False,
 ) -> ApiImportResult:
+    """Read an API document. `as_written` keeps what Azure would reword, for a document this simulator exported."""
     normalized = (content_format or "").strip().lower()
     if normalized not in SUPPORTED_API_IMPORT_FORMATS:
         raise ValueError(f"Unsupported API import format: {content_format}")
@@ -739,6 +758,8 @@ def parse_api_import(
     if not isinstance(paths, dict):
         raise ValueError("API import document missing paths")
     operations = _operations_from_paths(paths, version, schemas, translate_required_query_parameters, document)
+    if not as_written:
+        operations = [_as_azure_stores(operation) for operation in operations]
     content_type = "application/vnd.oai.openapi+json" if version != "2.0" else "application/vnd.swagger+json"
     if version == "2.0":
         imported_schemas = {name: ApiSchemaConfig(content_type=content_type, definitions=schemas) for name in schemas}
@@ -747,10 +768,6 @@ def parse_api_import(
             name: ApiSchemaConfig(content_type=content_type, components={"schemas": schemas}) for name in schemas
         }
     diagnostics = [] if operations else ["API import document did not produce any operations."]
-    if version == "3.0.4":
-        diagnostics.append(
-            "OpenAPI 3.0.4 is accepted as a local extension to the documented Azure 3.0.3 import subset."
-        )
     return ApiImportResult(
         format=normalized,
         operations=operations,

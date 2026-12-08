@@ -44,33 +44,31 @@ Importing unchanged Microsoft tutorial Petstore fixture (OpenAPI 3.0.4)
   "api_id": "petstore",
   "path": "petstore",
   "operations": [
-    "addpet",
-    "createuser",
-    "createuserswithlistinput",
-    "deleteorder",
-    "deletepet",
-    "deleteuser",
-    "findpetsbystatus",
-    "findpetsbytags",
-    "getinventory",
-    "getorderbyid",
-    "getpetbyid",
-    "getuserbyname",
-    "loginuser",
-    "logoutuser",
-    "placeorder",
-    "updatepet",
-    "updatepetwithform",
-    "updateuser",
-    "uploadfile"
+    "addPet",
+    "createUser",
+    "createUsersWithListInput",
+    "deleteOrder",
+    "deletePet",
+    "deleteUser",
+    "findPetsByStatus",
+    "findPetsByTags",
+    "getInventory",
+    "getOrderById",
+    "getPetById",
+    "getUserByName",
+    "loginUser",
+    "logoutUser",
+    "placeOrder",
+    "updatePet",
+    "updatePetWithForm",
+    "updateUser",
+    "uploadFile"
   ],
   "import": {
     "format": "openapi+json",
     "operation_count": 19,
     "upstream_base_url": null,
-    "diagnostics": [
-      "OpenAPI 3.0.4 is accepted as a local extension to the documented Azure 3.0.3 import subset."
-    ]
+    "diagnostics": []
   }
 }
 

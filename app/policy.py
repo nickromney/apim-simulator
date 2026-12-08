@@ -401,20 +401,18 @@ async def apply_preflight(
 ) -> ResponseSpec | None:
     """Answer a CORS preflight from the in-scope `cors` policies.
 
-    Returns None when no `cors` policy is in scope (the caller then treats the
-    request as an ordinary OPTIONS). Only cors is evaluated; the other policies
+    Returns None when no `cors` policy is in scope, or none matched and none
+    terminates (the caller then treats the request as an ordinary OPTIONS). Only cors is evaluated; the other policies
     run on the approved request.
     """
     origin = _header_ci(req.headers, "origin") or ""
     policies = [step for _, step in _effective_section_steps(docs, "inbound") if isinstance(step, Cors)]
-    if not policies:
-        return None
     for policy in policies:
-        if policy._origin_matches(origin):
+        if policy.matches_preflight(origin, req, runtime):
             return ResponseSpec(status_code=200, headers=policy.preflight_headers(origin, req, runtime))
         if policy._terminates_unmatched(req, runtime):
-            break
-    return ResponseSpec(status_code=200, headers={})
+            return ResponseSpec(status_code=200, headers={})
+    return None
 
 
 ScopedStep = tuple[str, PolicyNode]

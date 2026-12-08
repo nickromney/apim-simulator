@@ -76,15 +76,15 @@ def test_preflight_matching_origin_is_answered_by_policy_without_reaching_backen
     assert resp.status_code == 200
     assert resp.content == b""
     assert resp.headers["access-control-allow-origin"] == ORIGIN
-    assert resp.headers["access-control-allow-methods"] == "GET, PATCH"
-    assert resp.headers["access-control-allow-headers"] == "content-type, x-custom"
+    assert resp.headers["access-control-allow-methods"] == "PATCH"
+    assert resp.headers["access-control-allow-headers"] == "content-type"
     assert resp.headers["access-control-max-age"] == "300"
     assert resp.headers["access-control-allow-credentials"] == "true"
     assert seen == []
 
 
-def test_preflight_defaults_to_get_and_post_and_max_age_zero() -> None:
-    """Without allowed-methods, GET and POST are supported; max-age defaults to 0."""
+def test_preflight_defaults_to_get_and_post_without_a_max_age() -> None:
+    """Without allowed-methods, GET and POST are supported; a live gateway sends no max-age unless one is authored."""
     policy = (
         "<policies><inbound><cors><allowed-origins><origin>http://app.example.test:8080</origin>"
         "</allowed-origins><allowed-headers><header>*</header></allowed-headers></cors></inbound></policies>"
@@ -92,8 +92,8 @@ def test_preflight_defaults_to_get_and_post_and_max_age_zero() -> None:
     client, _ = _client(policy, methods=["GET"])
     with client:
         resp = _preflight(client, method="GET", headers="x-anything")
-    assert resp.headers["access-control-allow-methods"] == "GET, POST"
-    assert resp.headers["access-control-max-age"] == "0"
+    assert resp.headers["access-control-allow-methods"] == "GET"
+    assert "access-control-max-age" not in resp.headers
     assert resp.headers["access-control-allow-headers"] == "x-anything"
     assert "access-control-allow-credentials" not in resp.headers
 
@@ -124,12 +124,12 @@ def test_preflight_unmatched_with_terminate_false_uses_next_in_scope_cors_policy
     assert resp.headers["access-control-allow-origin"] == ORIGIN
 
 
-def test_preflight_unmatched_with_terminate_false_and_no_other_policy_is_empty_200() -> None:
+def test_preflight_unmatched_with_terminate_false_and_no_other_policy_is_an_ordinary_options() -> None:
     policy = CORS_FULL.replace('allow-credentials="true"', 'terminate-unmatched-request="false"')
     client, _ = _client(policy, methods=["GET", "PATCH"])
     with client:
         resp = _preflight(client, origin="http://evil.example.test")
-    assert resp.status_code == 200
+    assert resp.status_code == 404
     assert "access-control-allow-origin" not in resp.headers
 
 
@@ -157,6 +157,14 @@ def test_wildcard_origin_is_star_without_credentials_and_echoed_with_them() -> N
     with client:
         resp = client.get("/api/items", headers={"Origin": ORIGIN})
     assert resp.headers["access-control-allow-origin"] == ORIGIN
+
+
+def test_preflight_for_a_method_the_policy_does_not_list_is_unmatched() -> None:
+    client, _ = _client(CORS_FULL, methods=["GET", "DELETE"])
+    with client:
+        resp = _preflight(client, method="DELETE")
+    assert resp.status_code == 200
+    assert "access-control-allow-origin" not in resp.headers
 
 
 def test_unmatched_simple_request_terminates_by_default_and_proceeds_when_false() -> None:

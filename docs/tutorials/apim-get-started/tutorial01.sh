@@ -216,7 +216,7 @@ data = json.loads(Path(os.environ["METADATA_FILE"]).read_text(encoding="utf-8"))
 summary = {"id": data["id"], "operation_count": len(data["operations"]), "path": data["path"],
            "upstream_base_url": data["upstream_base_url"],
            "find_by_status_template": next(op["url_template"] for op in data["operations"]
-                                          if op["id"] == "findpetsbystatus")}
+                                          if op["id"] == "findPetsByStatus")}
 expected = {"id": "petstore", "operation_count": 19, "path": "petstore",
             "upstream_base_url": "http://mock-backend:8080/api/v3",
             "find_by_status_template": "/pet/findByStatus?status={status}"}

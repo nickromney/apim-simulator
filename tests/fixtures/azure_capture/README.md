@@ -48,3 +48,14 @@ Product and workspace scopes are missing: the subscription refused product
 policies and the tier has no workspaces. `log-to-eventhub` and
 `authentication-certificate` were refused for a missing logger and certificate
 before any scope or section check.
+
+## Later recordings
+
+Two files beside this folder were recorded from a live service on 2026-12-08,
+with deployment identifiers replaced in the same way:
+
+- `azure_gateway_2026-12-08.json`: gateway calls for CORS, `xml-to-json`,
+  `json-to-xml`, circuit breakers and session affinity, replayed by
+  `tests/test_live_apim_gateway.py`.
+- `azure_openapi_import.json`: the operations stored for imported documents,
+  replayed by `tests/test_live_apim_import.py`.

@@ -60,12 +60,12 @@ def test_openapi_30_projects_normalized_ids_metadata_and_nested_schemas() -> Non
 
     operation = result.operations[0]
     assert result.upstream_base_url == "https://api.example/v2"
-    assert operation.name == "get-widgets-widgetid"
+    assert operation.name == "GET-Widgets-widgetId"
     assert operation.display_name == "Get widget"
     assert operation.url_template == "/widgets/{widgetId}?region={region}"
     assert {item.name for item in operation.template_parameters} == {"widgetId", "region"}
     assert operation.request is not None
-    assert operation.request.query_parameters[0].values == ["east", "west"]
+    assert operation.template_parameters[1].values == ["east", "west"]
     assert operation.request.headers[0].name == "x-trace"
     representation = operation.responses[0].representations[0]
     assert representation.schema_id == "Widget"
@@ -108,14 +108,14 @@ def test_swagger_json_projects_base_url_and_discards_get_body() -> None:
     )
 
     assert result.upstream_base_url == "https://api.example/v1"
-    assert result.operations[0].name == "list-widgets"
+    assert result.operations[0].name == "List-Widgets"
     assert result.operations[0].request is None
     assert result.operations[0].responses[0].representations[0].examples[0].value == "ok"
 
 
 def test_rejects_unsupported_versions_refs_recursion_and_serialization() -> None:
-    with pytest.raises(ValueError, match="3.1"):
-        _import({"openapi": "3.1.0", "paths": {}})
+    with pytest.raises(ValueError, match="3.2"):
+        _import({"openapi": "3.2.0", "paths": {}})
 
     base = {"openapi": "3.0.1", "paths": {"/x": {"post": {"responses": {"200": {"description": "ok"}}}}}}
     with pytest.raises(ValueError, match="External or invalid"):

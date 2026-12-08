@@ -112,7 +112,7 @@ def test_management_import_routes_query_templates_and_validates_nested_reference
         missing_query = client.post("/catalog/items/8", json={"id": 8, "owner": {"name": "Ada"}})
 
     assert imported.status_code == 200
-    assert imported.json()["api"]["operations"][0]["id"] == "save-item"
+    assert imported.json()["api"]["operations"][0]["id"] == "Save-Item"
     operation = imported.json()["api"]["operations"][0]
     assert operation["name"] == "Save Item"
     assert operation["url_template"] == "/items/{itemId}?region={region}"
@@ -161,9 +161,9 @@ def test_reimport_refreshes_metadata_deletes_unmatched_operations_and_copies_pat
 
     api = app.state.gateway_config.apis["catalog"]
     assert first.status_code == second.status_code == 200
-    assert set(api.operations) == {"post-widgets"}
-    assert api.operations["post-widgets"].name == "Updated summary"
-    assert api.operations["post-widgets"].policies_xml == policy
+    assert set(api.operations) == {"renamedWidget"}
+    assert api.operations["renamedWidget"].name == "Updated summary"
+    assert api.operations["renamedWidget"].policies_xml == policy
 
 
 def test_reimport_copies_path_policy_when_required_query_metadata_changes() -> None:
@@ -202,14 +202,14 @@ def test_reimport_copies_path_policy_when_required_query_metadata_changes() -> N
             json={"content_format": "openapi+json", "content_value": json.dumps(optional_query)},
         )
 
-    operation = app.state.gateway_config.apis["catalog"].operations["post-widgets"]
+    operation = app.state.gateway_config.apis["catalog"].operations["renamedOperation"]
     assert first.status_code == second.status_code == 200
     assert operation.url_template == "/widgets"
     assert operation.request.query_parameters[0].required is False
     assert operation.policies_xml == policy
 
 
-def test_reimport_uses_literal_operation_id_matching_rule() -> None:
+def test_reimport_renames_an_operation_and_keeps_its_policy() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
@@ -232,7 +232,7 @@ def test_reimport_uses_literal_operation_id_matching_rule() -> None:
             headers=OPERATOR,
             json={"content_format": "openapi+json", "content_value": json.dumps(spec)},
         )
-        app.state.gateway_config.apis["catalog"].operations["get-widgets"].name = "Keep this resource"
+        app.state.gateway_config.apis["catalog"].operations["find-all"].name = "Keep this resource"
         spec["paths"]["/widgets"]["get"]["operationId"] = "get-widgets"
         matching_resource_id = client.post(
             "/apim/management/apis/catalog/import",
@@ -279,8 +279,8 @@ def test_management_and_terraform_use_the_same_operation_and_schema_projection()
     terraform_api = import_from_tofu_show_json(tf).config.apis["catalog"]
 
     assert response.status_code == 200
-    assert terraform_api.operations["createwidget"].model_dump(mode="json") == management_api.operations[
-        "createwidget"
+    assert terraform_api.operations["createWidget"].model_dump(mode="json") == management_api.operations[
+        "createWidget"
     ].model_dump(mode="json")
     assert terraform_api.schemas["Widget"].model_dump(mode="json") == management_api.schemas["Widget"].model_dump(
         mode="json"

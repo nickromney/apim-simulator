@@ -120,7 +120,7 @@ def test_pool_fails_over_and_opens_circuit() -> None:
 
 @pytest.mark.contract("BACKEND-POOL")
 def test_pool_returns_503_when_all_members_are_open() -> None:
-    """Gateway-generated pool exhaustion uses the APIM JSON envelope.
+    """A live gateway answers for an exhausted pool with an empty body and when to try again.
 
     https://learn.microsoft.com/en-us/azure/api-management/backends
     """
@@ -138,7 +138,8 @@ def test_pool_returns_503_when_all_members_are_open() -> None:
 
         second = client.get("/api/health")
         assert second.status_code == 503
-        assert second.json() == {"statusCode": 503, "message": "All backend pool members are unavailable"}
+        assert second.content == b""
+        assert second.headers["retry-after"].endswith("GMT")
 
 
 @pytest.mark.contract("BACKEND-POOL")
@@ -284,10 +285,10 @@ def test_pool_session_affinity_sets_cookie_and_reuses_member() -> None:
         return httpx.Response(200, json={"host": req.url.host})
 
     app = create_app(config=config, http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:  # the cookie is Secure
         first = client.get("/api/health")
         second = client.get("/api/health")
 
     assert first.status_code == second.status_code == 200
     assert first.json() == second.json() == {"host": "backend-a"}
-    assert first.headers["set-cookie"].startswith("SessionId=backend-a")
+    assert first.headers["set-cookie"].startswith("SessionId=YmFja2VuZC1h;")

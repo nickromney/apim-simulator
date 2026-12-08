@@ -83,21 +83,22 @@ and the portal visibility regression in `tests/test_portal.py`. Confidence:
 ## OpenAPI import — verified subset
 
 **Contract.** The importer implements a bounded, documentation-backed projection for
-OpenAPI 2 JSON and OpenAPI 3.0.x (through 3.0.4). Accepting 3.0.4 is a local
-extension: the current Microsoft getting-started tutorial points to a 3.0.4
-Petstore document, while its import restrictions still list 3.0.3. OpenAPI 3.1 is outside this
-contract and must be rejected or reported as unsupported until a separate
-compatibility decision is made. The same projection is used by the
+OpenAPI 2 JSON, OpenAPI 3.0.x (through 3.0.4) and OpenAPI 3.1. Microsoft's import
+restrictions stop at 3.0.3, but a live service imported one document the same way
+as 3.0.3, 3.0.4 and 3.1.0. Schemas are held to the 3.0 dialect: a 3.1-only keyword
+is not given its 3.1 meaning. The same projection is used by the
 management import endpoint and Terraform/OpenTofu import.
 
 **Inputs and defaults.** Accept inline or linked documents within the local
 management/import surface. Select the first HTTPS `servers` URL; if none exists,
-the upstream base URL is empty. Normalize newly created `operationId` to lower case,
-replace runs of non-alphanumeric characters with a dash, trim dashes, and keep
+the upstream base URL is empty. Keep the case of an `operationId` (Learn says it is
+lowered; a live service does not), replace runs of non-alphanumeric characters with a dash, trim dashes, and keep
 the documented length/deduplication behaviour. If `operationId` is absent,
 derive it from method and path. Import `summary` as the display name, limited
-to 300 characters, falling back to the operation ID. By default, translate
-required query parameters into operation template parameters. GET, HEAD, and
+to 300 characters, falling back to the operation ID, then to the path and method
+(`/pets/{id} - DELETE`). It also stands in for a missing description. By default, translate
+required query parameters into operation template parameters, where alone they
+are then declared. GET, HEAD, and
 OPTIONS request bodies are discarded.
 
 Scalar parameter formats and numeric minimum/maximum constraints are retained
@@ -111,22 +112,19 @@ form decoding or form-field validation requires authored policy.
 
 **Order and result.** Validate the document and URL templates, project API
 metadata, operations, parameters, representations/examples, and API-scoped
-schemas, then replace unmatched operations on update. On reimport, match the raw `operationId` against existing resource names.
-Retain matching resource IDs and policies; otherwise generate a method/path ID
-and copy policy when method/source path identify an existing operation,
-independent of translated query parameters. A raw ID that differs from the
-normalized resource name does not match in place on reimport; this follows the
-Microsoft documentation and remains a priority for live Azure comparison. Management
+schemas, then replace unmatched operations on update. On reimport, an operation always takes the
+ID the document gives it. It keeps the policy of the existing operation with that
+ID, ignoring case, or else of the one with the same method and source path,
+independent of translated query parameters. An operation with no `operationId`
+whose path has moved loses its policy. Management
 projection and runtime routing must see the same imported metadata.
 
 Inline request/response and parameter schemas are preserved under deterministic
 generated API-scope schema IDs, with their internal references intact. This is
 a local adaptation to Azure's documented restriction on inline operation
-schemas. Default responses retain `status_code: default`, description, headers,
-representations, examples, and schemas. Exact status metadata takes precedence;
-mocking and response validation fall back to default metadata when no exact
-status is declared. This fallback follows OpenAPI response semantics; its
-Azure import projection remains unverified. Swagger form metadata projection
+schemas. As on a live service, a `default` response on its own is stored as 200;
+beside others it is stored as 400 and 500, where the document does not declare
+them. Swagger form metadata projection
 is also a local adaptation beyond Azure's documented unsupported form parameters.
 
 **Errors and exclusions.** Reject unsupported versions, external
@@ -134,7 +132,7 @@ is also a local adaptation beyond Azure's documented unsupported form parameters
 referenced parameter schemas, nested/non-query parameter arrays, unsupported
 serialization, unprojected scalar parameter constraints, component request bodies/responses/
 headers/examples, response status keys other than numeric or `default`, OpenAPI 3 TRACE operations,
-callbacks, templated server URLs, `x-ms-paths`, OpenAPI 3.1 documents, and
+callbacks, templated server URLs, `x-ms-paths`, and
 documents over the documented inline size limit. Do not infer OpenAPI security
 definitions as gateway authentication. Exact Azure error text is not promised
 unless documented.
@@ -142,12 +140,12 @@ unless documented.
 **Evidence.** [APIM API import restrictions](https://learn.microsoft.com/en-us/azure/api-management/api-management-api-import-restrictions).
 Confidence: `verified-subset`. Local evidence includes `tests/test_openapi_import.py`,
 `tests/test_openapi_workflows.py`, and `tests/test_import_mock_contract.py`.
-Live Azure differential comparison remains unverified. Explicit local HTTP
+`tests/test_live_apim_import.py` replays documents imported into a live service on
+2026-12-08. Explicit local HTTP
 backend overrides are a simulator adaptation. Unmodified snapshots of both
 Microsoft tutorial Petstore specifications are covered by `tests/test_petstore_import.py`,
 including management import, routing, repeated query arrays, constraint validation,
-and default-response fallback. The fallback semantics reference the
-[OpenAPI Responses Object](https://spec.openapis.org/oas/v3.0.4.html#responses-object).
+and default responses.
 
 ## Policy expressions and policy scopes — verified subset
 
@@ -294,9 +292,14 @@ and [quota-by-key reference](https://learn.microsoft.com/en-us/azure/api-managem
 Confidence: `verified-subset` for these local algorithms and limits.
 
 **Backend pools.** Pool backends support local priority/weight selection,
-failover, session-affinity markers, and per-member adapted circuit breakers.
-Azure's distributed backend and breaker timing/selection behaviour is not
-claimed; cookie details not defined by Learn are local.
+failover, session affinity, and circuit breakers on a pool's members or a single
+backend. Three things match a live service recorded on 2026-12-08
+(`tests/test_live_apim_gateway.py`): an open circuit answers 503 with no body and
+a `Retry-After` date; `context.LastError` gives the reason `CircuitBreakerIsOpen`,
+or `PoolIsInactive` when no member of a pool can be used; and the affinity cookie
+holds the chosen backend's ID in base64, for the API's path. The cookie is
+`Secure`, so a client keeps it only over HTTPS: on `http://localhost` send it
+yourself. Azure's distributed breaker timing and member selection are not claimed.
 
 **AI policies.** `llm-token-limit` and `llm-emit-token-metric` are local adapted
 policies. They parse supported OpenAI/Anthropic/Vertex usage shapes, count local

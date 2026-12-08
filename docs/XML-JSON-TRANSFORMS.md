@@ -3,8 +3,7 @@
 `xml-to-json` and `json-to-xml` convert the message in the section where they
 run: the request body in inbound, the response body in outbound and on-error.
 They are not allowed in backend. After a conversion the message's
-`Content-Type` becomes `application/json; charset=utf-8` or
-`application/xml; charset=utf-8`.
+`Content-Type` becomes `application/json` or `application/xml`.
 
 ```xml
 <outbound>
@@ -28,48 +27,51 @@ trace records why a conversion was skipped.
 
 ## xml-to-json mapping
 
-Microsoft documents `kind` only as "friendly to JavaScript developers" or
-"reflects the original XML document's structure". APIM runs on .NET, so the
-simulator follows Json.NET's XML conversion for both kinds:
+`direct` keeps the XML document's structure. `javascript-friendly` avoids
+names that need quoting in JavaScript, and makes every element an object:
 
-| XML | JSON |
-| --- | --- |
-| `<order id="7">…</order>` (root) | `{"order": {"@id": "7", …}}` |
-| `<note>gift</note>` | `"note": "gift"` |
-| `<line sku="a">2</line>` | `"line": {"@sku": "a", "#text": "2"}` |
-| two `<line>` siblings | `"line": [ … , … ]` |
-| `<empty />` | `"empty": null` |
-| `xmlns:s="urn:s"` and `<s:Body>` | `"@xmlns:s": "urn:s"`, `"s:Body"` |
+| XML | `direct` | `javascript-friendly` |
+| --- | --- | --- |
+| `<order id="7">…</order>` (root) | `{"order": {"@id": "7", …}}` | `{"order": {"id": "7", …}}` |
+| `<note>gift</note>` | `"note": "gift"` | `"note": {"$t": "gift"}` |
+| `<line sku="a">2</line>` | `"line": {"@sku": "a", "#text": "2"}` | `"line": {"sku": "a", "$t": "2"}` |
+| `<![CDATA[x]]>` | `"$cdata_section": "x"` | `"cdata_section": "x"` |
+| two `<line>` siblings | `"line": [ … , … ]` | `"line": [ … , … ]` |
+| `<empty />` | `"empty": null` | `"empty": null` |
+| `xmlns:s="urn:s"` and `<s:Body>` | `"@xmlns$s": "urn:s"`, `"s$Body"` | `"xmlns$s": "urn:s"`, `"s$Body"` |
 
-Values stay strings. `always-array-child-elements="true"` makes every child
-element an array. The XML declaration is dropped.
+Values stay strings. `always-array-child-elements="true"` makes every element
+an array, including the root. The XML declaration is dropped.
 
 ## json-to-xml mapping
 
+The document starts with a byte order mark, and its root is `<Document>`.
+
 | JSON | XML |
 | --- | --- |
-| One top-level property | That property is the root element |
-| Several top-level properties, or a top-level array | Wrapped in `<Document>` (array items as `<Item>`) |
-| `"a": 1`, `"t": true`, `"n": null` | `<a>1</a>`, `<t>true</t>`, `<n />` |
-| `"b": [1, 2]` | `<b>1</b><b>2</b>` |
-| `"@id": "x"` or properties inside `attribute-block-name` | Attributes |
-| `"#text": "x"` | Element text |
+| `{"a": 1}` | `<Document><a>1</a></Document>` |
+| `[1, 2]` | `<Document><Array>1</Array><Array>2</Array></Document>` |
+| `"b": [1, 2]`, `"b": []` | `<b>1</b><b>2</b>`, `<b />` |
+| `"t": true` | `<t>True</t>` |
+| `"n": null` | `<n xsi:nil="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" />` |
+| `"d": "2026-01-02T03:04:05+02:00"` | `<d>1/2/2026 1:04:05 AM</d>` (UTC), or as written with `parse-date="false"` |
+| `"@id": "x"`, `"#text": "x"`, `"c d": "x"` | `<_id>x</_id>`, `<_text>x</_text>`, `<c_d>x</c_d>`: a character an XML name cannot hold becomes `_` |
+| Properties inside `attribute-block-name` | Attributes |
 | Properties named `namespace-prefix` or starting `namespace-prefix:` | Namespace declarations |
-| Names that are not valid XML | Encoded as .NET does, for example `c d` → `c_x0020_d` |
 
 `namespace-separator` (default `_`) becomes `:` only after a prefix declared
-with `namespace-prefix`, so ordinary `snake_case` names are kept. `parse-date`
-is accepted; dates are copied as written in both modes.
+with `namespace-prefix`, so ordinary `snake_case` names are kept.
 
-Microsoft's example output omits the `v1:QueryItem` element that its input
-contains. The simulator keeps it.
+## What has not been compared with Azure
 
-## Differences from APIM
+The mappings match a live API Management service, recorded on 2026-12-08, except for:
 
-- The mappings are inferred from Json.NET, not from Microsoft documentation.
-- `javascript-friendly` and `direct` produce the same output.
-- `parse-date="true"` does not reformat dates.
+- `namespace-prefix`, `namespace-separator` and `attribute-block-name`. These
+  follow Microsoft's example, whose root is its one property instead of
+  `<Document>`. That example's output omits the `v1:QueryItem` element that its
+  input contains; the simulator keeps it.
+- Dates with no offset, or with fractions of a second.
 
 References: [xml-to-json](https://learn.microsoft.com/en-us/azure/api-management/xml-to-json-policy),
 [json-to-xml](https://learn.microsoft.com/en-us/azure/api-management/json-to-xml-policy).
-Evidence: `tests/test_policy_xml_json.py` (`POLICY-XML-JSON`).
+Evidence: `tests/test_live_apim_gateway.py` and `tests/test_policy_xml_json.py` (`POLICY-XML-JSON`).

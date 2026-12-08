@@ -24,18 +24,17 @@ Good additions are:
 
 ### Better Import Fidelity
 
-The bounded OpenAPI 2 JSON and 3.0.x importer, through 3.0.4, projects operation IDs,
+The bounded OpenAPI 2 JSON, 3.0.x and 3.1 importer projects operation IDs,
 parameters, schemas, request/response representations, and examples. It follows
 first-HTTPS server selection, required-query translation, body omission for
-GET/HEAD/OPTIONS, and documented reimport operation matching. See the
+GET/HEAD/OPTIONS, and the reimport operation matching of a live service. See the
 [implemented contract](FIDELITY-CONTRACTS.md#openapi-import--verified-subset).
 
-Version 3.0.4 is a local extension beyond Microsoft's documented 3.0.3 limit.
 Further work needs separate contracts for additional serialization, parameter
-schema constraints, referenced components, `x-ms-paths`, and OpenAPI 3.1.
+schema constraints, referenced components, `x-ms-paths`, and the OpenAPI 3.1 schema dialect.
 External references and inferred security definitions remain excluded. Add
-Azure comparison fixtures before extending fidelity claims beyond the
-Microsoft documentation and local regressions.
+Azure comparison fixtures, as `tests/test_live_apim_import.py` does, before
+extending fidelity claims.
 
 ### Broader Local Management Workflows
 

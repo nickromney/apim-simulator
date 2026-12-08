@@ -8,6 +8,7 @@ validate-status-code, with their parsers. Schemas are resolved and checked in
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -456,6 +457,14 @@ def _header_value(headers: Mapping[str, str], name: str) -> str:
     return next((value for key, value in headers.items() if key.casefold() == wanted), "")
 
 
+def _templated_query_parameters(operation: Any, declared: set[str]) -> list[Any]:
+    """The parameters an operation's URL template takes from the query string, where an import puts required ones."""
+    path, _, query = str(getattr(operation, "url_template", "") or "").partition("?")
+    in_path = set(re.findall(r"\{\*?([^{}]+)\}", path))
+    in_query = set(re.findall(r"\{([^{}]+)\}", query)) - in_path - declared
+    return [item for item in getattr(operation, "template_parameters", []) or [] if item.name in in_query]
+
+
 @dataclass(frozen=True)
 class ValidateParameters(PolicyNode):
     specified_parameter_action: str
@@ -671,11 +680,13 @@ class ValidateParameters(PolicyNode):
         """Check headers, query, and path parameters against the operation contract."""
         operation = _operation_request_metadata(req, runtime)
         request_meta = getattr(operation, "request", None)
+        query_declared = list(getattr(request_meta, "query_parameters", []) or [])
+        query_declared += _templated_query_parameters(operation, {item.name for item in query_declared})
         checks = (
             # A live gateway reports an unspecified query parameter before an unspecified header.
             (
                 "query",
-                list(getattr(request_meta, "query_parameters", []) or []),
+                query_declared,
                 set(req.query),
                 lambda name: name,
                 self.query_specified_action,

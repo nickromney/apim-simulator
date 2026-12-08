@@ -2788,7 +2788,7 @@ def test_management_api_import_openapi_endpoint_creates_routable_api() -> None:
 
     assert imported.status_code == 200
     assert imported.json()["import"]["operation_count"] == 1
-    assert imported.json()["api"]["operations"][0]["id"] == "listpets"
+    assert imported.json()["api"]["operations"][0]["id"] == "listPets"
     assert routed.status_code == 200
     assert routed.json() == {"ok": True}
     assert upstream_urls == [_http_url("upstream/api/pets")]

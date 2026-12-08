@@ -151,6 +151,11 @@ def _cors_origin_key(value: str) -> str:
     return f"{parts.scheme}://{parts.hostname}:{port or _CORS_DEFAULT_PORTS.get(parts.scheme, 0)}"
 
 
+def _requested_headers(req: PolicyRequest) -> list[str]:
+    asked = _header_ci(req.headers, "access-control-request-headers") or ""
+    return [name.strip() for name in asked.split(",") if name.strip()]
+
+
 @dataclass(frozen=True)
 class Cors(PolicyNode):
     """The `cors` policy.
@@ -160,18 +165,17 @@ class Cors(PolicyNode):
     The gateway answers a preflight through `apply_preflight` before the normal
     pipeline runs; `apply` handles the actual (simple or approved) request.
 
-    Documentation gaps, chosen deliberately:
-    - `terminate-unmatched-request`: the attributes table says the default is
-      `false`, while "Common configuration issues" says the default is `true`.
-      We follow the latter, which describes the observed empty 200 OK.
-    - The docs say `allow-credentials` shapes the preflight response only; we
-      also send it on actual responses, since a browser needs it there.
-    - With `*` origins and `allow-credentials="true"` the docs are silent. We
-      echo the request origin (a literal `*` is rejected by browsers when
-      credentials are on). `*` methods/headers echo the requested ones likewise.
-    - Whether a preflight's requested method/headers are checked against the
-      lists is undocumented; we advertise the lists and leave enforcement to
-      the browser. The required `allowed-headers` element is not enforced.
+    Where the docs are silent or contradict themselves, this follows a live
+    gateway (tests/test_live_apim_gateway.py, 2026-12-08):
+    - `terminate-unmatched-request` defaults to `true`, and an unmatched request
+      of any method gets an empty 200.
+    - A preflight asking for a header or method the policy does not list is
+      unmatched too. One nothing terminates goes on as an ordinary OPTIONS.
+    - `allow-credentials` is sent on actual responses as well as preflights.
+    - `Vary` is never sent, and `Access-Control-Max-Age` only when authored.
+    - `*` origins with `allow-credentials="true"` are refused when saved. A
+      configuration loaded from a file can still hold the pair, and the origin
+      is then echoed, since a browser rejects a literal `*` with credentials.
     """
 
     origins: tuple[str, ...] = ()
@@ -196,21 +200,29 @@ class Cors(PolicyNode):
     def _common_headers(self, origin: str, req: PolicyRequest, runtime: PolicyRuntime | None) -> dict[str, str]:
         credentials = _policy_bool(self.allow_credentials, req, runtime)
         out = {"access-control-allow-origin": self._allow_origin_value(origin, credentials)}
-        if out["access-control-allow-origin"] != "*":
-            out["vary"] = "Origin"
         if credentials:
             out["access-control-allow-credentials"] = "true"
         return out
 
+    def matches_preflight(self, origin: str, req: PolicyRequest, runtime: PolicyRuntime | None) -> bool:
+        if not self._origin_matches(origin):
+            return False
+        method = (_header_ci(req.headers, "access-control-request-method") or "").upper()
+        methods = {str(render_policy_value(item, req, runtime)).upper() for item in self.methods}
+        if not methods & {"*", method}:
+            return False
+        allowed = {item.lower() for item in self.headers}
+        return "*" in allowed or all(name.lower() in allowed for name in _requested_headers(req))
+
     def preflight_headers(self, origin: str, req: PolicyRequest, runtime: PolicyRuntime | None) -> dict[str, str]:
+        """The answer to a preflight that matched: what it asked for, allowed."""
         out = self._common_headers(origin, req, runtime)
-        requested_method = _header_ci(req.headers, "access-control-request-method") or "*"
-        requested_headers = _header_ci(req.headers, "access-control-request-headers") or "*"
-        methods = [str(render_policy_value(m, req, runtime)).upper() for m in self.methods]
-        out["access-control-allow-methods"] = requested_method if "*" in methods else ", ".join(methods)
-        if self.headers:
-            out["access-control-allow-headers"] = requested_headers if "*" in self.headers else ", ".join(self.headers)
-        out["access-control-max-age"] = str(_policy_int(self.preflight_max_age, req, runtime, default=0))
+        out["access-control-allow-methods"] = _header_ci(req.headers, "access-control-request-method") or ""
+        requested = _requested_headers(req)
+        if requested:
+            out["access-control-allow-headers"] = ", ".join(requested)
+        if self.preflight_max_age is not None:
+            out["access-control-max-age"] = str(_policy_int(self.preflight_max_age, req, runtime, default=0))
         return out
 
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
@@ -225,7 +237,7 @@ class Cors(PolicyNode):
             _record_step(runtime, "cors", {"origin": origin, "matched": True})
             return None
         _record_step(runtime, "cors", {"origin": origin, "matched": False})
-        if req.method.upper() in {"GET", "HEAD"} and self._terminates_unmatched(req, runtime):
+        if self._terminates_unmatched(req, runtime):
             return ResponseSpec(status_code=200, headers={})
         return None
 

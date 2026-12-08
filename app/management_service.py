@@ -62,7 +62,7 @@ from app.management_checks import (
 from app.named_values import validate_named_value_references
 from app.openapi_import import parse_api_import
 from app.policy import parse_policies_xml
-from app.policy_catalogue import crowded_backend_refusal, schema_refusal, scope_refusal, section_refusal
+from app.policy_catalogue import cors_refusal, crowded_backend_refusal, schema_refusal, scope_refusal, section_refusal
 from app.policy_format import as_azure_returns
 from app.policy_rawxml import parse_policy_xml
 from app.resource_secrets import BACKEND_SECRETS, restore_secrets
@@ -730,7 +730,7 @@ class ManagementService:
             return
         refusal = None
         if scope is not None:
-            refusal = placement_refusal(xml, scope) or schema_refusal(xml, cfg.global_schemas)
+            refusal = placement_refusal(xml, scope) or schema_refusal(xml, cfg.global_schemas) or cors_refusal(xml)
         if refusal is not None:
             raise HTTPException(status_code=400, detail=refusal)
         try:
@@ -917,6 +917,7 @@ class ManagementService:
                 content_format=body.content_format,
                 content_value=body.content_value,
                 translate_required_query_parameters=body.translate_required_query_parameters,
+                as_written=stage,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -928,16 +929,13 @@ class ManagementService:
 
         operations: dict[str, OperationConfig] = {}
         existing_operations = existing.operations if existing is not None else {}
+        existing_ids = {operation_id.casefold(): operation_id for operation_id in existing_operations}
         used_operation_ids: set[str] = set()
         for imported_operation in imported.operations:
             matched_id = imported_operation.source_operation_id
-            preserved = existing_operations.get(matched_id or "") if existing is not None else None
-            operation_id = (
-                imported_operation.name
-                if existing is None
-                else (matched_id if preserved is not None else imported_operation.generated_name)
-            )
-            preserved = preserved or next(
+            # As on Azure, an operation keeps its settings by its ID, else by its method and path.
+            operation_id = existing_ids.get(imported_operation.name.casefold(), imported_operation.name)
+            preserved = existing_operations.get(operation_id) or next(
                 (
                     item
                     for item in existing_operations.values()
@@ -949,10 +947,9 @@ class ManagementService:
             )
             if stage:
                 operation_id = matched_id or imported_operation.name
-            operation_id = operation_id or imported_operation.name
             base_id = operation_id
             suffix = 1
-            while operation_id in used_operation_ids:
+            while operation_id.casefold() in used_operation_ids:
                 tail = f"-{suffix}"
                 operation_id = f"{base_id[:76].rstrip('-')}{tail}"
                 suffix += 1
@@ -978,7 +975,7 @@ class ManagementService:
                 request=imported_operation.request,
                 responses=imported_operation.responses,
             )
-            used_operation_ids.add(operation_id)
+            used_operation_ids.add(operation_id.casefold())
 
         cfg.apis[api_id] = ApiConfig(
             name=body.name or (existing.name if existing is not None else api_id),

@@ -47,10 +47,10 @@ def test_exact_microsoft_tutorial_petstore_specs_import_without_changes(version,
         "https://petstore.swagger.io/v2" if version == 2 else "https://petstore3.swagger.io/api/v3"
     )
     operations = {op.source_operation_id: op for op in result.operations}
-    status = operations["findPetsByStatus"].request.query_parameters[0]
+    status = operations["findPetsByStatus"].template_parameters[0]
     assert status.required is True
     assert operations["findPetsByStatus"].url_template == "/pet/findByStatus?status={status}"
-    tags = operations["findPetsByTags"].request.query_parameters[0]
+    tags = operations["findPetsByTags"].template_parameters[0]
     assert tags.type == "array"
     assert _schema(result, tags.schema_id) == {"type": "array", "items": {"type": "string"}}
     pet_id = operations["getPetById"].template_parameters[0]
@@ -68,11 +68,8 @@ def test_exact_microsoft_tutorial_petstore_specs_import_without_changes(version,
         assert [parameter.name for parameter in forms.form_parameters] == ["additionalMetadata", "file"]
         assert _schema(result, forms.form_parameters[1].schema_id) == {"type": "string", "format": "binary"}
     else:
-        fallback = next(
-            response for response in operations["getPetById"].responses if response.status_code == "default"
-        )
+        fallback = next(response for response in operations["getPetById"].responses if response.status_code == 500)
         assert fallback.description == "Unexpected error"
-        assert "local extension" in result.diagnostics[0]
 
 
 @pytest.mark.parametrize("version", [2, 3])
@@ -165,9 +162,9 @@ def test_imported_integer_query_array_validates_every_item():
 
 
 @pytest.mark.parametrize(
-    "status,body,expected", [(200, {"ok": True}, 200), (503, {"error": "down"}, 503), (503, {"ok": True}, 502)]
+    "status,body,expected", [(200, {"ok": True}, 200), (500, {"error": "down"}, 500), (503, {"error": "down"}, 502)]
 )
-def test_default_response_is_fallback_for_status_and_content_validation(status, body, expected):
+def test_default_response_stands_for_400_and_500_in_status_and_content_validation(status, body, expected):
     document = {
         "openapi": "3.0.4",
         "paths": {
@@ -229,7 +226,7 @@ def test_default_response_is_fallback_for_status_and_content_validation(status, 
         assert response.status_code == expected, response.text
 
 
-@pytest.mark.parametrize("status,body", [(200, {"ok": True}), (503, {"error": "fallback"})])
+@pytest.mark.parametrize("status,body", [(200, {"ok": True}), (500, {"error": "fallback"})])
 def test_mock_response_prefers_exact_status_then_default_example(status, body):
     document = {
         "openapi": "3.0.4",

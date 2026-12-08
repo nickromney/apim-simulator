@@ -112,7 +112,7 @@ def test_deployment_stamp_route_and_bulkhead_isolate_tenant_pool_failure() -> No
 
             assert failed_a.status_code == 503
             assert isolated_a.status_code == 503
-            assert isolated_a.json() == {"statusCode": 503, "message": "All backend pool members are unavailable"}
+            assert isolated_a.content == b""
             assert still_healthy_b.status_code == 200
             assert still_healthy_b.json()["tenant_stamp"] == "tenant-b-stamp"
         finally:
