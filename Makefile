@@ -105,7 +105,7 @@ STACKS := core otel oidc mcp edge tls private hello hello-otel hello-oidc ai ai-
 
 core.files := compose.yml compose.public.yml compose.ui.yml
 core.logs := apim-simulator mock-backend
-core.about = Start the direct public simulator stack
+core.about = Start the gateway, developer portal and operator console
 core.wait := yes
 core.ready = Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal, console http://localhost:$(OPERATOR_CONSOLE_PORT)
 otel.files := compose.yml compose.public.yml compose.otel.yml
@@ -191,7 +191,7 @@ RELEASE_TAG_SCRIPT ?= scripts/release_tag.sh
 help:
 	@echo "Local APIM Simulator"
 	@echo ""
-	@echo "Start here: make doctor, then make up    Stop stacks: make down"
+	@echo "Start here: make prereqs, then make up    Stop stacks: make down"
 	@echo ""
 	@printf $(HELP_FMT) "make examples" "Choose a demo and see how to run it"
 	@printf $(HELP_FMT) "make help-all" "Show the complete command reference"
@@ -201,10 +201,10 @@ help:
 	@printf $(HELP_FMT) "make help-stacks" "Start, stop, isolate stacks, and view logs"
 	@printf $(HELP_FMT) "make help-verify" "Smoke tests and live verification"
 	@echo ""
-	@echo "BFF demo: make -C examples/bff help"
-	@echo "APIM tutorials: make -C examples/apim-tutorials help"
 	@echo "APIM policies: make -C examples/apim-policies help"
 	@echo "APIM security: make -C examples/apim-security up / verify / down"
+	@echo "APIM tutorials: make -C examples/apim-tutorials help"
+	@echo "BFF demo: make -C examples/bff help"
 
 .PHONY: help-stacks help-dev help-verify help-release help-config help-all
 
@@ -213,23 +213,29 @@ help-all:
 
 help-stacks:
 	@printf "\nStack Lifecycle:\n"
-	@printf $(HELP_FMT) "down" "Stop all compose services defined by this repo"
-	@printf $(HELP_FMT) "down-all" "Stop every stack launched by up-all"
-	@printf $(HELP_FMT) "examples" "Choose a demo and see how to run it"
-	@$(foreach s,$(STACKS),printf $(HELP_FMT) "$(call stack_target,up,$(s))" "$($(s).about)";)
-	@printf $(HELP_FMT) "up-ai-foundry-keyless" "Same, calling Foundry with managed identity (Foundry: make up-keyless)"
-	@printf $(HELP_FMT) "up-all" "Start root-managed stacks using isolated slots"
-	@printf $(HELP_FMT) "up-gateway" "Start only the gateway and mock backend"
-	@printf $(HELP_FMT) "up-hello-oidc-subscription" "Start the subscription-plus-JWT hello API example with Keycloak"
-	@printf $(HELP_FMT) "up-hello-subscription" "Start the subscription-protected hello API example behind APIM"
-	@printf $(HELP_FMT) "up-ui" "Start the operator console on http://localhost:3007"
+	@{ \
+	  $(foreach s,$(STACKS),printf $(HELP_FMT) "$(call stack_target,up,$(s))" "$($(s).about)";) \
+	  printf $(HELP_FMT) "down" "Stop all compose services defined by this repo"; \
+	  printf $(HELP_FMT) "down-all" "Stop every stack launched by up-all"; \
+	  printf $(HELP_FMT) "examples" "Choose a demo and see how to run it"; \
+	  printf $(HELP_FMT) "security-lab-down" "Stop the security lab"; \
+	  printf $(HELP_FMT) "security-lab-up" "Start the security lab (TLS, scoped identities, audit, failover)"; \
+	  printf $(HELP_FMT) "up-ai-foundry-keyless" "Same, calling Foundry with managed identity (Foundry: make up-keyless)"; \
+	  printf $(HELP_FMT) "up-all" "Start root-managed stacks using isolated slots"; \
+	  printf $(HELP_FMT) "up-gateway" "Start only the gateway and mock backend"; \
+	  printf $(HELP_FMT) "up-hello-oidc-subscription" "Start the subscription-plus-JWT hello API example with Keycloak"; \
+	  printf $(HELP_FMT) "up-hello-subscription" "Start the subscription-protected hello API example behind APIM"; \
+	  printf $(HELP_FMT) "up-ui" "Alias for up"; \
+	} | LC_ALL=C sort
 	@printf "\nSample Data:\n"
 	@printf $(HELP_FMT) "APIM_SAMPLE_DATA=true make up" "Start with sample APIs, users, keys and traffic in the console"
 	@printf "\nStack Isolation:\n"
 	@printf $(HELP_FMT) "PORT_OFFSET=100 make up-ui" "Shift published ports by a fixed offset without changing defaults"
 	@printf $(HELP_FMT) "STACK_SLOT=1 make up-otel" "Shift published ports by a slot and isolate compose project names"
 	@printf "\nLogs:\n"
-	@$(foreach s,$(STACKS),printf $(HELP_FMT) "$(call stack_target,logs,$(s))" "Tail logs for make $(call stack_target,up,$(s))";)
+	@{ \
+	  $(foreach s,$(STACKS),printf $(HELP_FMT) "$(call stack_target,logs,$(s))" "Tail logs for make $(call stack_target,up,$(s))";) \
+	} | LC_ALL=C sort
 
 help-dev:
 	@printf "\nCode Quality and Tooling:\n"
@@ -237,6 +243,10 @@ help-dev:
 	@printf $(HELP_FMT) "check-version" "Check synchronized release versions and pinned upstream refs"
 	@printf $(HELP_FMT) "compat" "Run the curated APIM sample compatibility harness"
 	@printf $(HELP_FMT) "compat-report" "Run static Terraform/APIM compatibility analysis (requires TOFU_SHOW=...)"
+	@printf $(HELP_FMT) "complexity" "Fail if any function is over the complexity ratchet"
+	@printf $(HELP_FMT) "complexity-report" "List the most complex functions (THRESHOLD=8)"
+	@printf $(HELP_FMT) "doctor" "Alias for prereqs"
+	@printf $(HELP_FMT) "ensure-certs" "Generate the local TLS certificates with mkcert"
 	@printf $(HELP_FMT) "fmt" "Format Python code with Ruff"
 	@printf $(HELP_FMT) "frontend-check" "Run Biome, TypeScript, and Astro checks for repo frontends"
 	@printf $(HELP_FMT) "hooks" "Install lefthook-managed local validation hooks"
@@ -247,9 +257,16 @@ help-dev:
 	@printf $(HELP_FMT) "lint-check" "Check Python formatting and lint with Ruff without modifying files"
 	@printf $(HELP_FMT) "lint-markdown" "Lint tracked Markdown files"
 	@printf $(HELP_FMT) "lint-shell" "Audit executable shell script interfaces and hygiene"
+	@printf $(HELP_FMT) "lint-shellcheck" "Run shellcheck over tracked shell scripts"
 	@printf $(HELP_FMT) "lint-yaml" "Lint tracked YAML files"
-	@printf $(HELP_FMT) "doctor" "Check this machine can run the simulator, with a fix for each problem"
-	@printf $(HELP_FMT) "prereqs" "Check Docker, mkcert, and local host ports before starting stacks"
+	@printf $(HELP_FMT) "local-ci" "Run the full pre-push gate"
+	@printf $(HELP_FMT) "mutation" "Mutation-test one module (requires MODULE=...)"
+	@printf $(HELP_FMT) "mutation-baseline" "Score the curated modules without failing"
+	@printf $(HELP_FMT) "mutation-clean" "Delete mutation-testing output"
+	@printf $(HELP_FMT) "mutation-gate" "Score the curated modules and fail if a mutant survives"
+	@printf $(HELP_FMT) "mutation-results" "List surviving mutants from the last run"
+	@printf $(HELP_FMT) "mutation-show" "Show one mutant (requires MUTANT=...)"
+	@printf $(HELP_FMT) "prereqs" "Check the tools you need are installed, with a fix for each problem"
 	@printf $(HELP_FMT) "test" "Run Python and shell tests"
 	@printf $(HELP_FMT) "test-python" "Run the Python test suite"
 	@printf $(HELP_FMT) "test-shell" "Run the shell script test suite with BATS"
@@ -259,11 +276,13 @@ help-dev:
 help-verify:
 	@printf "\nVerification and Smoke:\n"
 	@printf $(HELP_FMT) "export-todo-har" "Capture the todo APIM flow as a HAR file for Proxyman"
-	@printf $(HELP_FMT) "smoke-browser" "Run Scalar and console browser smokes in Docker slot 7"
+	@printf $(HELP_FMT) "security-lab-verify" "Verify the running security lab"
 	@printf $(HELP_FMT) "smoke-ai" "Run the AI gateway token-limit smoke test"
 	@printf $(HELP_FMT) "smoke-ai-foundry" "Run the AI Foundry integration smoke test (cache, content safety, 429)"
 	@printf $(HELP_FMT) "smoke-ai-foundry-keyless" "Check the keyless pairing: chat, JWKS, Foundry rejects bad tokens"
+	@printf $(HELP_FMT) "smoke-authoring" "Run the console API-authoring browser smoke"
 	@printf $(HELP_FMT) "smoke-aws" "Run the LocalStack AWS API Gateway comparison smoke test"
+	@printf $(HELP_FMT) "smoke-browser" "Run Scalar and console browser smokes in Docker slot 7"
 	@printf $(HELP_FMT) "smoke-edge" "Run the edge MCP and forwarded-header smoke test"
 	@printf $(HELP_FMT) "smoke-hello" "Run the hello API smoke test (mode via SMOKE_HELLO_MODE)"
 	@printf $(HELP_FMT) "smoke-management-gateway" "Prove the management gateway routes to the serving gateway"
@@ -278,11 +297,11 @@ help-verify:
 	@printf $(HELP_FMT) "test-todo-e2e" "Run Playwright against the running todo demo stack"
 	@printf $(HELP_FMT) "test-todo-postman" "Run the Postman collection against the running todo demo stack"
 	@printf $(HELP_FMT) "verify" "Prove the hello-subscription stack end to end via the verify skill (launch, drive, cleanup)"
-	@printf $(HELP_FMT) "verify-dry-run" "Show what make verify would do, without starting anything"
-	@printf $(HELP_FMT) "verify-test" "Run the verify skill's BATS contract tests under Bash 3.2"
 	@printf $(HELP_FMT) "verify-azure" "Diff curated requests against simulator and live Azure APIM"
+	@printf $(HELP_FMT) "verify-dry-run" "Show what make verify would do, without starting anything"
 	@printf $(HELP_FMT) "verify-hello-otel" "Verify OTEL signals for the LGTM-backed hello API starter"
 	@printf $(HELP_FMT) "verify-otel" "Verify Grafana, Loki, Tempo, and Prometheus for the OTEL stack"
+	@printf $(HELP_FMT) "verify-test" "Run the verify skill's BATS contract tests under Bash 3.2"
 	@printf $(HELP_FMT) "verify-todo-otel" "Verify OTEL signals for the LGTM-backed todo demo stack"
 
 help-release:
@@ -296,17 +315,18 @@ help-release:
 
 help-config:
 	@printf "\nCompose Config:\n"
-	@$(foreach s,$(STACKS),printf $(HELP_FMT) "$(call stack_target,compose-config,$(s))" "Render docker compose config for make $(call stack_target,up,$(s))";)
-	@printf $(HELP_FMT) "compose-config-ui" "Render docker compose config for the console stack"
+	@{ \
+	  $(foreach s,$(STACKS),printf $(HELP_FMT) "$(call stack_target,compose-config,$(s))" "Render docker compose config for make $(call stack_target,up,$(s))";) \
+	  printf $(HELP_FMT) "compose-config-self-hosted-gateway" "Render docker compose config for the self-hosted gateway example"; \
+	  printf $(HELP_FMT) "compose-config-ui" "Render docker compose config for the console stack"; \
+	} | LC_ALL=C sort
 
-.PHONY: doctor
+.PHONY: prereqs doctor
 
-doctor:
+prereqs doctor:
 	@./scripts/doctor.sh --execute
 
-prereqs: check-docker-prerequisites check-mkcert-prerequisites check-host-ports
-
-.PHONY: prereqs check-docker-prerequisites check-mkcert-prerequisites
+.PHONY: check-docker-prerequisites check-mkcert-prerequisites
 
 check-docker-prerequisites:
 	@if ! command -v docker >/dev/null 2>&1; then \
@@ -669,24 +689,23 @@ compose-config-self-hosted-gateway:
 examples:
 	@echo "Choose a demo (commands run from the repository root):"
 	@echo ""
-	@printf "  %-18s %-34s %s\n" "Scalar portal" "make -C examples/portal help" "Offline API reference and request client"
-	@printf "  %-18s %-34s %s\n" "AI gateway" "make up-ai" "Token limits and metrics with a mock LLM"
-	@printf "  %-18s %-34s %s\n" "Core fragments" "make -C examples/policy-fragments help" "PII redaction and content safety in front of AI Foundry"
-	@printf "  %-18s %-34s %s\n" "AWS comparison" "make up-aws" "LocalStack API Gateway beside APIM"
-	@printf "  %-18s %-34s %s\n" "APIM tutorials" "make -C examples/apim-tutorials help" "Eleven workflows and Bruno CLI"
-	@printf "  %-18s %-34s %s\n" "BFF" "make -C examples/bff help" "Web/mobile backends and gateways in series"
-	@printf "  %-18s %-34s %s\n" "Gateway patterns" "make -C examples/architecture-patterns help" "Routing, offloading, aggregation, gatekeeper"
-	@printf "  %-18s %-34s %s\n" "Workload patterns" "make -C examples/architecture-patterns-extra help" "Domain adapter, deployment stamps, bulkheads"
-	@printf "  %-18s %-34s %s\n" "New instance" "make -C examples/new-instance help" "Echo API, Starter and Unlimited, as in a new Azure instance"
-	@printf "  %-18s %-34s %s\n" "Regional gateways" "make -C examples/regional-gateways help" "Deployment.Region routing, retry and regional failover"
-	@printf "  %-18s %-34s %s\n" "Self-hosted gateway" "make -C examples/self-hosted-gateway help" "Configuration pull, API assignment and last-known-good state"
-	@printf "  %-18s %-34s %s\n" "Hello API" "make up-hello" "Smallest backend behind APIM"
-	@printf "  %-18s %-34s %s\n" "MCP" "make up-mcp" "MCP server behind APIM"
-	@printf "  %-18s %-34s %s\n" "OIDC" "make up-oidc" "JWT and subscription flows with Keycloak"
-	@printf "  %-18s %-34s %s\n" "Shared gateway" "make up-shared" "Workload identities separated by role"
-	@printf "  %-18s %-34s %s\n" "Todo app" "make up-todo" "Browser frontend calling an API through APIM"
+	@printf "  %-19s %-50s %s\n" "AI gateway" "make up-ai" "Token limits and metrics with a mock LLM"
+	@printf "  %-19s %-50s %s\n" "APIM tutorials" "make -C examples/apim-tutorials help" "Eleven workflows and Bruno CLI"
+	@printf "  %-19s %-50s %s\n" "AWS comparison" "make up-aws" "LocalStack API Gateway beside APIM"
+	@printf "  %-19s %-50s %s\n" "BFF" "make -C examples/bff help" "Web/mobile backends and gateways in series"
+	@printf "  %-19s %-50s %s\n" "Core fragments" "make -C examples/policy-fragments help" "PII redaction and content safety in front of AI Foundry"
+	@printf "  %-19s %-50s %s\n" "Gateway patterns" "make -C examples/architecture-patterns help" "Routing, offloading, aggregation, gatekeeper"
+	@printf "  %-19s %-50s %s\n" "Hello API" "make up-hello" "Smallest backend behind APIM"
+	@printf "  %-19s %-50s %s\n" "MCP" "make up-mcp" "MCP server behind APIM"
+	@printf "  %-19s %-50s %s\n" "New instance" "make -C examples/new-instance help" "Echo API, Starter and Unlimited, as in a new Azure instance"
+	@printf "  %-19s %-50s %s\n" "OIDC" "make up-oidc" "JWT and subscription flows with Keycloak"
+	@printf "  %-19s %-50s %s\n" "Regional gateways" "make -C examples/regional-gateways help" "Deployment.Region routing, retry and regional failover"
+	@printf "  %-19s %-50s %s\n" "Scalar portal" "make -C examples/portal help" "Offline API reference and request client"
+	@printf "  %-19s %-50s %s\n" "Self-hosted gateway" "make -C examples/self-hosted-gateway help" "Configuration pull, API assignment and last-known-good state"
+	@printf "  %-19s %-50s %s\n" "Shared gateway" "make up-shared" "Workload identities separated by role"
+	@printf "  %-19s %-50s %s\n" "Todo app" "make up-todo" "Browser frontend calling an API through APIM"
+	@printf "  %-19s %-50s %s\n" "Workload patterns" "make -C examples/architecture-patterns-extra help" "Domain adapter, deployment stamps, bulkheads"
 	@echo ""
-	@echo "BFF and architecture patterns have their own Makefiles; other demos use root targets."
 	@echo "For stack variants, logs, and smoke checks: make help-stacks or make help-verify"
 
 .PHONY: security-lab-up security-lab-verify security-lab-down
@@ -704,3 +723,6 @@ smoke-authoring:
 
 smoke-browser:
 	$(MAKE) -C examples/portal smoke-browser
+
+.DEFAULT:
+	@echo "Unknown target '$@'. Run 'make help' to list them." >&2; exit 2

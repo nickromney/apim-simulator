@@ -1,26 +1,26 @@
 # Local APIM Simulator
 
-For agent-driven development and operation, start with the [system operating model](docs/AGENT-SYSTEM.md) and its [implementation plan](docs/AGENT-SYSTEM-PLAN.md).
-
 An independent, community-built simulator for testing Azure API Management (APIM) workflows quickly and cheaply on your own machine.
 
 **Unofficial project. Not affiliated with, endorsed by, or supported by Microsoft.** Azure and Azure API Management are Microsoft product names. This repository implements a documented subset of APIM behaviour; it is not Microsoft's APIM service or self-hosted gateway.
 
 The default stack needs no Azure account, subscription, or cloud deployment. Use it for local gateway work, policy testing, auth flows, and debugging. Local results establish the [supported simulator contracts](docs/FIDELITY-CONTRACTS.md), not full Azure compatibility or production performance. The [Azure comparison lab](examples/azure-validation/README.md) is a separate, optional cloud workflow that can incur Azure charges.
 
+For agent-driven development and operation, start with the [system operating model](docs/AGENT-SYSTEM.md) and its [implementation plan](docs/AGENT-SYSTEM-PLAN.md).
+
 ## Start Here
 
 Follow the [getting-started journey](docs/GETTING-STARTED.md): start the stack, call anonymous echo, see a protected call fail, request a portal subscription, use its key in Scalar, and inspect the gateway trace. Each step has an expected result and a recovery point.
 
 ```bash
-make doctor
+make prereqs
 make up
 curl -i http://localhost:8000/api/echo
 ```
 
-`make doctor` checks Docker, the `dhi.io` login and the optional tools, and prints a fix for each problem. It ends with `Ready for make up` when nothing blocks the default stack.
+`make prereqs` checks [Docker](https://docs.docker.com/get-started/get-docker/), the `dhi.io` login and the optional tools, and prints a fix for each problem. It ends with `Ready for make up` when nothing blocks the default stack.
 
-The first build downloads dependencies and container images. Subsequent local requests use the running containers. Docker Hardened Images require `docker login dhi.io`; the [public-image overrides](#container-hardening) are available if you need them.
+The first build downloads dependencies and container images. The default [Docker Hardened Images](https://docs.docker.com/dhi/) need `docker login dhi.io`; to do without, use the [public images](#container-hardening).
 
 | Address | Role | What you do here |
 | --- | --- | --- |
@@ -28,23 +28,23 @@ The first build downloads dependencies and container images. Subsequent local re
 | [http://localhost:8000](http://localhost:8000/api/echo) | Gateway and local API service | Applications, curl and Bruno call configured routes such as `/api/echo`. Local health, trace and management endpoints also live under `/apim/`. |
 | [http://localhost:8000/apim/portal](http://localhost:8000/apim/portal) | Consumer developer portal — **Explore APIs** | Discover products, request subscription keys and try APIs with the embedded Scalar client. |
 
-There are two browser interfaces and one gateway service. The developer portal is served by that gateway on port `8000`; it is not another container or port. The console on `3007` calls the gateway's management API with a token for a local client. API consumers use the gateway with the API's required subscription key and/or bearer token.
+The gateway also serves the developer portal, so the portal is not another container or port. The console on port `3007` calls the gateway's management API with a token for a local client. API consumers call the gateway with whatever the API requires: a subscription key, a bearer token, both or neither.
 
 In the portal, request a subscription to **API learning demo**, select its key and try `/demo/echo`. This protected route reaches the same mock backend as anonymous `/api/echo`; a call without a valid subscription key returns `401`.
 
 ```mermaid
 flowchart LR
-  Operator["Operator console<br/>http://localhost:3007"] -. "Configure: /apim/management/*" .-> Service
-  Consumer["Consumer portal<br/>http://localhost:8000/apim/portal"] -->|"Try an API"| Service
-  Client["Your app / curl / Bruno"] -->|"Call /api/*"| Service["Gateway service<br/>http://localhost:8000"]
-  Service --> Backend["Local backend<br/>Docker network only"]
+  Operator["Operator console<br/>http://localhost:3007"] -. "Manage: /apim/management/*" .-> Gateway
+  Client["Your app / curl / Bruno"] -->|"Call /api/echo"| Gateway
+  subgraph Service["Gateway service, http://localhost:8000"]
+    Portal["Developer portal<br/>/apim/portal"] -->|"Try /demo/echo"| Gateway["Gateway"]
+  end
+  Gateway --> Backend["Mock backend<br/>Docker network only"]
 ```
 
-For the smallest runtime, use `make up-gateway` (gateway and mock backend, without the operator console). Start with the [ten-minute API lesson](docs/API-BASICS.md), then the [local address guide](docs/LOCAL-ADDRESSES.md). Keep `localhost` as the default; existing `sslip.io` edge/TLS stacks are useful when hostnames and certificates are part of the test.
+If APIs are new to you, start with the [ten-minute API lesson](docs/API-BASICS.md). Use `localhost` unless hostnames or certificates are part of your test; the edge and TLS stacks use [`sslip.io`](https://sslip.io/) names for that, as the [local address guide](docs/LOCAL-ADDRESSES.md) explains.
 
-See [what we learned from Azurite and the Service Bus emulator](docs/EMULATOR-DESIGN.md) for the compatibility, lifecycle and support principles behind this local workflow.
-
-The default configuration is temporary: management edits are lost when the gateway container stops or restarts. [Save edits and reset a chosen stack](docs/LOCAL-LIFECYCLE.md) before changing its lifecycle. Report simulator defects in [this project's issue tracker](https://github.com/nickromney/apim-simulator/issues).
+The default configuration is temporary: management edits are lost when the gateway container stops or restarts, so [save your edits](docs/LOCAL-LIFECYCLE.md) first. Report simulator defects in [this project's issue tracker](https://github.com/nickromney/apim-simulator/issues).
 
 ## Security Note
 
@@ -58,14 +58,14 @@ The [security lab](examples/apim-security/README.md) exercises real local TLS/mT
 
 The simulator gives you a local APIM-shaped gateway with:
 
-- config-driven APIs, operations, products, subscriptions, version sets, backends, named values, policy fragments, tags, users, groups, loggers, and diagnostics
-- APIM-style auth flows, including anonymous, subscription-key, JWT/OIDC, scope, role, claim, and client-certificate checks
 - a practical XML policy subset, including routing, transforms, throttling, caching, JWT validation, backend selection, and `send-request`
-- bearer-token-protected management APIs, per-request traces, replay, and a local operator console
-- product publication, legal terms, subscription limits and approval workflows, plus a consumer portal with version selection and draft/preview/publish customization
 - API-scoped debug credentials, analytics, metrics and gateway logs, local alert rules, OpenAPI export, and a continuously synchronized local API Center catalog
-- Terraform/OpenTofu import and static compatibility reporting
+- APIM-style auth flows, including anonymous, subscription-key, JWT/OIDC, scope, role, claim, and client-certificate checks
+- bearer-token-protected management APIs, per-request traces, replay, and a local operator console
+- config-driven APIs, operations, products, subscriptions, version sets, backends, named values, policy fragments, tags, users, groups, loggers, and diagnostics
 - direct public, edge HTTP, edge TLS, private/internal, OIDC, MCP, hello starter, todo demo, and OTEL/[LGTM](https://github.com/grafana/docker-otel-lgtm) runtime shapes
+- product publication, legal terms, subscription limits and approval workflows, plus a consumer portal with version selection and draft/preview/publish customization
+- Terraform/OpenTofu import and static compatibility reporting
 
 Local internal caching is supported for the `cache-*` policies. External cache backends remain out of scope. Call and bandwidth quotas and selectable sliding-window/token-bucket throttling run locally.
 
@@ -77,33 +77,33 @@ Its dated reports distinguish live matches from cases blocked by Azure Policy.
 
 ## Prerequisites
 
-Before running the simulator:
+Run `make prereqs` to check for these. It changes nothing, and fails only if something would stop `make up`.
 
-- run `make doctor` to check everything below and get a fix for each problem
-- run `make prereqs` for the strict full-stack checks (Docker, `mkcert` and common host ports); the default HTTP stack itself needs Docker, while TLS/OTEL stacks also need `mkcert` and its installed local CA
-- make sure Docker Engine 25 or later (or a current Docker Desktop) is running
-- use `uv` if you want to run smoke scripts, import helpers, or tests from the host
-- use `npm` only for the browser-facing demo checks such as Playwright, Bruno, or the UI toolchain
+| Tool | Needed for |
+| --- | --- |
+| [Docker](https://docs.docker.com/get-started/get-docker/) Engine 25 or later, with Compose and Buildx | Every stack |
+| [jq](https://jqlang.org/) | The todo demo's Postman tests |
+| [mkcert](https://github.com/FiloSottile/mkcert) and its local CA | The edge, TLS and OTEL stacks |
+| [Node.js](https://nodejs.org/) and npm | Tests, frontend checks, and the todo demo's Bruno, Playwright and Postman tests |
+| [uv](https://docs.astral.sh/uv/) | Smoke tests, import scripts, lint and tests |
 
 ## Local Validation
 
-Install the local lefthook gates once after cloning:
+Run `make lint test` before committing. It needs [bats](https://bats-core.readthedocs.io/), [Node.js](https://nodejs.org/), [shellcheck](https://www.shellcheck.net/), [uv](https://docs.astral.sh/uv/) and [yamllint](https://yamllint.readthedocs.io/), but no running stack. It also lints Markdown if you have [markdownlint](https://github.com/DavidAnson/markdownlint-cli2).
+
+Install the [lefthook](https://lefthook.dev/) Git hooks once after cloning:
 
 ```bash
 make hooks
 ```
 
-This runs `lefthook install`. You can also run it directly if you prefer.
-
-Pre-commit checks run fast staged-file validation for Python, shell, and YAML
-files. Pre-push runs the repo local CI gate: secret scan, lint, the Python and
-BATS shell test suites, the compatibility harness, frontend checks, the
-Terraform provider's unit and acceptance tests, and compose validation. It
-needs `gitleaks`, `bats`, `go` and `terraform` installed:
+The pre-commit hook checks staged Python, shell and YAML files. The pre-push hook runs the full local CI gate, which also needs no running stack:
 
 ```bash
 make local-ci
 ```
+
+The gate adds a secret scan, the compatibility harness, frontend checks, the Terraform provider's unit and acceptance tests, and Compose validation. As well as the tools above, it needs Docker, [gitleaks](https://github.com/gitleaks/gitleaks), [Go](https://go.dev/), [mkcert](https://github.com/FiloSottile/mkcert) and [Terraform](https://developer.hashicorp.com/terraform).
 
 Skip hooks only when you have a reason:
 
@@ -112,8 +112,7 @@ LEFTHOOK=0 git push
 git push --no-verify
 ```
 
-GitHub CI no longer runs automatically on pushes or pull requests. Run the
-preserved workflow on demand with:
+GitHub CI runs only on demand:
 
 ```bash
 gh workflow run ci.yml
@@ -136,9 +135,8 @@ because it can kill no mutant in `app/`.
 
 ### Complexity and mutation testing
 
-Two quality gates sit alongside the tests. Both are documented in full at
-[docs/complexity.md](docs/complexity.md) and
-[docs/mutation-testing.md](docs/mutation-testing.md).
+Two more checks have their own guides: [complexity](docs/complexity.md) and
+[mutation testing](docs/mutation-testing.md).
 
 ```bash
 make complexity                      # fail if anything is over the ratchet
@@ -153,33 +151,42 @@ if that line changed, and the answer is often no: `app/backend_pool.py` read as
 
 ## Dependency Cooldown
 
-This repository carries repo-local dependency age gates so local installs and
-container builds do not rely on host dotfiles.
+New dependency releases wait seven days before this repository uses them. The
+settings live in the repository, so they do not depend on your own dotfiles:
 
-- Python resolution via `uv` uses a seven-day cutoff in [`pyproject.toml`](pyproject.toml)
-- npm package roots ship local `.npmrc` with `min-release-age=7`, and individual example roots can temporarily override it when we intentionally roll a fresh release forward
-- frontend Dockerfiles copy `.npmrc` before `npm ci` so image builds keep the
-  same cooldown policy
+- frontend Dockerfiles copy `.npmrc` before `npm ci`, so image builds wait too
+- npm package roots set `min-release-age=7` in `.npmrc`; an example can
+  override it to take a fresh release on purpose
+- Python resolution with `uv` uses a cutoff in [`pyproject.toml`](pyproject.toml)
 
 ## Container Hardening
 
-The stateless services now default to a tighter local runtime posture:
+By default, the stateless services run with:
 
+- a prebuilt static operator console image instead of `npm install && vite dev`
+  inside the running container
+- `cap_drop: [ALL]`, `security_opt: ["no-new-privileges:true"]`, `tmpfs` for
+  writable scratch paths, and `init: true` where it helps process handling
 - non-root users in the Python and nginx containers
 - read-only root filesystems for the gateway, mock backend, MCP example, hello
   example, todo API, todo frontend, and edge proxy
 - read-only roots for the [LGTM](https://github.com/grafana/docker-otel-lgtm) container and the private smoke runner, with
   writable state moved onto named volumes or `tmpfs`
-- `cap_drop: [ALL]`, `security_opt: ["no-new-privileges:true"]`, `tmpfs` for
-  writable scratch paths, and `init: true` where it helps process handling
-- a prebuilt static operator console image instead of `npm install && vite dev`
-  inside the running container
-- Docker Hardened runtime bases by default for the shipped Python and nginx
-  images
 
-By default, the shipped runtime images use Docker Hardened Images for the
-Python and nginx stages. If you need the non-DHI path instead, create a local
-override file and set the upstream image refs explicitly:
+Keycloak is the main exception. Its `start-dev` mode rebuilds Quarkus artifacts
+on startup, so a read-only root would need a custom optimised image.
+
+The Python and nginx runtime images are
+[Docker Hardened Images](https://docs.docker.com/dhi/), which need one sign-in:
+
+```bash
+docker login dhi.io
+```
+
+The Node build stages use the upstream Node images, because the hardened `node`
+image has no `npm`.
+
+To use public images instead, create a local override file:
 
 ```bash
 cp .env.example .env
@@ -187,24 +194,12 @@ cp .env.example .env
 
 Then uncomment the upstream overrides. Each is pinned by digest in `.env.example`:
 
+- `EDGE_PROXY_IMAGE` and `NGINX_RUNTIME_IMAGE`: `nginx:1.29.5-alpine`
 - `PYTHON_BUILD_IMAGE` and `PYTHON_RUNTIME_IMAGE`: `python:3.13-slim`
-- `NGINX_RUNTIME_IMAGE` and `EDGE_PROXY_IMAGE`: `nginx:1.29.5-alpine`
 - `SMOKE_RUNNER_IMAGE`: `python:3.13-slim`
 
-If you stay on the default path, authenticate once with:
-
-```bash
-docker login dhi.io
-```
-
-The Docker-backed CI jobs use the same idea as the platform repo: they check
-whether the runner already has `dhi.io` credentials and use the hardened image
-defaults when available, otherwise they fall back to the upstream image
-overrides automatically. There is no separate nightly DHI workflow.
-
-Keycloak is still the main exception. The shipped `start-dev` path rebuilds
-Quarkus artifacts on startup, so it cannot use a read-only root without moving
-to a custom optimized image.
+The Docker-backed CI jobs use the hardened images when the runner has `dhi.io`
+credentials, and the public images otherwise.
 
 ## Release Artifacts
 
@@ -232,55 +227,44 @@ choose `dhi` or `public` base images for that manual build, and optionally push
 the resulting image to GHCR. Tag releases always use the Docker Hardened Image
 profile and push the image.
 
-The current Docker Hardened `node` image is also not a drop-in npm builder for
-this repo. It ships `node`, but not `npm`, so the Node build stages still stay
-on the upstream Node builder images for now while the final shipped nginx image
-stays on a hardened runtime base.
-
 ## Choose the Right Stack
 
 | Scenario | Start command | Entry point | Use when |
 | --- | --- | --- | --- |
-| Gateway and operator console | `make up` | [Developer portal](http://localhost:8000/apim/portal), [Manage APIs](http://localhost:3007) | Browse APIs and manage the simulator |
-| Gateway and console with sample data | `APIM_SAMPLE_DATA=true make up` | [Manage APIs](http://localhost:3007) | You want every console page filled in ([what you get](docs/OPERATOR-CONSOLE.md#start-with-sample-data)) |
-| Gateway only | `make up-gateway` | [http://localhost:8000](http://localhost:8000) | You want the smallest gateway path |
-| Direct public gateway with OTEL | `make up-otel` | [http://localhost:8000](http://localhost:8000), [https://lgtm.apim.127.0.0.1.sslip.io:8443](https://lgtm.apim.127.0.0.1.sslip.io:8443) | You want logs, metrics, and traces immediately |
-| Todo demo with OTEL | `make up-todo-otel` | [http://localhost:3000](http://localhost:3000) | You want the richest browser-backed teaching flow |
-| Hello starter | `make up-hello` | [http://localhost:8000/api/hello](http://localhost:8000/api/hello) | You want the smallest backend scaffold behind APIM |
-| OIDC example | `make up-oidc` | [http://localhost:8000](http://localhost:8000) | You want JWT plus subscription flows |
-| AI gateway example | `make up-ai` | [http://localhost:8000](http://localhost:8000) | You want an LLM backend behind token-limit and token-metric policies |
 | AI Foundry integration | `make up-ai-foundry` | [http://localhost:8000](http://localhost:8000) | You want the gateway fronting the sibling AI Foundry simulator (semantic cache, content safety) |
-| BFF pattern demo | `make -C examples/bff up` / `make -C examples/bff up-series` | [http://localhost:8000](http://localhost:8000) | You want web/mobile BFFs and an optional second APIM hop |
-| Shared gateway RBAC example | `make up-shared` | [http://localhost:8000](http://localhost:8000) | You want one gateway shared by several workload identities, segregated by role |
-| Management gateway | `make up-management-gateway` | [http://localhost:8000](http://localhost:8000) routes to [http://localhost:8001](http://localhost:8001) | You want a self-hosted gateway topology: one instance routes, a second serves ([guide](docs/MANAGEMENT-GATEWAY.md)) |
-| Self-hosted gateway | `make -C examples/self-hosted-gateway verify` | [http://localhost:8001](http://localhost:8001) | You want local data-plane traffic, managed configuration pull, API-to-gateway assignment and last-known-good behaviour ([guide](docs/SELF-HOSTED-GATEWAY.md)) |
-| Regional gateways | `make -C examples/regional-gateways up` | [http://localhost:8000](http://localhost:8000) (global), `:8001` West Europe, `:8002` East US | You want multi-region gateways: `context.Deployment.Region` routing, `retry` backend failover and regional outage failover ([guide](examples/regional-gateways/README.md)) |
-| New Azure instance | `make -C examples/new-instance up` | [http://localhost:8000/echo/resource](http://localhost:8000/echo/resource), [Developer portal](http://localhost:8000/apim/portal) | You want a new instance's Echo API, Starter and Unlimited products and built-in groups to follow Microsoft's hands-on lab ([guide](examples/new-instance/README.md)) |
-| Workspaces | `APIM_CONFIG_SOURCE_PATH=/app/examples/workspaces/apim.json make up` | [http://localhost:8000](http://localhost:8000) and `http://orders-gw.gateway.localhost:8000` | You want team-owned workspaces with their own policy scope and gateway, as in APIM Premium v2 ([guide](docs/WORKSPACES.md)) |
+| AI gateway example | `make up-ai` | [http://localhost:8000](http://localhost:8000) | You want an LLM backend behind token-limit and token-metric policies |
 | AWS API Gateway comparison | `make up-aws` | [http://localhost:4566](http://localhost:4566) | You want an AWS-shaped gateway beside the simulator for comparison |
-| MCP example | `make up-mcp` | [http://localhost:8000/mcp](http://localhost:8000/mcp) | You want an MCP server behind APIM |
+| BFF pattern demo | `make -C examples/bff up` / `make -C examples/bff up-series` | [http://localhost:8000](http://localhost:8000) | You want web/mobile BFFs and an optional second APIM hop |
+| Default: gateway, developer portal and operator console | `make up` (or `make up-ui`) | [Developer portal](http://localhost:8000/apim/portal), [Manage APIs](http://localhost:3007) | You want to browse products, request keys, try APIs in Scalar and manage the simulator |
+| Default with sample data | `APIM_SAMPLE_DATA=true make up` | [Manage APIs](http://localhost:3007) | You want every console page filled in ([what you get](docs/OPERATOR-CONSOLE.md#start-with-sample-data)) |
+| Direct public gateway with OTEL | `make up-otel` | [http://localhost:8000](http://localhost:8000), [https://lgtm.apim.127.0.0.1.sslip.io:8443](https://lgtm.apim.127.0.0.1.sslip.io:8443) | You want logs, metrics, and traces immediately |
 | Edge HTTP | `make up-edge` | [http://edge.apim.127.0.0.1.sslip.io:8088](http://edge.apim.127.0.0.1.sslip.io:8088) | You want forwarded-header and reverse-proxy behaviour |
 | Edge TLS | `make up-tls` | [https://edge.apim.127.0.0.1.sslip.io:9443](https://edge.apim.127.0.0.1.sslip.io:9443) | You want local TLS termination behaviour |
-| Private internal stack | `make up-private` | no host gateway port | You want the MCP stack reachable only from the internal compose network |
-| Operator console | `make up-ui` | `http://localhost:3007` | You want the fastest control-room view of a running management-enabled stack |
-| Developer portal with Scalar | `make up` | `http://localhost:8000/apim/portal` | Browse products, request keys and use interactive OpenAPI documentation |
-| Every compose stack at once | `make up-all` | slot-based; printed during startup | You want the whole repo up simultaneously without port collisions |
+| Gateway only | `make up-gateway` | [http://localhost:8000](http://localhost:8000) | You want the smallest gateway path |
+| Hello starter | `make up-hello` | [http://localhost:8000/api/hello](http://localhost:8000/api/hello) | You want the smallest backend scaffold behind APIM |
+| Management gateway | `make up-management-gateway` | [http://localhost:8000](http://localhost:8000) routes to [http://localhost:8001](http://localhost:8001) | You want a self-hosted gateway topology: one instance routes, a second serves ([guide](docs/MANAGEMENT-GATEWAY.md)) |
+| Many stacks at once | `make up-all` | Its own ports for each stack; `make up-all` prints each slot | You want every root stack except AI Foundry, AWS and management gateway ([details](#run-many-stacks-at-once)) |
+| MCP example | `make up-mcp` | [http://localhost:8000/mcp](http://localhost:8000/mcp) | You want an MCP server behind APIM |
+| New Azure instance | `make -C examples/new-instance up` | [http://localhost:8000/echo/resource](http://localhost:8000/echo/resource), [Developer portal](http://localhost:8000/apim/portal) | You want a new instance's Echo API, Starter and Unlimited products and built-in groups to follow Microsoft's hands-on lab ([guide](examples/new-instance/README.md)) |
+| OIDC example | `make up-oidc` | [http://localhost:8000](http://localhost:8000) | You want JWT plus subscription flows |
+| Private internal stack | `make up-private` | No host gateway port | You want the MCP stack reachable only from the internal compose network |
+| Regional gateways | `make -C examples/regional-gateways up` | [http://localhost:8000](http://localhost:8000) (global), `:8001` West Europe, `:8002` East US | You want multi-region gateways: `context.Deployment.Region` routing, `retry` backend failover and regional outage failover ([guide](examples/regional-gateways/README.md)) |
+| Self-hosted gateway | `make -C examples/self-hosted-gateway verify` | [http://localhost:8001](http://localhost:8001) | You want local data-plane traffic, managed configuration pull, API-to-gateway assignment and last-known-good behaviour ([guide](docs/SELF-HOSTED-GATEWAY.md)) |
+| Shared gateway RBAC example | `make up-shared` | [http://localhost:8000](http://localhost:8000) | You want one gateway shared by several workload identities, segregated by role |
+| Todo demo with OTEL | `make up-todo-otel` | [http://localhost:3000](http://localhost:3000) | You want the richest browser-backed teaching flow |
+| Workspaces | `APIM_CONFIG_SOURCE_PATH=/app/examples/workspaces/apim.json make up` | [http://localhost:8000](http://localhost:8000) and `http://orders-gw.gateway.localhost:8000` | You want team-owned workspaces with their own policy scope and gateway, as in APIM Premium v2 ([guide](docs/WORKSPACES.md)) |
 
 ## Quick Start
 
 ### New To APIM?
 
-Start with the [getting-started journey](docs/GETTING-STARTED.md) through one real local request:
+Run `make up`, then follow one real request through the [getting-started journey](docs/GETTING-STARTED.md).
 
-```bash
-make up
-```
-
-The walkthrough starts as an API consumer in the [developer portal](http://localhost:8000/apim/portal#getting-started) and finishes in the [operator console](http://localhost:3007), where the trace explains why the gateway allowed or rejected a call. Use the browser-backed todo flow afterward to explore a writable application.
+It starts as an API consumer in the [developer portal](http://localhost:8000/apim/portal#getting-started) and finishes in the [operator console](http://localhost:3007), where the trace explains why the gateway allowed or rejected a call. After that, try the todo flow below.
 
 ### Browser-Backed Teaching Flow
 
-For the most complete end-to-end flow:
+For the most complete end-to-end flow, a writable todo application:
 
 ```bash
 make up-todo-otel
@@ -295,7 +279,7 @@ Then open:
 
 ### Smallest path
 
-For the smallest possible gateway bring-up:
+To start only the gateway and mock backend, without the operator console:
 
 ```bash
 make up-gateway
@@ -305,14 +289,11 @@ curl http://localhost:8000/api/echo
 
 ## Run Many Stacks At Once
 
-The default `make up-*` targets keep the repo’s current ports and compose
-project names. Nothing changes unless you opt in.
-
-Use `STACK_SLOT` when you want an isolated copy of a stack with a predictable
-port shift and a unique compose project name:
+Use `STACK_SLOT` to run an isolated copy of a stack, with its own ports and
+Compose project name:
 
 ```bash
-STACK_SLOT=1 make up-otel
+STACK_SLOT=1 make up-oidc
 STACK_SLOT=1 make smoke-oidc
 ```
 
@@ -326,17 +307,15 @@ If you prefer a raw offset, use `PORT_OFFSET` directly:
 PORT_OFFSET=200 make up-ui
 ```
 
-To start the root-managed Compose stacks with non-conflicting ports:
+To start most of the root stacks, each in its own slot, and later stop them:
 
 ```bash
 make up-all
 make down-all
 ```
 
-BFF uses a focused Makefile; run `make examples` for the demo entrypoints.
-
-`up-all` assigns a distinct slot to each stack automatically, including the
-todo, OIDC, edge, UI, hello, and private variants.
+It leaves out the AI Foundry, AWS and management gateway stacks, and the demos
+with their own Makefiles; `make examples` lists those.
 
 ## Get started with APIM
 
@@ -349,10 +328,10 @@ and versions on your local gateway. [Get Started tutorials](docs/tutorials/apim-
 
 Use the gateway URL that matches where your application is running:
 
-- from the local machine, use [http://localhost:8000](http://localhost:8000)
-- from another container on the same compose network, use [http://apim-simulator:8000](http://apim-simulator:8000)
 - for the edge HTTP stack, use [http://edge.apim.127.0.0.1.sslip.io:8088](http://edge.apim.127.0.0.1.sslip.io:8088)
 - for the edge TLS stack, use [https://edge.apim.127.0.0.1.sslip.io:9443](https://edge.apim.127.0.0.1.sslip.io:9443)
+- from another container on the same compose network, use `http://apim-simulator:8000`
+- from the local machine, use [http://localhost:8000](http://localhost:8000)
 
 ### Gateway health and startup
 
@@ -370,14 +349,14 @@ With no config file, setting `APIM_CLIENT_ID`
 and `APIM_CLIENT_SECRET` turns it on with a contributor client. When management
 is off, its paths return `404`.
 
-These shipped configs enable it:
+Among the shipped configs, these enable it:
 
 - [examples/basic.json](examples/basic.json)
 - [examples/mcp/http.json](examples/mcp/http.json)
-- [examples/oidc/keycloak.json](examples/oidc/keycloak.json)
 - [examples/migrating-from-aws-api-gateway/apim.http-api.json](examples/migrating-from-aws-api-gateway/apim.http-api.json)
+- [examples/oidc/keycloak.json](examples/oidc/keycloak.json)
 
-These shipped configs keep it off by default:
+These leave it off:
 
 - the `apim.*.json` files under [examples/hello-api/](examples/hello-api/)
 - [examples/todo-app/apim.json](examples/todo-app/apim.json)
@@ -414,13 +393,8 @@ secret, service-wide `roles` (`reader`, `operator`, `contributor` or
 }}}
 ```
 
-The operator console uses the same management surface. Start it with:
-
-```bash
-make up-ui
-```
-
-Then open `http://localhost:3007`. It connects to the local demo by itself. To sign
+The operator console uses the same management API. After `make up`, open
+<http://localhost:3007>. It connects to the local demo by itself. To sign
 in as another client, choose **Manage**, then **Local client** (Client ID and Client secret) or **Signed
 operator token**.
 The console supports API/operation authoring, bounded OpenAPI import, scoped
@@ -430,10 +404,8 @@ testing with traces. See the [operator workflow](docs/OPERATOR-CONSOLE.md) and
 
 ### Management CLI
 
-`apimsim` is a thin HTTP client over the same management API — no business
-logic, just requests and pretty-printed JSON. It ships as a console script
-via this repo's `pyproject.toml`, so `uv sync` installs it into the project's
-virtualenv. Point it at a running simulator with `--base-url`/`APIM_BASE_URL`
+`apimsim` is a thin HTTP client for the management API: it sends requests and
+pretty-prints the JSON. `uv run` installs it into the project's virtualenv. Point it at a running simulator with `--base-url`/`APIM_BASE_URL`
 and either `--client-id`/`APIM_CLIENT_ID` with `--client-secret`/`APIM_CLIENT_SECRET`
 (the CLI requests a token for you) or `--bearer-token`/`APIM_BEARER_TOKEN`:
 
@@ -568,13 +540,12 @@ portal; only the selected subscription key is passed to Scalar in memory.
 `GET /apim/portal/apis/{api_id}/openapi` returns a live consumer contract after
 checking the portal identity and product visibility. It contains no upstream
 configuration or subscription key. Private contracts use `Cache-Control: no-store`.
-This embedded client is our local workflow; Scalar's separate desktop client
-and framework Watch Mode are optional upstream tools, not extra simulator services.
+Scalar's desktop client and Watch Mode are separate upstream tools; you do not
+need them here.
 
-The small [catalog-info.yaml](catalog-info.yaml) remains optional discovery
+The small [catalog-info.yaml](catalog-info.yaml) is optional [Backstage](https://backstage.io/) discovery
 metadata. It contains no copied API definitions or release version; repository
 tests verify its project name and route links against the application.
-The bundled Backstage app and Compose overlay have been removed.
 
 For reproducible asset maintenance, see [the Scalar integration notes](docs/SCALAR-PORTAL.md).
 
@@ -644,7 +615,9 @@ make verify-hello-otel
 
 ### Todo demo
 
-Browser-backed APIM demo with Astro frontend and FastAPI backend:
+Browser-backed APIM demo with an [Astro](https://astro.build/) frontend and [FastAPI](https://fastapi.tiangolo.com/)
+backend. The tests use [Bruno](https://www.usebruno.com/), [Playwright](https://playwright.dev/) and [Postman](https://www.postman.com/); the HAR capture opens in
+[Proxyman](https://proxyman.com/):
 
 ```bash
 make up-todo
@@ -685,12 +658,11 @@ Kong/NGINX comparison.
 
 ### AI Foundry integration
 
-The same gateway policies fronting the sibling
+The same policies in front of the sibling
 [aifoundry-simulator](https://github.com/nickromney/aifoundry-simulator)
-(model deployments with semantic caching and content filtering, plus an
-Azure AI Content Safety API) instead of the mock LLM backend. Start that
-simulator first (`make up` in its checkout creates the shared `aifoundry`
-Docker network), then:
+instead of the mock LLM backend. It adds model deployments with semantic caching
+and content filtering, and an Azure AI Content Safety API. Run `make up` in its
+checkout first, which creates the shared `aifoundry` Docker network, then:
 
 ```bash
 make up-ai-foundry
@@ -699,6 +671,10 @@ make smoke-ai-foundry
 
 See the "Fronting the sibling AI Foundry simulator" section of
 [docs/AI-GATEWAY.md](docs/AI-GATEWAY.md).
+
+To run both simulators with [Langfuse](https://langfuse.com/) on a local
+[kind](https://kind.sigs.k8s.io/) cluster, see
+[langfuse-apim-foundry](https://github.com/nickromney/langfuse-apim-foundry).
 
 ### Backends for Frontends demo
 
@@ -724,14 +700,14 @@ make -C examples/architecture-patterns down
 ```
 
 Domain translation, tenant deployment stamps, and backend bulkheads have a
-separate lab at `examples/architecture-patterns-extra` with the same targets.
+separate lab at [examples/architecture-patterns-extra](examples/architecture-patterns-extra) with the same targets.
 Use `STACK_SLOT` to run labs alongside other examples. These labs provision no
 Azure infrastructure. See the [pattern inventory](docs/ARCHITECTURE-PATTERNS.md)
 for Microsoft's APIM responsibilities, local coverage, and Azure-only limits.
 
 ### Shared gateway RBAC example
 
-One gateway shared by several simulated AKS workload identities (Keycloak
+One gateway shared by several simulated AKS workload identities ([Keycloak](https://www.keycloak.org/)
 client-credentials clients), segregated per API by role claims:
 
 ```bash
@@ -767,7 +743,7 @@ APIM_API_PATH=tutorial-api \
 uv run --project . python scripts/import_openapi.py
 ```
 
-Import a running simulator from a `tofu show -json` payload:
+Import a [`tofu show -json`](https://opentofu.org/docs/cli/commands/show/) payload into a running simulator:
 
 ```bash
 make up
@@ -794,49 +770,33 @@ To validate tokens from a `validate-azure-ad-token` policy against a local OIDC 
 
 ## Development
 
-Run `make` for a short navigation menu. Use `make help-stacks`,
-`make help-dev`, `make help-verify`, `make help-release`, or `make help-config`
-for a focused command list; `make help-all` shows the complete reference.
-Run `make examples` to choose a demo and see its command.
+Run `make` for a short menu, `make help-all` for every command, and
+`make examples` to choose a demo.
 
-Common commands:
-
-```bash
-make help
-make lint-check
-make test
-make compat
-make down
-```
-
-Before opening a PR:
-
-```bash
-make lint-check
-make test
-```
+Before opening a PR, see [Local Validation](#local-validation) and
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Further Reading
 
-- APIs before APIM: [docs/API-BASICS.md](docs/API-BASICS.md)
-- Local surfaces, containers and optional DNS: [docs/LOCAL-ADDRESSES.md](docs/LOCAL-ADDRESSES.md)
-- Lessons from Microsoft's emulators: [docs/EMULATOR-DESIGN.md](docs/EMULATOR-DESIGN.md)
-- Cheap local iteration, saving edits and reset: [docs/LOCAL-LIFECYCLE.md](docs/LOCAL-LIFECYCLE.md)
-- Making a backend fail or slow down for a test: [docs/FAULT-INJECTION.md](docs/FAULT-INJECTION.md)
-- Basics and onboarding: [docs/APIM-TRAINING-GUIDE.md](docs/APIM-TRAINING-GUIDE.md)
-- First-day checklist: [docs/FIRST-DAY-APIM-CHECKLIST.md](docs/FIRST-DAY-APIM-CHECKLIST.md)
+- AI gateway policies and examples: [docs/AI-GATEWAY.md](docs/AI-GATEWAY.md)
 - APIM vocabulary in repo terms: [docs/AZURE-APIM-TERM-MAP.md](docs/AZURE-APIM-TERM-MAP.md)
+- APIs before APIM: [docs/API-BASICS.md](docs/API-BASICS.md)
+- Architecture decisions: [docs/adr/0001-goldilocks-ai-gateway-scope.md](docs/adr/0001-goldilocks-ai-gateway-scope.md)
+- AWS API Gateway mapping: [docs/MIGRATING-FROM-AWS-API-GATEWAY.md](docs/MIGRATING-FROM-AWS-API-GATEWAY.md)
+- Basics and onboarding: [docs/APIM-TRAINING-GUIDE.md](docs/APIM-TRAINING-GUIDE.md)
 - Bruno and Postman workflows: [docs/API-CLIENT-GUIDE.md](docs/API-CLIENT-GUIDE.md)
 - Build a new API behind the simulator: [docs/APIM-STARTER-RECIPE.md](docs/APIM-STARTER-RECIPE.md)
-- Delivery workflow for contributors: [docs/APIM-TEAM-PLAYBOOK.md](docs/APIM-TEAM-PLAYBOOK.md)
-- AWS API Gateway mapping: [docs/MIGRATING-FROM-AWS-API-GATEWAY.md](docs/MIGRATING-FROM-AWS-API-GATEWAY.md)
-- AI gateway policies and examples: [docs/AI-GATEWAY.md](docs/AI-GATEWAY.md)
-- Architecture decisions: [docs/adr/0001-goldilocks-ai-gateway-scope.md](docs/adr/0001-goldilocks-ai-gateway-scope.md)
-- Scope and limits: [docs/SCOPE.md](docs/SCOPE.md)
 - Capability matrix: [docs/CAPABILITY-MATRIX.md](docs/CAPABILITY-MATRIX.md)
-- Management-surface guide: [docs/APIM-SDK-SURFACE-GUIDE.md](docs/APIM-SDK-SURFACE-GUIDE.md)
-- Roadmap: [docs/NEXT-FEATURES.md](docs/NEXT-FEATURES.md)
-- Full APIM documentation feasibility assessment: [docs/apim-coverage/README.md](docs/apim-coverage/README.md)
+- Cheap local iteration, saving edits and reset: [docs/LOCAL-LIFECYCLE.md](docs/LOCAL-LIFECYCLE.md)
 - Cyclomatic complexity gate and ratchet: [docs/complexity.md](docs/complexity.md)
+- Delivery workflow for contributors: [docs/APIM-TEAM-PLAYBOOK.md](docs/APIM-TEAM-PLAYBOOK.md)
+- First-day checklist: [docs/FIRST-DAY-APIM-CHECKLIST.md](docs/FIRST-DAY-APIM-CHECKLIST.md)
+- Full APIM documentation feasibility assessment: [docs/apim-coverage/README.md](docs/apim-coverage/README.md)
+- Lessons from Microsoft's emulators: [docs/EMULATOR-DESIGN.md](docs/EMULATOR-DESIGN.md)
+- Local surfaces, containers and optional DNS: [docs/LOCAL-ADDRESSES.md](docs/LOCAL-ADDRESSES.md)
+- Making a backend fail or slow down for a test: [docs/FAULT-INJECTION.md](docs/FAULT-INJECTION.md)
+- Management-surface guide: [docs/APIM-SDK-SURFACE-GUIDE.md](docs/APIM-SDK-SURFACE-GUIDE.md)
 - Mutation testing: [docs/mutation-testing.md](docs/mutation-testing.md)
 - Quality pass digest (2026-09-07): [docs/2026-09-07-quality-pass-digest.md](docs/2026-09-07-quality-pass-digest.md)
+- Roadmap: [docs/NEXT-FEATURES.md](docs/NEXT-FEATURES.md)
+- Scope and limits: [docs/SCOPE.md](docs/SCOPE.md)

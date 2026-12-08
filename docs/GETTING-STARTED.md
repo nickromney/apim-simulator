@@ -6,15 +6,15 @@ Use the default `make up` fixture for this journey. Other examples have differen
 
 ## 1. Start the local stack
 
-First check your machine. `make doctor` prints `FAIL` with a fix for anything that would stop `make up`, and ends with `Ready for make up` when nothing does.
+First check your machine. `make prereqs` prints `FAIL` with a fix for anything that would stop `make up`, and ends with `Ready for make up` when nothing does.
 
 ```bash
-make doctor
+make prereqs
 make up
 curl -i http://localhost:8000/apim/health
 ```
 
-**Checkpoint:** `make up` ends with a `Ready:` line that lists the gateway, portal and console addresses, and the health request returns `200`. `make up` returns only once the gateway can take requests. If it fails, it runs the `make doctor` checks and prints the cause with its fix.
+**Checkpoint:** `make up` ends with a `Ready:` line that lists the gateway, portal and console addresses, and the health request returns `200`. `make up` returns only once the gateway can take requests. If it fails, it runs the `make prereqs` checks and prints the cause with its fix.
 
 There are two browser interfaces and one gateway:
 

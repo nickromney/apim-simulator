@@ -44,7 +44,7 @@ certificate includes the default edge names and wildcard. The OTEL stacks use
 that same certificate for Grafana; `make up-otel`, `make up-hello-otel` and
 `make up-todo-otel` also run `ensure-certs` before starting their TLS proxy.
 `make prereqs`
-checks that `mkcert` and its local CA are installed, but does not generate the
+warns if `mkcert` or its local CA is missing, but does not generate the
 certificate. This is local development trust, not a publicly trusted
 certificate. These TLS routes are separate from the default operator console,
 direct gateway, and consumer portal URLs, which use plain HTTP on ports 3007
