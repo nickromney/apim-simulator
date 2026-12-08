@@ -50,7 +50,7 @@ The default configuration is temporary: management edits are lost when the gatew
 
 - Keep this stack local-only. Do not expose it to the internet or use it as a production gateway.
 - Demo passwords, client secrets, and subscription keys in this repository are intentional and exist only for local examples, tutorials, and smoke tests.
-- Do not expose or port-forward the demo Keycloak service on `http://localhost:8180`, especially when running management-enabled stacks.
+- The OIDC and shared gateway stacks run a demo [Keycloak](https://www.keycloak.org/) on `http://localhost:8180`. Do not expose or port-forward it: its passwords are public.
 
 The [security lab](examples/apim-security/README.md) exercises real local TLS/mTLS, signed scoped identities, encrypted configuration and recovery, outbound restrictions, WAF/request limits, governance locks, durable audit and gateway failover. Run `make -C examples/apim-security up` followed by `make -C examples/apim-security verify`.
 
