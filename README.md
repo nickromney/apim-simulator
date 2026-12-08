@@ -242,6 +242,7 @@ stays on a hardened runtime base.
 | Scenario | Start command | Entry point | Use when |
 | --- | --- | --- | --- |
 | Gateway and operator console | `make up` | [Developer portal](http://localhost:8000/apim/portal), [Manage APIs](http://localhost:3007) | Browse APIs and manage the simulator |
+| Gateway and console with sample data | `APIM_SAMPLE_DATA=true make up` | [Manage APIs](http://localhost:3007) | You want every console page filled in ([what you get](docs/OPERATOR-CONSOLE.md#start-with-sample-data)) |
 | Gateway only | `make up-gateway` | [http://localhost:8000](http://localhost:8000) | You want the smallest gateway path |
 | Direct public gateway with OTEL | `make up-otel` | [http://localhost:8000](http://localhost:8000), [https://lgtm.apim.127.0.0.1.sslip.io:8443](https://lgtm.apim.127.0.0.1.sslip.io:8443) | You want logs, metrics, and traces immediately |
 | Todo demo with OTEL | `make up-todo-otel` | [http://localhost:3000](http://localhost:3000) | You want the richest browser-backed teaching flow |

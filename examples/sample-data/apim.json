@@ -1,0 +1,430 @@
+{
+  "allowed_origins": [
+    "${APIM_ALLOWED_ORIGIN_BROWSER_LOCALHOST}",
+    "${APIM_ALLOWED_ORIGIN_OPERATOR_CONSOLE}",
+    "${APIM_ALLOWED_ORIGIN_VITE}",
+    "${APIM_ALLOWED_ORIGIN_GATEWAY}"
+  ],
+  "allow_anonymous": true,
+  "trace_enabled": true,
+  "control_plane": {
+    "enabled": true,
+    "local_clients": {
+      "local-dev-client": {
+        "secret": "local-dev-client-secret",
+        "roles": [
+          "contributor"
+        ]
+      }
+    }
+  },
+  "portal": {
+    "enabled": true
+  },
+  "users": {
+    "demo-dev": {
+      "id": "demo-dev",
+      "name": "Demo Developer",
+      "email": "demo-dev@dev.test",
+      "state": "active",
+      "first_name": "Demo",
+      "last_name": "Developer"
+    },
+    "ada": {
+      "id": "ada",
+      "name": "Ada Byron",
+      "first_name": "Ada",
+      "last_name": "Byron",
+      "email": "ada@dev.test",
+      "state": "active",
+      "note": "Builds the mobile app"
+    },
+    "sam": {
+      "id": "sam",
+      "name": "Sam Okafor",
+      "first_name": "Sam",
+      "last_name": "Okafor",
+      "email": "sam@partner.test",
+      "state": "active",
+      "note": "Works for a partner"
+    },
+    "lee": {
+      "id": "lee",
+      "name": "Lee Park",
+      "first_name": "Lee",
+      "last_name": "Park",
+      "email": "lee@dev.test",
+      "state": "blocked",
+      "note": "Left the team"
+    }
+  },
+  "groups": {
+    "developers": {
+      "id": "developers",
+      "name": "Developers",
+      "users": [
+        "demo-dev",
+        "ada",
+        "lee"
+      ]
+    },
+    "partners": {
+      "id": "partners",
+      "name": "Partners",
+      "description": "Other companies that call our APIs",
+      "users": [
+        "sam"
+      ]
+    }
+  },
+  "products": {
+    "default": {
+      "name": "Default",
+      "description": "Anonymous local development product",
+      "require_subscription": false
+    },
+    "portal-demo": {
+      "name": "API learning demo",
+      "description": "Request a local subscription, then compare /demo/echo with the anonymous /api/echo route.",
+      "state": "published",
+      "require_subscription": true
+    },
+    "starter": {
+      "name": "Starter",
+      "description": "Try the pet and order APIs, up to 10 calls a minute.",
+      "require_subscription": true,
+      "groups": [
+        "developers",
+        "partners"
+      ],
+      "tags": [
+        "public"
+      ],
+      "policies_xml": "<policies><inbound><base /><rate-limit calls=\"10\" renewal-period=\"60\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+    },
+    "unlimited": {
+      "name": "Unlimited",
+      "description": "No call limit. Someone approves each request.",
+      "require_subscription": true,
+      "approval_required": true,
+      "subscriptions_limit": 1,
+      "groups": [
+        "developers",
+        "partners"
+      ],
+      "terms": "For sample use only."
+    },
+    "warehouse": {
+      "name": "Warehouse",
+      "description": "Not published yet.",
+      "state": "not_published",
+      "require_subscription": true,
+      "tags": [
+        "internal"
+      ]
+    }
+  },
+  "apis": {
+    "portal-demo": {
+      "name": "Subscription demo",
+      "path": "demo",
+      "upstream_base_url": "http://mock-backend:8080",
+      "upstream_path_prefix": "/api",
+      "products": [
+        "portal-demo"
+      ],
+      "operations": {
+        "echo": {
+          "name": "Echo",
+          "method": "GET",
+          "url_template": "/echo",
+          "description": "Echo a request after checking its local product subscription key."
+        }
+      }
+    },
+    "default": {
+      "name": "Default",
+      "path": "api",
+      "upstream_base_url": "http://mock-backend:8080",
+      "upstream_path_prefix": "/api",
+      "products": [
+        "default"
+      ],
+      "operations": {
+        "health": {
+          "name": "Health",
+          "method": "GET",
+          "url_template": "/health"
+        },
+        "echo": {
+          "name": "Echo",
+          "method": "GET",
+          "url_template": "/echo"
+        }
+      }
+    },
+    "pets": {
+      "name": "Pets",
+      "path": "pets",
+      "upstream_base_url": "http://mock-backend:8080",
+      "upstream_path_prefix": "/pet",
+      "products": [
+        "starter",
+        "unlimited"
+      ],
+      "tags": [
+        "public"
+      ],
+      "policies_xml": "<policies><inbound><base /><include-fragment fragment-id=\"store-header\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "operations": {
+        "find": {
+          "name": "Find pets by status",
+          "method": "GET",
+          "url_template": "/findByStatus",
+          "description": "Answers from the cache for 30 seconds at a time.",
+          "request": {
+            "query_parameters": [
+              {
+                "name": "status",
+                "required": false,
+                "type": "string",
+                "default_value": "available",
+                "values": [
+                  "available",
+                  "pending",
+                  "sold"
+                ]
+              }
+            ]
+          },
+          "policies_xml": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\"><vary-by-query-parameter>status</vary-by-query-parameter></cache-lookup></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"30\" /></outbound><on-error><base /></on-error></policies>"
+        },
+        "get": {
+          "name": "Get a pet",
+          "method": "GET",
+          "url_template": "/{petId}",
+          "description": "Pets 1 to 3 exist. Any other number returns 404.",
+          "template_parameters": [
+            {
+              "name": "petId",
+              "required": true,
+              "type": "integer",
+              "default_value": "1"
+            }
+          ]
+        }
+      },
+      "backend": "pet-service"
+    },
+    "orders": {
+      "name": "Orders",
+      "path": "orders",
+      "upstream_base_url": "http://mock-backend:8080",
+      "upstream_path_prefix": "",
+      "products": [
+        "starter",
+        "unlimited"
+      ],
+      "tags": [
+        "beta"
+      ],
+      "policies_xml": "<policies><inbound><base /><set-backend-service backend-id=\"order-pool\" /><include-fragment fragment-id=\"warehouse-sign-in\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "operations": {
+        "create": {
+          "name": "Place an order",
+          "method": "POST",
+          "url_template": "/",
+          "description": "Returns 400 unless the body matches the order schema.",
+          "request": {
+            "representations": [
+              {
+                "content_type": "application/json",
+                "examples": [
+                  {
+                    "name": "default",
+                    "value": {
+                      "petId": 1,
+                      "quantity": 2
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "policies_xml": "<policies><inbound><base /><validate-content unspecified-content-type-action=\"prevent\" max-size=\"1024\" size-exceeded-action=\"prevent\"><content type=\"application/json\" validate-as=\"json\" action=\"prevent\" schema-id=\"order\" /></validate-content></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+        },
+        "get": {
+          "name": "Get an order",
+          "method": "GET",
+          "url_template": "/{orderId}",
+          "template_parameters": [
+            {
+              "name": "orderId",
+              "required": true,
+              "type": "string",
+              "default_value": "1001"
+            }
+          ]
+        },
+        "stock": {
+          "name": "Check stock",
+          "method": "GET",
+          "url_template": "/stock/fail",
+          "description": "Always returns 503, so that there is a failure to look at."
+        }
+      }
+    },
+    "returns": {
+      "name": "Returns",
+      "path": "returns",
+      "upstream_base_url": "http://mock-backend:8080",
+      "upstream_path_prefix": "/api/returns",
+      "subscription_required": false,
+      "workspace": "returns",
+      "policies_xml": "<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /><set-header name=\"X-Returns-Window\" exists-action=\"override\"><value>{{returns-window}}</value></set-header></outbound><on-error><base /></on-error></policies>",
+      "operations": {
+        "get": {
+          "name": "Get a return",
+          "method": "GET",
+          "url_template": "/{returnId}",
+          "template_parameters": [
+            {
+              "name": "returnId",
+              "required": true,
+              "type": "string",
+              "default_value": "7"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "tags": {
+    "public": {
+      "display_name": "Public"
+    },
+    "internal": {
+      "display_name": "Internal"
+    },
+    "beta": {
+      "display_name": "Beta"
+    }
+  },
+  "named_values": {
+    "store-name": {
+      "display_name": "store-name",
+      "value": "Sample pet store"
+    },
+    "warehouse-key": {
+      "display_name": "warehouse-key",
+      "value": "sample-warehouse-value",
+      "secret": true
+    },
+    "returns-window": {
+      "display_name": "returns-window",
+      "value": "30 days",
+      "workspace": "returns"
+    }
+  },
+  "backends": {
+    "pet-service": {
+      "url": "http://mock-backend:8080/api/v3",
+      "description": "Pets"
+    },
+    "order-service": {
+      "url": "http://mock-backend:8080/api/orders",
+      "description": "Orders"
+    },
+    "order-service-spare": {
+      "url": "http://mock-backend:8080/api/orders",
+      "description": "A second copy of the order service"
+    },
+    "order-pool": {
+      "type": "pool",
+      "description": "Shares calls between both order services",
+      "pool": [
+        {
+          "backend_id": "order-service",
+          "weight": 3
+        },
+        {
+          "backend_id": "order-service-spare",
+          "weight": 1
+        }
+      ]
+    }
+  },
+  "policy_fragments": {
+    "store-header": "<set-header name=\"X-Store\" exists-action=\"override\"><value>{{store-name}}</value></set-header>",
+    "warehouse-sign-in": "<set-header name=\"X-Warehouse-Key\" exists-action=\"override\"><value>{{warehouse-key}}</value></set-header>"
+  },
+  "global_schemas": {
+    "order": {
+      "type": "json",
+      "description": "What a new order must contain",
+      "value": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"petId\",\n    \"quantity\"\n  ],\n  \"properties\": {\n    \"petId\": {\n      \"type\": \"integer\"\n    },\n    \"quantity\": {\n      \"type\": \"integer\",\n      \"minimum\": 1\n    }\n  }\n}"
+    }
+  },
+  "workspaces": {
+    "returns": {
+      "display_name": "Returns team",
+      "description": "Runs the returns API by itself."
+    }
+  },
+  "subscription": {
+    "subscriptions": {
+      "mobile-app": {
+        "id": "mobile-app",
+        "name": "Mobile app",
+        "keys": {
+          "primary": "mobile-app-sample-key",
+          "secondary": "mobile-app-sample-key-secondary"
+        },
+        "state": "active",
+        "products": [
+          "unlimited"
+        ],
+        "created_by": "portal:ada"
+      },
+      "partner-site": {
+        "id": "partner-site",
+        "name": "Partner website",
+        "keys": {
+          "primary": "partner-site-sample-key",
+          "secondary": "partner-site-sample-key-secondary"
+        },
+        "state": "active",
+        "products": [
+          "starter"
+        ],
+        "created_by": "portal:sam"
+      },
+      "partner-unlimited": {
+        "id": "partner-unlimited",
+        "name": "Partner website, no limit",
+        "keys": {
+          "primary": "partner-unlimited-sample-key",
+          "secondary": "partner-unlimited-sample-key-secondary"
+        },
+        "state": "submitted",
+        "products": [
+          "unlimited"
+        ],
+        "created_by": "portal:sam"
+      },
+      "old-app": {
+        "id": "old-app",
+        "name": "Retired app",
+        "keys": {
+          "primary": "old-app-sample-key",
+          "secondary": "old-app-sample-key-secondary"
+        },
+        "state": "suspended",
+        "products": [
+          "starter"
+        ],
+        "created_by": "portal:lee"
+      }
+    }
+  }
+}

@@ -223,6 +223,8 @@ help-stacks:
 	@printf $(HELP_FMT) "up-hello-oidc-subscription" "Start the subscription-plus-JWT hello API example with Keycloak"
 	@printf $(HELP_FMT) "up-hello-subscription" "Start the subscription-protected hello API example behind APIM"
 	@printf $(HELP_FMT) "up-ui" "Start the operator console on http://localhost:3007"
+	@printf "\nSample Data:\n"
+	@printf $(HELP_FMT) "APIM_SAMPLE_DATA=true make up" "Start with sample APIs, users, keys and traffic in the console"
 	@printf "\nStack Isolation:\n"
 	@printf $(HELP_FMT) "PORT_OFFSET=100 make up-ui" "Shift published ports by a fixed offset without changing defaults"
 	@printf $(HELP_FMT) "STACK_SLOT=1 make up-otel" "Shift published ports by a slot and isolate compose project names"
