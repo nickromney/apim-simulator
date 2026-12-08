@@ -1,0 +1,1688 @@
+{
+ "openapi": {
+  "versions": [
+   "3.0.3",
+   "3.0.4",
+   "3.1.0"
+  ],
+  "document": {
+   "openapi": "3.0.3",
+   "info": {
+    "title": "capture",
+    "version": "1"
+   },
+   "servers": [
+    {
+     "url": "http://a.example.invalid/v1"
+    },
+    {
+     "url": "https://b.example.invalid/v2"
+    }
+   ],
+   "paths": {
+    "/pets": {
+     "get": {
+      "operationId": "List Pets!",
+      "summary": "List",
+      "parameters": [
+       {
+        "name": "limit",
+        "in": "query",
+        "required": true,
+        "schema": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9
+        }
+       },
+       {
+        "name": "tag",
+        "in": "query",
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       }
+      ],
+      "responses": {
+       "200": {
+        "description": "ok",
+        "content": {
+         "application/json": {
+          "schema": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Pet"
+           }
+          },
+          "example": [
+           {
+            "name": "a"
+           }
+          ]
+         }
+        }
+       },
+       "default": {
+        "description": "err",
+        "content": {
+         "application/json": {
+          "schema": {
+           "type": "object",
+           "properties": {
+            "code": {
+             "type": "integer"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "post": {
+      "operationId": "createPet",
+      "requestBody": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Pet"
+         }
+        },
+        "application/x-www-form-urlencoded": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           }
+          }
+         }
+        }
+       }
+      },
+      "responses": {
+       "201": {
+        "description": "c"
+       }
+      }
+     }
+    },
+    "/pets/{id}": {
+     "get": {
+      "operationId": "getPet",
+      "parameters": [
+       {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+         "type": "string"
+        }
+       }
+      ],
+      "responses": {
+       "200": {
+        "description": "ok"
+       }
+      }
+     },
+     "delete": {
+      "parameters": [
+       {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+         "type": "string"
+        }
+       }
+      ],
+      "responses": {
+       "204": {
+        "description": "no id"
+       }
+      }
+     }
+    }
+   },
+   "components": {
+    "schemas": {
+     "Pet": {
+      "type": "object",
+      "required": [
+       "name"
+      ],
+      "properties": {
+       "name": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "operations": {
+   "delete-pets-id": {
+    "display_name": "/pets/{id} - DELETE",
+    "description": null,
+    "method": "DELETE",
+    "url_template": "/pets/{id}",
+    "template_parameters": [
+     "id"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      204,
+      "no id",
+      [],
+      []
+     ]
+    ]
+   },
+   "createPet": {
+    "display_name": "createPet",
+    "description": null,
+    "method": "POST",
+    "url_template": "/pets",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json",
+     "application/x-www-form-urlencoded"
+    ],
+    "responses": [
+     [
+      201,
+      "c",
+      [],
+      []
+     ]
+    ]
+   },
+   "getPet": {
+    "display_name": "getPet",
+    "description": null,
+    "method": "GET",
+    "url_template": "/pets/{id}",
+    "template_parameters": [
+     "id"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "ok",
+      [],
+      []
+     ]
+    ]
+   },
+   "List-Pets": {
+    "display_name": "List",
+    "description": "List",
+    "method": "GET",
+    "url_template": "/pets?limit={limit}",
+    "template_parameters": [
+     "limit"
+    ],
+    "query_parameters": [
+     "tag"
+    ],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "ok",
+      [
+       "application/json"
+      ],
+      []
+     ],
+     [
+      400,
+      "err",
+      [
+       "application/json"
+      ],
+      []
+     ],
+     [
+      500,
+      "err",
+      [
+       "application/json"
+      ],
+      []
+     ]
+    ]
+   }
+  }
+ },
+ "form": {
+  "document": {
+   "swagger": "2.0",
+   "info": {
+    "title": "capture",
+    "version": "1"
+   },
+   "host": "h.example.invalid",
+   "schemes": [
+    "https"
+   ],
+   "paths": {
+    "/f": {
+     "post": {
+      "operationId": "form",
+      "consumes": [
+       "multipart/form-data"
+      ],
+      "parameters": [
+       {
+        "name": "n",
+        "in": "formData",
+        "type": "string",
+        "required": true
+       },
+       {
+        "name": "file",
+        "in": "formData",
+        "type": "file"
+       }
+      ],
+      "responses": {
+       "default": {
+        "description": "d"
+       }
+      }
+     }
+    }
+   }
+  },
+  "operations": {
+   "form": {
+    "display_name": "form",
+    "description": null,
+    "method": "POST",
+    "url_template": "/f",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "multipart/form-data"
+    ],
+    "responses": [
+     [
+      200,
+      "d",
+      [],
+      []
+     ]
+    ]
+   }
+  }
+ },
+ "petstore2": {
+  "operations": {
+   "addPet": {
+    "display_name": "Add a new pet to the store",
+    "description": "",
+    "method": "POST",
+    "url_template": "/pet",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json",
+     "application/xml"
+    ],
+    "responses": [
+     [
+      405,
+      "Invalid input",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "createUser": {
+    "display_name": "Create user",
+    "description": "This can only be done by the logged in user.",
+    "method": "POST",
+    "url_template": "/user",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json"
+    ],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "createUsersWithArrayInput": {
+    "display_name": "Creates list of users with given input array",
+    "description": "",
+    "method": "POST",
+    "url_template": "/user/createWithArray",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json"
+    ],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "createUsersWithListInput": {
+    "display_name": "Creates list of users with given input array",
+    "description": "",
+    "method": "POST",
+    "url_template": "/user/createWithList",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json"
+    ],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "deleteOrder": {
+    "display_name": "Delete purchase order by ID",
+    "description": "For valid response try integer IDs with positive integer value. Negative or non-integer values will generate API errors",
+    "method": "DELETE",
+    "url_template": "/store/order/{orderId}",
+    "template_parameters": [
+     "orderId"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      400,
+      "Invalid ID supplied",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      404,
+      "Order not found",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "deleteUser": {
+    "display_name": "Delete user",
+    "description": "This can only be done by the logged in user.",
+    "method": "DELETE",
+    "url_template": "/user/{username}",
+    "template_parameters": [
+     "username"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      400,
+      "Invalid username supplied",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      404,
+      "User not found",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "deletePet": {
+    "display_name": "Deletes a pet",
+    "description": "",
+    "method": "DELETE",
+    "url_template": "/pet/{petId}",
+    "template_parameters": [
+     "petId"
+    ],
+    "query_parameters": [],
+    "headers": [
+     "api_key"
+    ],
+    "request_types": [],
+    "responses": [
+     [
+      400,
+      "Invalid ID supplied",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      404,
+      "Pet not found",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "getPetById": {
+    "display_name": "Find pet by ID",
+    "description": "Returns a single pet",
+    "method": "GET",
+    "url_template": "/pet/{petId}",
+    "template_parameters": [
+     "petId"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid ID supplied",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      404,
+      "Pet not found",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "getOrderById": {
+    "display_name": "Find purchase order by ID",
+    "description": "For valid response try integer IDs with value >= 1 and <= 10. Other values will generated exceptions",
+    "method": "GET",
+    "url_template": "/store/order/{orderId}",
+    "template_parameters": [
+     "orderId"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid ID supplied",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      404,
+      "Order not found",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "findPetsByStatus": {
+    "display_name": "Finds Pets by status",
+    "description": "Multiple status values can be provided with comma separated strings",
+    "method": "GET",
+    "url_template": "/pet/findByStatus?status={status}",
+    "template_parameters": [
+     "status"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid status value",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "findPetsByTags": {
+    "display_name": "Finds Pets by tags",
+    "description": "Multiple tags can be provided with comma separated strings. Use tag1, tag2, tag3 for testing.",
+    "method": "GET",
+    "url_template": "/pet/findByTags?tags={tags}",
+    "template_parameters": [
+     "tags"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid tag value",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "getUserByName": {
+    "display_name": "Get user by user name",
+    "description": "",
+    "method": "GET",
+    "url_template": "/user/{username}",
+    "template_parameters": [
+     "username"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid username supplied",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      404,
+      "User not found",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "logoutUser": {
+    "display_name": "Logs out current logged in user session",
+    "description": "",
+    "method": "GET",
+    "url_template": "/user/logout",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "loginUser": {
+    "display_name": "Logs user into the system",
+    "description": "",
+    "method": "GET",
+    "url_template": "/user/login?username={username}&password={password}",
+    "template_parameters": [
+     "username",
+     "password"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      [
+       "X-Expires-After",
+       "X-Rate-Limit"
+      ]
+     ],
+     [
+      400,
+      "Invalid username/password supplied",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "placeOrder": {
+    "display_name": "Place an order for a pet",
+    "description": "",
+    "method": "POST",
+    "url_template": "/store/order",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json"
+    ],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid Order",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "getInventory": {
+    "display_name": "Returns pet inventories by status",
+    "description": "Returns a map of status codes to quantities",
+    "method": "GET",
+    "url_template": "/store/inventory",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json"
+      ],
+      []
+     ]
+    ]
+   },
+   "updatePet": {
+    "display_name": "Update an existing pet",
+    "description": "",
+    "method": "PUT",
+    "url_template": "/pet",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json",
+     "application/xml"
+    ],
+    "responses": [
+     [
+      400,
+      "Invalid ID supplied",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      404,
+      "Pet not found",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      405,
+      "Validation exception",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "updateUser": {
+    "display_name": "Updated user",
+    "description": "This can only be done by the logged in user.",
+    "method": "PUT",
+    "url_template": "/user/{username}",
+    "template_parameters": [
+     "username"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json"
+    ],
+    "responses": [
+     [
+      400,
+      "Invalid user supplied",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      404,
+      "User not found",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "updatePetWithForm": {
+    "display_name": "Updates a pet in the store with form data",
+    "description": "",
+    "method": "POST",
+    "url_template": "/pet/{petId}",
+    "template_parameters": [
+     "petId"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/x-www-form-urlencoded"
+    ],
+    "responses": [
+     [
+      405,
+      "Invalid input",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ]
+    ]
+   },
+   "uploadFile": {
+    "display_name": "uploads an image",
+    "description": "",
+    "method": "POST",
+    "url_template": "/pet/{petId}/uploadImage",
+    "template_parameters": [
+     "petId"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "multipart/form-data"
+    ],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json"
+      ],
+      []
+     ]
+    ]
+   }
+  }
+ },
+ "petstore3": {
+  "operations": {
+   "addPet": {
+    "display_name": "Add a new pet to the store.",
+    "description": "Add a new pet to the store.",
+    "method": "POST",
+    "url_template": "/pet",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json",
+     "application/xml",
+     "application/x-www-form-urlencoded"
+    ],
+    "responses": [
+     [
+      200,
+      "Successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid input",
+      [],
+      []
+     ],
+     [
+      422,
+      "Validation exception",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "createUser": {
+    "display_name": "Create user.",
+    "description": "This can only be done by the logged in user.",
+    "method": "POST",
+    "url_template": "/user",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json",
+     "application/xml",
+     "application/x-www-form-urlencoded"
+    ],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Unexpected error",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "createUsersWithListInput": {
+    "display_name": "Creates list of users with given input array.",
+    "description": "Creates list of users with given input array.",
+    "method": "POST",
+    "url_template": "/user/createWithList",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json"
+    ],
+    "responses": [
+     [
+      200,
+      "Successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Unexpected error",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "deleteOrder": {
+    "display_name": "Delete purchase order by identifier.",
+    "description": "For valid response try integer IDs with value < 1000. Anything above 1000 or non-integers will generate API errors.",
+    "method": "DELETE",
+    "url_template": "/store/order/{orderId}",
+    "template_parameters": [
+     "orderId"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "order deleted",
+      [],
+      []
+     ],
+     [
+      400,
+      "Invalid ID supplied",
+      [],
+      []
+     ],
+     [
+      404,
+      "Order not found",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "deleteUser": {
+    "display_name": "Delete user resource.",
+    "description": "This can only be done by the logged in user.",
+    "method": "DELETE",
+    "url_template": "/user/{username}",
+    "template_parameters": [
+     "username"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "User deleted",
+      [],
+      []
+     ],
+     [
+      400,
+      "Invalid username supplied",
+      [],
+      []
+     ],
+     [
+      404,
+      "User not found",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "deletePet": {
+    "display_name": "Deletes a pet.",
+    "description": "Delete a pet.",
+    "method": "DELETE",
+    "url_template": "/pet/{petId}",
+    "template_parameters": [
+     "petId"
+    ],
+    "query_parameters": [],
+    "headers": [
+     "api_key"
+    ],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "Pet deleted",
+      [],
+      []
+     ],
+     [
+      400,
+      "Invalid pet value",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "getPetById": {
+    "display_name": "Find pet by ID.",
+    "description": "Returns a single pet.",
+    "method": "GET",
+    "url_template": "/pet/{petId}",
+    "template_parameters": [
+     "petId"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid ID supplied",
+      [],
+      []
+     ],
+     [
+      404,
+      "Pet not found",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "getOrderById": {
+    "display_name": "Find purchase order by ID.",
+    "description": "For valid response try integer IDs with value <= 5 or > 10. Other values will generate exceptions.",
+    "method": "GET",
+    "url_template": "/store/order/{orderId}",
+    "template_parameters": [
+     "orderId"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid ID supplied",
+      [],
+      []
+     ],
+     [
+      404,
+      "Order not found",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "findPetsByStatus": {
+    "display_name": "Finds Pets by status.",
+    "description": "Multiple status values can be provided with comma separated strings.",
+    "method": "GET",
+    "url_template": "/pet/findByStatus?status={status}",
+    "template_parameters": [
+     "status"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid status value",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "findPetsByTags": {
+    "display_name": "Finds Pets by tags.",
+    "description": "Multiple tags can be provided with comma separated strings. Use tag1, tag2, tag3 for testing.",
+    "method": "GET",
+    "url_template": "/pet/findByTags?tags={tags}",
+    "template_parameters": [
+     "tags"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid tag value",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "getUserByName": {
+    "display_name": "Get user by user name.",
+    "description": "Get user detail based on username.",
+    "method": "GET",
+    "url_template": "/user/{username}",
+    "template_parameters": [
+     "username"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid username supplied",
+      [],
+      []
+     ],
+     [
+      404,
+      "User not found",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "logoutUser": {
+    "display_name": "Logs out current logged in user session.",
+    "description": "Log user out of the system.",
+    "method": "GET",
+    "url_template": "/user/logout",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [],
+      []
+     ],
+     [
+      400,
+      "Unexpected error",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "loginUser": {
+    "display_name": "Logs user into the system.",
+    "description": "Log into the system.",
+    "method": "GET",
+    "url_template": "/user/login",
+    "template_parameters": [],
+    "query_parameters": [
+     "username",
+     "password"
+    ],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/xml",
+       "application/json"
+      ],
+      [
+       "X-Rate-Limit",
+       "X-Expires-After"
+      ]
+     ],
+     [
+      400,
+      "Invalid username/password supplied",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "placeOrder": {
+    "display_name": "Place an order for a pet.",
+    "description": "Place a new order in the store.",
+    "method": "POST",
+    "url_template": "/store/order",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json",
+     "application/xml",
+     "application/x-www-form-urlencoded"
+    ],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid input",
+      [],
+      []
+     ],
+     [
+      422,
+      "Validation exception",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "getInventory": {
+    "display_name": "Returns pet inventories by status.",
+    "description": "Returns a map of status codes to quantities.",
+    "method": "GET",
+    "url_template": "/store/inventory",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json"
+      ],
+      []
+     ],
+     [
+      400,
+      "Unexpected error",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "updatePet": {
+    "display_name": "Update an existing pet.",
+    "description": "Update an existing pet by Id.",
+    "method": "PUT",
+    "url_template": "/pet",
+    "template_parameters": [],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json",
+     "application/xml",
+     "application/x-www-form-urlencoded"
+    ],
+    "responses": [
+     [
+      200,
+      "Successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid ID supplied",
+      [],
+      []
+     ],
+     [
+      404,
+      "Pet not found",
+      [],
+      []
+     ],
+     [
+      422,
+      "Validation exception",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "updateUser": {
+    "display_name": "Update user resource.",
+    "description": "This can only be done by the logged in user.",
+    "method": "PUT",
+    "url_template": "/user/{username}",
+    "template_parameters": [
+     "username"
+    ],
+    "query_parameters": [],
+    "headers": [],
+    "request_types": [
+     "application/json",
+     "application/xml",
+     "application/x-www-form-urlencoded"
+    ],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [],
+      []
+     ],
+     [
+      400,
+      "bad request",
+      [],
+      []
+     ],
+     [
+      404,
+      "user not found",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "updatePetWithForm": {
+    "display_name": "Updates a pet in the store with form data.",
+    "description": "Updates a pet resource based on the form data.",
+    "method": "POST",
+    "url_template": "/pet/{petId}",
+    "template_parameters": [
+     "petId"
+    ],
+    "query_parameters": [
+     "name",
+     "status"
+    ],
+    "headers": [],
+    "request_types": [],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json",
+       "application/xml"
+      ],
+      []
+     ],
+     [
+      400,
+      "Invalid input",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   },
+   "uploadFile": {
+    "display_name": "Uploads an image.",
+    "description": "Upload image of the pet.",
+    "method": "POST",
+    "url_template": "/pet/{petId}/uploadImage",
+    "template_parameters": [
+     "petId"
+    ],
+    "query_parameters": [
+     "additionalMetadata"
+    ],
+    "headers": [],
+    "request_types": [
+     "application/octet-stream"
+    ],
+    "responses": [
+     [
+      200,
+      "successful operation",
+      [
+       "application/json"
+      ],
+      []
+     ],
+     [
+      400,
+      "No file uploaded",
+      [],
+      []
+     ],
+     [
+      404,
+      "Pet not found",
+      [],
+      []
+     ],
+     [
+      500,
+      "Unexpected error",
+      [],
+      []
+     ]
+    ]
+   }
+  }
+ }
+}

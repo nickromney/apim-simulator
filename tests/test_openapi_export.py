@@ -234,8 +234,9 @@ def test_version_export_includes_gateway_selectors_and_keeps_original_unversione
     imported = parse_api_import(content_format="openapi+json", content_value=json.dumps(exported))
     assert imported.upstream_base_url == exported["servers"][0]["url"]
     if selector_location is not None:
-        request = imported.operations[0].request
-        selector = (request.headers if selector_location == "header" else request.query_parameters)[0]
+        operation = imported.operations[0]
+        # A required query parameter is imported into the URL template.
+        selector = (operation.request.headers if selector_location == "header" else operation.template_parameters)[0]
         assert selector.required is True
         assert selector.default_value == "v2"
         assert selector.values == ["v2"]

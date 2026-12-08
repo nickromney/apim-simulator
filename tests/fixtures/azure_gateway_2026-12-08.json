@@ -1,0 +1,1300 @@
+{
+ "operations": {
+  "pool": {
+   "xml": "<policies><inbound><base/><set-backend-service backend-id=\"pool\"/><rewrite-uri template=\"/fail\"/></inbound><backend><forward-request/></backend><outbound><base/></outbound><on-error><choose><when condition=\"@(context.Request.Headers.ContainsKey(&quot;X-Dump&quot;))\"><return-response><set-status code=\"299\" reason=\"dump\"/><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section)).ToString())</set-body></return-response></when></choose></on-error></policies>",
+   "saved": 201
+  },
+  "solo": {
+   "xml": "<policies><inbound><base/><set-backend-service backend-id=\"solo\"/><rewrite-uri template=\"/fail\"/></inbound><backend><forward-request/></backend><outbound><base/></outbound><on-error><choose><when condition=\"@(context.Request.Headers.ContainsKey(&quot;X-Dump&quot;))\"><return-response><set-status code=\"299\" reason=\"dump\"/><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section)).ToString())</set-body></return-response></when></choose></on-error></policies>",
+   "saved": 201
+  },
+  "aff": {
+   "xml": "<policies><inbound><base/><set-backend-service backend-id=\"aff\"/><rewrite-uri template=\"/hdr\"/></inbound><backend><forward-request/></backend><outbound><base/></outbound><on-error><choose><when condition=\"@(context.Request.Headers.ContainsKey(&quot;X-Dump&quot;))\"><return-response><set-status code=\"299\" reason=\"dump\"/><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section)).ToString())</set-body></return-response></when></choose></on-error></policies>",
+   "saved": 201
+  },
+  "nofwd": {
+   "xml": "<policies><inbound><base/></inbound><backend></backend><outbound><base/></outbound><on-error><base/></on-error></policies>",
+   "saved": 201
+  },
+  "nofwd-out": {
+   "xml": "<policies><inbound><base/></inbound><backend></backend><outbound><base/><set-header name=\"x-out\" exists-action=\"override\"><value>@(context.Response.StatusCode.ToString())</value></set-header></outbound><on-error><base/></on-error></policies>",
+   "saved": 201
+  },
+  "cors-starcred": {
+   "xml": "<policies><inbound><base/><cors allow-credentials=\"true\"><allowed-origins><origin>*</origin></allowed-origins><allowed-methods><method>*</method></allowed-methods><allowed-headers><header>*</header></allowed-headers></cors><return-response><set-body>ran</set-body></return-response></inbound><backend><base/></backend><outbound><base/></outbound><on-error><base/></on-error></policies>",
+   "refusal": "Error in element 'cors' on line 1, column 28: Unbounded list of origins ('*') cannot be used on a resource that supports credentials."
+  },
+  "cors-cred": {
+   "xml": "<policies><inbound><base/><cors allow-credentials=\"true\"><allowed-origins><origin>https://app.example.invalid</origin></allowed-origins><allowed-methods><method>POST</method></allowed-methods><allowed-headers><header>x-ok</header></allowed-headers></cors><return-response><set-body>ran</set-body></return-response></inbound><backend><base/></backend><outbound><base/></outbound><on-error><base/></on-error></policies>",
+   "saved": 201
+  },
+  "cors-star": {
+   "xml": "<policies><inbound><base/><cors ><allowed-origins><origin>*</origin></allowed-origins><allowed-methods><method>POST</method></allowed-methods><allowed-headers><header>x-ok</header></allowed-headers></cors><return-response><set-body>ran</set-body></return-response></inbound><backend><base/></backend><outbound><base/></outbound><on-error><base/></on-error></policies>",
+   "saved": 201
+  },
+  "cors-default": {
+   "xml": "<policies><inbound><base/><cors ><allowed-origins><origin>https://app.example.invalid</origin></allowed-origins><allowed-methods><method>POST</method></allowed-methods><allowed-headers><header>x-ok</header></allowed-headers></cors><return-response><set-body>ran</set-body></return-response></inbound><backend><base/></backend><outbound><base/></outbound><on-error><base/></on-error></policies>",
+   "saved": 201
+  },
+  "cors-termtrue": {
+   "xml": "<policies><inbound><base/><cors terminate-unmatched-request=\"true\"><allowed-origins><origin>https://app.example.invalid</origin></allowed-origins><allowed-methods><method>POST</method></allowed-methods><allowed-headers><header>x-ok</header></allowed-headers></cors><return-response><set-body>ran</set-body></return-response></inbound><backend><base/></backend><outbound><base/></outbound><on-error><base/></on-error></policies>",
+   "saved": 201
+  },
+  "cors-termfalse": {
+   "xml": "<policies><inbound><base/><cors terminate-unmatched-request=\"false\"><allowed-origins><origin>https://app.example.invalid</origin></allowed-origins><allowed-methods><method>POST</method></allowed-methods><allowed-headers><header>x-ok</header></allowed-headers></cors><return-response><set-body>ran</set-body></return-response></inbound><backend><base/></backend><outbound><base/></outbound><on-error><base/></on-error></policies>",
+   "saved": 201
+  },
+  "x2j-direct-false": {
+   "xml": "<policies><inbound><base/></inbound><backend></backend><outbound><base/><set-body>@(context.Request.Body.As<string>(preserveContent:true))</set-body><xml-to-json kind=\"direct\" apply=\"always\" consider-accept-header=\"false\" always-array-child-elements=\"false\"/></outbound><on-error><choose><when condition=\"@(context.Request.Headers.ContainsKey(&quot;X-Dump&quot;))\"><return-response><set-status code=\"299\" reason=\"dump\"/><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section)).ToString())</set-body></return-response></when></choose></on-error></policies>",
+   "saved": 201
+  },
+  "x2j-direct-true": {
+   "xml": "<policies><inbound><base/></inbound><backend></backend><outbound><base/><set-body>@(context.Request.Body.As<string>(preserveContent:true))</set-body><xml-to-json kind=\"direct\" apply=\"always\" consider-accept-header=\"false\" always-array-child-elements=\"true\"/></outbound><on-error><choose><when condition=\"@(context.Request.Headers.ContainsKey(&quot;X-Dump&quot;))\"><return-response><set-status code=\"299\" reason=\"dump\"/><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section)).ToString())</set-body></return-response></when></choose></on-error></policies>",
+   "saved": 201
+  },
+  "x2j-javascript-friendly-false": {
+   "xml": "<policies><inbound><base/></inbound><backend></backend><outbound><base/><set-body>@(context.Request.Body.As<string>(preserveContent:true))</set-body><xml-to-json kind=\"javascript-friendly\" apply=\"always\" consider-accept-header=\"false\" always-array-child-elements=\"false\"/></outbound><on-error><choose><when condition=\"@(context.Request.Headers.ContainsKey(&quot;X-Dump&quot;))\"><return-response><set-status code=\"299\" reason=\"dump\"/><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section)).ToString())</set-body></return-response></when></choose></on-error></policies>",
+   "saved": 201
+  },
+  "x2j-javascript-friendly-true": {
+   "xml": "<policies><inbound><base/></inbound><backend></backend><outbound><base/><set-body>@(context.Request.Body.As<string>(preserveContent:true))</set-body><xml-to-json kind=\"javascript-friendly\" apply=\"always\" consider-accept-header=\"false\" always-array-child-elements=\"true\"/></outbound><on-error><choose><when condition=\"@(context.Request.Headers.ContainsKey(&quot;X-Dump&quot;))\"><return-response><set-status code=\"299\" reason=\"dump\"/><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section)).ToString())</set-body></return-response></when></choose></on-error></policies>",
+   "saved": 201
+  },
+  "j2x-false": {
+   "xml": "<policies><inbound><base/></inbound><backend></backend><outbound><base/><set-body>@(context.Request.Body.As<string>(preserveContent:true))</set-body><json-to-xml apply=\"always\" consider-accept-header=\"false\" parse-date=\"false\"/></outbound><on-error><choose><when condition=\"@(context.Request.Headers.ContainsKey(&quot;X-Dump&quot;))\"><return-response><set-status code=\"299\" reason=\"dump\"/><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section)).ToString())</set-body></return-response></when></choose></on-error></policies>",
+   "saved": 201
+  },
+  "j2x-true": {
+   "xml": "<policies><inbound><base/></inbound><backend></backend><outbound><base/><set-body>@(context.Request.Body.As<string>(preserveContent:true))</set-body><json-to-xml apply=\"always\" consider-accept-header=\"false\" parse-date=\"true\"/></outbound><on-error><choose><when condition=\"@(context.Request.Headers.ContainsKey(&quot;X-Dump&quot;))\"><return-response><set-status code=\"299\" reason=\"dump\"/><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section)).ToString())</set-body></return-response></when></choose></on-error></policies>",
+   "saved": 201
+  }
+ },
+ "calls": [
+  {
+   "operation": "nofwd",
+   "method": "POST",
+   "headers": {},
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "nofwd-out",
+   "method": "POST",
+   "headers": {},
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "x-out": "200"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-cred",
+   "method": "POST",
+   "headers": {
+    "Origin": "https://app.example.invalid"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-credentials": "true",
+    "access-control-allow-origin": "https://app.example.invalid"
+   },
+   "response_body": "ran"
+  },
+  {
+   "operation": "cors-cred",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-credentials": "true",
+    "access-control-allow-methods": "POST",
+    "access-control-allow-origin": "https://app.example.invalid"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-cred",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-ok"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-credentials": "true",
+    "access-control-allow-headers": "x-ok",
+    "access-control-allow-methods": "POST",
+    "access-control-allow-origin": "https://app.example.invalid"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-cred",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-bad"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-cred",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "PUT"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-cred",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-cred",
+   "method": "POST",
+   "headers": {
+    "Origin": "https://other.example.invalid"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-cred",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-cred",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-ok"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-cred",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-bad"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-cred",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "PUT"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-cred",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-star",
+   "method": "POST",
+   "headers": {
+    "Origin": "https://app.example.invalid"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-origin": "*"
+   },
+   "response_body": "ran"
+  },
+  {
+   "operation": "cors-star",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-methods": "POST",
+    "access-control-allow-origin": "*"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-star",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-ok"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-headers": "x-ok",
+    "access-control-allow-methods": "POST",
+    "access-control-allow-origin": "*"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-star",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-bad"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-star",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "PUT"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-star",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-star",
+   "method": "POST",
+   "headers": {
+    "Origin": "https://other.example.invalid"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-origin": "*"
+   },
+   "response_body": "ran"
+  },
+  {
+   "operation": "cors-star",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-methods": "POST",
+    "access-control-allow-origin": "*"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-star",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-ok"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-headers": "x-ok",
+    "access-control-allow-methods": "POST",
+    "access-control-allow-origin": "*"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-star",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-bad"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-star",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "PUT"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-star",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-default",
+   "method": "POST",
+   "headers": {
+    "Origin": "https://app.example.invalid"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-origin": "https://app.example.invalid"
+   },
+   "response_body": "ran"
+  },
+  {
+   "operation": "cors-default",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-methods": "POST",
+    "access-control-allow-origin": "https://app.example.invalid"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-default",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-ok"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-headers": "x-ok",
+    "access-control-allow-methods": "POST",
+    "access-control-allow-origin": "https://app.example.invalid"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-default",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-bad"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-default",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "PUT"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-default",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-default",
+   "method": "POST",
+   "headers": {
+    "Origin": "https://other.example.invalid"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-default",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-default",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-ok"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-default",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-bad"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-default",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "PUT"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-default",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-termtrue",
+   "method": "POST",
+   "headers": {
+    "Origin": "https://app.example.invalid"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-origin": "https://app.example.invalid"
+   },
+   "response_body": "ran"
+  },
+  {
+   "operation": "cors-termtrue",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-methods": "POST",
+    "access-control-allow-origin": "https://app.example.invalid"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-termtrue",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-ok"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-headers": "x-ok",
+    "access-control-allow-methods": "POST",
+    "access-control-allow-origin": "https://app.example.invalid"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-termtrue",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-bad"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-termtrue",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "PUT"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-termtrue",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-termtrue",
+   "method": "POST",
+   "headers": {
+    "Origin": "https://other.example.invalid"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-termtrue",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-termtrue",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-ok"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-termtrue",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-bad"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": ""
+  },
+  {
+   "operation": "cors-termtrue",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "PUT"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-termtrue",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-termfalse",
+   "method": "POST",
+   "headers": {
+    "Origin": "https://app.example.invalid"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-origin": "https://app.example.invalid"
+   },
+   "response_body": "ran"
+  },
+  {
+   "operation": "cors-termfalse",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-methods": "POST",
+    "access-control-allow-origin": "https://app.example.invalid"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-termfalse",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-ok"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {
+    "access-control-allow-headers": "x-ok",
+    "access-control-allow-methods": "POST",
+    "access-control-allow-origin": "https://app.example.invalid"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "cors-termfalse",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-bad"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-termfalse",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid",
+    "Access-Control-Request-Method": "PUT"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-termfalse",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://app.example.invalid"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-termfalse",
+   "method": "POST",
+   "headers": {
+    "Origin": "https://other.example.invalid"
+   },
+   "body": null,
+   "status": 200,
+   "response_headers": {},
+   "response_body": "ran"
+  },
+  {
+   "operation": "cors-termfalse",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-termfalse",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-ok"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-termfalse",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-bad"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-termfalse",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid",
+    "Access-Control-Request-Method": "PUT"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "cors-termfalse",
+   "method": "OPTIONS",
+   "headers": {
+    "Origin": "https://other.example.invalid"
+   },
+   "body": null,
+   "status": 404,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "operation": "solo",
+   "method": "POST",
+   "headers": {},
+   "body": null,
+   "status": 400,
+   "response_headers": {},
+   "response_body": "backend"
+  },
+  {
+   "operation": "x2j-direct-false",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "text/xml"
+   },
+   "body": "<r xmlns:v=\"urn:v\" id=\"7\"><a>1</a><a>2</a><b x=\"y\">t</b><c/><v:d>2026-01-02T03:04:05Z</v:d><e>true</e><f><![CDATA[z]]></f></r>",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{\"r\":{\"@xmlns$v\":\"urn:v\",\"@id\":\"7\",\"a\":[\"1\",\"2\"],\"b\":{\"@x\":\"y\",\"#text\":\"t\"},\"c\":null,\"v$d\":\"2026-01-02T03:04:05Z\",\"e\":\"true\",\"f\":{\"$cdata_section\":\"z\"}}}"
+  },
+  {
+   "operation": "solo",
+   "method": "POST",
+   "headers": {},
+   "body": null,
+   "status": 503,
+   "response_headers": {
+    "retry-after": "Tue, 08 Dec 2026 20:01:06 GMT"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "x2j-direct-false",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "text/xml",
+    "X-Dump": "1"
+   },
+   "body": "<a>solo</a>",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{\"a\":\"solo\"}"
+  },
+  {
+   "operation": "x2j-direct-true",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "text/xml"
+   },
+   "body": "<r xmlns:v=\"urn:v\" id=\"7\"><a>1</a><a>2</a><b x=\"y\">t</b><c/><v:d>2026-01-02T03:04:05Z</v:d><e>true</e><f><![CDATA[z]]></f></r>",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{\"r\":[{\"@xmlns$v\":\"urn:v\",\"@id\":\"7\",\"a\":[\"1\",\"2\"],\"b\":[{\"@x\":\"y\",\"#text\":[\"t\"]}],\"c\":[null],\"v$d\":[\"2026-01-02T03:04:05Z\"],\"e\":[\"true\"],\"f\":[{\"$cdata_section\":[\"z\"]}]}]}"
+  },
+  {
+   "operation": "solo",
+   "method": "POST",
+   "headers": {},
+   "body": null,
+   "status": 503,
+   "response_headers": {
+    "retry-after": "Tue, 08 Dec 2026 20:01:06 GMT"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "x2j-direct-true",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "text/xml",
+    "X-Dump": "1"
+   },
+   "body": "<a>solo</a>",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{\"a\":[\"solo\"]}"
+  },
+  {
+   "operation": "solo",
+   "method": "POST",
+   "headers": {
+    "X-Dump": "1"
+   },
+   "body": null,
+   "status": 299,
+   "response_headers": {},
+   "response_body": "{\n  \"Source\": \"forward-request\",\n  \"Reason\": \"CircuitBreakerIsOpen\",\n  \"Message\": \"(, https://backend.example.invalid, ) is temporarily unavailable. The CircuitBreaker r is open. Retry-After: Tue, 08 Dec 2026 20:01:06 GMT\",\n  \"Section\": \"backend\"\n}"
+  },
+  {
+   "operation": "solo",
+   "method": "POST",
+   "headers": {
+    "X-Dump": "1"
+   },
+   "body": null,
+   "status": 299,
+   "response_headers": {},
+   "response_body": "{\n  \"Source\": \"forward-request\",\n  \"Reason\": \"CircuitBreakerIsOpen\",\n  \"Message\": \"(, https://backend.example.invalid, ) is temporarily unavailable. The CircuitBreaker r is open. Retry-After: Tue, 08 Dec 2026 20:01:06 GMT\",\n  \"Section\": \"backend\"\n}"
+  },
+  {
+   "operation": "x2j-javascript-friendly-false",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "text/xml"
+   },
+   "body": "<r xmlns:v=\"urn:v\" id=\"7\"><a>1</a><a>2</a><b x=\"y\">t</b><c/><v:d>2026-01-02T03:04:05Z</v:d><e>true</e><f><![CDATA[z]]></f></r>",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{\"r\":{\"xmlns$v\":\"urn:v\",\"id\":\"7\",\"a\":[{\"$t\":\"1\"},{\"$t\":\"2\"}],\"b\":{\"x\":\"y\",\"$t\":\"t\"},\"c\":null,\"v$d\":{\"$t\":\"2026-01-02T03:04:05Z\"},\"e\":{\"$t\":\"true\"},\"f\":{\"cdata_section\":\"z\"}}}"
+  },
+  {
+   "operation": "x2j-javascript-friendly-false",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "text/xml",
+    "X-Dump": "1"
+   },
+   "body": "<a>solo</a>",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{\"a\":{\"$t\":\"solo\"}}"
+  },
+  {
+   "operation": "pool",
+   "method": "POST",
+   "headers": {},
+   "body": null,
+   "status": 400,
+   "response_headers": {},
+   "response_body": "backend"
+  },
+  {
+   "operation": "x2j-javascript-friendly-true",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "text/xml"
+   },
+   "body": "<r xmlns:v=\"urn:v\" id=\"7\"><a>1</a><a>2</a><b x=\"y\">t</b><c/><v:d>2026-01-02T03:04:05Z</v:d><e>true</e><f><![CDATA[z]]></f></r>",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{\"r\":[{\"xmlns$v\":\"urn:v\",\"id\":\"7\",\"a\":[{\"$t\":\"1\"},{\"$t\":\"2\"}],\"b\":[{\"x\":\"y\",\"$t\":[\"t\"]}],\"c\":[null],\"v$d\":[{\"$t\":\"2026-01-02T03:04:05Z\"}],\"e\":[{\"$t\":\"true\"}],\"f\":[{\"cdata_section\":[\"z\"]}]}]}"
+  },
+  {
+   "operation": "pool",
+   "method": "POST",
+   "headers": {},
+   "body": null,
+   "status": 400,
+   "response_headers": {},
+   "response_body": "backend"
+  },
+  {
+   "operation": "pool",
+   "method": "POST",
+   "headers": {},
+   "body": null,
+   "status": 503,
+   "response_headers": {
+    "retry-after": "Tue, 08 Dec 2026 20:01:07 GMT"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "x2j-javascript-friendly-true",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "text/xml",
+    "X-Dump": "1"
+   },
+   "body": "<a>solo</a>",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/json"
+   },
+   "response_body": "{\"a\":[{\"$t\":\"solo\"}]}"
+  },
+  {
+   "operation": "pool",
+   "method": "POST",
+   "headers": {},
+   "body": null,
+   "status": 503,
+   "response_headers": {
+    "retry-after": "Tue, 08 Dec 2026 20:01:07 GMT"
+   },
+   "response_body": ""
+  },
+  {
+   "operation": "j2x-false",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "application/json",
+    "X-Dump": "1"
+   },
+   "body": "{\"r\":{\"@id\":\"7\",\"a\":[1,2],\"b\":{\"#text\":\"t\",\"@x\":\"y\"},\"c\":null,\"d\":\"2026-01-02T03:04:05+02:00\",\"e\":true,\"f_g\":1.50,\"h\":[],\"i j\":\"sp\"}}",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/xml"
+   },
+   "response_body": "\ufeff<Document><r><_id>7</_id><a>1</a><a>2</a><b><_text>t</_text><_x>y</_x></b><c xsi:nil=\"true\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" /><d>2026-01-02T03:04:05+02:00</d><e>True</e><f_g>1.5</f_g><h /><i_j>sp</i_j></r></Document>"
+  },
+  {
+   "operation": "pool",
+   "method": "POST",
+   "headers": {
+    "X-Dump": "1"
+   },
+   "body": null,
+   "status": 299,
+   "response_headers": {},
+   "response_body": "{\n  \"Source\": \"forward-request\",\n  \"Reason\": \"PoolIsInactive\",\n  \"Message\": \"None of the backend services in the pool 'pool'  are healthy. Retry-After: Tue, 08 Dec 2026 20:01:07 GMT\",\n  \"Section\": \"backend\"\n}"
+  },
+  {
+   "operation": "j2x-false",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "application/json",
+    "X-Dump": "1"
+   },
+   "body": "{\"a\":1,\"b\":2}",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/xml"
+   },
+   "response_body": "\ufeff<Document><a>1</a><b>2</b></Document>"
+  },
+  {
+   "operation": "pool",
+   "method": "POST",
+   "headers": {
+    "X-Dump": "1"
+   },
+   "body": null,
+   "status": 299,
+   "response_headers": {},
+   "response_body": "{\n  \"Source\": \"forward-request\",\n  \"Reason\": \"PoolIsInactive\",\n  \"Message\": \"None of the backend services in the pool 'pool'  are healthy. Retry-After: Tue, 08 Dec 2026 20:01:07 GMT\",\n  \"Section\": \"backend\"\n}"
+  },
+  {
+   "operation": "j2x-false",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "application/json",
+    "X-Dump": "1"
+   },
+   "body": "[1,2]",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/xml"
+   },
+   "response_body": "\ufeff<Document><Array>1</Array><Array>2</Array></Document>"
+  },
+  {
+   "operation": "aff",
+   "method": "POST",
+   "headers": {},
+   "body": null,
+   "status": 400,
+   "response_headers": {
+    "set-cookie": "SessionId=c2ltY2FwLWcx; path=/capture; secure; httponly"
+   },
+   "response_body": "backend"
+  },
+  {
+   "operation": "j2x-false",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "application/json",
+    "X-Dump": "1"
+   },
+   "body": "{\"d\":\"2026-01-02T03:04:05+02:00\"}",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/xml"
+   },
+   "response_body": "\ufeff<Document><d>2026-01-02T03:04:05+02:00</d></Document>"
+  },
+  {
+   "operation": "aff",
+   "method": "POST",
+   "headers": {},
+   "body": null,
+   "status": 400,
+   "response_headers": {
+    "set-cookie": "SessionId=c2ltY2FwLWcy; path=/capture; secure; httponly"
+   },
+   "response_body": "backend"
+  },
+  {
+   "operation": "j2x-true",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "application/json",
+    "X-Dump": "1"
+   },
+   "body": "{\"r\":{\"@id\":\"7\",\"a\":[1,2],\"b\":{\"#text\":\"t\",\"@x\":\"y\"},\"c\":null,\"d\":\"2026-01-02T03:04:05+02:00\",\"e\":true,\"f_g\":1.50,\"h\":[],\"i j\":\"sp\"}}",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/xml"
+   },
+   "response_body": "\ufeff<Document><r><_id>7</_id><a>1</a><a>2</a><b><_text>t</_text><_x>y</_x></b><c xsi:nil=\"true\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" /><d>1/2/2026 1:04:05 AM</d><e>True</e><f_g>1.5</f_g><h /><i_j>sp</i_j></r></Document>"
+  },
+  {
+   "operation": "aff",
+   "method": "POST",
+   "headers": {},
+   "body": null,
+   "status": 400,
+   "response_headers": {
+    "set-cookie": "SessionId=c2ltY2FwLWcx; path=/capture; secure; httponly"
+   },
+   "response_body": "backend"
+  },
+  {
+   "operation": "j2x-true",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "application/json",
+    "X-Dump": "1"
+   },
+   "body": "{\"a\":1,\"b\":2}",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/xml"
+   },
+   "response_body": "\ufeff<Document><a>1</a><b>2</b></Document>"
+  },
+  {
+   "operation": "aff",
+   "method": "POST",
+   "headers": {
+    "Cookie": "SessionId=bogus"
+   },
+   "body": null,
+   "status": 400,
+   "response_headers": {
+    "set-cookie": "SessionId=c2ltY2FwLWcy; path=/capture; secure; httponly"
+   },
+   "response_body": "backend"
+  },
+  {
+   "operation": "j2x-true",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "application/json",
+    "X-Dump": "1"
+   },
+   "body": "[1,2]",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/xml"
+   },
+   "response_body": "\ufeff<Document><Array>1</Array><Array>2</Array></Document>"
+  },
+  {
+   "operation": "j2x-true",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "application/json",
+    "X-Dump": "1"
+   },
+   "body": "{\"d\":\"2026-01-02T03:04:05+02:00\"}",
+   "status": 200,
+   "response_headers": {
+    "content-type": "application/xml"
+   },
+   "response_body": "\ufeff<Document><d>1/2/2026 1:04:05 AM</d></Document>"
+  }
+ ]
+}

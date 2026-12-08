@@ -135,6 +135,18 @@ def _connection_failure(exc: Exception | None) -> tuple[str | None, str]:
     return "BackendConnectionFailure", f"LogError connecting to {request.url.host}:{port}"
 
 
+class CircuitOpenError(Exception):
+    """No backend may be called: a circuit breaker is open, or every member of a pool has one open.
+
+    Reason and Message are as a live gateway gave them (2026-12-08).
+    """
+
+    def __init__(self, reason: str, message: str, *, retry_after: str | None):
+        super().__init__(message)
+        self.reason = reason
+        self.retry_after = retry_after
+
+
 def connection_last_error(exc: Exception | None, *, policy: str, section: str) -> LastError:
     """LastError for a request the gateway could not send, to a backend or from send-request.
 
@@ -142,6 +154,10 @@ def connection_last_error(exc: Exception | None, *, policy: str, section: str) -
     sent the request, repeats the policy's name as the path, and gives no scope
     or policy ID (tests/fixtures/azure_capture/traces.jsonl).
     """
+    if isinstance(exc, CircuitOpenError):
+        return build_last_error(
+            source=policy, reason=exc.reason, message=str(exc), scope=None, section=section, policy_id=None
+        )
     reason, message = _connection_failure(exc)
     return build_last_error(
         source="request-forwarder",

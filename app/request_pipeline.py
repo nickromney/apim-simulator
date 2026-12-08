@@ -15,7 +15,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field
-from email.utils import parsedate_to_datetime
+from email.utils import formatdate, parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -31,7 +31,14 @@ from app.backend_pool import (
     render_backend_value,
     select_pool_member,
 )
-from app.config import MANAGED_GATEWAY_ID, BackendConfig, GatewayConfig, RouteConfig, SubscriptionScope
+from app.config import (
+    MANAGED_GATEWAY_ID,
+    BackendCircuitBreakerConfig,
+    BackendConfig,
+    GatewayConfig,
+    RouteConfig,
+    SubscriptionScope,
+)
 from app.diagnostic_logging import capture_stage
 from app.effective_policy import stacked_policy_scopes
 from app.gateway_errors import (
@@ -60,6 +67,7 @@ from app.policy import (
     retry_sleep,
 )
 from app.policy_errors import (
+    CircuitOpenError,
     ForwardBodyError,
     LastError,
     build_last_error,
@@ -621,10 +629,10 @@ async def _read_upstream_response(
         headers["x-apim-backend-pool"] = pool.pool_backend_id
         headers["x-apim-backend-id"] = pool.backend_id
         if pool.session_cookie_name and pool.session_id != pool.backend_id:
-            # APIM documents the cookie-based session mechanism but not the
-            # exact cookie attributes; Path=/ keeps the local cookie usable
-            # for every operation in the API.
-            headers["set-cookie"] = f"{pool.session_cookie_name}={pool.backend_id}; Path=/"
+            # As a live gateway sends it (2026-12-08): the member's ID in Base64, for the API's path.
+            value = base64.b64encode(pool.backend_id.encode()).decode()
+            cookie = f"{pool.session_cookie_name}={value}; path={pool.session_cookie_path}; secure; httponly"
+            headers.set_list("set-cookie", [*headers.get_list("set-cookie", []), cookie])
 
     status_code = int(upstream_response.status_code)
     if not (100 <= status_code <= 599):
@@ -1057,14 +1065,23 @@ async def _fail_upstream_unavailable(
     trace_base: dict[str, Any],
     trace_collector: Any,
 ) -> Response:
-    """Every retry failed. Give on-error policy the last word, else return APIM's 500."""
+    """No backend answered. Give on-error policy the last word, else return what APIM does."""
     from app.telemetry import set_current_span_attributes
 
-    request.state.apim_result_reason = "upstream_unavailable"
+    circuit = last_exc if isinstance(last_exc, CircuitOpenError) else None
+    if circuit is None:
+        request.state.apim_result_reason = "upstream_unavailable"
+    unavailable_reason = request.state.apim_result_reason
+    # A live gateway answers an open circuit with an empty 503 that says when to try again.
+    default = (
+        _apim_500_response()
+        if circuit is None
+        else ResponseSpec(status_code=503, headers={"retry-after": circuit.retry_after} if circuit.retry_after else {})
+    )
     request.state.apim_upstream_duration_seconds = elapsed_seconds
     set_current_span_attributes(
         **{
-            APIM_RESULT_REASON_ATTR: "upstream_unavailable",
+            APIM_RESULT_REASON_ATTR: unavailable_reason,
             APIM_UPSTREAM_ATTEMPTS_ATTR: attempts_used,
         }
     )
@@ -1074,17 +1091,18 @@ async def _fail_upstream_unavailable(
     if policy_docs:
         # on-error has the last word: it may return a response, or change the 500 the caller gets.
         policy_req.variables["error"] = "upstream_unavailable"
-        default = _apim_500_response()
         result, returned = await _run_on_error(
             policy_docs=policy_docs,
             policy_req=policy_req,
             policy_runtime=policy_runtime,
             last_error=_upstream_last_error(last_exc),
-            status_code=500,
+            status_code=default.status_code,
             default=default,
         )
         override = result if returned or result != default else None
 
+    if override is None and circuit is not None:
+        override = default
     if override is None:
         logging.getLogger("apim-simulator").exception("Unable to reach upstream", exc_info=last_exc)
         # The Learn error-handling page documents HTTP 500 and the
@@ -1114,7 +1132,8 @@ async def _fail_upstream_unavailable(
             policy_runtime=policy_runtime,
         )
 
-    request.state.apim_result_reason = "policy_on_error_override"
+    reason = unavailable_reason if override is default else "policy_on_error_override"
+    request.state.apim_result_reason = reason
     return _policy_response(
         body=override.body,
         status_code=override.status_code,
@@ -1131,7 +1150,7 @@ async def _fail_upstream_unavailable(
             "status": override.status_code,
             "elapsed_ms": int(elapsed_seconds * 1000),
             "cache": None,
-            "reason": "policy_on_error_override",
+            "reason": reason,
         },
         policy_req=policy_req,
         policy_runtime=policy_runtime,
@@ -1199,6 +1218,65 @@ def _build_policy_upstream_url(route: RouteConfig, policy_req: PolicyRequest, ba
     return route.build_upstream_url(policy_req.path, upstream_base_url=base_url)
 
 
+def _session_backend_id(cookie: str | None) -> str | None:
+    """The pool member a session cookie names, or None when it names none."""
+    try:
+        return base64.b64decode(cookie or "", validate=True).decode() or None
+    except ValueError:
+        return None
+
+
+def _open_until(backend_health: dict[str, Any], backend_id: str) -> float:
+    return float(backend_health.get(backend_id, {}).get("open_until", 0.0))
+
+
+def _note_open_circuit(backend: BackendConfig, pool: _PoolState, request: Request) -> None:
+    """Record that a backend outside a pool has its circuit breaker open."""
+    open_until = _open_until(pool.backend_health, pool.backend_id)
+    if backend.circuit_breaker is None or open_until <= time.time():
+        return
+    request.state.apim_result_reason = "circuit_breaker_open"
+    name = backend.circuit_breaker.name or ""
+    until = formatdate(open_until, usegmt=True)
+    message = f"(, {backend.url}, ) is temporarily unavailable. The CircuitBreaker {name} is open. Retry-After: {until}"
+    pool.open_circuit = CircuitOpenError("CircuitBreakerIsOpen", message, retry_after=until)
+
+
+def _note_inactive_pool(pool: _PoolState, request: Request) -> None:
+    """Record that no member of a pool can be called."""
+    request.state.apim_result_reason = "backend_pool_exhausted"
+    times = [_open_until(pool.backend_health, member.backend_id) for member in pool.pool_backend.pool]
+    soonest = min((item for item in times if item), default=None)
+    until = formatdate(soonest, usegmt=True) if soonest is not None else None
+    message = f"None of the backend services in the pool '{pool.pool_backend_id}'  are healthy."
+    if until:
+        message += f" Retry-After: {until}"
+    pool.open_circuit = CircuitOpenError("PoolIsInactive", message, retry_after=until)
+
+
+def _choose_pool_member(
+    cfg: GatewayConfig, route: Any, pool: _PoolState, request: Request
+) -> tuple[str, BackendConfig | None]:
+    """A healthy member of the pool, the one the caller's session cookie names if it can."""
+    affinity = pool.pool_backend.session_affinity
+    if affinity is not None:
+        pool.session_cookie_name = affinity.session_id.name
+        pool.session_id = _session_backend_id(request.cookies.get(affinity.session_id.name))
+        pool.session_cookie_path = "/" + (route.api_path_prefix or route.path_prefix).strip("/")
+    selection = select_pool_member(
+        cfg,
+        pool.backend_health,
+        pool.pool_backend_id,
+        pool.pool_backend,
+        now=time.time(),
+        session_id=pool.session_id,
+    )
+    if selection is None:
+        _note_inactive_pool(pool, request)
+        return pool.pool_backend_id, None
+    return selection
+
+
 def _choose_backend(
     *,
     cfg: GatewayConfig,
@@ -1210,8 +1288,9 @@ def _choose_backend(
     """Resolve the upstream for this exchange.
 
     Precedence: a backend a policy selected outright, then a named backend on
-    the route. A named backend of type `pool` picks one healthy member, and an
-    exhausted pool is a 503 rather than a fall-through to the route default.
+    the route. A named backend of type `pool` picks one healthy member.
+
+    An open circuit is recorded on the pool state, for the send to refuse.
     """
     upstream_base_url = route.upstream_base_url
     upstream_auth: tuple[str, str] | None = None
@@ -1231,26 +1310,10 @@ def _choose_backend(
     if backend is not None and (backend.type or "single").lower() == "pool":
         pool.pool_backend = backend
         pool.pool_backend_id = backend_id
-        affinity = backend.session_affinity
-        if affinity is not None:
-            pool.session_cookie_name = affinity.session_id.name
-            pool.session_id = request.cookies.get(pool.session_cookie_name)
-        selection = select_pool_member(
-            cfg,
-            backend_health,
-            backend_id,
-            backend,
-            now=time.time(),
-            session_id=pool.session_id,
-        )
-        if selection is None:
-            request.state.apim_result_reason = "backend_pool_exhausted"
-            # APIM's circuit-breaker documentation defines 503 availability
-            # behavior, but not this simulator pool's public message:
-            # https://learn.microsoft.com/en-us/azure/api-management/backends
-            raise HTTPException(status_code=503, detail="All backend pool members are unavailable")
-        backend_id, backend = selection
+        backend_id, backend = _choose_pool_member(cfg, route, pool, request)
         policy_req.headers["x-apim-backend-pool"] = pool.pool_backend_id
+    elif backend is not None:
+        _note_open_circuit(backend, pool, request)
 
     pool.backend_id = backend_id
     pool.backend = backend
@@ -1279,10 +1342,20 @@ class _PoolState:
     backend_health: dict[str, Any]
     session_id: str | None = None
     session_cookie_name: str | None = None
+    session_cookie_path: str = "/"
+    # Why no backend may be called, when a circuit breaker says so.
+    open_circuit: CircuitOpenError | None = None
 
     @property
     def is_pool(self) -> bool:
         return self.pool_backend is not None and self.backend is not None
+
+    @property
+    def breaker(self) -> BackendCircuitBreakerConfig | None:
+        """The circuit breaker on the backend in play: a pool member has a default one, another backend only its own."""
+        if self.is_pool:
+            return pool_member_breaker(self.pool_backend, self.backend)
+        return self.backend.circuit_breaker if self.backend is not None else None
 
     def trip_and_reselect(
         self,
@@ -1296,10 +1369,10 @@ class _PoolState:
         Returns the new member's base URL, or None when this is not a pool or
         the pool has nothing left to offer.
         """
-        if not self.is_pool:
+        breaker = self.breaker
+        if breaker is None:
             return None
         now = time.time()
-        breaker = pool_member_breaker(self.pool_backend, self.backend)
         record_backend_result(
             self.backend_health,
             breaker,
@@ -1308,8 +1381,7 @@ class _PoolState:
             failed=True,
             trip_duration_seconds=trip_duration_seconds,
         )
-        entry = self.backend_health.get(self.backend_id, {})
-        if float(entry.get("open_until", 0.0)) <= now:
+        if not self.is_pool or _open_until(self.backend_health, self.backend_id) <= now:
             return None
         reselected = select_pool_member(
             cfg,
@@ -1355,11 +1427,9 @@ def _retry_after_seconds(value: str | None, *, now: float) -> float | None:
 
 
 def _breaker_retry_duration(pool: _PoolState, response: httpx.Response) -> float | None:
-    """Return an accepted Retry-After duration when the response trips a pool breaker."""
-    if not pool.is_pool:
-        return None
-    breaker = pool_member_breaker(pool.pool_backend, pool.backend)
-    if not backend_failure_condition_matches(breaker, response.status_code):
+    """Return an accepted Retry-After duration when the response trips a breaker."""
+    breaker = pool.breaker
+    if breaker is None or not backend_failure_condition_matches(breaker, response.status_code):
         return None
     if not breaker.accept_retry_after:
         return None
@@ -1382,12 +1452,8 @@ async def _retry_response(
         return False, upstream_url
     trip_duration = _breaker_retry_duration(pool, response)
     await response.aclose()
-    if trip_duration is None and pool.is_pool:
-        breaker = pool_member_breaker(pool.pool_backend, pool.backend)
-        breaker_failure = backend_failure_condition_matches(breaker, response.status_code)
-    else:
-        breaker_failure = pool.is_pool
-    if not breaker_failure:
+    breaker = pool.breaker
+    if breaker is None or not backend_failure_condition_matches(breaker, response.status_code):
         return True, upstream_url
     base_url = pool.trip_and_reselect(cfg, policy_req, trip_duration_seconds=trip_duration)
     if base_url is None:
@@ -1396,9 +1462,9 @@ async def _retry_response(
 
 
 def _record_final_pool_result(pool: _PoolState, response: httpx.Response) -> None:
-    if not pool.is_pool:
+    breaker = pool.breaker
+    if breaker is None:
         return
-    breaker = pool_member_breaker(pool.pool_backend, pool.backend)
     record_backend_result(
         pool.backend_health,
         breaker,
@@ -1410,9 +1476,7 @@ def _record_final_pool_result(pool: _PoolState, response: httpx.Response) -> Non
 
 
 def _transport_failure_trips_breaker(pool: _PoolState) -> bool:
-    if not pool.is_pool:
-        return False
-    return backend_connection_failure_matches(pool_member_breaker(pool.pool_backend, pool.backend))
+    return pool.breaker is not None and backend_connection_failure_matches(pool.breaker)
 
 
 def _backend_tls_client(client, tls_client_pool, cfg, backend, upstream_url, policy_req):
@@ -1434,14 +1498,17 @@ def _backend_tls_client(client, tls_client_pool, cfg, backend, upstream_url, pol
 async def _send_upstream_with_retries(
     *, upstream_url: str, policy_req: PolicyRequest, pool: _PoolState, **sending: Any
 ) -> _UpstreamAttempt:
-    """Send to the upstream, unless a policy left a body the gateway cannot produce."""
+    """Send to the upstream, unless its circuit is open or a policy left a body the gateway cannot produce."""
     message, refused = policy_req.variables.get("_forward_body_error") or (None, None)
-    if message is not None and refused == policy_req.body:
+    error: Exception | None = pool.open_circuit
+    if error is None and message is not None and refused == policy_req.body:
+        error = ForwardBodyError(message)
+    if error is not None:
         return _UpstreamAttempt(
             response=None,
             attempts=0,
             elapsed_seconds=0.0,
-            error=ForwardBodyError(message),
+            error=error,
             upstream_url=upstream_url,
             pool=pool,
         )
@@ -2796,10 +2863,6 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
     upstream_base_url = choice.upstream_base_url
     upstream_auth = choice.upstream_auth
     backend_id = choice.pool.backend_id
-    backend = choice.pool.backend
-    pool_backend = choice.pool.pool_backend
-    pool_backend_id = choice.pool.pool_backend_id
-    backend_health = choice.pool.backend_health
     policy_req.variables["backend_id"] = backend_id or ""
 
     request.state.apim_backend_id = backend_id or "direct"
@@ -2850,15 +2913,7 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
         policy_req=policy_req,
         upstream_auth=upstream_auth,
         route=route,
-        pool=_PoolState(
-            pool_backend=pool_backend,
-            pool_backend_id=pool_backend_id,
-            backend=backend,
-            backend_id=backend_id,
-            backend_health=backend_health,
-            session_id=choice.pool.session_id,
-            session_cookie_name=choice.pool.session_cookie_name,
-        ),
+        pool=choice.pool,
     )
     attempt_result = await _retry_forward_request(
         first=attempt_result,
@@ -2874,7 +2929,6 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
     attempts_used = attempt_result.attempts
     last_exc = attempt_result.error
     backend_id = attempt_result.pool.backend_id
-    backend = attempt_result.pool.backend
     upstream_url = attempt_result.upstream_url
     elapsed_seconds = attempt_result.elapsed_seconds
     policy_req.variables["backend_id"] = backend_id or ""

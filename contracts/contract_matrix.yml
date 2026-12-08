@@ -243,6 +243,7 @@ contracts:
       - tests/test_gateway.py::test_management_api_import_openapi_endpoint_creates_routable_api
       - tests/test_openapi_import.py::*
       - tests/test_import_mock_contract.py::*
+      - tests/test_live_apim_import.py::*
     fixture_or_golden: null
     assertion_kind: http-json
 
@@ -456,6 +457,7 @@ contracts:
       - tests/test_backend_pool.py::test_pool_round_robin_alternates_members
       - tests/test_backend_pool.py::test_pool_fails_over_and_opens_circuit
       - tests/test_backend_pool.py::test_pool_returns_503_when_all_members_are_open
+      - tests/test_live_apim_gateway.py::*
     fixture_or_golden: null
     assertion_kind: http-json
 
@@ -631,6 +633,7 @@ contracts:
       - tests/test_policy_xml_json.py::test_xml_to_json_direct_maps_elements_attributes_text_and_repeats
       - tests/test_policy_xml_json.py::test_json_to_xml_matches_microsoft_soap_example
       - tests/test_policy_xml_json.py::test_gateway_converts_xml_backend_response_to_json
+      - tests/test_live_apim_gateway.py::*
     fixture_or_golden: inline-xml
     assertion_kind: http-json
 

@@ -53,7 +53,8 @@ optional circuit breaker (`failure_count`/`interval_seconds`/
   prefers not hammering a dead member out of the box.
 - **Pool members are assumed to share auth configuration** (the common
   replica/deployment case); only the base URL is recomputed on failover.
-- Exhausted pools return `503`, and responses carry `x-apim-backend-pool` /
+- Exhausted pools return an empty `503` with `Retry-After`, as Azure does, and
+  responses carry `x-apim-backend-pool` /
   `x-apim-backend-id` debug headers (simulator aid, not an Azure behaviour).
 - Health state is in-memory per gateway instance, like every other counter.
 

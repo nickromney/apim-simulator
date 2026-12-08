@@ -47,7 +47,7 @@ case "$*" in
     python3 - <<'PY'
 import json
 print(json.dumps({"id": "petstore", "path": "petstore", "upstream_base_url": "http://mock-backend:8080/api/v3",
-                  "operations": [{"id": "findpetsbystatus", "url_template": "/pet/findByStatus?status={status}"}]
+                  "operations": [{"id": "findPetsByStatus", "url_template": "/pet/findByStatus?status={status}"}]
                   + [{"id": f"operation{i}"} for i in range(18)]}))
 PY
     ;;

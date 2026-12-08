@@ -4,11 +4,9 @@ References:
 https://learn.microsoft.com/en-us/azure/api-management/xml-to-json-policy
 https://learn.microsoft.com/en-us/azure/api-management/json-to-xml-policy
 
-Microsoft documents the attributes but not the document mapping. The gateway is
-a .NET service, so the mapping follows Json.NET's XmlNodeConverter conventions:
-attributes become `@name` properties, text beside attributes becomes `#text`,
-repeated sibling elements become an array, and every value stays a string. The
-adaptations are listed in docs/XML-JSON-TRANSFORMS.md.
+Microsoft documents the attributes but not the document mapping, so the mapping
+is what a live gateway produced on 2026-12-08 (tests/test_live_apim_gateway.py).
+docs/XML-JSON-TRANSFORMS.md describes it and lists what was not observed.
 """
 
 from __future__ import annotations
@@ -16,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from xml.dom.minidom import Element as DomElement
 from xml.dom.minidom import Node
@@ -83,30 +82,52 @@ def _should_convert(
 # --- xml-to-json -------------------------------------------------------------
 
 
-def _element_to_json(element: DomElement, always_array: bool) -> Any:
-    attributes = {f"@{name}": value for name, value in element.attributes.items()}
+@dataclass(frozen=True)
+class _XmlToJsonNames:
+    """How one `kind` spells what JSON has no word for."""
+
+    attribute: str
+    text: str
+    cdata: str
+    wraps_text: bool  # a leaf element is an object holding its text, not the text alone
+
+
+_DIRECT = _XmlToJsonNames(attribute="@", text="#text", cdata="$cdata_section", wraps_text=False)
+_JAVASCRIPT_FRIENDLY = _XmlToJsonNames(attribute="", text="$t", cdata="cdata_section", wraps_text=True)
+
+
+def _json_name(name: str) -> str:
+    return name.replace(":", "$")
+
+
+def _element_to_json(element: DomElement, names: _XmlToJsonNames, always_array: bool) -> Any:
+    result: dict[str, Any] = {names.attribute + _json_name(name): value for name, value in element.attributes.items()}
     children: dict[str, list[Any]] = {}
-    text_parts: list[str] = []
     for child in element.childNodes:
         if child.nodeType == Node.ELEMENT_NODE:
-            children.setdefault(child.tagName, []).append(_element_to_json(child, always_array))
-        elif child.nodeType in {Node.TEXT_NODE, Node.CDATA_SECTION_NODE}:
-            text_parts.append(child.data)
-    text = "".join(text_parts).strip()
-    if not attributes and not children:
-        return text or None
-    result: dict[str, Any] = dict(attributes)
-    if text:
-        result["#text"] = text
+            name = _json_name(child.tagName)
+            children.setdefault(name, []).append(_element_to_json(child, names, always_array))
+        elif child.nodeType == Node.CDATA_SECTION_NODE:
+            children[names.cdata] = ["".join([*children.get(names.cdata, []), child.data])]
+        elif child.nodeType == Node.TEXT_NODE and child.data.strip():
+            children[names.text] = ["".join([*children.get(names.text, []), child.data]).strip()]
+    if not result and not children:
+        return None
+    if not result and set(children) == {names.text}:
+        text = children[names.text][0]
+        return {names.text: text} if names.wraps_text else text
     for name, values in children.items():
         result[name] = values if always_array or len(values) > 1 else values[0]
     return result
 
 
-def xml_to_json_document(xml: bytes, *, always_array_child_elements: bool = False) -> dict[str, Any]:
-    document = minidom.parseString(xml)
-    root = document.documentElement
-    return {root.tagName: _element_to_json(root, always_array_child_elements)}
+def xml_to_json_document(
+    xml: bytes, *, kind: str = "direct", always_array_child_elements: bool = False
+) -> dict[str, Any]:
+    names = _JAVASCRIPT_FRIENDLY if kind == "javascript-friendly" else _DIRECT
+    root = minidom.parseString(xml).documentElement
+    value = _element_to_json(root, names, always_array_child_elements)
+    return {_json_name(root.tagName): [value] if always_array_child_elements else value}
 
 
 @dataclass(frozen=True)
@@ -135,12 +156,12 @@ class XmlToJson(PolicyNode):
         if skipped is None and body.strip():
             always_array = _policy_bool(self.always_array_child_elements, req, runtime, default=False)
             try:
-                converted = xml_to_json_document(body, always_array_child_elements=always_array)
+                converted = xml_to_json_document(body, kind=kind, always_array_child_elements=always_array)
             except Exception:  # noqa: BLE001 - any parse failure leaves the message as it was
                 skipped = "not-xml"
             else:
-                payload = json.dumps(converted, ensure_ascii=False).encode("utf-8")
-                _replace_message(req, payload, "application/json; charset=utf-8")
+                payload = json.dumps(converted, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                _replace_message(req, payload, "application/json")
         _record_step(runtime, "xml-to-json", {"kind": kind, "converted": skipped is None, "skipped": skipped})
 
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
@@ -154,14 +175,12 @@ _NAME_CHAR = re.compile(r"[A-Za-z0-9_.:\-]")
 
 
 def _xml_name(name: str) -> str:
-    """Encode a JSON property as an XML name, as .NET XmlConvert.EncodeName does."""
+    """A JSON property as an XML name: each character a name cannot hold becomes `_`."""
     if not name:
-        return "_x0000_"
-    out = []
-    for index, char in enumerate(name):
-        valid = _NAME_START.fullmatch(char) if index == 0 else _NAME_CHAR.fullmatch(char)
-        out.append(char if valid else f"_x{ord(char):04X}_")
-    return "".join(out)
+        return "_"
+    return "".join(
+        char if (_NAME_START if index == 0 else _NAME_CHAR).fullmatch(char) else "_" for index, char in enumerate(name)
+    )
 
 
 @dataclass
@@ -169,11 +188,30 @@ class _JsonToXmlOptions:
     separator: str
     namespace_prefix: str
     attribute_block: str
+    parse_date: bool
 
 
-def _scalar_text(value: Any) -> str:
+_NIL = 'xsi:nil="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
+# What Json.NET reads as a date rather than as text.
+_ISO_DATE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:?\d\d)?")
+
+
+def _dotnet_date(text: str) -> str:
+    """A date as .NET writes it in its invariant culture, in UTC when it gave an offset: `1/2/2026 1:04:05 AM`."""
+    try:
+        moment = datetime.fromisoformat(text)
+        if moment.tzinfo is not None:
+            moment = moment.astimezone(UTC)
+    except (ValueError, OverflowError):
+        return text
+    return f"{moment.month}/{moment.day}/{moment.year:04d} {moment.hour % 12 or 12}:{moment:%M:%S} {'AM' if moment.hour < 12 else 'PM'}"
+
+
+def _scalar_text(value: Any, options: _JsonToXmlOptions) -> str:
     if isinstance(value, bool):
-        return "true" if value else "false"
+        return "True" if value else "False"
+    if isinstance(value, str) and options.parse_date and _ISO_DATE.fullmatch(value):
+        return _dotnet_date(value)
     return "" if value is None else str(value)
 
 
@@ -187,54 +225,62 @@ def _qualified(name: str, options: _JsonToXmlOptions, prefixes: set[str]) -> str
 
 def _split_properties(
     value: dict[str, Any], options: _JsonToXmlOptions, prefixes: set[str]
-) -> tuple[list[tuple[str, str]], str | None, list[tuple[str, Any]]]:
+) -> tuple[list[tuple[str, str]], list[tuple[str, Any]]]:
     attributes: list[tuple[str, str]] = []
-    text: str | None = None
     children: list[tuple[str, Any]] = []
     for key, item in value.items():
         if options.namespace_prefix and (
             key == options.namespace_prefix or key.startswith(f"{options.namespace_prefix}:")
         ):
-            attributes.append((key, _scalar_text(item)))
+            attributes.append((key, _scalar_text(item, options)))
             if ":" in key:
                 prefixes.add(key.split(":", 1)[1])
         elif options.attribute_block and key == options.attribute_block and isinstance(item, dict):
-            attributes.extend((_qualified(name, options, prefixes), _scalar_text(v)) for name, v in item.items())
-        elif key.startswith("@"):
-            attributes.append((_qualified(key[1:], options, prefixes), _scalar_text(item)))
-        elif key == "#text":
-            text = _scalar_text(item)
+            attributes.extend(
+                (_qualified(name, options, prefixes), _scalar_text(v, options)) for name, v in item.items()
+            )
         else:
             children.append((key, item))
-    return attributes, text, children
+    return attributes, children
 
 
 def _json_to_xml(name: str, value: Any, options: _JsonToXmlOptions, prefixes: set[str]) -> str:
-    if isinstance(value, list):
+    if isinstance(value, list) and value:
         return "".join(_json_to_xml(name, item, options, prefixes) for item in value)
     if not isinstance(value, dict):
-        text = _scalar_text(value)
         tag = _qualified(name, options, prefixes)
+        if value is None:
+            return f"<{tag} {_NIL} />"
+        text = "" if isinstance(value, list) else _scalar_text(value, options)
         return f"<{tag}>{escape(text)}</{tag}>" if text else f"<{tag} />"
     scoped = set(prefixes)
-    attributes, text, children = _split_properties(value, options, scoped)
+    attributes, children = _split_properties(value, options, scoped)
     tag = _qualified(name, options, scoped)
     attrs = "".join(f" {attr}={quoteattr(attr_value)}" for attr, attr_value in attributes)
-    inner = escape(text or "") + "".join(_json_to_xml(key, item, options, scoped) for key, item in children)
+    inner = "".join(_json_to_xml(key, item, options, scoped) for key, item in children)
     return f"<{tag}{attrs}>{inner}</{tag}>" if inner else f"<{tag}{attrs} />"
 
 
 def json_to_xml_document(
-    payload: Any, *, separator: str = "_", namespace_prefix: str = "", attribute_block: str = ""
+    payload: Any,
+    *,
+    separator: str = "_",
+    namespace_prefix: str = "",
+    attribute_block: str = "",
+    parse_date: bool = True,
 ) -> str:
-    """One root element: the single top-level property, else a `Document` wrapper."""
-    options = _JsonToXmlOptions(separator, namespace_prefix, attribute_block)
-    if isinstance(payload, dict) and len(payload) == 1:
+    """The payload inside a `Document` element, whose items are `Array` elements when it is an array.
+
+    Microsoft's SOAP example, which names the namespace and attribute properties,
+    shows its one property as the root instead. That was not run on a live gateway.
+    """
+    options = _JsonToXmlOptions(separator, namespace_prefix, attribute_block, parse_date)
+    if (namespace_prefix or attribute_block) and isinstance(payload, dict) and len(payload) == 1:
         ((name, value),) = payload.items()
         if not isinstance(value, list):
             return _json_to_xml(name, value, options, set())
     if isinstance(payload, list):
-        payload = {"Item": payload}
+        payload = {"Array": payload}
     return _json_to_xml("Document", payload, options, set())
 
 
@@ -270,8 +316,10 @@ class JsonToXml(PolicyNode):
                     separator=_optional(self.namespace_separator, req, runtime, default="_"),
                     namespace_prefix=_optional(self.namespace_prefix, req, runtime),
                     attribute_block=_optional(self.attribute_block_name, req, runtime),
+                    parse_date=(self.parse_date or "true").lower() == "true",
                 )
-                _replace_message(req, xml.encode("utf-8"), "application/xml; charset=utf-8")
+                # A live gateway starts the document with a byte order mark.
+                _replace_message(req, xml.encode("utf-8-sig"), "application/xml")
         _record_step(runtime, "json-to-xml", {"converted": skipped is None, "skipped": skipped})
 
     @staticmethod

@@ -324,7 +324,7 @@ def _backend_circuit_breaker(values: dict[str, Any]) -> BackendCircuitBreakerCon
         block = {**block, **failure}
 
     kwargs = _breaker_condition_kwargs(block)
-    return BackendCircuitBreakerConfig(**kwargs) if kwargs else None
+    return BackendCircuitBreakerConfig(name=block.get("name"), **kwargs) if kwargs else None
 
 
 def _string_list(value: Any) -> list[str]:

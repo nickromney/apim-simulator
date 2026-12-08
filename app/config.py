@@ -565,6 +565,8 @@ class BackendSessionAffinityConfig(BaseModel):
 
 
 class BackendCircuitBreakerConfig(BaseModel):
+    # The rule's name, which an open circuit's error gives.
+    name: str | None = None
     # Adapted from the ARM backend circuitBreaker.rules shape: trip after
     # failure_count errors inside interval_seconds, stay open for
     # trip_duration_seconds.
@@ -582,7 +584,8 @@ class BackendCircuitBreakerConfig(BaseModel):
     def _map_arm_rule(cls, value: Any) -> Any:
         if not isinstance(value, dict):
             return value
-        mapped = dict(value)
+        rules = value.get("rules")
+        mapped = dict(rules[0]) if isinstance(rules, list) and rules and isinstance(rules[0], dict) else dict(value)
         failure = mapped.get("failureCondition") or mapped.get("failure_condition")
         if isinstance(failure, dict):
             mapped = {**failure, **mapped}

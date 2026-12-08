@@ -249,6 +249,21 @@ def schema_refusal(xml: str, schemas: Container[str]) -> str | None:
     return None
 
 
+_CORS = re.compile(r"<(cors)\b([^>]*)>(.*?)</cors>", re.DOTALL)
+_ALLOW_CREDENTIALS = re.compile(r"""\ballow-credentials\s*=\s*(["'])\s*true\s*\1""", re.IGNORECASE)
+_ANY_ORIGIN = re.compile(r"<origin>\s*\*\s*</origin>")
+
+
+def cors_refusal(xml: str) -> str | None:
+    """Azure's refusal of a cors policy that allows credentials from any origin, or None."""
+    xml = _without_text(xml)
+    for match in _CORS.finditer(xml):
+        if _ALLOW_CREDENTIALS.search(match.group(2)) and _ANY_ORIGIN.search(match.group(3)):
+            reason = "Unbounded list of origins ('*') cannot be used on a resource that supports credentials."
+            return _refusal(xml, "cors", match.start(1), reason)
+    return None
+
+
 def crowded_backend_refusal(xml: str) -> str:
     """Azure's refusal of a backend section that holds more than one policy."""
     xml = _without_text(xml)

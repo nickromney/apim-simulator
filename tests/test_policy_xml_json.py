@@ -36,12 +36,12 @@ def test_xml_to_json_direct_maps_elements_attributes_text_and_repeats() -> None:
 
 
 def test_xml_to_json_always_array_child_elements_wraps_single_children() -> None:
-    assert xml_to_json_document(b"<a><b>1</b></a>", always_array_child_elements=True) == {"a": {"b": ["1"]}}
+    assert xml_to_json_document(b"<a><b>1</b></a>", always_array_child_elements=True) == {"a": [{"b": ["1"]}]}
 
 
-def test_xml_to_json_keeps_namespace_prefixes_and_declarations() -> None:
+def test_xml_to_json_writes_a_namespace_prefix_with_a_dollar() -> None:
     xml = b'<s:Envelope xmlns:s="urn:s"><s:Body>ok</s:Body></s:Envelope>'
-    assert xml_to_json_document(xml) == {"s:Envelope": {"@xmlns:s": "urn:s", "s:Body": "ok"}}
+    assert xml_to_json_document(xml) == {"s$Envelope": {"@xmlns$s": "urn:s", "s$Body": "ok"}}
 
 
 @pytest.mark.contract("POLICY-XML-JSON")
@@ -66,9 +66,30 @@ def test_json_to_xml_matches_microsoft_soap_example() -> None:
     )
 
 
-def test_json_to_xml_wraps_several_properties_and_encodes_names() -> None:
+def test_json_to_xml_wraps_properties_and_replaces_what_a_name_cannot_hold() -> None:
     xml = json_to_xml_document({"a": 1, "b": [1, 2], "c d": None, "t": True, "@id": "x", "<": "&"})
-    assert xml == '<Document id="x"><a>1</a><b>1</b><b>2</b><c_x0020_d /><t>true</t><_x003C_>&amp;</_x003C_></Document>'
+    assert xml == (
+        '<Document><a>1</a><b>1</b><b>2</b><c_d xsi:nil="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" />'
+        "<t>True</t><_id>x</_id><_>&amp;</_></Document>"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "written"),
+    [
+        ("2026-01-02T03:04:05+02:00", "1/2/2026 1:04:05 AM"),
+        ("2026-12-31T23:30:00-01:00", "1/1/2027 12:30:00 AM"),
+        ("2026-07-08T12:00:00Z", "7/8/2026 12:00:00 PM"),
+        ("2026-07-08T15:06:07.250", "7/8/2026 3:06:07 PM"),
+        ("2026-07-08", "2026-07-08"),
+        ("2026-13-45T00:00:00Z", "2026-13-45T00:00:00Z"),
+        ("0001-01-01T00:00:00+02:00", "0001-01-01T00:00:00+02:00"),
+        ("not a date", "not a date"),
+    ],
+)
+def test_json_to_xml_rewrites_a_date_unless_told_not_to(text: str, written: str) -> None:
+    assert json_to_xml_document({"d": text}) == f"<Document><d>{written}</d></Document>"
+    assert json_to_xml_document({"d": text}, parse_date=False) == f"<Document><d>{text}</d></Document>"
 
 
 def test_json_to_xml_default_separator_only_splits_declared_prefixes() -> None:
@@ -148,7 +169,7 @@ def test_json_to_xml_in_inbound_rewrites_the_request_body() -> None:
         body=b'{"order": {"id": 7}}',
     )
     asyncio.run(apply_inbound_async([doc], req))
-    assert req.body == b"<order><id>7</id></order>"
+    assert req.body == b"\xef\xbb\xbf<Document><order><id>7</id></order></Document>"
     assert req.headers["content-type"].startswith("application/xml")
 
 
