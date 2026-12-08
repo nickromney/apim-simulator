@@ -1,0 +1,198 @@
+{
+  "captured": "2026-12-08, Developer tier, UK South",
+  "schema": {
+    "type": "object",
+    "required": [
+      "petId",
+      "quantity"
+    ],
+    "properties": {
+      "petId": {
+        "type": "integer"
+      },
+      "quantity": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "to": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 3
+          }
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "additional": true,
+      "body": "{\"petId\":1,\"quantity\":2}",
+      "status": 200,
+      "response": ""
+    },
+    {
+      "additional": true,
+      "body": "{\"petId\":1}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path: Message: Required properties are missing from object: quantity. Line: 1, Position: 11 SchemaId: #\" }"
+    },
+    {
+      "additional": true,
+      "body": "{}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path: Message: Required properties are missing from object: petId, quantity. Line: 1, Position: 2 SchemaId: #\" }"
+    },
+    {
+      "additional": true,
+      "body": "{\"petId\":\"x\",\"quantity\":2}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path:petId Message: Invalid type. Expected Integer but got String. Line: 1, Position: 12 SchemaId: #/properties/petId\" }"
+    },
+    {
+      "additional": true,
+      "body": "{\"petId\":1,\"quantity\":0}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path:quantity Message: Integer 0 is less than minimum value of 1. Line: 1, Position: 23 SchemaId: #/properties/quantity\" }"
+    },
+    {
+      "additional": true,
+      "body": "{\"petId\":1,\n \"quantity\":2,\"to\":{\"name\":\"long\"}}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path:to.name Message: String 'long' exceeds maximum length of 3. Line: 2, Position: 33 SchemaId: #/properties/to/properties/name\" }"
+    },
+    {
+      "additional": true,
+      "body": "{\"petId\":1,\"quantity\":2,\"zzz\":1}",
+      "status": 200,
+      "response": ""
+    },
+    {
+      "additional": true,
+      "body": "[]",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path: Message: Invalid type. Expected Object but got Array. Line: 1, Position: 1 SchemaId: #\" }"
+    },
+    {
+      "additional": true,
+      "body": "\"s\"",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path: Message: Invalid type. Expected Object but got String. Line: 1, Position: 3 SchemaId: #\" }"
+    },
+    {
+      "additional": false,
+      "body": "{\"petId\":1,\"quantity\":2}",
+      "status": 200,
+      "response": ""
+    },
+    {
+      "additional": false,
+      "body": "{\"petId\":1}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path: Message: Required properties are missing from object: quantity. Line: 1, Position: 11 SchemaId: #\" }"
+    },
+    {
+      "additional": false,
+      "body": "{}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path: Message: Required properties are missing from object: petId, quantity. Line: 1, Position: 2 SchemaId: #\" }"
+    },
+    {
+      "additional": false,
+      "body": "{\"petId\":\"x\",\"quantity\":2}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path:petId Message: Invalid type. Expected Integer but got String. Line: 1, Position: 12 SchemaId: #/properties/petId\" }"
+    },
+    {
+      "additional": false,
+      "body": "{\"petId\":1,\"quantity\":0}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path:quantity Message: Integer 0 is less than minimum value of 1. Line: 1, Position: 23 SchemaId: #/properties/quantity\" }"
+    },
+    {
+      "additional": false,
+      "body": "{\"petId\":1,\n \"quantity\":2,\"to\":{\"name\":\"long\"}}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path:to.name Message: String 'long' exceeds maximum length of 3. Line: 2, Position: 33 SchemaId: #/properties/to/properties/name\" }"
+    },
+    {
+      "additional": false,
+      "body": "{\"petId\":1,\"quantity\":2,\"zzz\":1}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path:zzz Message: Property 'zzz' has not been defined and the schema does not allow additional properties. Line: 1, Position: 30 SchemaId: #\" }"
+    },
+    {
+      "additional": false,
+      "body": "[]",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path: Message: Invalid type. Expected Object but got Array. Line: 1, Position: 1 SchemaId: #\" }"
+    },
+    {
+      "additional": false,
+      "body": "\"s\"",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path: Message: Invalid type. Expected Object but got String. Line: 1, Position: 3 SchemaId: #\" }"
+    },
+    {
+      "additional": true,
+      "body": "{bad",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Unexpected end while parsing unquoted property name. Path '', line 1, position 4.\" }"
+    },
+    {
+      "additional": true,
+      "body": "{\"petId\":1",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. The start token and the end token are not the same.\" }"
+    },
+    {
+      "additional": true,
+      "body": "{\"petId\":1,}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path: Message: Required properties are missing from object: quantity. Line: 1, Position: 12 SchemaId: #\" }"
+    },
+    {
+      "additional": true,
+      "body": "nope",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Unexpected character encountered while parsing value: n. Path '', line 0, position 0.\" }"
+    },
+    {
+      "additional": true,
+      "body": "",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path: Message: Invalid type. Expected Object but got Undefined. Line: 0, Position: 0 SchemaId: #\" }"
+    },
+    {
+      "additional": false,
+      "body": "{bad",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Unexpected end while parsing unquoted property name. Path '', line 1, position 4.\" }"
+    },
+    {
+      "additional": false,
+      "body": "{\"petId\":1",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. The start token and the end token are not the same.\" }"
+    },
+    {
+      "additional": false,
+      "body": "{\"petId\":1,}",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path: Message: Required properties are missing from object: quantity. Line: 1, Position: 12 SchemaId: #\" }"
+    },
+    {
+      "additional": false,
+      "body": "nope",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Unexpected character encountered while parsing value: n. Path '', line 0, position 0.\" }"
+    },
+    {
+      "additional": false,
+      "body": "",
+      "status": 400,
+      "response": "{ \"statusCode\": 400, \"message\": \"Body of the request does not conform to the definition which is associated with the content type application/json. Path: Message: Invalid type. Expected Object but got Undefined. Line: 0, Position: 0 SchemaId: #\" }"
+    }
+  ]
+}

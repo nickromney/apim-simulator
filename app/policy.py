@@ -273,7 +273,6 @@ from app.policy_schema import (
     _first_schema_error,
     _global_schema_resolution,
     _json_array_item,
-    _json_line_position,
     _json_object_member,
     _json_pointer,
     _json_schema_document,

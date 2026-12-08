@@ -12,7 +12,13 @@ import httpx
 from fastapi.testclient import TestClient
 from management_auth import OPERATOR
 
-from app.config import ApiConfig, GatewayConfig, OperationConfig
+from app.config import (
+    ApiConfig,
+    GatewayConfig,
+    OperationConfig,
+    OperationRepresentationConfig,
+    OperationRequestMetadataConfig,
+)
 from app.control_plane import ControlPlaneConfig
 from app.main import create_app
 
@@ -36,7 +42,16 @@ def _app():
                 path="calc",
                 upstream_base_url="http://upstream",
                 policies_xml=POLICY,
-                operations={"create": OperationConfig(name="create", method="POST", url_template="/")},
+                operations={
+                    "create": OperationConfig(
+                        name="create",
+                        method="POST",
+                        url_template="/",
+                        request=OperationRequestMetadataConfig(
+                            representations=[OperationRepresentationConfig(content_type="application/json")]
+                        ),
+                    )
+                },
             )
         },
     )
