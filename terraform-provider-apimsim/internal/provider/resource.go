@@ -29,6 +29,8 @@ type spec struct {
 	// decode, if set, reshapes a response before it is folded into the
 	// model, for servers that nest what the model keeps flat.
 	decode func(client.Object) client.Object
+	// deleteQuery, if set, is the query string sent when deleting.
+	deleteQuery string
 }
 
 // managedResource is the one CRUD implementation every resource shares: the
@@ -122,7 +124,7 @@ func (r *managedResource[T]) Delete(ctx context.Context, req resource.DeleteRequ
 	if !ok {
 		return
 	}
-	if err := r.client.Delete(ctx, address); err != nil && !errors.Is(err, client.ErrNotFound) {
+	if err := r.client.Delete(ctx, address+r.spec.deleteQuery); err != nil && !errors.Is(err, client.ErrNotFound) {
 		resp.Diagnostics.AddError("Cannot delete "+address, err.Error())
 	}
 }

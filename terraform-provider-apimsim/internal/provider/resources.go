@@ -18,7 +18,9 @@ var resources = []func() resource.Resource{
 	register[productModel](spec{
 		name: "product",
 		path: "products/{product_id}",
-		doc:  "A product: a set of APIs that callers subscribe to.",
+		doc:  "A product: a set of APIs that callers subscribe to. Destroying it also deletes its subscriptions.",
+		// As azurerm does: subscriptions made outside Terraform would block the delete.
+		deleteQuery: "?deleteSubscriptions=true",
 		attributes: map[string]schema.Attribute{
 			"name":                 required("Display name."),
 			"description":          optional("Description shown in the developer portal."),

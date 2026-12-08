@@ -52,7 +52,6 @@ export default function ProductsPanel({
   onBusyChange,
 }: Props) {
   const [draft, setDraft] = useState<Draft>(empty);
-  const [baseline, setBaseline] = useState<Draft>(empty);
   const [isNew, setIsNew] = useState(true);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,7 +70,6 @@ export default function ProductsPanel({
     if (dirty && !window.confirm("Discard unsaved product changes?")) return;
     if (!id) {
       setDraft(empty);
-      setBaseline(empty);
       setIsNew(true);
       clean();
       setMessage("");
@@ -92,7 +90,6 @@ export default function ProductsPanel({
         limit: p.subscriptions_limit?.toString() ?? "",
       };
       setDraft(loaded);
-      setBaseline(loaded);
       setIsNew(false);
       clean();
       setMessage("");
@@ -138,22 +135,10 @@ export default function ProductsPanel({
         terms: draft.terms || null,
         subscriptions_limit: draft.limit ? Number(draft.limit) : null,
       };
-      const previous: Record<string, string | number | boolean | null> = {
-        name: baseline.name.trim(),
-        description: baseline.description || null,
-        state: baseline.state,
-        require_subscription: baseline.require_subscription,
-        approval_required: baseline.approval_required,
-        terms: baseline.terms || null,
-        subscriptions_limit: baseline.limit ? Number(baseline.limit) : null,
-      };
-      const updates = isNew
-        ? values
-        : Object.fromEntries(Object.entries(values).filter(([key, value]) => previous[key] !== value));
-      await request(path, { method: "PUT", body: JSON.stringify(updates) });
+      // A save resets whatever the body leaves out, so send every field.
+      await request(path, { method: "PUT", body: JSON.stringify(values) });
       const savedDraft = { ...draft, id };
       setDraft(savedDraft);
-      setBaseline(savedDraft);
       setIsNew(false);
       clean();
       setMessage(`Saved product ${id}.`);

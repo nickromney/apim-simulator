@@ -167,16 +167,16 @@ def test_delete_backend_used_only_by_a_hand_authored_route_is_refused() -> None:
     config.control_plane.enabled = True
     with TestClient(create_app(config=config)) as client:
         refused = client.delete("/apim/management/backends/known", headers=HEADERS)
-    assert refused.status_code == 409, refused.text
+    assert refused.status_code == 400, refused.text
     assert "route legacy" in refused.text
 
 
-def test_delete_named_value_still_referenced_is_a_conflict_naming_the_policy() -> None:
+def test_delete_named_value_still_referenced_is_refused_naming_the_policy() -> None:
     with TestClient(create_app(config=_cfg())) as client:
         refused = client.delete("/apim/management/named-values/nv", headers=HEADERS)
         still_there = client.get("/apim/management/named-values/nv", headers=HEADERS)
-    assert refused.status_code == 409, refused.text
-    assert "policy at API chat" in refused.text
+    assert refused.status_code == 400, refused.text
+    assert "/apis/chat;rev=1/policies/policy" in refused.text
     assert still_there.status_code == 200
 
 
@@ -192,17 +192,17 @@ def test_delete_fragment_still_included_is_refused_listing_the_policy() -> None:
     assert still_there.status_code == 200
 
 
-def test_delete_version_set_in_use_is_a_conflict_naming_the_api() -> None:
+def test_delete_version_set_in_use_is_refused() -> None:
     with TestClient(create_app(config=_cfg())) as client:
         refused = client.delete("/apim/management/api-version-sets/v", headers=HEADERS)
-    assert refused.status_code == 409, refused.text
-    assert "API chat" in refused.text
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["detail"] == "VersionSet cannot be deleted since it has existing APIs."
 
 
 @pytest.mark.parametrize(
     "path",
     [
-        "/apim/management/products/gold",
+        "/apim/management/products/gold?deleteSubscriptions=true",
         "/apim/management/tags/blue",
         "/apim/management/groups/devs",
         "/apim/management/users/ada",

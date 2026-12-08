@@ -1967,12 +1967,12 @@ def test_submitted_subscription_key_is_rejected_until_approved_via_management_pl
         )
         assert resp.status_code == 200
 
-        rejected = client.patch(
+        suspended = client.patch(
             "/apim/management/subscriptions/sub1",
-            json={"state": "rejected"},
+            json={"state": "suspended"},
             headers=OPERATOR,
         )
-        assert rejected.status_code == 200
+        assert suspended.status_code == 200
 
         denied = client.get(
             "/api/v1/health",
@@ -3469,7 +3469,7 @@ def test_management_crud_persists_api_authored_resources(tmp_path: Path, monkeyp
     assert "add-stage" not in persisted_after_delete["policy_fragments"]
 
 
-def test_management_delete_product_uses_management_plane_and_removes_assignments() -> None:
+def test_management_delete_product_uses_management_plane_and_removes_subscriptions() -> None:
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
@@ -3490,13 +3490,12 @@ def test_management_delete_product_uses_management_plane_and_removes_assignments
 
     with TestClient(app) as client:
         headers = OPERATOR
-        deleted = client.delete("/apim/management/products/starter", headers=headers)
+        deleted = client.delete("/apim/management/products/starter?deleteSubscriptions=true", headers=headers)
         subscription = client.get("/apim/management/subscriptions/demo", headers=headers)
 
     assert deleted.status_code == 200
     assert deleted.json() == {"deleted": True, "product_id": "starter", "remaining": 0}
-    assert subscription.status_code == 200
-    assert subscription.json()["products"] == []
+    assert subscription.status_code == 404
 
 
 def test_management_subscription_crud_endpoints_delegate_through_management_plane() -> None:
@@ -3545,6 +3544,7 @@ def test_management_subscription_payload_exposes_api_scope() -> None:
         config=GatewayConfig(
             allow_anonymous=True,
             control_plane=ControlPlaneConfig(enabled=True),
+            apis={"weather": ApiConfig(name="Weather", path="weather", upstream_base_url="")},
         )
     )
 

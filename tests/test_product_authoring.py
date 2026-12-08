@@ -44,14 +44,14 @@ def test_new_management_product_defaults_unpublished_and_projects_subscription_s
         assert published.status_code == 200
         assert published.json()["name"] == "Starter"
         assert published.json()["state"] == "published"
-        assert published.json()["terms"] == "Accept the starter terms."
-        assert published.json()["subscriptions_limit"] == 2
+        assert published.json()["terms"] is None, "a save resets what it leaves out, as on Azure"
+        assert published.json()["subscriptions_limit"] is None
         missing_name = client.put("/apim/management/products/unnamed", headers=HEADERS, json={"state": "published"})
         assert missing_name.status_code == 400
         assert client.get("/apim/management/products/unnamed", headers=HEADERS).status_code == 404
 
 
-def test_product_metadata_update_preserves_policy_access_settings_and_subscriptions(monkeypatch) -> None:
+def test_product_save_keeps_its_policy_links_and_subscriptions_and_resets_the_rest(monkeypatch) -> None:
     monkeypatch.delenv("APIM_CONFIG_PATH", raising=False)
     policy = '<policies><inbound><set-header name="X-Product" exists-action="override"><value>Starter</value></set-header></inbound></policies>'
     config = _config(
@@ -83,7 +83,13 @@ def test_product_metadata_update_preserves_policy_access_settings_and_subscripti
         response = client.put("/apim/management/products/starter", headers=HEADERS, json={"name": "Renamed"})
         assert response.status_code == 200
         product = client.app.state.gateway_config.products["starter"]
-        assert product == config.products["starter"].model_copy(update={"name": "Renamed"})
+        assert product == ProductConfig(
+            name="Renamed",
+            state=ProductState.NotPublished,
+            groups=["developers"],
+            tags=["featured"],
+            policies_xml=policy,
+        )
         assert product.policies_xml == policy
         assert response.json()["subscription_count"] == 1
         assert client.app.state.gateway_config.subscription.subscriptions == config.subscription.subscriptions
@@ -111,7 +117,7 @@ def test_invalid_product_update_keeps_existing_product(monkeypatch) -> None:
         response = client.put(
             "/apim/management/products/starter",
             headers=HEADERS,
-            json={"name": "Starter", "require_subscription": False},
+            json={"name": "Starter", "require_subscription": False, "approval_required": True},
         )
         assert response.status_code == 400
         assert client.app.state.gateway_config.products["starter"].require_subscription is True

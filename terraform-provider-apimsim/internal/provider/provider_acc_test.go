@@ -44,8 +44,6 @@ func TestAccCatalogue(t *testing.T) {
 			},
 			{
 				// Removing an optional attribute must clear it on the server.
-				// Products merge a PUT; the explicit null the provider sends
-				// still clears the field.
 				Config: cleared,
 				Check:  resource.TestCheckNoResourceAttr("apimsim_product.starter", "description"),
 			},

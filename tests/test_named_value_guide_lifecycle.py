@@ -46,7 +46,7 @@ def test_display_name_rename_updates_policies_and_live_resolution():
         assert response.json()["display_name"] == "After"
         assert "{{After}}" in client.app.state.gateway_config.routes[0].policies_xml
         assert client.get("/named").status_code == 200
-        assert client.delete("/apim/management/named-values/identifier", headers=OPERATOR).status_code == 409
+        assert client.delete("/apim/management/named-values/identifier", headers=OPERATOR).status_code == 400
     assert [request.headers["Named"] for request in calls] == ["one", "two"]
 
 

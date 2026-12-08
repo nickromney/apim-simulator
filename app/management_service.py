@@ -46,6 +46,19 @@ from app.effective_policy import (
     policy_xml_documents_for_target,
 )
 from app.management_body import is_mask
+from app.management_checks import (
+    ResourceNotFound,
+    check_api_path_is_free,
+    check_api_values,
+    check_backend_url,
+    check_name_is_free,
+    check_named_value,
+    check_operation_is_free,
+    check_subscription_scope,
+    check_subscription_state,
+    check_user,
+    refuse,
+)
 from app.named_values import validate_named_value_references
 from app.openapi_import import parse_api_import
 from app.policy import parse_policies_xml
@@ -171,6 +184,8 @@ def _given_or_kept(body: Any, field: str, existing: Any) -> Any:
 
 def _policy_entity(cfg: GatewayConfig, source: str) -> str:
     """The Azure resource path of the policy a reference came from; other sources keep their own label."""
+    if not source.startswith("policy at "):
+        return source
     kind, _, name = source.removeprefix("policy at ").partition(" ")
     api_id, _, operation_id = name.partition(":")
     api = cfg.apis.get(api_id)
@@ -398,31 +413,46 @@ class ManagementService:
         return staged
 
     def _refuse_while_referenced(self, cfg: GatewayConfig, kind: str, target: str, label: str) -> None:
-        """409 naming every place that still uses the resource, as Azure refuses the delete."""
+        """400 listing each place that still uses the resource, policies by their resource path, as Azure does."""
         from app.config_references import referrers
 
         in_use_by = referrers(cfg, kind, target)
         if in_use_by:
-            raise HTTPException(status_code=409, detail=f"{label} {target} is still in use by {', '.join(in_use_by)}")
+            entities = "".join(_policy_entity(cfg, source) + "\r\n" for source in in_use_by)
+            raise refuse(f"{label} '{target}' is used by the following entities:\r\n{entities}")
 
     def upsert_product(self, cfg: GatewayConfig, product_id: str, body: Any) -> GatewayConfig:
         existing = cfg.products.get(product_id)
-        payload = existing.model_dump(mode="python") if existing is not None else {"state": ProductState.NotPublished}
+        # A save resets what the body leaves out, as on Azure. Links, the policy
+        # and the workspace are saved through routes of their own.
+        kept = {"name", "groups", "tags", "policies_xml", "workspace"}
+        payload = existing.model_dump(mode="python", include=kept) if existing is not None else {}
         updates = body.model_dump(exclude_unset=True) if hasattr(body, "model_dump") else vars(body)
         try:
-            product = ProductConfig.model_validate({**payload, **updates})
+            product = ProductConfig.model_validate({"state": ProductState.NotPublished, **payload, **updates})
         except ValidationError as exc:
             raise HTTPException(status_code=400, detail=f"Invalid product configuration: {exc}") from exc
         cfg.products[product_id] = product
+        check_name_is_free(cfg.products, product_id, product.name, "Product with the same name already exists")
         return self.persist_or_apply_config(cfg)
 
-    def delete_product(self, cfg: GatewayConfig, product_id: str) -> GatewayConfig:
+    def delete_product(
+        self, cfg: GatewayConfig, product_id: str, *, delete_subscriptions: bool = False
+    ) -> GatewayConfig:
         self._get_product_or_404(cfg, product_id)
+        subscriptions = cfg.subscription.subscriptions
+        if any(product_id in item.products for item in subscriptions.values()) and not delete_subscriptions:
+            raise refuse(
+                "Product cannot be deleted since it has existing subscriptions. Delete subscriptions before "
+                "deleting the product or pass in deleteSubscriptions=true as query param"
+            )
+        # A subscription to other products as well, which Azure does not have, keeps those.
+        cfg.subscription.subscriptions = {
+            key: item for key, item in subscriptions.items() if item.products != [product_id]
+        }
         del cfg.products[product_id]
         for subscription in cfg.subscription.subscriptions.values():
             subscription.products = [item for item in subscription.products if item != product_id]
-            if not subscription.products and subscription.scope == SubscriptionScope.Product:
-                subscription.scope = None
         for api in cfg.apis.values():
             api.products = [item for item in api.products if item != product_id]
             for operation in api.operations.values():
@@ -451,6 +481,7 @@ class ManagementService:
 
     def upsert_group(self, cfg: GatewayConfig, group_id: str, body: Any) -> GatewayConfig:
         existing = cfg.groups.get(group_id)
+        check_name_is_free(cfg.groups, group_id, body.name, "Group with the same name already exists.")
         cfg.groups[group_id] = GroupConfig(
             id=group_id,
             name=body.name,
@@ -471,6 +502,7 @@ class ManagementService:
     def upsert_user(self, cfg: GatewayConfig, user_id: str, body: Any) -> GatewayConfig:
         first_name = body.first_name.strip() if body.first_name else None
         last_name = body.last_name.strip() if body.last_name else None
+        check_user(cfg, user_id, body.email, first_name, last_name)
         full_name = " ".join(part for part in [first_name, last_name] if part).strip() or user_id
         cfg.users[user_id] = UserConfig(
             id=user_id,
@@ -507,6 +539,7 @@ class ManagementService:
         if self.find_subscription_by_id(cfg, body.id) is not None:
             raise HTTPException(status_code=409, detail="Subscription already exists")
         self._validate_product_id_conflict(body)
+        self._check_scope(cfg, body)
 
         primary = _given_key(body.primary_key) or f"sub-{body.id}-primary"
         secondary = _given_key(body.secondary_key) or f"sub-{body.id}-secondary"
@@ -539,6 +572,9 @@ class ManagementService:
             return self.create_subscription(cfg, body)
         config_key, current = entry
         self._validate_product_id_conflict(body)
+        self._check_scope(cfg, body)
+        if "state" in getattr(body, "model_fields_set", set()):
+            check_subscription_state(current.state, body.state)
         previous = current.model_copy(deep=True)
         try:
             replacement = Subscription(
@@ -569,6 +605,12 @@ class ManagementService:
         if notification_runtime is not None:
             notification_runtime.subscription_state_changed(updated, previous, replacement)
         return updated
+
+    @staticmethod
+    def _check_scope(cfg: GatewayConfig, body: Any) -> None:
+        product_id = getattr(body, "product_id", None)
+        products = [product_id] if product_id is not None else getattr(body, "products", None) or []
+        check_subscription_scope(cfg, products, getattr(body, "api_id", None))
 
     @staticmethod
     def _validate_product_id_conflict(body: Any) -> None:
@@ -607,13 +649,15 @@ class ManagementService:
     def update_subscription(self, cfg: GatewayConfig, subscription_id: str, body: Any) -> GatewayConfig:
         sub = self.find_subscription_by_id(cfg, subscription_id)
         if sub is None:
-            raise HTTPException(status_code=404, detail="Subscription not found")
+            raise ResourceNotFound("Subscription not found")
         previous = sub.model_copy(deep=True)
 
         if body.name is not None:
             sub.name = body.name
         if body.state is not None:
+            check_subscription_state(sub.state, body.state)
             sub.state = body.state
+        self._check_scope(cfg, body)
         self._validate_product_id_conflict(body)
         scope_values = self._subscription_scope_update(body)
         if scope_values is not None:
@@ -641,7 +685,7 @@ class ManagementService:
     def delete_subscription(self, cfg: GatewayConfig, subscription_id: str) -> GatewayConfig:
         entry = self.find_subscription_entry(cfg, subscription_id)
         if entry is None:
-            raise HTTPException(status_code=404, detail="Subscription not found")
+            raise ResourceNotFound("Subscription not found")
         config_key, _subscription = entry
         del cfg.subscription.subscriptions[config_key]
         return self.persist_or_apply_config(cfg)
@@ -651,7 +695,7 @@ class ManagementService:
     ) -> tuple[GatewayConfig, str]:
         sub = self.find_subscription_by_id(cfg, subscription_id)
         if sub is None:
-            raise HTTPException(status_code=404, detail="Subscription not found")
+            raise ResourceNotFound("Subscription not found")
         if key not in {"primary", "secondary"}:
             raise HTTPException(status_code=400, detail="Invalid key")
 
@@ -995,6 +1039,7 @@ class ManagementService:
     def upsert_api(self, cfg: GatewayConfig, api_id: str, body: Any) -> GatewayConfig:
         self.require_api_authoring_mode(cfg)
         self.validate_policy_xml(cfg, body.policies_xml, scope="api")
+        check_api_values(body.upstream_base_url, body.protocols)
         existing = cfg.apis.get(api_id)
         _refuse_duplicate_api_name(
             cfg, api_id, body.name or api_id, body.api_version_set, owner_from_body(body, existing)
@@ -1035,6 +1080,7 @@ class ManagementService:
             ),
             workspace=owner_from_body(body, existing),
         )
+        check_api_path_is_free(cfg, api_id, api_config)
         cfg.apis[api_id] = api_config
         if existing is None:
             _ensure_initial_api_revision(cfg.apis[api_id])
@@ -1121,7 +1167,7 @@ class ManagementService:
         api = self._get_api_or_404(cfg, api_id)
         revision = self._get_api_revision_or_404(cfg, api_id, revision_id)
         if revision.is_current or api.revision == revision_id:
-            raise HTTPException(status_code=409, detail="Current API revision cannot be deleted")
+            raise refuse("Cannot delete the current revision of an API.")
         for release_id, release in api.releases.items():
             if release.revision == revision_id:
                 raise HTTPException(
@@ -1135,7 +1181,7 @@ class ManagementService:
         self.require_api_authoring_mode(cfg)
         api = self._get_api_or_404(cfg, api_id)
         if body.revision not in api.revisions:
-            raise HTTPException(status_code=404, detail="API revision not found")
+            raise ResourceNotFound("API revision not found")
         existing = api.releases.get(release_id)
         api.releases[release_id] = ApiReleaseConfig(
             name=body.name or (existing.name if existing is not None else release_id),
@@ -1172,7 +1218,7 @@ class ManagementService:
         api = self._get_api_or_404(cfg, api_id)
         self.validate_policy_xml(cfg, body.policies_xml, scope="operation")
         existing = api.operations.get(operation_id)
-        api.operations[operation_id] = OperationConfig(
+        operation = OperationConfig(
             name=body.name or (existing.name if existing is not None else operation_id),
             method=body.method,
             url_template=body.url_template,
@@ -1192,6 +1238,8 @@ class ManagementService:
             request=_given_or_kept(body, "request", existing),
             responses=_given_or_kept(body, "responses", existing) or [],
         )
+        check_operation_is_free(api, operation_id, operation)
+        api.operations[operation_id] = operation
         return self.persist_or_apply_config(cfg)
 
     def delete_api_operation(self, cfg: GatewayConfig, api_id: str, operation_id: str) -> GatewayConfig:
@@ -1224,14 +1272,14 @@ class ManagementService:
         self._get_product_or_404(cfg, product_id)
         api = self._get_api_or_404(cfg, api_id)
         if product_id not in api.products:
-            raise HTTPException(status_code=404, detail="Product API link not found")
+            raise ResourceNotFound("Product API link not found")
 
     def unlink_product_api(self, cfg: GatewayConfig, product_id: str, api_id: str) -> GatewayConfig:
         self.require_api_authoring_mode(cfg)
         self._get_product_or_404(cfg, product_id)
         api = self._get_api_or_404(cfg, api_id)
         if not self._unlink_list_item(api.products, product_id):
-            raise HTTPException(status_code=404, detail="Product API link not found")
+            raise ResourceNotFound("Product API link not found")
         return self.persist_or_apply_config(cfg)
 
     def link_product_group(self, cfg: GatewayConfig, product_id: str, group_id: str) -> GatewayConfig:
@@ -1271,11 +1319,19 @@ class ManagementService:
             payload = restore_secrets(BACKEND_SECRETS, payload, stored)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=f"Invalid backend: {exc}") from exc
+        # A config file may give a backend a URL with a query; it can still be edited.
+        if existing is None or "?" not in existing.url:
+            check_backend_url(payload.get("url") or "")
         cfg.backends[backend_id] = BackendConfig(**payload)
         return self.persist_or_apply_config(cfg)
 
     def delete_backend(self, cfg: GatewayConfig, backend_id: str) -> GatewayConfig:
         self._get_backend_or_404(cfg, backend_id)
+        for pool_id, pool in cfg.backends.items():
+            if any(member.backend_id == backend_id for member in pool.pool):
+                raise refuse(
+                    f"Backend Entity '{backend_id}' is referenced in Backend Pool '{pool_id}' and cannot be deleted."
+                )
         self._refuse_while_referenced(cfg, "backend", backend_id, "Backend")
         del cfg.backends[backend_id]
         return self.persist_or_apply_config(cfg)
@@ -1300,6 +1356,7 @@ class ManagementService:
             if identifier != named_value_id and new_name in {identifier, entry.display_name}:
                 raise HTTPException(status_code=400, detail="Named value display name is already in use")
         payload["display_name"] = new_name
+        check_named_value(new_name, changes.get("value"))
         old_name = (existing.display_name or named_value_id) if existing else new_name
         cfg.named_values[named_value_id] = NamedValueConfig(**payload)
         if old_name != new_name:
@@ -1317,33 +1374,41 @@ class ManagementService:
 
     def delete_global_schema(self, cfg: GatewayConfig, schema_id: str) -> GatewayConfig:
         if schema_id not in cfg.global_schemas:
-            raise HTTPException(status_code=404, detail="Global schema not found")
+            raise ResourceNotFound("Global schema not found")
         del cfg.global_schemas[schema_id]
         return self.persist_or_apply_config(cfg)
 
     def delete_named_value(self, cfg: GatewayConfig, named_value_id: str) -> GatewayConfig:
         self._get_named_value_or_404(cfg, named_value_id)
-        self._refuse_while_referenced(cfg, "named_value", named_value_id, "Named value")
+        self._refuse_while_referenced(cfg, "named_value", named_value_id, "The Api Management Property")
         del cfg.named_values[named_value_id]
         return self.persist_or_apply_config(cfg)
 
     def upsert_api_version_set(self, cfg: GatewayConfig, version_set_id: str, body: Any) -> GatewayConfig:
         self.require_api_authoring_mode(cfg)
+        scheme = self.coerce_api_versioning_scheme(body.versioning_scheme)
+        if scheme == ApiVersioningScheme.Header and not body.version_header_name:
+            raise refuse("'versionHeaderName' should not be empty.")
+        if scheme == ApiVersioningScheme.Query and not body.version_query_name:
+            raise refuse("'versionQueryName' should not be empty.")
         cfg.api_version_sets[version_set_id] = ApiVersionSetConfig(
             display_name=body.display_name,
             description=body.description,
-            versioning_scheme=self.coerce_api_versioning_scheme(body.versioning_scheme),
+            versioning_scheme=scheme,
             version_header_name=body.version_header_name,
             version_query_name=body.version_query_name,
         )
         return self.persist_or_apply_config(cfg)
 
     def delete_api_version_set(self, cfg: GatewayConfig, version_set_id: str) -> GatewayConfig:
+        from app.config_references import referrers
+
         self.require_api_authoring_mode(cfg)
         version_set = cfg.api_version_sets.get(version_set_id)
         if version_set is None:
-            raise HTTPException(status_code=404, detail="API version set not found")
-        self._refuse_while_referenced(cfg, "api_version_set", version_set_id, "API version set")
+            raise ResourceNotFound("API version set not found")
+        if referrers(cfg, "api_version_set", version_set_id):
+            raise refuse("VersionSet cannot be deleted since it has existing APIs.")
         del cfg.api_version_sets[version_set_id]
         return self.persist_or_apply_config(cfg)
 
@@ -1354,7 +1419,7 @@ class ManagementService:
 
     def delete_policy_fragment(self, cfg: GatewayConfig, fragment_id: str) -> GatewayConfig:
         if fragment_id not in cfg.policy_fragments:
-            raise HTTPException(status_code=404, detail="Policy fragment not found")
+            raise ResourceNotFound("Policy fragment not found")
         from app.config_references import referrers
 
         in_use_by = referrers(cfg, "policy_fragment", fragment_id)
@@ -1500,37 +1565,37 @@ class ManagementService:
     def _get_api_or_404(self, cfg: GatewayConfig, api_id: str) -> ApiConfig:
         api = cfg.apis.get(api_id)
         if api is None:
-            raise HTTPException(status_code=404, detail="API not found")
+            raise ResourceNotFound("API not found")
         return api
 
     def _get_operation_or_404(self, cfg: GatewayConfig, api_id: str, operation_id: str) -> OperationConfig:
         operation = self._get_api_or_404(cfg, api_id).operations.get(operation_id)
         if operation is None:
-            raise HTTPException(status_code=404, detail="Operation not found")
+            raise ResourceNotFound("Operation not found")
         return operation
 
     def _get_api_revision_or_404(self, cfg: GatewayConfig, api_id: str, revision_id: str) -> ApiRevisionConfig:
         revision = self._get_api_or_404(cfg, api_id).revisions.get(revision_id)
         if revision is None:
-            raise HTTPException(status_code=404, detail="API revision not found")
+            raise ResourceNotFound("API revision not found")
         return revision
 
     def _get_api_release_or_404(self, cfg: GatewayConfig, api_id: str, release_id: str):
         release = self._get_api_or_404(cfg, api_id).releases.get(release_id)
         if release is None:
-            raise HTTPException(status_code=404, detail="API release not found")
+            raise ResourceNotFound("API release not found")
         return release
 
     def _get_backend_or_404(self, cfg: GatewayConfig, backend_id: str) -> BackendConfig:
         backend = cfg.backends.get(backend_id)
         if backend is None:
-            raise HTTPException(status_code=404, detail="Backend not found")
+            raise ResourceNotFound("Backend not found")
         return backend
 
     def _get_named_value_or_404(self, cfg: GatewayConfig, named_value_id: str) -> NamedValueConfig:
         named_value = cfg.named_values.get(named_value_id)
         if named_value is None:
-            raise HTTPException(status_code=404, detail="Named value not found")
+            raise ResourceNotFound("Named value not found")
         return named_value
 
     def _set_current_revision(self, api: ApiConfig, revision_id: str, revision: ApiRevisionConfig) -> None:
@@ -1555,25 +1620,25 @@ class ManagementService:
     def _get_product_or_404(self, cfg: GatewayConfig, product_id: str) -> ProductConfig:
         product = cfg.products.get(product_id)
         if product is None:
-            raise HTTPException(status_code=404, detail="Product not found")
+            raise ResourceNotFound("Product not found")
         return product
 
     def _get_group_or_404(self, cfg: GatewayConfig, group_id: str) -> GroupConfig:
         group = cfg.groups.get(group_id)
         if group is None:
-            raise HTTPException(status_code=404, detail="Group not found")
+            raise ResourceNotFound("Group not found")
         return group
 
     def _get_user_or_404(self, cfg: GatewayConfig, user_id: str) -> UserConfig:
         user = cfg.users.get(user_id)
         if user is None:
-            raise HTTPException(status_code=404, detail="User not found")
+            raise ResourceNotFound("User not found")
         return user
 
     def _get_tag_or_404(self, cfg: GatewayConfig, tag_id: str) -> TagConfig:
         tag = cfg.tags.get(tag_id)
         if tag is None:
-            raise HTTPException(status_code=404, detail="Tag not found")
+            raise ResourceNotFound("Tag not found")
         return tag
 
     @staticmethod

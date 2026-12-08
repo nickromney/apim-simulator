@@ -136,10 +136,10 @@ def test_delete_product_unlinks_legacy_routes_and_subscriptions() -> None:
     )
     service, _, _ = _make_service(cfg)
 
-    updated = service.delete_product(cfg, "starter")
+    updated = service.delete_product(cfg, "starter", delete_subscriptions=True)
 
     assert "starter" not in updated.products
-    assert updated.subscription.subscriptions["demo"].products == []
+    assert "demo" not in updated.subscription.subscriptions
     assert updated.apis["weather"].products == []
     assert updated.apis["weather"].operations["current"].products == ["pro"]
     assert all(route.product != "starter" for route in updated.routes)
@@ -168,7 +168,7 @@ def test_upsert_product_persists_publish_state_and_approval() -> None:
 
 
 def test_subscription_lifecycle_round_trips_through_persistence() -> None:
-    cfg = GatewayConfig()
+    cfg = GatewayConfig(products={"starter": ProductConfig(name="Starter"), "pro": ProductConfig(name="Pro")})
     service, _, _ = _make_service(cfg)
 
     created = service.create_subscription(
