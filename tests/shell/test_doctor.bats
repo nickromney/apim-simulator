@@ -11,6 +11,9 @@ setup() {
   export DOCTOR_ENV_FILE="$BATS_TEST_TMPDIR/.env"
   export DOCKER_ENGINE_VERSION="29.1.0"
   export DHI_LOGGED_IN=1
+  # `make test-shell` exports these.
+  unset STACK_SLOT PORT_OFFSET COMPOSE_PROJECT_NAME APIM_GATEWAY_PORT OPERATOR_CONSOLE_PORT EDGE_TLS_PORT
+  CONTRIBUTOR_TOOLS="bats gitleaks go jq lefthook markdownlint npm shellcheck terraform yamllint"
   mkdir -p "$TEST_BIN" "$TEST_CAROOT"
   # PATH holds only these stubs and the core utilities the script uses, so a
   # real docker or node on the host (e.g. /usr/bin on CI runners) cannot leak in.
@@ -23,6 +26,8 @@ setup() {
 
   stub docker <<'EOF'
 case "$1 ${2:-}" in
+  "--version "*) echo "Docker version 29.1.0" ;;
+  "ps --quiet") ;;
   "compose version") echo "2.40.0" ;;
   "info "*) exit 0 ;;
   "version --format") echo "$DOCKER_ENGINE_VERSION" ;;
@@ -49,6 +54,28 @@ exit 0
 EOF
   stub node <<'EOF'
 echo "v22.23.4"
+EOF
+  for tool in $CONTRIBUTOR_TOOLS; do
+    stub "$tool" <<<'exit 0'
+  done
+}
+
+# Use a second PATH directory that holds every stub except the named tools.
+without_tools() {
+  local bin="$BATS_TEST_TMPDIR/bin-without" path tool
+  mkdir "$bin"
+  for path in "$TEST_BIN"/*; do
+    tool="${path##*/}"
+    [[ " $* " == *" $tool "* ]] || ln -s "$path" "$bin/$tool"
+  done
+  TEST_BIN="$bin"
+}
+
+# What a mise or asdf shim does when no version of its tool is selected.
+break_tool() {
+  stub "$1" <<'EOF'
+echo "No version is set for shim" >&2
+exit 1
 EOF
 }
 
@@ -130,7 +157,7 @@ run_doctor() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"WARN uv is not installed"* ]]
   [[ "$output" == *"WARN mkcert is not installed"* ]]
-  [[ "$output" == *"WARN node is not installed; only make frontend-check needs it"* ]]
+  [[ "$output" == *"WARN node is not installed; make test and make frontend-check need it"* ]]
   [[ "$output" == *"Ready for make up, with 4 warning(s)."* ]]
 }
 
@@ -179,4 +206,149 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"Usage: ./scripts/doctor.sh"* ]]
   [[ "$output" != *"OK   "* ]]
+}
+
+@test "every problem is reported at once on a machine with no tools" {
+  # shellcheck disable=SC2086 # one tool per word
+  without_tools docker uv mkcert node lsof $CONTRIBUTOR_TOOLS
+
+  run env PATH="$TEST_BIN" /bin/bash "$REPO_ROOT/scripts/doctor.sh" --execute
+
+  [ "$status" -eq 1 ]
+  local tool
+  for tool in docker uv mkcert node $CONTRIBUTOR_TOOLS; do
+    [[ "$output" == *" $tool is not installed"* ]] || { echo "no report for $tool"; return 1; }
+  done
+  [[ "$output" == *"1 problem(s) to fix before make up will work"* ]]
+}
+
+@test "a shim with no version behind it is reported, and the report still finishes" {
+  local tool
+  for tool in uv mkcert node $CONTRIBUTOR_TOOLS; do
+    break_tool "$tool"
+  done
+
+  run_doctor
+
+  [ "$status" -eq 0 ]
+  for tool in uv mkcert node $CONTRIBUTOR_TOOLS; do
+    [[ "$output" == *"WARN $tool is on PATH but does not run"* ]] || { echo "no report for $tool"; return 1; }
+  done
+  [[ "$output" != *"No version is set"* ]]
+  [[ "$output" == *"Ready for make up, with"* ]]
+}
+
+@test "a broken docker shim fails as docker, not as a stopped daemon" {
+  break_tool docker
+
+  run_doctor
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL docker is on PATH but does not run"* ]]
+  [[ "$output" != *"daemon"* ]]
+}
+
+@test "missing contributor tools only warn" {
+  without_tools shellcheck yamllint
+
+  run_doctor
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"WARN shellcheck is not installed; make lint and the commit hook will not work"* ]]
+  [[ "$output" == *"Ready for make up, with 2 warning(s)."* ]]
+}
+
+@test "either markdownlint will do" {
+  stub markdownlint-cli2 <<<'exit 0'
+  without_tools markdownlint
+
+  run_doctor
+
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"WARN"* ]]
+}
+
+@test "install hints use mise, then brew, then a link" {
+  without_tools terraform shellcheck
+
+  run_doctor
+  [[ "$output" == *"fix: see https://www.shellcheck.net/"* ]]
+
+  stub brew <<<'exit 1'
+  run_doctor
+  [[ "$output" == *"fix: brew install shellcheck"* ]]
+  [[ "$output" == *"fix: brew install hashicorp/tap/terraform"* ]]
+
+  stub mise <<<'exit 1'
+  run_doctor
+  [[ "$output" == *"fix: mise use --global shellcheck"* ]]
+  [[ "$output" == *"fix: mise use --global terraform"* ]]
+}
+
+@test "checking a tool cannot install it" {
+  stub shellcheck <<'EOF'
+[ "$MISE_EXEC_AUTO_INSTALL$MISE_NOT_FOUND_AUTO_INSTALL$UV_PYTHON_DOWNLOADS" = "00never" ]
+EOF
+
+  run_doctor
+
+  [[ "$output" == *"OK   shellcheck"* ]]
+}
+
+@test "without a Python for uv the dhi.io login is unknown, not missing" {
+  stub uv <<'EOF'
+case "$1" in
+  --version) echo "uv 0.13.7" ;;
+  *) exit 2 ;;
+esac
+EOF
+
+  run_doctor
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"WARN cannot check the dhi.io login without uv and Python"* ]]
+}
+
+# Ports 8000 and 8100 are busy, and Docker says the project in $1 publishes them.
+busy_ports() {
+  export OWNING_PROJECT="$1"
+  stub lsof <<'EOF'
+case "$*" in
+  *TCP:8000* | *TCP:8100*) printf 'COMMAND PID USER\ndocker 42 me\n' ;;
+esac
+EOF
+  stub docker <<'EOF'
+case "$*" in
+  "ps --quiet --filter publish=8"?"00 --filter label=com.docker.compose.project=$OWNING_PROJECT") echo abc123 ;;
+  "ps "*) ;;
+  "version "*) echo "$DOCKER_ENGINE_VERSION" ;;
+esac
+EOF
+}
+
+@test "a port held by the running default stack does not block make up" {
+  busy_ports my-stack
+
+  COMPOSE_PROJECT_NAME=my-stack run_doctor
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"OK   make up is already running on host ports 8000"* ]]
+}
+
+@test "a port held by another compose project blocks make up" {
+  busy_ports somebody-else
+
+  COMPOSE_PROJECT_NAME=my-stack run_doctor
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL make up host ports already in use: 8000"* ]]
+}
+
+@test "an isolated stack is checked on its own ports and project" {
+  busy_ports apim-simulator-core-s1
+
+  run env PATH="$TEST_BIN" STACK_SLOT=1 APIM_GATEWAY_PORT=8100 "$REPO_ROOT/scripts/doctor.sh" --execute
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"OK   make up is already running on host ports 8100"* ]]
 }

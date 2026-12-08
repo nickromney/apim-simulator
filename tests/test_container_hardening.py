@@ -122,16 +122,6 @@ def test_non_dhi_opt_out_is_documented() -> None:
     assert "NGINX_RUNTIME_IMAGE=nginx:1.29.5-alpine" in env_example
 
 
-def test_prereqs_requires_mkcert() -> None:
-    makefile = (REPO_ROOT / "Makefile").read_text()
-    assert ".PHONY: prereqs" in makefile
-    assert "prereqs:" in makefile
-    assert "check-docker-prerequisites" in makefile
-    assert "check-mkcert-prerequisites" in makefile
-    assert "check-host-ports" in makefile
-    assert "mkcert" in makefile
-
-
 def test_edge_stack_uses_apim_namespaced_dns() -> None:
     makefile = (REPO_ROOT / "Makefile").read_text()
     stack_env = (REPO_ROOT / "scripts" / "stack-env.sh").read_text()
