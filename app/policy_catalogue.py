@@ -15,6 +15,7 @@ This module imports nothing from the gateway, so anything can import it.
 from __future__ import annotations
 
 import re
+from collections.abc import Container
 from dataclasses import dataclass
 
 ALL_SECTIONS = ("inbound", "backend", "outbound", "on-error")
@@ -136,6 +137,7 @@ _NOT_IN_SECTION = "Policy is not allowed in this section"
 _ONCE = "Only one policy statement of this type is allowed per section"
 _CACHE_PAIR = "There has to be one-to-one correspondence between cache-lookup and cache-store statements."
 _ONE_BACKEND_POLICY = "backend section allows only one policy to be specified"
+_SCHEMA_ID = re.compile(r"""[^<]*?\sschema-id\s*=\s*(["'])([^<]*?)\1""")
 _NOT_MARKUP = re.compile(r"<!--.*?-->|<!\[CDATA\[.*?\]\]>", re.S)
 _BY_TAG: dict[str, PolicyElement] = {tag: element for element in CATALOGUE for tag in (element.name, *element.aliases)}
 
@@ -223,6 +225,27 @@ def section_refusal(xml: str) -> str | None:
     ):
         if item is not None:
             return _refusal(xml, item.tag, item.position, reason)
+    return None
+
+
+def schema_refusal(xml: str, schemas: Container[str]) -> str | None:
+    """Azure's refusal of a validate-content that names a schema the service does not have, or None.
+
+    An ID known only at run time, from a named value or an expression, is left alone.
+    """
+    xml = _without_text(xml)
+    validating = 0
+    for match in _TAG.finditer(xml):
+        if match.group(1):
+            continue
+        if match.group(2) == "validate-content":
+            validating = match.start(2)
+        elif match.group(2) == "content" and validating:
+            named = _SCHEMA_ID.match(xml, match.end())
+            schema_id = named.group(2).strip() if named else ""
+            if schema_id and not schema_id.startswith("@") and "{{" not in schema_id and schema_id not in schemas:
+                reason = f"The schema {schema_id} does not exist."
+                return _refusal(xml, "validate-content", validating, reason)
     return None
 
 

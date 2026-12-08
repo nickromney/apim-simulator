@@ -17,15 +17,18 @@ from fastapi import HTTPException
 
 from app.policy_model import PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec
 from app.policy_schema import (
+    _body_violation,
     _content_schema,
     _declared_response,
+    _empty_body_violation,
     _first_schema_error,
-    _json_line_position,
     _normalise_json_schema,
     _normalise_json_value,
     _operation_representation,
     _operation_request_metadata,
+    _readable_json,
     _SchemaResolution,
+    _unreadable_json,
     _validation_message,
 )
 from app.policy_values import (
@@ -190,6 +193,11 @@ class ContentTypeMap:
     types: tuple[tuple[str | None, str, str | None], ...] = ()
 
 
+def _nonconforming(noun: str, definition: str, content_type: str) -> str:
+    named = f"the definition {definition}, which" if definition else "the definition which"
+    return f"Body of the {noun} does not conform to {named} is associated with the content type {content_type}."
+
+
 @dataclass(frozen=True)
 class ValidateContent(PolicyNode):
     unspecified_content_type_action: str
@@ -235,64 +243,9 @@ class ValidateContent(PolicyNode):
     def _json_failure(
         self, req: PolicyRequest, runtime: PolicyRuntime | None, *, matched: Any, body: bytes, content_type: str
     ) -> ResponseSpec | None:
-        if matched.validate_as != "json":
+        if matched.validate_as != "json" or self._has_no_schema(req, runtime, matched, content_type):
             return None
-        try:
-            value = json.loads(body.decode("utf-8"))
-        except UnicodeDecodeError:
-            return self._fail(
-                req,
-                runtime,
-                action=matched.action,
-                name=content_type,
-                error_type="ResponseBody" if req.in_outbound else "RequestBody",
-                validation_rule="IncorrectMessage",
-                details=f"Body of the {'response' if req.in_outbound else 'request'} is not valid JSON for content type "
-                f"{content_type}",
-                public_message=f"Body of the {'response' if req.in_outbound else 'request'} is not valid JSON for content type "
-                f"{content_type}",
-            )
-        except json.JSONDecodeError as exc:
-            noun = "response" if req.in_outbound else "request"
-            resolution = _content_schema(
-                req,
-                runtime,
-                content_type=content_type,
-                schema_id=matched.schema_id,
-                schema_ref=matched.schema_ref,
-            )
-            if resolution is not None and resolution.schema is not None:
-                details = (
-                    f"Body of the {noun} does not conform to the definition {resolution.definition_name}, "
-                    f"which is associated with the content type {content_type}.{exc.msg} "
-                    f"Line: {exc.lineno}, Position: {exc.colno}"
-                )
-                return self._fail(
-                    req,
-                    runtime,
-                    action=matched.action,
-                    name=content_type,
-                    error_type="ResponseBody" if req.in_outbound else "RequestBody",
-                    validation_rule="IncorrectMessage",
-                    details=details,
-                    public_message=details,
-                )
-            return self._fail(
-                req,
-                runtime,
-                action=matched.action,
-                name=content_type,
-                error_type="ResponseBody" if req.in_outbound else "RequestBody",
-                validation_rule="IncorrectMessage",
-                details=(
-                    f"Body of the {noun} is not valid JSON for content type {content_type}. "
-                    f"{exc.msg} Line: {exc.lineno}, Position: {exc.colno}"
-                ),
-                public_message=(
-                    f"Body of the {noun} is not valid JSON for content type {content_type}. "
-                    f"{exc.msg} Line: {exc.lineno}, Position: {exc.colno}"
-                ),
-            )
+        noun = "response" if req.in_outbound else "request"
         resolution = _content_schema(
             req,
             runtime,
@@ -300,6 +253,22 @@ class ValidateContent(PolicyNode):
             schema_id=matched.schema_id,
             schema_ref=matched.schema_ref,
         )
+        try:
+            text = _readable_json(body.decode("utf-8"))
+            value = json.loads(text) if text else None
+        except UnicodeDecodeError:
+            details = f"Body of the {noun} is not valid JSON for content type {content_type}"
+            return self._nonconforming_body(req, runtime, matched, content_type, details)
+        except json.JSONDecodeError as exc:
+            if resolution is not None and resolution.schema is not None:
+                fault = _unreadable_json(text, exc)
+                details = f"{_nonconforming(noun, resolution.definition_name, content_type)} {fault}"
+            else:
+                details = (
+                    f"Body of the {noun} is not valid JSON for content type {content_type}. "
+                    f"{exc.msg} Line: {exc.lineno}, Position: {exc.colno}"
+                )
+            return self._nonconforming_body(req, runtime, matched, content_type, details)
         if resolution is None:
             return None
         if resolution.schema is None:
@@ -313,51 +282,73 @@ class ValidateContent(PolicyNode):
                 details=resolution.error_details or "API's schema cannot be resolved.",
                 public_message=_INTERNAL_ERROR_PUBLIC_MESSAGE,
             )
-        schema = _normalise_json_schema(
-            resolution.schema,
-            allow_additional=matched.allow_additional_properties,
-            case_insensitive=matched.case_insensitive_property_names,
-        )
-        error = _first_schema_error(
-            schema,
-            _normalise_json_value(value, case_insensitive=matched.case_insensitive_property_names),
-        )
-        if error is not None:
-            noun = "response" if req.in_outbound else "request"
-            position = _json_line_position(
-                body.decode("utf-8"), error.path, case_insensitive=matched.case_insensitive_property_names
-            )
-            details = (
-                f"Body of the {noun} does not conform to the definition {resolution.definition_name}, "
-                f"which is associated with the content type {content_type}.{_validation_message(error, position)}"
-            )
-            return self._fail(
-                req,
-                runtime,
-                action=matched.action,
-                name=content_type,
-                error_type="ResponseBody" if req.in_outbound else "RequestBody",
-                validation_rule="IncorrectMessage",
-                details=details,
-                public_message=details,
-            )
-        return None
+        violation = self._schema_violation(matched, resolution.schema, value, text)
+        if violation is None:
+            return None
+        details = f"{_nonconforming(noun, resolution.definition_name, content_type)} {violation}"
+        return self._nonconforming_body(req, runtime, matched, content_type, details)
 
     @staticmethod
-    def _undefined_by_api(req: PolicyRequest, runtime: PolicyRuntime | None, matched: Any, content_type: str) -> bool:
-        """Whether the API gives no definition for this content type.
+    def _schema_violation(matched: Any, schema: dict[str, Any], value: Any, text: str) -> str | None:
+        if not text:
+            return _empty_body_violation(schema)
+        case_insensitive = matched.case_insensitive_property_names
+        error = _first_schema_error(
+            _normalise_json_schema(
+                schema, allow_additional=matched.allow_additional_properties, case_insensitive=case_insensitive
+            ),
+            _normalise_json_value(value, case_insensitive=case_insensitive),
+        )
+        return None if error is None else _body_violation(error, text, case_insensitive)
 
-        A live gateway then treats the content type as unspecified, even when the
-        policy has a `content` element for it: an operation with no representation
-        answered "Unspecified content type application/json is not allowed."
-        """
-        if matched.validate_as != "json" or matched.schema_id or matched.schema_ref or req.in_outbound:
-            return False
-        if runtime is None or runtime.gateway_config is None:
-            return False
+    def _nonconforming_body(
+        self, req: PolicyRequest, runtime: PolicyRuntime | None, matched: Any, content_type: str, details: str
+    ) -> ResponseSpec | None:
+        return self._fail(
+            req,
+            runtime,
+            action=matched.action,
+            name=content_type,
+            error_type="ResponseBody" if req.in_outbound else "RequestBody",
+            validation_rule="IncorrectMessage",
+            details=details,
+            public_message=details,
+        )
+
+    @staticmethod
+    def _representation(req: PolicyRequest, runtime: PolicyRuntime | None, content_type: str) -> tuple[bool, Any]:
+        """Whether an API operation says which request bodies it takes, and its entry for this content type."""
+        if req.in_outbound or runtime is None or runtime.gateway_config is None:
+            return False, None
         if runtime.gateway_config.apis.get(str(req.variables.get("api_id") or "")) is None:
+            return False, None
+        return True, _operation_representation(req, runtime, content_type)
+
+    def _has_no_schema(
+        self, req: PolicyRequest, runtime: PolicyRuntime | None, matched: Any, content_type: str
+    ) -> bool:
+        """With no schema to hold a body to, a live gateway does not read it, so even broken JSON passes."""
+        if matched.schema_id or matched.schema_ref or runtime is None or runtime.gateway_config is None:
             return False
-        return _operation_representation(req, runtime, content_type) is None
+        api = runtime.gateway_config.apis.get(str(req.variables.get("api_id") or ""))
+        if api is None or api.schemas:
+            return False
+        declared, representation = self._representation(req, runtime, content_type)
+        return declared and not (
+            getattr(representation, "schema_id", None) or getattr(representation, "type_name", None)
+        )
+
+    def _specified(self, req: PolicyRequest, runtime: PolicyRuntime | None, matched: Any, content_type: str) -> bool:
+        """Whether a content type is one the API takes.
+
+        A live gateway goes by the operation's representations. A `content`
+        element does not add a type, even with a schema-id, and a declared type
+        needs no `content` element.
+        """
+        declared, representation = self._representation(req, runtime, content_type)
+        if not declared or (matched is not None and matched.validate_as != "json"):
+            return matched is not None
+        return representation is not None
 
     def _mapped_content_type(self, req: PolicyRequest, runtime: PolicyRuntime | None, content_type: str) -> str:
         mapping = self.content_type_map
@@ -378,12 +369,12 @@ class ValidateContent(PolicyNode):
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
         """Validate the request (inbound) or response (outbound) body.
 
-        An empty body is never validated. A content type the policy does not
-        declare is handled by unspecified-content-type-action, which may well be
-        to ignore it.
+        An empty request body is held only to a schema, and only when the caller
+        gives its content type. A content type the policy does not declare is
+        handled by unspecified-content-type-action, which may well be to ignore it.
         """
         body, raw_content_type, noun = self._message(req)
-        if not body:
+        if not body and (req.in_outbound or not raw_content_type):
             return None
 
         outcome = self._size_failure(req, runtime, body=body, noun=noun)
@@ -399,8 +390,8 @@ class ValidateContent(PolicyNode):
             ),
             None,
         )
-        if matched is None or self._undefined_by_api(req, runtime, matched, content_type):
-            if self.unspecified_content_type_action != "ignore":
+        if not self._specified(req, runtime, matched, content_type):
+            if body and self.unspecified_content_type_action != "ignore":
                 return self._fail(
                     req,
                     runtime,
@@ -416,7 +407,7 @@ class ValidateContent(PolicyNode):
                     ),
                 )
             return None
-        if matched.action == "ignore":
+        if matched is None or matched.action == "ignore":
             return None
 
         outcome = self._json_failure(req, runtime, matched=matched, body=body, content_type=content_type)

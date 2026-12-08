@@ -318,8 +318,11 @@ def _schema_operation_config(
     request_schema: dict[str, Any] | None = None,
     response_schema: dict[str, Any] | None = None,
     schemas: dict[str, ApiSchemaConfig] | None = None,
+    declares_json: bool = False,
 ) -> GatewayConfig:
     representations: list[OperationRepresentationConfig] = []
+    if declares_json:
+        representations.append(OperationRepresentationConfig(content_type="application/json"))
     if request_schema is not None:
         representations.append(OperationRepresentationConfig(content_type="application/json", schema_id="Request"))
     response_representations: list[OperationRepresentationConfig] = []
@@ -419,7 +422,8 @@ def test_validate_content_schema_overrides_and_case_insensitive_names() -> None:
         }
     }
     config = _schema_operation_config(
-        schemas={"Shared": ApiSchemaConfig(content_type="application/json", value=json.dumps(schema))}
+        schemas={"Shared": ApiSchemaConfig(content_type="application/json", value=json.dumps(schema))},
+        declares_json=True,
     )
     doc = _doc(
         inbound='<validate-content unspecified-content-type-action="prevent" max-size="1000" '
@@ -453,7 +457,8 @@ def test_validate_content_reports_missing_api_schema() -> None:
     https://learn.microsoft.com/en-us/azure/api-management/validate-content-policy
     """
     config = _schema_operation_config(
-        schemas={"Empty": ApiSchemaConfig(content_type="application/json", value=json.dumps({"type": "object"}))}
+        schemas={"Empty": ApiSchemaConfig(content_type="application/json", value=json.dumps({"type": "object"}))},
+        declares_json=True,
     )
     doc = _doc(
         inbound='<validate-content unspecified-content-type-action="prevent" max-size="1000" '
@@ -865,20 +870,35 @@ def test_validate_status_code_allows_declared_and_explicit_codes() -> None:
         assert req.response_body == b"ok"
 
 
-def test_json_schema_violation_reports_where_the_rejected_value_starts() -> None:
-    """IncorrectMessage details carry the Line and Position of the rejected value.
+@pytest.mark.parametrize(
+    ("body", "schema", "case_insensitive", "expected"),
+    [
+        (
+            '{"items": [1, "x"]}',
+            {"properties": {"items": {"items": {"type": "integer"}}}},
+            False,
+            "Path:items[1] Message: Invalid type. Expected Integer but got String. "
+            "Line: 1, Position: 17 SchemaId: #/properties/items/items",
+        ),
+        (
+            '{\n  "Name": 1\n}',
+            {"properties": {"name": {"type": "string"}}},
+            True,
+            "Path:name Message: Invalid type. Expected String but got Integer. "
+            "Line: 2, Position: 11 SchemaId: #/properties/name",
+        ),
+    ],
+)
+def test_json_schema_violation_reports_where_it_was_found(
+    body: str, schema: dict[str, Any], case_insensitive: bool, expected: str
+) -> None:
+    from app.policy_schema import _body_violation, _first_schema_error, _normalise_json_value
 
-    https://learn.microsoft.com/en-us/azure/api-management/validate-content-policy
-    """
-    from app.policy import SchemaViolation, _json_line_position, _validation_message
+    value = _normalise_json_value(json.loads(body), case_insensitive=case_insensitive)
+    violation = _first_schema_error(schema, value)
 
-    body = '{\n  "name": "Ada",\n  "age": "forty"\n}'
-
-    assert _json_line_position(body, ("age",)) == (3, 10)
-    assert _json_line_position(body, ()) == (1, 1)
-    assert _json_line_position('{"items": [1, "x"]}', ("items", 1)) == (1, 15)
-    assert _json_line_position('{"Name": 1}', ("name",), case_insensitive=True) == (1, 10)
-    assert _validation_message(SchemaViolation("bad", ("age",)), (3, 10)) == "bad Line: 3, Position: 10"
+    assert violation is not None
+    assert _body_violation(violation, body, case_insensitive) == expected
 
 
 def test_validate_content_schema_id_resolves_a_service_level_global_schema() -> None:
@@ -894,7 +914,7 @@ def test_validate_content_schema_id_resolves_a_service_level_global_schema() -> 
         "properties": {"scenario": {"type": "string", "maxLength": 20}},
         "definitions": {"Tag": {"type": "string", "pattern": "^[a-z]+$"}},
     }
-    config = _schema_operation_config()
+    config = _schema_operation_config(declares_json=True)
     config.global_schemas["calculation"] = GlobalSchemaConfig(type="json", value=json.dumps(calculation))
     # An API schema with the same ID must not shadow the service-level one.
     config.apis["demo-api"].schemas["calculation"] = ApiSchemaConfig(

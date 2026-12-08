@@ -62,7 +62,7 @@ from app.management_checks import (
 from app.named_values import validate_named_value_references
 from app.openapi_import import parse_api_import
 from app.policy import parse_policies_xml
-from app.policy_catalogue import crowded_backend_refusal, scope_refusal, section_refusal
+from app.policy_catalogue import crowded_backend_refusal, schema_refusal, scope_refusal, section_refusal
 from app.policy_format import as_azure_returns
 from app.policy_rawxml import parse_policy_xml
 from app.resource_secrets import BACKEND_SECRETS, restore_secrets
@@ -728,7 +728,9 @@ class ManagementService:
         """Refuse a document the gateway could not run, or that its scope does not accept."""
         if xml is None:
             return
-        refusal = placement_refusal(xml, scope) if scope is not None else None
+        refusal = None
+        if scope is not None:
+            refusal = placement_refusal(xml, scope) or schema_refusal(xml, cfg.global_schemas)
         if refusal is not None:
             raise HTTPException(status_code=400, detail=refusal)
         try:
