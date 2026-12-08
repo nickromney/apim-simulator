@@ -22,7 +22,7 @@ test("the menu is grouped and ordered as Azure's is", () => {
         ],
       ],
       ["Developer portal", ["Users", "Groups"]],
-      ["Monitoring", ["Request traces"]],
+      ["Monitoring", ["Analytics", "Metrics", "Logs", "Request traces"]],
     ],
   );
 });

@@ -28,7 +28,7 @@ The console opens on **Overview**, which lists four things to try first: connect
 | | **Overview** |
 | **APIs** | **Workspaces**, **APIs**, **Products**, **Subscriptions**, **Named values**, **Backends**, **Policy fragments**, **API tags**, **Schemas** |
 | **Developer portal** | **Portal overview** and **Edit portal** (both leave the console), **Users**, **Groups** |
-| **Monitoring** | **Request traces** |
+| **Monitoring** | **Analytics**, **Metrics**, **Logs**, **Request traces** |
 
 The address names the page, so a reload or a bookmark returns to it.
 
@@ -45,6 +45,20 @@ In **Settings**, create an API or edit its display name, path, upstream URL and 
 Select an operation to edit its display name, HTTP method, URL template, and description. Creating or saving an operation preserves its imported request/response metadata and operation policy. Deleting APIs or operations requires an explicit browser confirmation.
 
 OpenAPI import is available for a saved API. Paste a document or provide a URL using a supported link format. Supported document scope is Swagger 2 JSON and OpenAPI 3.0.x (through 3.0.4); OpenAPI 3.1 is rejected. Version 3.0.4 is a local extension beyond the 3.0.3 limit listed in Microsoft's import restrictions. The importer reports unsupported constructs instead of claiming support for the complete Azure APIM import surface. **Required query parameters** controls whether required query parameters are represented in operation templates or retained as query parameters.
+
+## Analytics, metrics and logs
+
+These pages update every five seconds while open. Choose a time range from 30 minutes to 24 hours.
+
+| Page | What you can do |
+| --- | --- |
+| **Analytics** | See how many calls succeeded, were blocked or failed, and how long they took. Switch from **Timeline** to a table by API, operation, product, subscription or user. Calls are counted as Azure's reports count them: 401, 403 and 429 are blocked; 400 and 5xx are failed; 404 is other. |
+| **Metrics** | Chart **Requests**, **Overall Duration of Gateway Requests** or **Duration of Backend Requests**, and split by a dimension such as `ApiId` or `GatewayResponseCode`. The metrics, aggregations and dimensions are Azure's. A split shows the five busiest values, then **Other**. |
+| **Logs** | Search calls by the columns of Azure's `ApiManagementGatewayLogs` table, such as `ApiId:shop ResponseCode:4xx`. A word without a column searches them all. Choose a time to see every column. |
+
+Move the pointer along a chart, or focus it and use the arrow keys, to read its values. **Show as a table** lists them all.
+
+In Azure these pages need a diagnostic setting. Here they always work. The gateway keeps its latest 5,000 calls, and a restart or reset clears them. The page says when a time range has lost calls. **Logs** does not run KQL, and leaves out query strings because they can hold keys. Times are in milliseconds with decimals, because local calls are often faster than one.
 
 ## Products and mock responses
 

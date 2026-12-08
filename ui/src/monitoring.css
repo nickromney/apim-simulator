@@ -1,0 +1,200 @@
+/* The Analytics, Metrics and Logs pages. The series colours are checked for colour-blind separation on the
+   panel of each theme, and every line also has its own dash pattern. */
+.monitoring {
+  --series-0: #257de0;
+  --series-1: #f47230;
+  --series-2: #00b894;
+  --series-3: #f2a600;
+  --series-4: #ee7fac;
+  --series-5: #008a17;
+}
+html[data-theme="dark"] .monitoring {
+  --series-0: #338ced;
+  --series-1: #e76624;
+  --series-2: #00a888;
+  --series-3: #d28e05;
+  --series-4: #e24d8b;
+  --series-5: #0aac23;
+}
+.monitoring-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: end;
+  margin-bottom: 14px;
+}
+.monitoring-controls label {
+  display: grid;
+  gap: 4px;
+  min-width: 10rem;
+}
+.monitoring-controls .monitoring-filter {
+  flex: 1 1 20rem;
+}
+.monitoring-controls .monitoring-check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  padding-bottom: 6px;
+}
+.monitoring-check input {
+  width: auto;
+}
+.monitoring-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.monitoring-tiles div {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+}
+.monitoring-tiles dt,
+.monitoring-details dt,
+.monitoring-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+.monitoring-tiles dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.monitoring .monitoring-tabs {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin-bottom: 14px;
+}
+.monitoring .monitoring-tabs button[aria-pressed="true"] {
+  border-bottom: 3px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.monitoring-table th {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.monitoring-table td {
+  font-variant-numeric: tabular-nums;
+}
+.monitoring-logs table {
+  font-size: 13px;
+}
+.monitoring-logs th,
+.monitoring-logs td {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.monitoring-logs td:nth-child(3) {
+  max-width: 22rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.monitoring-details {
+  /* Stays in view when the table is wider than the page. */
+  position: sticky;
+  left: 10px;
+  max-width: calc(100vw - 6rem);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 8px 16px;
+  margin: 4px 0;
+  white-space: normal;
+}
+.monitoring-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.chart {
+  margin: 0 0 18px;
+}
+.chart figcaption {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.chart-frame {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+.chart-frame > svg {
+  display: block;
+}
+.chart-frame > svg:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.chart text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.chart-grid {
+  stroke: var(--line);
+  stroke-opacity: 0.6;
+}
+.chart-crosshair {
+  stroke: var(--muted);
+}
+.chart polyline,
+.chart-key line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.chart circle {
+  fill: var(--series);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+.chart-series-0 {
+  --series: var(--series-0);
+}
+.chart-series-1 {
+  --series: var(--series-1);
+}
+.chart-series-2 {
+  --series: var(--series-2);
+}
+.chart-series-3 {
+  --series: var(--series-3);
+}
+.chart-series-4 {
+  --series: var(--series-4);
+}
+.chart-series-5 {
+  --series: var(--series-5);
+}
+.chart-tooltip {
+  position: absolute;
+  top: 12px;
+  display: grid;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  pointer-events: none;
+}
+.chart summary {
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.chart-table {
+  max-height: 18rem;
+  overflow-y: auto;
+}

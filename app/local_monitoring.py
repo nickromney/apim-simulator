@@ -6,10 +6,12 @@ import time
 from collections import Counter, deque
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
+
+from app import gateway_logs
 
 if TYPE_CHECKING:
     from app.management_service import ManagementService
@@ -31,6 +33,10 @@ class DiagnosticSettings(BaseModel):
     sampling_percentage: float = Field(default=100, ge=0, le=100)
 
 
+# How far back a page looks, in seconds: from a minute to a day.
+Timespan = Annotated[int, Query(ge=60, le=86400)]
+
+
 class MonitoringConfig(BaseModel):
     diagnostics: DiagnosticSettings = Field(default_factory=DiagnosticSettings)
     alert_rules: dict[str, AlertRule] = Field(default_factory=dict)
@@ -41,6 +47,8 @@ class MonitoringStore:
 
     def __init__(self) -> None:
         self.requests: deque[dict[str, Any]] = deque(maxlen=5000)
+        # The same calls as Azure's ApiManagementGatewayLogs rows, for the Analytics, Metrics and Logs pages.
+        self.gateway_logs: deque[tuple[float, gateway_logs.Row]] = deque(maxlen=5000)
         self.activity_logs: deque[dict[str, Any]] = deque(maxlen=1000)
         self.resource_logs: deque[dict[str, Any]] = deque(maxlen=1000)
         self.alerts: deque[dict[str, Any]] = deque(maxlen=1000)
@@ -123,6 +131,7 @@ class MonitoringStore:
                 "trace_id": response_headers.get("x-apim-trace-id") if response_headers is not None else None,
             }
         )
+        self.gateway_logs.append((event["timestamp"], gateway_logs.build_row(request, event, response_headers)))
         self.total_requests += 1
         self.status_counts[str(status_code)] += 1
         self.total_duration_ms += event["duration_ms"]
@@ -177,6 +186,11 @@ class MonitoringStore:
             )
         )
 
+    def logs_since(self, start: float) -> tuple[list[tuple[float, gateway_logs.Row]], bool]:
+        """The kept rows from a time on, and whether older ones in that range have been dropped."""
+        dropped = self.total_requests > len(self.gateway_logs) and self.gateway_logs[0][0] > start
+        return [entry for entry in self.gateway_logs if entry[0] >= start], dropped
+
     def metrics(self) -> dict[str, Any]:
         return {
             "requests": self.total_requests,
@@ -203,6 +217,44 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
         requests = request.app.state.monitoring_store.requests
         newest_first = [requests[index] for index in range(len(requests) - 1, -1, -1)[: max(1, min(limit, 500))]]
         return {"items": newest_first}
+
+    @router.get("/apim/management/monitoring/gateway-logs")
+    async def gateway_log_rows(
+        request: Request, timespan: Timespan = 3600, limit: Annotated[int, Query(ge=1, le=5000)] = 500
+    ) -> dict[str, Any]:
+        """Calls as Azure's ApiManagementGatewayLogs names them, newest first."""
+        require_management_access(request)
+        rows, truncated = request.app.state.monitoring_store.logs_since(time.time() - timespan)
+        return {"items": [row for _, row in reversed(rows[-limit:])], "total": len(rows), "truncated": truncated}
+
+    @router.get("/apim/management/monitoring/analytics")
+    async def analytics(request: Request, timespan: Timespan = 3600) -> dict[str, Any]:
+        require_management_access(request)
+        now = time.time()
+        start = gateway_logs.bucket_starts(now, timespan)[0]
+        rows, truncated = request.app.state.monitoring_store.logs_since(start)
+        cfg = request.app.state.gateway_config
+        return {**gateway_logs.analytics(rows, cfg, now=now, timespan=timespan), "truncated": truncated}
+
+    @router.get("/apim/management/monitoring/metric-series")
+    async def metric_series(
+        request: Request,
+        metric: gateway_logs.Metric = "Requests",
+        aggregation: gateway_logs.Aggregation = "Total",
+        split_by: gateway_logs.Dimension | None = None,
+        timespan: Timespan = 3600,
+    ) -> dict[str, Any]:
+        require_management_access(request)
+        problem = gateway_logs.metric_problem(metric, aggregation, split_by)
+        if problem:
+            raise HTTPException(status_code=400, detail=problem)
+        now = time.time()
+        start = gateway_logs.bucket_starts(now, timespan)[0]
+        rows, truncated = request.app.state.monitoring_store.logs_since(start)
+        series = gateway_logs.metric_series(
+            rows, metric=metric, aggregation=aggregation, split_by=split_by, now=now, timespan=timespan
+        )
+        return {**series, "truncated": truncated}
 
     @router.get("/apim/management/monitoring/activity-logs")
     async def activities(request: Request) -> dict[str, Any]:

@@ -130,7 +130,16 @@ export const resources = {
 } satisfies Record<string, Resource>;
 
 export type ResourceArea = keyof typeof resources;
-export type ManagementArea = "overview" | "apis" | "products" | "subscriptions" | "traces" | ResourceArea;
+export type ManagementArea =
+  | "overview"
+  | "apis"
+  | "products"
+  | "subscriptions"
+  | "analytics"
+  | "metrics"
+  | "logs"
+  | "traces"
+  | ResourceArea;
 
 type MenuItem = { area: ManagementArea; label: string; summary: string };
 
@@ -190,9 +199,21 @@ export const menu: readonly { group: string; items: readonly MenuItem[]; portal?
     group: "Monitoring",
     items: [
       {
+        area: "analytics",
+        label: "Analytics",
+        summary:
+          "See how many calls succeed and how long they take, by API, operation, product, subscription and user.",
+      },
+      { area: "metrics", label: "Metrics", summary: "Chart requests and response times, split the way you need." },
+      {
+        area: "logs",
+        label: "Logs",
+        summary: "Search every call the gateway answered, under the column names Azure gives its gateway logs.",
+      },
+      {
         area: "traces",
         label: "Request traces",
-        summary: "See every call the gateway answered and why, and step through the traced ones.",
+        summary: "Follow calls as they arrive, and step through the traced ones.",
       },
     ],
   },

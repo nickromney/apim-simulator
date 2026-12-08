@@ -198,6 +198,7 @@ class CacheLookup(PolicyNode):
             must_revalidate=must_revalidate,
             allow_private_response_caching=allow_private,
         )
+        req.variables["_log_cache"] = "miss"
         entry = runtime.response_cache.get(cache_key)
         if isinstance(entry, ResponseCacheEntry):
             if entry.expires_at <= _policy_now(runtime):
@@ -209,6 +210,7 @@ class CacheLookup(PolicyNode):
                     downstream_caching_type=downstream_caching_type,
                     must_revalidate=must_revalidate,
                 )
+                req.variables["_log_cache"] = "hit"
                 _record_step(runtime, "cache-lookup", {"status": "hit", "adapted": adapted, "cache_key": cache_key})
                 return ResponseSpec(
                     status_code=entry.status_code,

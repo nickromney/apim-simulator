@@ -337,6 +337,7 @@ def _install_request_state(request: Request, correlation_id: str) -> None:
     request.state.apim_trace_requested = False
     request.state.apim_result_reason = None
     request.state.apim_policy_variables = {}
+    request.state.apim_log = {}
 
 
 def _reset_runtime_stores(app: FastAPI) -> None:
