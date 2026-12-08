@@ -13,8 +13,8 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import Iterator, Mapping, MutableMapping
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Iterator, Mapping, MutableMapping
+from dataclasses import dataclass, field
 from email.utils import parsedate_to_datetime
 from typing import Any
 
@@ -1320,6 +1320,8 @@ class _UpstreamAttempt:
     error: Exception | None
     upstream_url: str
     pool: _PoolState
+    # One record per backend call a fault rule changed; see app/fault_injection.py.
+    injected_faults: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _retry_after_seconds(value: str | None, *, now: float) -> float | None:
@@ -1430,6 +1432,33 @@ async def _send_upstream_with_retries(
     return await _send_upstream_attempts(upstream_url=upstream_url, policy_req=policy_req, pool=pool, **sending)
 
 
+async def _call_backend(
+    *,
+    faults: Any,
+    pool: _PoolState,
+    route: Any,
+    attempt: int,
+    injected_faults: list[dict[str, Any]],
+    request: httpx.Request,
+    timeout_seconds: float,
+    send: Callable[[], Awaitable[httpx.Response]],
+) -> httpx.Response:
+    """Call the backend, unless a fault rule answers for it or fails the call.
+
+    With no rules set this costs one check. An injected status is returned and
+    an injected transport failure is raised exactly as HTTPX would, so retries,
+    pool breakers and on-error see what a real backend failure gives them.
+    """
+    if faults is None or not faults.rules:
+        return await send()
+    injection = faults.plan(backend_ids=(pool.backend_id, pool.pool_backend_id), api_id=getattr(route, "api_id", None))
+    if injection is None:
+        return await send()
+    injected_faults.append(injection.trace_record(attempt=attempt, backend_id=pool.backend_id))
+    injected = await injection.outcome(request, timeout_seconds=timeout_seconds)
+    return injected if injected is not None else await send()
+
+
 async def _send_upstream_attempts(
     *,
     client: httpx.AsyncClient,
@@ -1441,6 +1470,7 @@ async def _send_upstream_attempts(
     route: Any,
     pool: _PoolState,
     tls_client_pool: Any = None,
+    faults: Any = None,
 ) -> _UpstreamAttempt:
     """Call the upstream, retrying on transport errors and retryable statuses.
 
@@ -1455,6 +1485,7 @@ async def _send_upstream_attempts(
     last_exc: Exception | None = None
     upstream_response: httpx.Response | None = None
     attempts_used = 0
+    injected_faults: list[dict[str, Any]] = []
     start = time.perf_counter()
 
     def _failover(*, trip_duration_seconds: float | None = None) -> None:
@@ -1481,11 +1512,20 @@ async def _send_upstream_attempts(
             timeout=timeout,
         )
         try:
-            upstream_response = await outgoing_client.send(
-                req,
-                stream=cfg.proxy_streaming,
-                auth=upstream_auth,
-                follow_redirects=follow_redirects,
+            upstream_response = await _call_backend(
+                faults=faults,
+                pool=pool,
+                route=route,
+                attempt=attempt,
+                injected_faults=injected_faults,
+                request=req,
+                timeout_seconds=timeout_seconds,
+                send=lambda client=outgoing_client, req=req: client.send(
+                    req,
+                    stream=cfg.proxy_streaming,
+                    auth=upstream_auth,
+                    follow_redirects=follow_redirects,
+                ),
             )
         except httpx.RequestError as exc:
             last_exc = exc
@@ -1518,6 +1558,7 @@ async def _send_upstream_attempts(
         error=last_exc,
         upstream_url=upstream_url,
         pool=pool,
+        injected_faults=injected_faults,
     )
 
 
@@ -1576,6 +1617,7 @@ async def _retry_forward_request(
             policy_req.variables["backend_id"] = choice.pool.backend_id or ""
             following = await _send_upstream_with_retries(
                 tls_client_pool=request.app.state.tls_client_pool,
+                faults=request.app.state.fault_store,
                 client=client,
                 cfg=cfg,
                 method=policy_req.method,
@@ -1592,6 +1634,7 @@ async def _retry_forward_request(
                 error=following.error,
                 upstream_url=following.upstream_url,
                 pool=following.pool,
+                injected_faults=result.injected_faults + following.injected_faults,
             )
     finally:
         policy_req.response_status_code, policy_req.response_headers = saved_status, saved_headers
@@ -2432,6 +2475,12 @@ def _record_forwarding(
         collector.entries.append(trace_entries.entry(collector.started, "backend", source, data))
 
 
+def _note_injected_faults(trace_base: dict[str, Any], attempt: _UpstreamAttempt) -> None:
+    """Mark the trace when a fault rule changed a backend call; an ordinary trace keeps its shape."""
+    if attempt.injected_faults:
+        trace_base["injected_faults"] = attempt.injected_faults
+
+
 def _record_selected_backend(trace_collector: Any, backend_id: str | None, upstream_base_url: str) -> None:
     """Note the backend in the trace, unless a policy already recorded its own choice."""
     if trace_collector is not None and trace_collector.selected_backend is None:
@@ -2745,6 +2794,7 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
 
     attempt_result = await _send_upstream_with_retries(
         tls_client_pool=request.app.state.tls_client_pool,
+        faults=request.app.state.fault_store,
         client=client,
         cfg=cfg,
         method=policy_req.method,
@@ -2781,6 +2831,7 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
     elapsed_seconds = attempt_result.elapsed_seconds
     policy_req.variables["backend_id"] = backend_id or ""
     _record_forwarding(trace_collector, request, cfg, policy_req, upstream_url, upstream_response)
+    _note_injected_faults(trace_base, attempt_result)
 
     request.state.apim_upstream_attempts = attempts_used
 

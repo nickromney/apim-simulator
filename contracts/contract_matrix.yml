@@ -311,6 +311,41 @@ contracts:
     fixture_or_golden: null
     assertion_kind: http-json
 
+  - id: MGMT-RESET
+    status: supported
+    surface: management
+    module: app/runtime_reset.py
+    doc_refs:
+      - docs/SCOPE.md#supported-now
+      - docs/CAPABILITY-MATRIX.md#management-plane
+      - docs/LOCAL-LIFECYCLE.md#reset-without-a-restart
+    owner_tests:
+      - tests/test_management_reset.py::test_reset_restores_a_management_write_and_clears_runtime_state
+      - tests/test_management_reset.py::test_reset_rewrites_the_config_file_so_a_reload_keeps_the_baseline
+      - tests/test_management_reset.py::test_reset_requires_a_service_wide_write_token
+    fixture_or_golden: null
+    assertion_kind: http-json
+
+  - id: MGMT-FAULT-INJECTION
+    status: supported
+    surface: management
+    module: app/fault_injection.py
+    doc_refs:
+      - docs/SCOPE.md#supported-now
+      - docs/CAPABILITY-MATRIX.md#backends
+      - docs/CAPABILITY-MATRIX.md#management-plane
+      - docs/FAULT-INJECTION.md
+    owner_tests:
+      - tests/test_fault_injection.py::test_status_fault_reaches_the_client_as_a_backend_429_with_retry_after
+      - tests/test_fault_injection.py::test_times_stops_a_rule_firing
+      - tests/test_fault_injection.py::test_probability_with_a_fixed_seed_is_reproducible
+      - tests/test_fault_injection.py::test_transport_faults_answer_as_an_unreachable_backend_does*
+      - tests/test_fault_injection.py::test_fault_drives_gateway_retry_and_opens_the_pool_circuit_breaker
+      - tests/test_fault_injection.py::test_put_replaces_the_rule_set_and_delete_clears_it
+      - tests/test_fault_injection.py::test_faults_require_a_management_token_with_the_right_permission
+    fixture_or_golden: null
+    assertion_kind: http-json
+
   - id: POLICY-SET-HEADER
     status: supported
     surface: policy

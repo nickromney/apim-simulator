@@ -28,6 +28,7 @@ rows retain the older labels so the matrix remains easy to scan.
 | Startup probe | Yes | N/A | `/apim/startup` |
 | Gateway error envelope | Yes | N/A | Public API routes return `{"statusCode": <int>, "message": "<text>"}` with `application/json`; `/apim/management`, `/apim/portal`, and health/probe routes retain their local FastAPI response shapes |
 | Config reload | Yes | N/A | `/apim/reload` + file watcher |
+| Reset to baseline | Yes | N/A | `POST /apim/management/reset` restores the configuration the process started with and empties traces, logs, caches, rate-limit and quota counters, circuit-breaker state and fault rules. Simulator-only. See [reset without a restart](LOCAL-LIFECYCLE.md#reset-without-a-restart) |
 | CORS | Yes | `azurerm_api_management` | Gateway API CORS comes only from the `cors` policy; `allowed_origins` in config now only covers the simulator's own `/apim/*` endpoints |
 | Public network access | Partial | `azurerm_api_management.public_network_access_enabled` / AzAPI `properties.publicNetworkAccess` | Imported into service metadata only; local reachability is not enforced |
 | Client cert (mTLS) | Yes | `azurerm_api_management.client_certificate_enabled` | `client_certificate.mode` |
@@ -195,6 +196,7 @@ rows retain the older labels so the matrix remains easy to scan.
 | Client cert auth | Partial | - | `auth_type: client_certificate`; local marker headers stand in for APIM's certificate transport |
 | Managed identity | Partial | - | `auth_type: managed_identity`; sends `Authorization: Bearer <token>` using a locally signed RS256 JWT whose keys the gateway publishes at `/.well-known/workload-identity/jwks.json` (or an opaque token in `workload_identity.mode: demo`), not a real Microsoft Entra token. The [keyless AI gateway pairing](../examples/ai-gateway/README.md#go-keyless) shows aifoundry-simulator validating it. See [authentication-managed-identity](https://learn.microsoft.com/en-us/azure/api-management/authentication-managed-identity-policy) |
 | Circuit breaker | Partial | - | Adapted per-member breaker on pool backends with `failureCondition.count`, `interval`, `statusCodeRanges`, `errorReasons`, `tripDuration`, and `acceptRetryAfter`; legacy `error_statuses` remains supported. Retry statuses outside the failure condition do not trip a breaker. See [backends](https://learn.microsoft.com/en-us/azure/api-management/backends) and ADR 0003 |
+| Fault and latency injection | Yes | - | Simulator-only. `/apim/management/faults` rules make a backend call slow, answer with a 4xx/5xx status (optionally with `Retry-After`), fail to connect or time out, selected by backend and API with a seeded probability and a hit limit. The outcome takes the same path as a real backend failure: gateway retries, `retry`, circuit breakers, `on-error` and traces. See [fault injection](FAULT-INJECTION.md) |
 | Load balancing | Partial | - | `type: pool` backends with deterministic weighted round-robin, priority failover, and cookie-based `session_affinity`; cookie attributes are adapted because Learn documents the mechanism but not the exact emitted value/attributes |
 
 ## Management Plane
@@ -225,6 +227,8 @@ rows retain the older labels so the matrix remains easy to scan.
 | Tag inspection and CRUD | Yes | `azurerm_api_management_tag` | `/apim/management/tags` plus nested API/product/operation tag link endpoints |
 | Policy inspection/update | Yes | - | `/apim/management/policies/{scope_type}/{scope_name}` |
 | Replay | Yes | - | `/apim/management/replay` |
+| Reset | Yes | - | `POST /apim/management/reset`; needs a service-wide `contributor` token. See [reset without a restart](LOCAL-LIFECYCLE.md#reset-without-a-restart) |
+| Fault rules | Yes | - | `GET`, `PUT` and `DELETE /apim/management/faults`; runtime state, never written to the config file. See [fault injection](FAULT-INJECTION.md) |
 | Subscription CRUD | Yes | `azurerm_api_management_subscription` | List, create, update, delete, and rotate via API; payloads expose `scope`, `api_id`, `all_apis`, `service_scoped`, and existing product fields |
 | Config import | Yes | - | Terraform/OpenTofu JSON import via management API and `make import-tofu` |
 | Git integration | No | `azurerm_api_management.management.git_configuration_enabled` | Use GitOps |

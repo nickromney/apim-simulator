@@ -192,6 +192,13 @@ def _build_parser() -> argparse.ArgumentParser:
                 "--if-match", required=True, help="Specific strong ETag from plan-policy."
             )
 
+    reset_parser = subparsers.add_parser("reset", help="Restore the start-of-process config and clear runtime state.")
+    reset_parser.add_argument("--yes", action="store_true", help="Confirm the reset (required).")
+    subparsers.add_parser("faults", help="Show the backend fault-injection rules and how often each fired.")
+    set_faults_parser = subparsers.add_parser("set-faults", help="Replace the fault-injection rules from a JSON file.")
+    set_faults_parser.add_argument("--file", required=True, help="Path to a JSON file with seed and rules.")
+    subparsers.add_parser("clear-faults", help="Remove every fault-injection rule.")
+
     subparsers.add_parser("traces", help="List recent traces.")
     trace_parser = subparsers.add_parser("trace", help="Show one trace (public endpoint, no token required).")
     trace_parser.add_argument("trace_id")
@@ -428,6 +435,10 @@ _COMMANDS: dict[str, _Command] = {
     "apply-policy": _Command(
         "PUT", "/apim/management/policies/api/{api_id}", body=_set_policy_body, requires_etag=True
     ),
+    "reset": _Command("POST", "/apim/management/reset", confirm="management edits and runtime state"),
+    "faults": _Command("GET", "/apim/management/faults"),
+    "set-faults": _Command("PUT", "/apim/management/faults", body=_json_file_body),
+    "clear-faults": _Command("DELETE", "/apim/management/faults"),
     "traces": _Command("GET", "/apim/management/traces"),
     "trace": _Command("GET", "/apim/trace/{trace_id}"),
     "replay": _Command("POST", "/apim/management/replay", body=_replay_body),

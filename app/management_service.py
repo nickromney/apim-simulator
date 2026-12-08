@@ -246,6 +246,7 @@ class ManagementService:
         self._build_oidc_verifiers = build_oidc_verifiers
         self._saved_config_path: str | None = None
         self._saved_config_digest: str | None = None
+        self._baseline: GatewayConfig | None = None
 
     def _prepare_config(self, cfg: GatewayConfig) -> tuple[GatewayConfig, dict[str, OIDCVerifier]]:
         from app.local_api_center import synchronize_api_center
@@ -321,6 +322,21 @@ class ManagementService:
             new_config.allow_anonymous,
         )
         return new_config
+
+    def remember_baseline(self, cfg: GatewayConfig) -> None:
+        """Keep a private copy of the tenant document the process started with."""
+        self._baseline = cfg.model_copy(deep=True)
+
+    def reset_to_baseline(self) -> GatewayConfig:
+        """Put the start-of-process tenant document back, as a management write would.
+
+        It goes through persist_or_apply_config, so it is validated, honours
+        delete locks, and is written to APIM_CONFIG_PATH when one is set: a
+        later reload then reads the baseline, not the edits it replaced.
+        """
+        if self._baseline is None:
+            raise HTTPException(status_code=500, detail="Reset not available")
+        return self.persist_or_apply_config(self._baseline)
 
     def apply_runtime_config(self, cfg: GatewayConfig) -> GatewayConfig:
         from app.security_governance import validate_governance_mutation

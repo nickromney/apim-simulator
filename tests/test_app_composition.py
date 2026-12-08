@@ -12,6 +12,10 @@ from fastapi import APIRouter
 from app.main import _first_segments, create_app
 
 EXPECTED_ROUTES = {
+    ("POST", "/apim/management/reset"),
+    ("GET", "/apim/management/faults"),
+    ("PUT", "/apim/management/faults"),
+    ("DELETE", "/apim/management/faults"),
     ("GET", "/apim/portal/apis/{api_id}/openapi"),
     ("GET", "/apim/portal/reference"),
     ("GET", "/apim/portal/assets/{asset}"),

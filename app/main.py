@@ -25,12 +25,12 @@ from app.config import GatewayConfig, load_config, validate_policy_config
 from app.control_plane import TOKEN_PATH, build_token_router
 from app.cors_preflight import answer_preflight
 from app.debug_credentials import build_debug_router
-from app.email_notifications import NotificationRuntime
+from app.fault_injection import build_fault_router
 from app.gateway_errors import GatewayError, gateway_error_handler
 from app.graphql_resolvers import build_graphql_management_router
 from app.landing_page import render_landing_page, wants_html
 from app.local_api_center import build_api_center_router
-from app.local_monitoring import MonitoringStore, build_monitoring_router
+from app.local_monitoring import build_monitoring_router
 from app.management_api import build_management_router
 from app.management_service import ManagementService
 from app.messaging_management import build_logger_authoring_router
@@ -48,6 +48,7 @@ from app.request_pipeline import (
     cached_gateway_response,
     execute_gateway_request,
 )
+from app.runtime_reset import build_reset_router, install_runtime_stores
 from app.security import OIDCVerifier, authenticate_request, require_management_access
 from app.telemetry import (
     ObservabilityRuntime,
@@ -340,19 +341,7 @@ def _install_request_state(request: Request, correlation_id: str) -> None:
 
 def _reset_runtime_stores(app: FastAPI) -> None:
     """Give the app the empty per-process stores the pipeline expects."""
-    app.state.cache = {}
-    app.state.policy_cache = {}
-    app.state.policy_openid_cache = {}
-    app.state.policy_response_cache = {}
-    app.state.policy_value_cache = {}
-    app.state.rate_limit_store = {}
-    app.state.quota_store = {}
-    app.state.trace_store = {}
-    app.state.debug_credentials = {}
-    app.state.policy_background_tasks = set()
-    app.state.monitoring_store = MonitoringStore()
-    app.state.backend_health = {}
-    app.state.notification_runtime = NotificationRuntime()
+    install_runtime_stores(app)
 
 
 def _build_gateway_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - one branch per route registered, not per decision; see docs/complexity.md
@@ -815,6 +804,7 @@ def create_app(
         serialize_gateway_config=_serialize_gateway_config,
         build_oidc_verifiers=_build_oidc_verifiers,
     )
+    management_plane.remember_baseline(gateway_config)
     app.state.telemetry = telemetry
     app.state.gateway_metrics = _get_gateway_metrics(telemetry)
 
@@ -834,6 +824,8 @@ def create_app(
     app.include_router(_build_gateway_router(require_management_plane=_require_management_plane))
     app.include_router(build_management_router(require_management_plane=_require_management_plane))
     app.include_router(build_debug_router(require_management_plane=_require_management_plane))
+    app.include_router(build_fault_router(require_management_plane=_require_management_plane))
+    app.include_router(build_reset_router(require_management_plane=_require_management_plane))
     app.include_router(build_api_center_router(require_management_plane=_require_management_plane))
     app.include_router(build_monitoring_router(require_management_plane=_require_management_plane))
     app.include_router(build_openapi_export_router())

@@ -25,7 +25,7 @@ Edit APIs and policies in the console, make requests through the gateway, and in
 | --- | --- | --- |
 | Initial fixture | `APIM_CONFIG_SOURCE_PATH`, baked into the image | Seeds a missing runtime file at startup; rebuilding incorporates fixture edits |
 | Management changes, subscriptions, portal customization | `APIM_CONFIG_PATH`, normally `/tmp/apim-config.json` | Written to the running container's `tmpfs`; lost on container stop/restart or replacement |
-| Request traces, policy caches and runtime counters | Process memory | Lost when the process restarts |
+| Request traces, policy caches, runtime counters and [fault rules](FAULT-INJECTION.md) | Process memory | Lost when the process restarts, or on [a reset](#reset-without-a-restart) |
 | Keycloak accounts and provider state | `keycloak-data` named volume in OIDC overlays | Survives container recreation and ordinary `make down` |
 | LGTM telemetry state | Named volumes in OTEL overlays | Survives ordinary `make down`; inspect the chosen overlay for its volumes |
 
@@ -44,9 +44,44 @@ docker compose -f compose.yml -f compose.public.yml -f compose.ui.yml \
 
 The document can contain credentials, subscription keys and resolved named values. `.run/` is gitignored; keep this backup local. Alternate examples use different runtime paths. This is a config backup, not a backup of traces, counters, backend data or provider volumes. To reuse it as a seed, supply it as `APIM_CONFIG_SOURCE_PATH` at a readable container path using a local Compose bind mount; preserve any environment placeholders and backend service names the saved configuration expects.
 
+## Reset without a restart
+
+Between tests, one call puts a running gateway back where it started. It needs the management API enabled and a bearer token for a service-wide `contributor`:
+
+```bash
+curl -sS -X POST http://localhost:8000/apim/management/reset \
+  -H "Authorization: Bearer $APIM_BEARER_TOKEN"
+```
+
+`uv run apimsim reset --yes` sends the same request. Expect `200` and a summary:
+
+```json
+{
+  "status": "reset",
+  "config": {"baseline": "process_start", "persisted": true, "apis": 1, "routes": 2, "products": 1, "subscriptions": 1, "backends": 0},
+  "cleared": {"traces": 3, "monitoring_records": 7, "cache_entries": 2, "rate_limit_counters": 1, "quota_counters": 0, "backend_health_entries": 2, "notifications": 0, "fault_rules": 1},
+  "kept": ["signing_keys", "debug_credentials", "security_audit_events", "otel_metrics"]
+}
+```
+
+The baseline is the configuration the gateway process loaded when it started. Every management edit since then is undone, and so is a file edit picked up by `/apim/reload` or the file watcher. When `APIM_CONFIG_PATH` is set the baseline is written back to that file (`persisted: true`), so a later reload does not bring the edits back; the file is rewritten in the simulator's own JSON layout, as after any management write. Without `APIM_CONFIG_PATH` only the running process changes.
+
+The baseline is not re-read from `APIM_CONFIG_SOURCE_PATH`. In the default stacks the two are the same thing, because the runtime file is seeded from the fixture at each container start. If the runtime file is on a persistent volume and already held edits when the process started, those edits are part of the baseline; recreate the container or delete the file to go back to the fixture.
+
+`cleared` counts what was emptied: traces, the request, activity, resource-log, alert and telemetry records, response and policy caches, rate-limit and quota counters, backend circuit-breaker and pool-rotation state, the notification outbox and [fault rules](FAULT-INJECTION.md). The reset request itself is the first entry in the fresh activity log.
+
+`kept` lists what a reset deliberately leaves alone:
+
+- the token signing keys, so the bearer token that called reset keeps working
+- debug credentials from `listDebugCredentials`, which stay valid until they expire
+- the security audit store on disk
+- OpenTelemetry counters and anything already exported
+
+A reset is applied as one management write. If that write is refused, for example because a delete lock protects a resource created since the process started, the answer is the refusal (`409`) and nothing is cleared. A self-hosted gateway answers `405`, as it does for every management write: its configuration comes from the instance it pulls from.
+
 ## Reset deliberately
 
-To reset the default core gateway's temporary config and process state, without removing named provider/telemetry volumes:
+To reset the default core gateway's temporary config and process state by replacing the container, without removing named provider/telemetry volumes:
 
 ```bash
 docker compose -f compose.yml -f compose.public.yml -f compose.ui.yml \
