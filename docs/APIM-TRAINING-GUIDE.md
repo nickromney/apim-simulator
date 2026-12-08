@@ -564,7 +564,7 @@ Do not rely on one tool. Use the tool that answers the question you have.
 | Can a human complete the flow? | Browser at `http://localhost:3000` | You can create and toggle a todo |
 | Does the API respond at all? | `curl` | You get the expected HTTP status and JSON |
 | Do saved API requests pass and fail correctly? | Bruno | Positive and negative auth cases are repeatable |
-| Is the browser really calling APIM? | Proxyman or built-in todo call log | You can see `localhost:8000/api/...` and APIM proof headers |
+| Is the browser really calling APIM? | Proxyman or built-in todo call log | You can see `http://localhost:8000/api/...` and APIM proof headers |
 | Did APIM apply a policy? | Response headers or APIM trace | Example: `x-todo-demo-policy: applied` |
 | Why did APIM reject this request? | APIM trace endpoint | You can inspect the per-request trace payload |
 | Did logs, traces, and metrics reach OTEL? | Grafana | Requests appear in dashboards and Explore |

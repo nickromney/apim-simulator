@@ -150,20 +150,44 @@ export async function sendWithToken(
 }
 
 /** What is kept between visits: the gateway URL and whether the published demo client is in use. */
-export function serialiseConnection(baseUrl: string, localDemo: boolean): string {
-  return JSON.stringify({ baseUrl, localDemo });
+const FIRST_CONSOLE_PORT = 3007;
+const FIRST_GATEWAY = "http://localhost:8000";
+
+/** The gateway of the stack this console belongs to: both ports move by the same offset. */
+export function defaultGateway(page: { hostname: string; port: string }): string {
+  const offset = Number(page.port) - FIRST_CONSOLE_PORT;
+  const local = page.hostname === "localhost" || page.hostname === "127.0.0.1";
+  // 5173 is Vite's own port, and not an offset.
+  return local && offset > 0 && offset <= 2000 ? `http://localhost:${8000 + offset}` : FIRST_GATEWAY;
 }
 
-export function parseConnection(raw: string | null, defaultBaseUrl: string): { baseUrl: string; localDemo: boolean } {
+function isLocal(baseUrl: string): boolean {
   try {
-    const stored = JSON.parse(raw ?? "{}");
-    return {
-      baseUrl: typeof stored?.baseUrl === "string" ? stored.baseUrl : defaultBaseUrl,
-      localDemo: stored?.localDemo === true,
-    };
+    return ["localhost", "127.0.0.1"].includes(new URL(baseUrl).hostname);
   } catch {
-    return { baseUrl: defaultBaseUrl, localDemo: false };
+    return false;
   }
+}
+
+type Connection = { baseUrl: string; localDemo: boolean; ownClient: boolean };
+
+export function serialiseConnection({ baseUrl, localDemo, ownClient }: Connection): string {
+  return JSON.stringify({ baseUrl, localDemo, ownClient });
+}
+
+/** What to open with. Connects as the local demo, unless the gateway is elsewhere or you signed in as someone else. */
+export function parseConnection(raw: string | null, defaultBaseUrl: string): Connection {
+  let stored: Record<string, unknown> = {};
+  try {
+    stored = JSON.parse(raw ?? "{}") ?? {};
+  } catch {
+    // Unreadable settings are as good as none.
+  }
+  const ownClient = stored.ownClient === true;
+  // Earlier consoles saved the first gateway's address whatever stack they belonged to.
+  const assumed = !("ownClient" in stored) && stored.baseUrl === FIRST_GATEWAY;
+  const baseUrl = typeof stored.baseUrl === "string" && !assumed ? stored.baseUrl : defaultBaseUrl;
+  return { baseUrl, localDemo: !ownClient && (stored.localDemo === true || isLocal(baseUrl)), ownClient };
 }
 
 export function redactSecrets(text: string, secrets: readonly string[]): string {

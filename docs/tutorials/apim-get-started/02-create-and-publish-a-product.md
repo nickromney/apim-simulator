@@ -7,8 +7,7 @@ Create a product, add an API, and request a subscription to call it.
 ## Use the operator console
 
 Start the stack with `make up` and [import `tutorial-api`](01-import-your-first-api.md).
-Open [the operator console](http://localhost:3007), choose **Load Local Demo**,
-and connect.
+Open [the operator console](http://localhost:3007). It connects by itself.
 
 1. Open **Products**, select **New product**, and enter `tutorial-product` as
    the product ID and `Tutorial Product` as its name.

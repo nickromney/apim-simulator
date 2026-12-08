@@ -940,22 +940,6 @@ body::before,
   max-width: none;
   padding: 8px 1.5rem 2rem;
 }
-.service-nav {
-  display: flex;
-  align-self: stretch;
-  align-items: stretch;
-}
-.service-nav a {
-  display: flex;
-  align-items: center;
-  padding: 0 0.75rem;
-  color: #fff;
-  text-decoration: none;
-  font-size: 0.9rem;
-}
-.service-nav a:hover {
-  background: rgba(255, 255, 255, 0.14);
-}
 .connection-panel {
   display: flex;
   flex: 1 1 auto;
@@ -1297,9 +1281,6 @@ select {
   .console-shell {
     padding: 0 0.7rem 1rem;
   }
-  .service-nav a {
-    padding: 0 0.5rem;
-  }
   .connection-panel {
     flex-wrap: wrap;
   }
@@ -1510,23 +1491,6 @@ button.policy-stage-card {
   }
 }
 
-.service-nav {
-  gap: 0.15rem;
-}
-.service-nav button {
-  align-self: stretch;
-  border-bottom: 2px solid transparent;
-  white-space: nowrap;
-}
-.service-nav button:hover {
-  transform: none;
-  box-shadow: none;
-}
-.service-nav button.active {
-  border-bottom-color: #fff;
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
-}
 .connection-control {
   position: relative;
   z-index: 20;
@@ -1563,10 +1527,6 @@ button.policy-stage-card {
   transform: translateY(-2px);
 }
 .connection-control > summary:focus-visible,
-.service-nav button:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: -3px;
-}
 .connection-control > summary:focus-visible {
   outline-color: #0078d4;
   outline-offset: -3px;
@@ -1707,15 +1667,6 @@ button.policy-stage-card {
   }
 }
 @media (max-width: 700px) {
-  .service-nav {
-    order: 3;
-    flex-basis: 100%;
-    min-height: 36px;
-  }
-  .service-nav button {
-    flex: 1;
-    padding: 0 0.4rem;
-  }
   .connection-control .connection-panel {
     grid-template-columns: 1fr;
   }
@@ -1929,34 +1880,8 @@ button.policy-stage-card {
   }
 }
 
-.service-nav button {
-  display: flex;
-  align-items: center;
-  padding: 0 0.8rem;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #fff;
-  font-size: 0.9rem;
-  font-weight: 400;
-}
-.service-nav button.active {
-  box-shadow: inset 0 -2px #fff;
-  font-weight: 600;
-}
-.service-nav button:hover {
-  background: rgba(255, 255, 255, 0.14);
-}
-.service-nav button:not(:disabled):hover {
-  border-color: transparent;
-}
 .workspace-grid {
   grid-template-columns: minmax(27rem, 0.9fr) minmax(38rem, 2fr);
-}
-.workspace-grid.app-page-products,
-.workspace-grid.app-page-subscriptions,
-.workspace-grid.app-page-traces {
-  grid-template-columns: minmax(0, 1fr);
 }
 .workspace-grid > [hidden] {
   display: none;
@@ -2182,7 +2107,7 @@ html[data-theme="dark"] .connection-control summary {
   color: var(--ink);
 }
 
-/* Areas, connection and status share one row; the connection form drops down over the page. */
+/* Connection and status share one row; the connection form drops down over the page. */
 .console-bar {
   position: relative;
   z-index: 20;
@@ -2192,11 +2117,6 @@ html[data-theme="dark"] .connection-control summary {
   margin-bottom: 8px;
   border: 1px solid var(--line);
   background: var(--panel);
-}
-.console-bar > .service-nav {
-  order: -1;
-  min-height: 38px;
-  background: #06655f;
 }
 .console-bar > .connection-control {
   position: static;

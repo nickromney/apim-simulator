@@ -138,6 +138,17 @@ function comparable(headers: Record<string, string>): Map<string, string> {
 }
 
 /** What changed between two answers, one line each; empty when nothing did. */
+/** What to do about an answer that a newcomer is likely to meet, if anything. */
+export function responseHint(response: ReplayResponse): string {
+  const body = response.body_text ?? "";
+  if (response.status_code !== 401) return "";
+  if (body.includes("missing subscription key"))
+    return "This API needs a subscription key. Choose a saved key in the Test form and send again. If there is none, subscribe to one of its products in the developer portal.";
+  if (body.includes("invalid subscription key"))
+    return "This key does not open this API. Choose a key for one of the API's products, and check on Subscriptions that it is active.";
+  return "";
+}
+
 export function responseChanges(before: ReplayResponse, after: ReplayResponse): string[] {
   const changes: string[] = [];
   if (before.status_code !== after.status_code)

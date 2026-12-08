@@ -2,13 +2,15 @@
 
 For scripted operation, the [agent operating model](AGENT-SYSTEM.md) documents CLI discovery, offline request previews, and effective-policy inspection over the same management API.
 
-The browser UI uses a compact Azure APIM-inspired layout with separate API and operation navigation and **Design**, **Settings**, **Test**, **Versions**, **Revisions**, and **Changelog** tabs. It provides a focused workflow for managing APIs in the local APIM simulator. It is intended for simulator operations and authoring; it does not reproduce the full Azure portal.
+The menu on the left groups pages as the Azure portal does. The **APIs** page has separate API and operation navigation and **Design**, **Settings**, **Test**, **Versions**, **Revisions**, and **Changelog** tabs. It provides a focused workflow for managing APIs in the local APIM simulator. It is intended for simulator operations and authoring; it does not reproduce the full Azure portal.
 
 ## Connect
 
-Start the simulator with its management plane enabled, then open the UI. Enter the gateway base URL, choose **Local client** and enter a Client ID and Client secret from `control_plane.local_clients`, or choose **Signed operator token** and paste a token you already hold, then choose **Connect**. A local client's credentials are exchanged for a token at `/apim/oauth2/v2.0/token`. The console sends `Authorization: Bearer ...`; the gateway verifies the signature, expiry and permissions. **Load Local Demo** connects to the default local stack in one click.
+Start the simulator with `make up`, then open the UI. It connects to the local demo by itself. If the gateway is not up yet, it keeps trying until it is. It uses the gateway of its own stack: the console on port 3007 uses 8000, and on 3107 uses 8100.
 
-Credential fields are masked and kept in memory. Only the gateway URL is saved; saving settings also removes any previously saved credentials. Reloading requires entering credentials again, except for the local demo, which reconnects by itself. A 401 clears the active credential and opens the connection panel so you can sign in again (a token lasts an hour by default, and stops working if the gateway restarts without `APIM_CONTROL_PLANE_SIGNING_KEY`) and reconnect.
+To sign in another way, choose **Manage** or **Configure**. Enter the gateway base URL, choose **Local client** and enter a Client ID and Client secret from `control_plane.local_clients`, or choose **Signed operator token** and paste a token you already hold, then choose **Connect**. A local client's credentials are exchanged for a token at `/apim/oauth2/v2.0/token`. The console sends `Authorization: Bearer ...`; the gateway verifies the signature, expiry and permissions. **Load Local Demo** returns to the local demo.
+
+Credential fields are masked and kept in memory. Only the gateway URL, and whether you signed in as the local demo, are saved; saving settings also removes any previously saved credentials. After you sign in as yourself, reloading asks for your credentials again. The console never signs in by itself to a gateway address you typed that is not on this machine, unless you last used the local demo there. A 401 clears the active credential and opens the connection panel so you can sign in again (a token lasts an hour by default, and stops working if the gateway restarts without `APIM_CONTROL_PLANE_SIGNING_KEY`) and reconnect.
 
 Reader and operator tokens can connect without access to subscription secrets:
 when the full summary is forbidden, the console loads permitted API, service,
@@ -16,6 +18,21 @@ product and version metadata instead. Forbidden trace collections are left empty
 For an API-scoped token, enter its known **API ID for scoped access**; the console
 loads that API directly without requesting global collections. Editing, policy
 content, replay and trace actions still require their gateway permissions.
+
+## Find your way around
+
+The console opens on **Overview**, which lists four things to try first: connect, make a call, see what happened, and change a policy. Each has a button that takes you there. The call it picks needs no subscription key if the gateway has one like that.
+
+| Group | Pages |
+| --- | --- |
+| | **Overview** |
+| **APIs** | **Workspaces**, **APIs**, **Products**, **Subscriptions**, **Named values**, **Backends**, **Policy fragments**, **API tags**, **Schemas** |
+| **Developer portal** | **Portal overview** and **Edit portal** (both leave the console), **Users**, **Groups** |
+| **Monitoring** | **Request traces** |
+
+The address names the page, so a reload or a bookmark returns to it.
+
+Workspaces, named values, backends, policy fragments, tags, schemas, users and groups each have a list. Choose **Add** to create one, or choose its ID to edit or delete it. After a save, the page says how to use what you saved, such as `{{name}}` for a named value. If the gateway refuses, the page shows its reason. Settings the form does not show, such as a backend's circuit breaker, are kept. **Workspaces** also explains what a workspace is and how Azure differs. Use the management API to add resources to a workspace, assign tags, change group membership, or edit those settings.
 
 The API Explorer searches API IDs, names, paths, and operation IDs, display names, methods, and templates. Selecting an API or operation opens its workflow and loads that resource’s policy scope. If an edit is dirty, changing the selected resource prompts before discarding it. Leaving the page also triggers the browser's unsaved-changes warning.
 
@@ -59,7 +76,7 @@ After you have sent a request, **Save and resend** saves the policy and sends th
 
 ## Test requests and traces
 
-The **Test** workflow builds a request from the selected operation's imported metadata. Path, query, and header controls use available defaults, examples, and enumerated values. The request body starts with an imported example or a sample generated from its schema. The console adds configured API version and subscription key values to the appropriate header, query parameter, or path segment. Choose a saved subscription or paste a key. **Send request** calls the simulator's management replay endpoint. The response shows its status, time, size and content type, then the body, headers and timeline. JSON is indented; **Raw** shows it as it came. **Copy as curl** copies the same request for a terminal, including any subscription key you chose. What you typed stays in the form when you save a policy or refresh.
+The **Test** workflow builds a request from the selected operation's imported metadata. Path, query, and header controls use available defaults, examples, and enumerated values. The request body starts with an imported example or a sample generated from its schema. The console adds configured API version and subscription key values to the appropriate header, query parameter, or path segment. Choose a saved subscription or paste a key. **Send request** calls the simulator's management replay endpoint. If the gateway refuses the subscription key, the console says what to do about it. The response shows its status, time, size and content type, then the body, headers and timeline. JSON is indented; **Raw** shows it as it came. **Copy as curl** copies the same request for a terminal, including any subscription key you chose. What you typed stays in the form when you save a policy or refresh.
 
 **Request traces** opens with **Requests**: every call the gateway answered, newest first, with its status, duration and, in plain words, why it was answered that way, such as a missing subscription key or a path that matches no API. A call needs no header to appear here. The list and the Trace Ledger update every few seconds while the tab is open. A traced request has an **Open trace** link: one sent from the **Test** tab, or one that carried a debug token in `Apim-Debug-Authorization`. Each status has a symbol (`✓` success, `→` redirect, `!` refused, `✕` failed) and says what it means when you point at it, so you do not need to tell the colours apart.
 
@@ -76,8 +93,8 @@ Type in the filter box to narrow the list. Words match the path, method, route o
 | ⌘ or Ctrl + Enter | Send the request, or save the form you are in |
 | ⌘ or Ctrl + S | Save the form you are in |
 | `/` | Search APIs and operations |
-| `1` to `4` | Open APIs, Products, Subscriptions or Request traces |
-| `?` | List the shortcuts |
+| `1` to `9` | Open that page in the menu, counting from **Overview** |
+| `?` | Show or hide the shortcuts. Click **✕**, outside the list, or **Shortcuts** again to close it |
 
 The console is a simulator operator surface: it does not claim complete Azure portal parity, full OpenAPI import parity, or support for every APIM resource type.
 

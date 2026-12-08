@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  defaultGateway,
   localDemoClient,
   parseConnection,
   redactSecrets,
@@ -166,16 +167,32 @@ test("a token is renewed before it expires without a request", async (t) => {
   }
 });
 
-test("only the gateway URL and the demo flag are stored, never a credential", () => {
-  const stored = serialiseConnection("http://gw:8000", true);
-  assert.deepEqual(JSON.parse(stored), { baseUrl: "http://gw:8000", localDemo: true });
-  assert.ok(!stored.includes(localDemoClient.clientSecret));
-  assert.deepEqual(parseConnection(stored, "x"), { baseUrl: "http://gw:8000", localDemo: true });
-  assert.deepEqual(parseConnection('{"baseUrl":"u","tenantKey":"k","token":"t"}', "x"), {
-    baseUrl: "u",
-    localDemo: false,
-  });
-  assert.deepEqual(parseConnection("not json", "x"), { baseUrl: "x", localDemo: false });
+test("only the gateway URL and how you signed in are stored, never a credential", () => {
+  const connection = { baseUrl: "http://gw:8000", localDemo: true, ownClient: false };
+  const stored = serialiseConnection({ ...connection, clientSecret: localDemoClient.clientSecret });
+  assert.deepEqual(JSON.parse(stored), connection);
+  assert.deepEqual(parseConnection(stored, "x"), connection);
+});
+
+test("a first visit connects to the local demo, and to nothing that is not local", () => {
+  const demo = (raw, fallback = "http://localhost:8000") => parseConnection(raw, fallback).localDemo;
+  for (const raw of [null, "not json", "null", '{"baseUrl":"http://localhost:8000","localDemo":false}'])
+    assert.equal(demo(raw), true, raw);
+  assert.equal(demo('{"baseUrl":"https://gw.example.test","tenantKey":"k"}'), false);
+  assert.equal(demo('{"baseUrl":"http://localhost.example.test","ownClient":false}'), false);
+  assert.equal(demo('{"baseUrl":"http://localhost:8000","ownClient":true}'), false);
+});
+
+test("the gateway follows the console's port", () => {
+  const at = (hostname, port) => defaultGateway({ hostname, port });
+  assert.equal(at("localhost", "3007"), "http://localhost:8000");
+  assert.equal(at("localhost", "3107"), "http://localhost:8100");
+  assert.equal(at("localhost", "5173"), "http://localhost:8000");
+  assert.equal(at("console.example.test", ""), "http://localhost:8000");
+  // An address an earlier console assumed is corrected; one chosen since is kept.
+  const base = (raw) => parseConnection(raw, "http://localhost:8100").baseUrl;
+  assert.equal(base('{"baseUrl":"http://localhost:8000","localDemo":false}'), "http://localhost:8100");
+  assert.equal(base('{"baseUrl":"http://localhost:8000","ownClient":false}'), "http://localhost:8000");
 });
 
 test("a session never writes to browser storage while signing in", async () => {

@@ -7,6 +7,7 @@ const clientId = process.env.APIM_CLIENT_ID || "local-dev-client";
 const clientSecret = process.env.APIM_CLIENT_SECRET || "local-dev-client-secret";
 const id = `smoke-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const product = `${id}-product`;
+const allApis = `${id}-all-apis`;
 const version = `${id}-v2`;
 const versionSet = `${id}-versions`;
 let subscription = null;
@@ -41,7 +42,7 @@ async function mockCall(path, key) {
   return { status: response.status, body: await response.json() };
 }
 try {
-  await page.goto(consoleURL);
+  await page.goto(`${consoleURL}/#apis`);
   if (!(await page.getByRole("button", { name: "Load Local Demo" }).isVisible())) {
     await page.locator(".connection-control summary").click();
   }
@@ -77,9 +78,15 @@ try {
   await editor.getByRole("button", { name: "Enable mocking" }).click();
   await expect(editor.getByText("Mocking is enabled on this operation.")).toBeVisible();
   await page.getByRole("button", { name: "Test", exact: true }).click();
+  await api(`/apim/management/subscriptions/${allApis}`, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({ name: allApis, scope: "all-apis", primary_key: allApis }),
+  });
+  await page.getByPlaceholder("Paste a subscription key").fill(allApis);
   await page.getByRole("button", { name: "Send request" }).click();
-  await expect(page.locator(".response-heading")).toContainText("201");
-  await expect(page.locator(".response-split")).toContainText("hello smoke");
+  await expect(page.locator(".response-strip")).toContainText("201");
+  await expect(page.locator(".response-body")).toContainText("hello smoke");
   console.log("Mock example: 201 and expected body.");
   await page.getByRole("button", { name: "Products", exact: true }).click();
   const products = page.locator(".products-panel");
@@ -174,6 +181,7 @@ try {
 } finally {
   for (const path of [
     ...(subscription ? [`/apim/management/subscriptions/${subscription}`] : []),
+    `/apim/management/subscriptions/${allApis}`,
     `/apim/management/apis/${version}`,
     `/apim/management/apis/${id}`,
     `/apim/management/products/${product}`,

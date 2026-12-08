@@ -353,7 +353,7 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
         cfg: GatewayConfig = request.app.state.gateway_config
         if wants_html(request.headers.get("accept", "")):
             page = render_landing_page(cfg, origin=str(request.base_url).rstrip("/"))
-            return HTMLResponse(page, headers={"Vary": "Accept"})
+            return HTMLResponse(page, headers={"Vary": "Accept", "Cache-Control": "no-cache"})
         response.headers["Vary"] = "Accept"
         route_prefixes = sorted({route.path_prefix or "/" for route in cfg.routes})
         operator_console_url = os.getenv("OPERATOR_CONSOLE_URL", "http://localhost:3007")
