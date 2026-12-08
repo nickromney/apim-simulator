@@ -1227,3 +1227,32 @@ def test_verify_service_rejects_invalid_drift(field: str, tmp_path: Path, capsys
     assert not captured.out
     assert "secret response" not in captured.err
     assert "invalid service plan response" in captured.err
+
+
+def test_reset_and_fault_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    app = _build_app(_management_config())
+    transport = httpx.ASGITransport(app=app)
+    rules = {"seed": 3, "rules": [{"name": "down", "fault": {"type": "status", "status": 503}}]}
+    rules_file = tmp_path / "faults.json"
+    rules_file.write_text(json.dumps(rules), encoding="utf-8")
+    base = ["--base-url", BASE_URL, "--bearer-token", TOKEN]
+
+    with TestClient(app) as client:
+        assert main([*base, "set-faults", "--file", str(rules_file)], transport=transport) == 0
+        assert json.loads(capsys.readouterr().out)["rules"][0]["name"] == "down"
+        assert client.get("/weather/current").status_code == 503
+
+        assert main([*base, "faults"], transport=transport) == 0
+        assert json.loads(capsys.readouterr().out)["rules"][0]["fired"] == 1
+
+        assert main([*base, "reset"], transport=transport) == 1
+        assert "refusing to delete management edits and runtime state without --yes" in capsys.readouterr().err
+        assert main([*base, "reset", "--yes"], transport=transport) == 0
+        assert json.loads(capsys.readouterr().out)["cleared"]["fault_rules"] == 1
+
+        assert main([*base, "set-faults", "--file", str(rules_file)], transport=transport) == 0
+        capsys.readouterr()
+        assert main([*base, "clear-faults"], transport=transport) == 0
+        assert json.loads(capsys.readouterr().out) == {"deleted": True, "rules": 1}
+        assert main([*base, "faults"], transport=transport) == 0
+        assert json.loads(capsys.readouterr().out) == {"seed": None, "rules": []}

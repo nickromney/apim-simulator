@@ -28,6 +28,7 @@ subset, `adapted` when local behaviour intentionally differs from APIM, and
 - Host matching, API version-set routing, and forwarded-header-aware tracing
 - Policy scopes evaluated per section as global → product → API → operation, including a `product` management policy scope: a child `<base />` inherits the parent section at that position, omission suppresses the parent section, and a scope with no document leaves the parent unchanged. Workspace APIs add a workspace scope after global (see [WORKSPACES.md](WORKSPACES.md)); product selection is adapted to the local subscription model.
 - Load-balanced backend pools with priority/weight members and adapted circuit breakers
+- Test-harness controls with no Azure equivalent: `POST /apim/management/reset` returns the gateway to its start-of-process configuration with empty runtime state ([LOCAL-LIFECYCLE.md](LOCAL-LIFECYCLE.md#reset-without-a-restart)), and `/apim/management/faults` injects backend latency, error statuses, connection failures and timeouts with a seeded probability ([FAULT-INJECTION.md](FAULT-INJECTION.md))
 - A practical XML policy subset:
   - `set-header`
   - `rewrite-uri`

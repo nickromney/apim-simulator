@@ -201,6 +201,9 @@ def test_self_hosted_management_writes_are_refused() -> None:
             json={"subscription_required": False, "path": "remote", "upstream_base_url": "http://backend.test"},
         )
         assert response.status_code == 405
+        # Reset and fault rules are management writes too.
+        assert client.post("/apim/management/reset", headers=TENANT).status_code == 405
+        assert client.put("/apim/management/faults", headers=TENANT, json={"rules": []}).status_code == 405
 
 
 def test_snapshot_never_carries_management_credentials_and_records_a_heartbeat() -> None:
