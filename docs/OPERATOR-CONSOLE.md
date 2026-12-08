@@ -19,6 +19,28 @@ For an API-scoped token, enter its known **API ID for scoped access**; the conso
 loads that API directly without requesting global collections. Editing, policy
 content, replay and trace actions still require their gateway permissions.
 
+### Start with sample data
+
+The default stack has two small APIs, so many pages start empty. To fill them, start it with sample data:
+
+```bash
+APIM_SAMPLE_DATA=true make up
+```
+
+Everything in the default stack is still there, plus:
+
+| Page | What you get |
+| --- | --- |
+| **APIs**, **Workspaces** | Pets and Orders, and a Returns API in its own workspace |
+| **Products**, **Subscriptions** | Products with a call limit, an approval step and an unpublished state; subscriptions that are active, waiting for approval and suspended |
+| **Named values**, **Backends**, **Policy fragments**, **Schemas** | A set that the sample APIs' policies use |
+| **API tags**, **Users**, **Groups** | Tags on the APIs, and developers in two groups |
+| **Analytics**, **Metrics**, **Logs**, **Request traces** | Calls that succeed and fail: 48 in the first few seconds, then one every ten seconds |
+
+The sample calls have the user agent `apim-sample-data`. The setting applies to stacks that use the default configuration, `examples/basic.json`; a stack with its own configuration ignores it.
+
+To return to the plain stack, run `make up` without the setting. Switching either way restarts the gateway, which loses changes you made in the console. To always start with sample data, put `APIM_SAMPLE_DATA=true` in a `.env` file at the root of the repository.
+
 ## Find your way around
 
 The console opens on **Overview**, which lists four things to try first: connect, make a call, see what happened, and change a policy. Each has a button that takes you there. The call it picks needs no subscription key if the gateway has one like that.

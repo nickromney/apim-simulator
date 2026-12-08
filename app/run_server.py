@@ -9,6 +9,8 @@ from string import Template
 
 import uvicorn
 
+from app import sample_data
+
 
 def _prepare_runtime_config() -> None:
     source = os.getenv("APIM_CONFIG_SOURCE_PATH", "").strip()
@@ -18,6 +20,8 @@ def _prepare_runtime_config() -> None:
         return
 
     source_path = Path(source)
+    if sample_data.in_use():
+        source_path = source_path.parent / sample_data.SAMPLE
     if not source_path.exists():
         raise FileNotFoundError(f"APIM_CONFIG_SOURCE_PATH does not exist: {source_path}")
 
@@ -82,10 +86,13 @@ def main() -> None:
     except FileNotFoundError as exc:
         sys.exit(f"apim-simulator did not start. {exc}")
     _check_config_file()
+    port = int(os.getenv("PORT", "8000"))
+    if sample_data.in_use():
+        sample_data.start(port)
     uvicorn.run(
         "app.main:app",
         host="0.0.0.0",
-        port=int(os.getenv("PORT", "8000")),
+        port=port,
         access_log=False,
         proxy_headers=False,
         # httptools, if something installs it, accepts requests with no Host or two; h11 refuses them.
