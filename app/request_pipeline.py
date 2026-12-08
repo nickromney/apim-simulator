@@ -34,7 +34,13 @@ from app.backend_pool import (
 from app.config import MANAGED_GATEWAY_ID, BackendConfig, GatewayConfig, RouteConfig, SubscriptionScope
 from app.diagnostic_logging import capture_stage
 from app.effective_policy import stacked_policy_scopes
-from app.gateway_errors import gateway_error_body, subscription_key_error
+from app.gateway_errors import (
+    INVALID_SUBSCRIPTION_KEY_MESSAGE,
+    MISSING_SUBSCRIPTION_KEY_MESSAGE,
+    gateway_error_body,
+    subscription_key_error,
+)
+from app.gateway_logs import note, note_last_error, without_query
 from app.named_values import mask_secret_data
 from app.policy import (
     MultiValueMap,
@@ -693,6 +699,7 @@ async def _handle_backend_error_status(
         response_body=upstream.content,
         response_media_type=upstream.media_type,
     )
+    policy_req.variables["_log_last_error"] = failure_req.variables["_last_error"]
     override = await apply_on_error_async(policy_docs, failure_req, policy_runtime)
     if override is not None:
         request.state.apim_result_reason = "policy_on_error_override"
@@ -950,6 +957,14 @@ def _admit_request(request: Request, cfg: GatewayConfig) -> _AdmittedRequest:
         raise HTTPException(status_code=404, detail="Resource not found")
     route = resolved.route
     request.state.apim_route_name = route.name
+    api = cfg.apis.get(route.api_id or "")
+    note(
+        request,
+        ApiId=route.api_id,
+        ApiRevision=api.revision if api else None,
+        OperationId=route.operation_id,
+        WorkspaceId=route_workspace(cfg, route),
+    )
 
     auth = authenticate_request(request, cfg, request.app.state.oidc_verifiers, route)
     allowed_products = allowed_products_for_route(route)
@@ -1055,6 +1070,7 @@ async def _fail_upstream_unavailable(
     )
 
     override = None
+    policy_req.variables["_log_last_error"] = _upstream_last_error(last_exc)
     if policy_docs:
         # on-error has the last word: it may return a response, or change the 500 the caller gets.
         policy_req.variables["error"] = "upstream_unavailable"
@@ -1995,6 +2011,7 @@ async def _run_on_error(
     otherwise the caller receives the error's own response, carrying whatever
     headers on-error set (the docs' example sets headers and shows the response).
     """
+    policy_req.variables["_log_last_error"] = last_error
     headers = dict(default.headers)
     failure_req = PolicyRequest(
         method=policy_req.method,
@@ -2602,11 +2619,34 @@ async def _unmatched_operation_response(request: Request, cfg: GatewayConfig) ->
     return Response(content=result.body, status_code=result.status_code, headers=dict(result.headers))
 
 
+def _note_refusal(request: Request, cfg: GatewayConfig, exc: HTTPException) -> None:
+    """Log the predefined error Azure reports for a call that reached no policy.
+
+    https://learn.microsoft.com/en-us/azure/api-management/api-management-error-handling-policies#predefined-errors-for-built-in-steps
+    """
+    if getattr(request.state, "apim_result_reason", None) == "no_route":
+        found = _api_for_path(cfg, request.url.path)
+        note(request, ApiId=found[0] if found else None)
+        source, reason = "configuration", "OperationNotFound"
+        message = "Unable to match incoming request to an operation."
+    else:
+        message = str(exc.detail)
+        reasons = {
+            MISSING_SUBSCRIPTION_KEY_MESSAGE: "SubscriptionKeyNotFound",
+            INVALID_SUBSCRIPTION_KEY_MESSAGE: "SubscriptionKeyInvalid",
+        }
+        if message not in reasons:
+            return
+        source, reason = "authorization", reasons[message]
+    note_last_error(request, build_last_error(source=source, reason=reason, message=message))
+
+
 async def _admit_or_answer(request: Request, cfg: GatewayConfig) -> _AdmittedRequest | Response:
     """The admitted request, or what on-error answers when no operation matched."""
     try:
         return _admit_request(request, cfg)
-    except HTTPException:
+    except HTTPException as exc:
+        _note_refusal(request, cfg, exc)
         unmatched = None
         if getattr(request.state, "apim_result_reason", None) == "no_route":
             unmatched = await _unmatched_operation_response(request, cfg)
@@ -2665,6 +2705,14 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
     )
 
     request.state.apim_policy_variables = policy_req.variables
+    # Noted before any policy runs, as a policy can set variables of the same names.
+    note(
+        request,
+        ProductId=effective_product_id or None,
+        ApimSubscriptionId=auth.subscription.id if auth.subscription else None,
+        # The subscription's owner, whoever any token on the call names.
+        UserId=(subscription_owner or "").removeprefix("portal:") or None,
+    )
     trace = _TraceContext.read(request, cfg, route.api_id)
     trace_requested, trace_id, trace_collector = trace.requested, trace.trace_id, trace.collector
     client: httpx.AsyncClient = request.app.state.http_client
@@ -2834,6 +2882,13 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
     _note_injected_faults(trace_base, attempt_result)
 
     request.state.apim_upstream_attempts = attempts_used
+    note(
+        request,
+        BackendId=backend_id or None,
+        BackendMethod=policy_req.method,
+        BackendUrl=without_query(upstream_url),
+        BackendResponseCode=upstream_response.status_code if upstream_response is not None else None,
+    )
 
     if upstream_response is None:
         return await _fail_upstream_unavailable(

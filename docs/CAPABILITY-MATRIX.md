@@ -248,6 +248,9 @@ rows retain the older labels so the matrix remains easy to scan.
 | Policy execution trace | Yes | - | Includes policy steps, variable writes, JWT validation, send-request activity, selected backend, cache/throttle actions |
 | Application Insights | Adapted | `azurerm_api_management.application_insights` | Request telemetry shaped by the diagnostic goes to an in-memory store at `/apim/management/monitoring/telemetry`, not to Application Insights. Use the OTEL stacks for dashboards |
 | Diagnostic logs | Adapted | `azurerm_api_management_diagnostic` | The `azuremonitor` diagnostic records to the same local telemetry store with `destination: azuremonitor`. Container logs and OTEL remain the runtime logs |
+| Analytics | Adapted | N/A | Console page and `/apim/management/monitoring/analytics`: Azure's Reports API columns and status rules over the latest 5,000 calls, by API, operation, product, subscription and user. No geography |
+| Metrics | Adapted | N/A | Console page and `/apim/management/monitoring/metric-series`: `Requests`, `Duration` and `BackendDuration` with Azure's aggregations and dimensions. No capacity, Event Hub or WebSocket metrics |
+| Gateway logs | Adapted | N/A | Console page and `/apim/management/monitoring/gateway-logs`: a subset of the `ApiManagementGatewayLogs` columns, without query strings, headers or bodies. No KQL |
 | `trace` policy | Yes | - | `source`, `severity` (`verbose`, `information`, `error`), `message` and `metadata`, in every section. Messages appear in the request trace, and in telemetry when at or above the diagnostic's verbosity. See [trace](https://learn.microsoft.com/en-us/azure/api-management/trace-policy) |
 
 ## Named Values / Secrets

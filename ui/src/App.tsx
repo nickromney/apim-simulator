@@ -2,6 +2,7 @@ import { type FormEvent, startTransition, useEffect, useLayoutEffect, useMemo, u
 import { ApiVersionsPanel } from "./ApiVersionsPanel";
 import { areaFromHash, firstCall, isResourceArea, type ManagementArea, menu, menuItems, resources } from "./areas";
 import MockResponseEditor from "./MockResponseEditor";
+import { AnalyticsPanel, LogsPanel, MetricsPanel } from "./MonitoringPanels";
 import {
   defaultGateway,
   localDemoClient,
@@ -481,6 +482,18 @@ function App() {
   useEffect(() => {
     window.history.replaceState(null, "", `#${activeArea}`);
   }, [activeArea]);
+
+  // A link to another page, or an edited address, opens it in the console already on screen.
+  useEffect(() => {
+    const follow = () => {
+      const { hash } = window.location;
+      if (!menuItems.some((item) => `#${item.area}` === hash)) return;
+      // Kept on this page by unsaved work, the address goes back to naming it.
+      if (!openArea(areaFromHash(hash))) window.history.replaceState(null, "", `#${activeArea}`);
+    };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: connects once per request, with the values rendered beside it.
   useEffect(() => {
@@ -1685,16 +1698,18 @@ function App() {
     await sendReplay({ method: manualMethod, path: manualPath, headers, body_text: manualBody || undefined });
   }
 
-  function openArea(area: ManagementArea) {
-    if (area === activeArea || !discardUnsaved()) return;
+  /** Whether the page opened: unsaved work can keep the operator where they are. */
+  function openArea(area: ManagementArea): boolean {
+    if (area === activeArea || !discardUnsaved()) return false;
     setActiveArea(area);
     if (summary) void refreshDashboard(selectedScopeId, selectedApiId, true, selectedOperationId);
+    return true;
   }
 
   /** Open the API page at a call a newcomer can make. */
   function openFirstCall(tab: "test" | "policy") {
     const first = summary && firstCall(summary.apis, summary.products);
-    if (!first) return openArea("apis");
+    if (!first) return void openArea("apis");
     selectOperation(first.api, first.operation);
     setActiveTab(tab);
     setActiveArea("apis");
@@ -1902,6 +1917,9 @@ function App() {
                   />
                 </section>
               ) : null}
+              {summary && activeArea === "analytics" ? <AnalyticsPanel request={apiFetch} /> : null}
+              {summary && activeArea === "metrics" ? <MetricsPanel request={apiFetch} /> : null}
+              {summary && activeArea === "logs" ? <LogsPanel request={apiFetch} /> : null}
               {summary && isResourceArea(activeArea) ? (
                 <section className="panel">
                   {activeArea === "workspaces" ? <WorkspacesIntro /> : null}

@@ -63,7 +63,7 @@ The simulator gives you a local APIM-shaped gateway with:
 - a practical XML policy subset, including routing, transforms, throttling, caching, JWT validation, backend selection, and `send-request`
 - bearer-token-protected management APIs, per-request traces, replay, and a local operator console
 - product publication, legal terms, subscription limits and approval workflows, plus a consumer portal with version selection and draft/preview/publish customization
-- API-scoped debug credentials, local monitoring logs/alerts, OpenAPI export, and a continuously synchronized local API Center catalog
+- API-scoped debug credentials, analytics, metrics and gateway logs, local alert rules, OpenAPI export, and a continuously synchronized local API Center catalog
 - Terraform/OpenTofu import and static compatibility reporting
 - direct public, edge HTTP, edge TLS, private/internal, OIDC, MCP, hello starter, todo demo, and OTEL/[LGTM](https://github.com/grafana/docker-otel-lgtm) runtime shapes
 
