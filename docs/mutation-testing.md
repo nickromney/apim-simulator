@@ -59,8 +59,7 @@ in the open.
 ### Naming the target matters more than it looks
 
 Run one module at a time. A run that drags in suites which cannot kill a single
-one of its mutants costs minutes and buys nothing, and the whole-package run is
-dominated by `app/policy.py` at 3,200 lines.
+one of its mutants costs minutes and buys nothing.
 
 ## Choosing the oracle
 
@@ -85,6 +84,9 @@ network, they skip without it, and a skipped test kills nothing while still
 costing collection time on every mutant.
 
 ## Baseline
+
+Measured in September 2026, before `app/apim_expr.py` was split into three
+modules. Run `make mutation-baseline` for current scores.
 
 Score = killed / (killed + survived). "Unreached" counts mutants no test in the
 suite touches at all, which coverage does not report and which is usually the

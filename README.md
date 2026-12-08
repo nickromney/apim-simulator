@@ -1,12 +1,12 @@
 # Local APIM Simulator
 
-An independent, community-built simulator for testing Azure API Management (APIM) workflows quickly and cheaply on your own machine.
+An opinionated simulator for testing Azure API Management (APIM) workflows quickly and cheaply on your own machine.
 
 **Unofficial project. Not affiliated with, endorsed by, or supported by Microsoft.** Azure and Azure API Management are Microsoft product names. This repository implements a documented subset of APIM behaviour; it is not Microsoft's APIM service or self-hosted gateway.
 
 The default stack needs no Azure account, subscription, or cloud deployment. Use it for local gateway work, policy testing, auth flows, and debugging. Local results establish the [supported simulator contracts](docs/FIDELITY-CONTRACTS.md), not full Azure compatibility or production performance. The [Azure comparison lab](examples/azure-validation/README.md) is a separate, optional cloud workflow that can incur Azure charges.
 
-For agent-driven development and operation, start with the [system operating model](docs/AGENT-SYSTEM.md) and its [implementation plan](docs/AGENT-SYSTEM-PLAN.md).
+For agent-driven development and operation, start with the [system operating model](docs/AGENT-SYSTEM.md).
 
 ## Start Here
 
@@ -105,18 +105,7 @@ make local-ci
 
 The gate adds a secret scan, the compatibility harness, frontend checks, the Terraform provider's unit and acceptance tests, and Compose validation. As well as the tools above, it needs Docker, [gitleaks](https://github.com/gitleaks/gitleaks), [Go](https://go.dev/), [mkcert](https://github.com/FiloSottile/mkcert) and [Terraform](https://developer.hashicorp.com/terraform).
 
-Skip hooks only when you have a reason:
-
-```bash
-LEFTHOOK=0 git push
-git push --no-verify
-```
-
-GitHub CI runs only on demand:
-
-```bash
-gh workflow run ci.yml
-```
+If a hook fails, fix the cause rather than skipping it. The GitHub CI workflow does not run on pushes or pull requests; maintainers [start it by hand](CONTRIBUTING.md#github-ci).
 
 ### Test suites
 
@@ -124,9 +113,9 @@ The Python suite separates tests of the application from tests of the
 repository's shipped artifacts:
 
 ```bash
-make test-python                     # everything
-uv run --extra dev pytest -m "not repo"      # application behaviour only
-uv run --extra dev pytest -m "repo"          # Dockerfile, catalog, packaging
+make test-python                         # everything
+uv run --extra dev pytest -m "not repo"  # application behaviour only
+uv run --extra dev pytest -m "repo"      # Dockerfile, catalog, packaging
 ```
 
 A change to `app/` has to satisfy the first of those. The `repo` suite guards
@@ -781,7 +770,7 @@ Before opening a PR, see [Local Validation](#local-validation) and
 - AI gateway policies and examples: [docs/AI-GATEWAY.md](docs/AI-GATEWAY.md)
 - APIM vocabulary in repo terms: [docs/AZURE-APIM-TERM-MAP.md](docs/AZURE-APIM-TERM-MAP.md)
 - APIs before APIM: [docs/API-BASICS.md](docs/API-BASICS.md)
-- Architecture decisions: [docs/adr/0001-goldilocks-ai-gateway-scope.md](docs/adr/0001-goldilocks-ai-gateway-scope.md)
+- Architecture decisions: [docs/adr](docs/adr/)
 - AWS API Gateway mapping: [docs/MIGRATING-FROM-AWS-API-GATEWAY.md](docs/MIGRATING-FROM-AWS-API-GATEWAY.md)
 - Basics and onboarding: [docs/APIM-TRAINING-GUIDE.md](docs/APIM-TRAINING-GUIDE.md)
 - Bruno and Postman workflows: [docs/API-CLIENT-GUIDE.md](docs/API-CLIENT-GUIDE.md)
@@ -791,12 +780,10 @@ Before opening a PR, see [Local Validation](#local-validation) and
 - Cyclomatic complexity gate and ratchet: [docs/complexity.md](docs/complexity.md)
 - Delivery workflow for contributors: [docs/APIM-TEAM-PLAYBOOK.md](docs/APIM-TEAM-PLAYBOOK.md)
 - First-day checklist: [docs/FIRST-DAY-APIM-CHECKLIST.md](docs/FIRST-DAY-APIM-CHECKLIST.md)
-- Full APIM documentation feasibility assessment: [docs/apim-coverage/README.md](docs/apim-coverage/README.md)
 - Lessons from Microsoft's emulators: [docs/EMULATOR-DESIGN.md](docs/EMULATOR-DESIGN.md)
 - Local surfaces, containers and optional DNS: [docs/LOCAL-ADDRESSES.md](docs/LOCAL-ADDRESSES.md)
 - Making a backend fail or slow down for a test: [docs/FAULT-INJECTION.md](docs/FAULT-INJECTION.md)
 - Management-surface guide: [docs/APIM-SDK-SURFACE-GUIDE.md](docs/APIM-SDK-SURFACE-GUIDE.md)
 - Mutation testing: [docs/mutation-testing.md](docs/mutation-testing.md)
-- Quality pass digest (2026-09-07): [docs/2026-09-07-quality-pass-digest.md](docs/2026-09-07-quality-pass-digest.md)
 - Roadmap: [docs/NEXT-FEATURES.md](docs/NEXT-FEATURES.md)
 - Scope and limits: [docs/SCOPE.md](docs/SCOPE.md)

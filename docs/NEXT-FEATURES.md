@@ -94,7 +94,7 @@ groups, schemas, version sets and notifications; ARM-shaped
 
 - External cache backends
 - Full APIM expression-engine compatibility
-- Full developer portal visual editing, custom widgets, email, and notification features. Local branding, themes, pages, media, and draft/publish workflows are available at `/apim/portal`.
+- Full developer portal visual editing, custom widgets, and email delivery. Local branding, themes, pages, media, and draft/publish workflows are available at `/apim/portal`, and [notifications](EMAIL-NOTIFICATIONS.md) go to a local outbox.
 - Full ARM or SDK wire compatibility
 
 ## Bar For New Work
