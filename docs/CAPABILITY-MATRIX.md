@@ -95,7 +95,7 @@ rows retain the older labels so the matrix remains easy to scan.
 | Subscription bypass | Yes | - | Header conditions |
 | Approval required | Yes | `azurerm_api_management_product.approval_required` | `approval_required` on products; pending subscriptions stay `submitted` until approved |
 | Subscription limits | Partial | `azurerm_api_management_product.subscriptions_limit` | Positive limits are enforced at portal sign-up with HTTP 409 when reached; omit the limit for unrestricted sign-up |
-| Local email notifications | Adapted | `azurerm_api_management.notification` / email templates | Approval, activation, and rejection flows render Azure-shaped messages into a in-memory outbox that needs a management bearer token; see [email notifications](EMAIL-NOTIFICATIONS.md) |
+| Local email notifications | Adapted | `azurerm_api_management.notification` / email templates | Approval, activation, and rejection flows render Azure-shaped messages into an in-memory outbox that needs a management bearer token; see [email notifications](EMAIL-NOTIFICATIONS.md) |
 
 ## Tags
 
@@ -281,7 +281,7 @@ rows retain the older labels so the matrix remains easy to scan.
 | Subscription sign-up | Adapted | N/A | `POST /apim/portal/subscriptions`; lands `submitted` when the product requires approval |
 | Try-it console | Adapted | N/A | Calls the gateway with a chosen subscription key; no parameter substitution UI |
 | Portal identity | Adapted | N/A | Acting user is a config-defined user in `X-Apim-Portal-User`; there is no sign-in |
-| Portal CMS, theming, email | No | `azurerm_api_management_portal_*` | Explicitly out of scope |
+| Portal pages, theming and media | Adapted | - | Local draft and publish workflow at `/apim/portal/editor`; no custom widgets or Azure portal content import |
 
 ## Certificates
 
@@ -295,9 +295,8 @@ rows retain the older labels so the matrix remains easy to scan.
 
 These features are explicitly out of scope for the simulator:
 
-- Developer Portal CMS, theming, and content management (`azurerm_api_management_portal_*`); the adapted consumer workflows live at `/apim/portal`
-- Email templates (`azurerm_api_management_email_template`)
-- Notifications (`azurerm_api_management_notification_*`)
+- Azure's own developer portal content and widgets (`azurerm_api_management_portal_*`); the simulator has its own portal at `/apim/portal`
+- Importing email templates and notification recipients from Terraform (`azurerm_api_management_email_template`, `azurerm_api_management_notification_*`); set them in the [gateway config](EMAIL-NOTIFICATIONS.md)
 - External cache backends for `cache-*` policies
 - `quota-by-key` bandwidth enforcement
 - Tag descriptions

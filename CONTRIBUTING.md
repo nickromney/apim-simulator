@@ -49,6 +49,17 @@ Use the smallest relevant validation surface for your change:
    owning pytest case with `@pytest.mark.contract(...)` before you implement the
    code change.
 
+## GitHub CI
+
+The CI workflow runs only when someone with write access starts it:
+
+```bash
+gh workflow run ci.yml --ref <branch>
+```
+
+The pre-push hook runs `make local-ci` instead. See
+[Local Validation](README.md#local-validation).
+
 ## Repository Shape
 
 Use the repository structure as a guide when deciding where work belongs:

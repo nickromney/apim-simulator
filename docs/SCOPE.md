@@ -78,5 +78,5 @@ subset, `adapted` when local behaviour intentionally differs from APIM, and
 
 - Full APIM parity across every SKU and management-plane feature
 - A complete implementation of the APIM policy language and expression engine
-- The Microsoft developer portal CMS, theming, email, or notification surface (the adapted consumer workflows live at `/apim/portal`)
+- The full Microsoft developer portal, or real email delivery (the simulator has its own portal at `/apim/portal`, with theming, page editing and a [local email outbox](EMAIL-NOTIFICATIONS.md))
 - Production deployment guidance
