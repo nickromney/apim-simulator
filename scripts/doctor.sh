@@ -241,7 +241,7 @@ check_ports() {
 check_node() {
   local wanted version
 
-  wanted="$(sed -n 's/^[[:space:]]*NODE_VERSION:[[:space:]]*"\{0,1\}\([0-9]*\).*/\1/p' "${REPO_ROOT}/.github/workflows/ci.yml" | head -n 1)"
+  wanted="$(sed -n 's/^ARG UI_BUILD_IMAGE=node:\([0-9]*\).*/\1/p' "${REPO_ROOT}/ui/Dockerfile" | head -n 1)"
   if ! works node; then
     warn "$(problem node); make test and make frontend-check need it" "install Node.js ${wanted}"
     return 0
@@ -251,7 +251,7 @@ check_node() {
   if [[ "${version%%.*}" == "${wanted}" ]]; then
     ok "node ${version}"
   else
-    warn "node ${version} found; CI uses Node.js ${wanted}, so make frontend-check may differ from CI" \
+    warn "node ${version} found; the UI image builds with Node.js ${wanted}, so make frontend-check may differ from the image build" \
       "install Node.js ${wanted}"
   fi
 }

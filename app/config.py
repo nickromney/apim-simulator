@@ -1153,18 +1153,11 @@ def _validate_graphql_configs(cfg: GatewayConfig) -> None:
 
 def validate_policy_config(cfg: GatewayConfig) -> GatewayConfig:
     """Reject malformed policy documents before the gateway can serve them."""
-    from defusedxml import ElementTree
-
     from app.config_references import validate_references
     from app.effective_policy import validate_policy_xml_syntax
     from app.policy_fragments import validate_config_fragments
 
     validate_config_fragments(cfg)
-    for fragment_id, xml in cfg.policy_fragments.items():
-        try:
-            ElementTree.fromstring(f"<fragment>{xml}</fragment>")
-        except ElementTree.ParseError as exc:
-            raise ValueError(f"Invalid policy fragment XML at {fragment_id}") from exc
     for location, xml in _policy_xml_entries(cfg):
         try:
             validate_policy_xml_syntax(xml)

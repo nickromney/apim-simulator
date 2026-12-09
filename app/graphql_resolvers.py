@@ -15,6 +15,8 @@ from defusedxml import ElementTree
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.policy_rawxml import parse_policy_xml
+
 
 class GraphQLResolverConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -35,7 +37,7 @@ class GraphQLApiConfig(BaseModel):
 
 def _resolver_root(xml: str) -> Any:
     try:
-        root = ElementTree.fromstring(xml)
+        root = parse_policy_xml(xml)
     except ElementTree.ParseError as exc:
         raise ValueError("Invalid resolver policy XML") from exc
     if root.tag != "http-data-source":

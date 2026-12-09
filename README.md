@@ -100,7 +100,7 @@ make local-ci
 
 The gate adds a secret scan, the compatibility harness, frontend checks, the Terraform provider's unit and acceptance tests, and Compose validation. As well as the tools above, it needs Docker, [gitleaks](https://github.com/gitleaks/gitleaks), [Go](https://go.dev/), [mkcert](https://github.com/FiloSottile/mkcert) and [Terraform](https://developer.hashicorp.com/terraform).
 
-If a hook fails, fix the cause rather than skipping it. The GitHub CI workflow does not run on pushes or pull requests; maintainers [start it by hand](CONTRIBUTING.md#github-ci).
+If a hook fails, fix the cause rather than skipping it. There is no GitHub CI workflow; the local gate is the check of record.
 
 ### Test suites
 

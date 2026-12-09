@@ -9,13 +9,13 @@ import re
 from collections.abc import Mapping
 from typing import Any, Protocol
 
-from defusedxml import ElementTree
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.api_artifacts import ApiArtifact, ApiArtifactRequest, _validate_upstream, export_artifact, stage_artifact
 from app.config import BackendConfig, GatewayConfig, NamedValueConfig, ProductConfig
 from app.named_values import _find_named_value, mask_secret_data, named_value_references
+from app.policy_rawxml import parse_policy_xml
 
 
 class ProductApiArtifact(BaseModel):
@@ -86,7 +86,7 @@ def _dependencies(  # noqa: C901 - checks each policy dependency kind
                 "secret": value.secret or value.value_from_key_vault is not None,
             }
         try:
-            root = ElementTree.fromstring(policy)
+            root = parse_policy_xml(policy)
         except Exception as exc:
             raise HTTPException(400, "Invalid policy XML") from exc
         for element in root.iter():
