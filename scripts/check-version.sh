@@ -91,7 +91,7 @@ if [[ -n "${CHECK_VERSION_WORKFLOW_FILES:-}" ]]; then
 elif [[ -n "${CHECK_VERSION_WORKFLOW_FILE:-}" ]]; then
   WORKFLOW_FILES="${CHECK_VERSION_WORKFLOW_FILE}"
 else
-  WORKFLOW_FILES="${ROOT_DIR}/.github/workflows/ci.yml ${ROOT_DIR}/.github/workflows/release.yml"
+  WORKFLOW_FILES="${ROOT_DIR}/.github/workflows/release.yml"
 fi
 COMPOSE_FILES="${CHECK_VERSION_COMPOSE_FILES:-${ROOT_DIR}/compose.otel.yml ${ROOT_DIR}/compose.todo.otel.yml}"
 DOCKERFILES="${CHECK_VERSION_DOCKERFILES:-${ROOT_DIR}/Dockerfile ${ROOT_DIR}/examples/hello-api/Dockerfile ${ROOT_DIR}/examples/todo-app/api-fastapi-container-app/Dockerfile ${ROOT_DIR}/examples/mcp-server/Dockerfile ${ROOT_DIR}/examples/llm-backend/Dockerfile ${ROOT_DIR}/examples/bff/Dockerfile ${ROOT_DIR}/examples/architecture-patterns-extra/Dockerfile}"

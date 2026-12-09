@@ -70,12 +70,12 @@ def test_each_image_tag_is_pinned_to_one_digest_everywhere() -> None:
     assert {tag: d for tag, d in digests.items() if len(d) > 1} == {}
 
 
-def test_local_python_matches_ci_and_the_images() -> None:
+def test_local_python_matches_the_release_workflow_and_the_images() -> None:
     pinned = (REPO_ROOT / ".python-version").read_text().strip()
-    ci = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text())["env"]["PYTHON_VERSION"]
+    release = yaml.safe_load((REPO_ROOT / ".github/workflows/release.yml").read_text())["env"]["PYTHON_VERSION"]
     dockerfile = (REPO_ROOT / "Dockerfile").read_text()
 
-    assert pinned == ci
+    assert pinned == release
     assert f"dhi.io/python:{pinned}-debian13@" in dockerfile
     assert f"python:{pinned}-slim" in dockerfile
 

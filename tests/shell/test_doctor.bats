@@ -189,7 +189,7 @@ EOF
   [[ "$output" == *"WARN other stacks' host ports already in use: 9443"* ]]
 }
 
-@test "a node major other than CI's warns" {
+@test "a node major other than the UI image's warns" {
   stub node <<'EOF'
 echo "v26.13.0"
 EOF
@@ -197,7 +197,7 @@ EOF
   run_doctor
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *"WARN node 26.13.0 found; CI uses Node.js 22"* ]]
+  [[ "$output" == *"WARN node 26.13.0 found; the UI image builds with Node.js 22"* ]]
 }
 
 @test "without --execute it prints help and runs nothing" {

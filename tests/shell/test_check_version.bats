@@ -60,10 +60,10 @@ for dockerfile in (
         fixture.write_text(json.dumps({"sha": "079e3fd059c3d073151a6ac3b39eb129d66b517d"}), encoding="utf-8")
 PY
 
-  # The checkout selector the workflows pin (e.g. v6.0.2), read from ci.yml so an
+  # The checkout selector the workflows pin (e.g. v6.0.2), read from release.yml so an
   # action bump does not need a test change.
   export CHECKOUT_SELECTOR
-  CHECKOUT_SELECTOR="$(sed -n 's|.*uses: actions/checkout@[0-9a-f]\{40\}[[:space:]]*#[[:space:]]*\(v[^[:space:]]*\).*|\1|p' "$REPO_ROOT/.github/workflows/ci.yml" | head -n 1)"
+  CHECKOUT_SELECTOR="$(sed -n 's|.*uses: actions/checkout@[0-9a-f]\{40\}[[:space:]]*#[[:space:]]*\(v[^[:space:]]*\).*|\1|p' "$REPO_ROOT/.github/workflows/release.yml" | head -n 1)"
   [ -n "$CHECKOUT_SELECTOR" ]
 
   export EXPECTED_UV_VERSION
