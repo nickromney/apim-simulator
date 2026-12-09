@@ -81,3 +81,72 @@ def test_unrecoverable_documents_report_the_original_parse_error() -> None:
         parse_policy_xml('<policies><inbound><when condition="@(a && b)"></inbound>')
     # The strict error is reported: it points at the raw && the author wrote.
     assert "column 41" in str(excinfo.value)
+
+
+# Every caller that reads policy text has to accept what the parser accepts.
+RAW_WHEN = (
+    '<choose><when condition="@(context.Request.Method != null && context.Request.Method == "GET")">'
+    '<set-header name="x-raw" exists-action="override"><value>yes</value></set-header></when></choose>'
+)
+RAW_POLICY = f"<policies><inbound><!-- keep -->{RAW_WHEN}</inbound></policies>"
+
+
+def test_config_load_accepts_a_raw_fragment() -> None:
+    from app.config import GatewayConfig, validate_policy_config
+
+    validate_policy_config(GatewayConfig.model_validate({"policy_fragments": {"raw": RAW_WHEN}}))
+
+
+def test_product_artifact_export_accepts_a_raw_policy() -> None:
+    from app.config import GatewayConfig
+    from app.product_artifacts import export_product_artifact
+
+    cfg = GatewayConfig.model_validate({"products": {"shop": {"name": "Shop", "policies_xml": RAW_POLICY}}})
+    assert export_product_artifact(cfg, "shop")["product"]["policies_xml"] == RAW_POLICY
+
+
+def test_graphql_resolver_accepts_a_raw_expression() -> None:
+    from app.graphql_resolvers import _resolver_root
+
+    url = '@(context.GraphQL.Arguments["id"] != null && true ? "http://data.local/1" : "http://data.local/2")'
+    root = _resolver_root(
+        "<http-data-source><http-request><set-method>GET</set-method>"
+        f"<set-url>{url}</set-url></http-request></http-data-source>"
+    )
+    assert root.find("http-request/set-url").text == url
+
+
+def test_mock_response_edit_accepts_a_raw_policy_and_keeps_comments() -> None:
+    from fastapi.testclient import TestClient
+    from management_auth import OPERATOR
+
+    from app.config import GatewayConfig
+    from app.main import create_app
+
+    cfg = GatewayConfig.model_validate(
+        {
+            "control_plane": {"enabled": True},
+            "apis": {
+                "a": {
+                    "name": "a",
+                    "path": "a",
+                    "upstream_base_url": "http://backend",
+                    "operations": {
+                        "o": {"name": "o", "method": "GET", "url_template": "/o", "policies_xml": RAW_POLICY}
+                    },
+                }
+            },
+        }
+    )
+    app = create_app(config=cfg)
+    with TestClient(app) as client:
+        response = client.put(
+            "/apim/management/apis/a/operations/o/mock-response",
+            headers=OPERATOR,
+            json={"enabled": True, "status_code": 200, "content_type": "application/json"},
+        )
+    assert response.status_code == 200, response.text
+    saved = app.state.gateway_config.apis["a"].operations["o"].policies_xml
+    assert "<!-- keep -->" in saved and "<mock-response" in saved
+    when = parse_policy_xml(saved).find("inbound/choose/when")
+    assert when.attrib["condition"] == '@(context.Request.Method != null && context.Request.Method == "GET")'

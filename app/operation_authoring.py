@@ -18,6 +18,7 @@ from app.config import (
 )
 from app.effective_policy import EMPTY_POLICY_XML
 from app.named_values import mask_secret_data
+from app.policy_rawxml import parse_policy_xml
 from app.resource_projection import project_operation
 from app.security import require_management_access
 
@@ -87,8 +88,7 @@ def _edit_mock_response(
     original_xml = operation.policies_xml or EMPTY_POLICY_XML
     manager.validate_policy_xml(cfg, original_xml)
     try:
-        parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))
-        root = ET.fromstring(original_xml, parser=parser)
+        root = parse_policy_xml(original_xml, keep_comments=True)
     except ET.ParseError as exc:
         raise HTTPException(400, "Invalid operation policy XML") from exc
     inbound = root.find("inbound")

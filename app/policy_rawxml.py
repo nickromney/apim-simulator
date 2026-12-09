@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from xml.etree.ElementTree import TreeBuilder
 
 from defusedxml import ElementTree
 
@@ -22,16 +23,28 @@ _ENTITY = re.compile(r"&(?:[A-Za-z]+|#[0-9]+|#x[0-9A-Fa-f]+);")
 _EXPRESSION_STARTS = ("@(", "@{")
 
 
-def parse_policy_xml(xml: str) -> Any:
-    """ElementTree.fromstring, retrying once with raw expressions escaped."""
-    try:
+def _parse_strict(xml: str, keep_comments: bool) -> Any:
+    if not keep_comments:
         return ElementTree.fromstring(xml)
+    parser = ElementTree.DefusedXMLParser(target=TreeBuilder(insert_comments=True))
+    parser.feed(xml)
+    return parser.close()
+
+
+def parse_policy_xml(xml: str, *, keep_comments: bool = False) -> Any:
+    """ElementTree.fromstring, retrying once with raw expressions escaped.
+
+    `keep_comments` keeps comment nodes, for a caller that edits the tree and
+    writes it back.
+    """
+    try:
+        return _parse_strict(xml, keep_comments)
     except ElementTree.ParseError as strict_error:
         escaped = escape_raw_expressions(xml)
         if escaped == xml:
             raise
         try:
-            return ElementTree.fromstring(escaped)
+            return _parse_strict(escaped, keep_comments)
         except ElementTree.ParseError:
             raise strict_error from None
 

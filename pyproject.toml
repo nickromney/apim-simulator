@@ -87,8 +87,22 @@ target-version = "py313"
 extend-exclude = ["mutants"]
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "B", "C4", "UP", "C901"]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "C901", "TID251"]
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# The ban below is about what the gateway accepts; tests and scripts also parse
+# XML that is not policy text. app/policy_rawxml.py is the one strict caller.
+"!app/**" = ["TID251"]
+"app/policy_rawxml.py" = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# Terraform xml_content arrives as rawxml, with unescaped &&, < and quotes inside
+# expressions. A strict parse rejects documents Azure accepts.
+"defusedxml.ElementTree.fromstring".msg = "Parse policy XML with app.policy_rawxml.parse_policy_xml."
+"xml.etree.ElementTree.fromstring".msg = "Parse policy XML with app.policy_rawxml.parse_policy_xml."
+"defusedxml.ElementTree.XML".msg = "Parse policy XML with app.policy_rawxml.parse_policy_xml."
+"xml.etree.ElementTree.XML".msg = "Parse policy XML with app.policy_rawxml.parse_policy_xml."
 
 [tool.ruff.lint.mccabe]
 # A ratchet that has reached its target. A function scoring 14 is telling you it
