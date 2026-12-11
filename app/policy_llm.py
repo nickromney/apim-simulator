@@ -18,6 +18,7 @@ from xml.etree.ElementTree import Element
 from fastapi import HTTPException
 
 from app.apim_expr import is_apim_expression
+from app.llm_tokens import count_tokens
 from app.policy_model import DeferredPolicyAction, PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec
 from app.policy_values import (
     _json_throttle_body,
@@ -37,28 +38,24 @@ LLM_RATE_WINDOW_SECONDS = 60
 LLM_QUOTA_PERIODS = ("hourly", "daily", "weekly", "monthly", "yearly")
 
 
-def _estimate_llm_tokens_from_text(text: str) -> int:
-    # Adapted heuristic: Azure estimates from the prompt schema; the simulator
-    # approximates roughly four characters per token, which is close enough to
-    # exercise limit behaviour locally.
-    if not text:
-        return 0
-    stripped = text.strip()
-    return max(1, math.ceil(len(stripped) / 4))
+def _estimate_llm_tokens_from_text(text: str, runtime: PolicyRuntime | None = None) -> int:
+    """Tokens in `text` with the gateway's `llm_tokenizer`; cl100k_base, as Azure counts, by default."""
+    config = runtime.gateway_config if runtime is not None else None
+    return count_tokens(text, config.llm_tokenizer if config is not None else "cl100k_base")
 
 
 # One token each in the tokeniser a live gateway estimates with.
 _ONE_TOKEN_ROLES = frozenset({"system", "user", "assistant", "tool", "function", "developer"})
 
 
-def _estimate_prompt_tokens(body: bytes) -> int:
+def _estimate_prompt_tokens(body: bytes, runtime: PolicyRuntime | None = None) -> int:
     """The prompt estimate, laid out as a live gateway counted it (2026-12-11).
 
     3, plus for each chat message 3 and the tokens of its role and its content,
     plus 1 and the tokens of a `name`. Content given as parts counts their text
     joined. A body that is not JSON or has no `messages` array estimates 0:
-    `prompt`, `input` and `tools` were not counted. Azure counts text with the
-    cl100k_base tokeniser; the simulator approximates it by length.
+    `prompt`, `input` and `tools` were not counted. Text is counted with the
+    gateway's `llm_tokenizer`.
     """
     try:
         payload = json.loads(body.decode("utf-8")) if body else None
@@ -67,23 +64,23 @@ def _estimate_prompt_tokens(body: bytes) -> int:
     messages = payload.get("messages") if isinstance(payload, dict) else None
     if not isinstance(messages, list):
         return 0
-    return 3 + sum(_estimate_message_tokens(message) for message in messages if isinstance(message, dict))
+    return 3 + sum(_estimate_message_tokens(message, runtime) for message in messages if isinstance(message, dict))
 
 
-def _estimate_message_tokens(message: dict[str, Any]) -> int:
+def _estimate_message_tokens(message: dict[str, Any], runtime: PolicyRuntime | None = None) -> int:
     """One chat message: 3, its role, its content and, when it has one, 1 and its name."""
     total = 3
     role = message.get("role")
     if isinstance(role, str):
-        total += 1 if role in _ONE_TOKEN_ROLES else _estimate_llm_tokens_from_text(role)
+        total += 1 if role in _ONE_TOKEN_ROLES else _estimate_llm_tokens_from_text(role, runtime)
     content = message.get("content")
     if isinstance(content, list):
         content = "".join(_llm_message_part_text(part) for part in content)
     if isinstance(content, str):
-        total += _estimate_llm_tokens_from_text(content)
+        total += _estimate_llm_tokens_from_text(content, runtime)
     name = message.get("name")
     if isinstance(name, str):
-        total += 1 + _estimate_llm_tokens_from_text(name)
+        total += 1 + _estimate_llm_tokens_from_text(name, runtime)
     return total
 
 
@@ -252,7 +249,9 @@ def _looks_like_sse(req: PolicyRequest) -> bool:
     return req.response_body.lstrip()[:5] == b"data:"
 
 
-def _llm_observed_usage(req: PolicyRequest, *, estimated_prompt_tokens: int) -> dict[str, int]:
+def _llm_observed_usage(
+    req: PolicyRequest, *, estimated_prompt_tokens: int, runtime: PolicyRuntime | None = None
+) -> dict[str, int]:
     usage = _llm_usage_from_response(req.response_body)
     if usage is not None:
         return usage
@@ -260,7 +259,8 @@ def _llm_observed_usage(req: PolicyRequest, *, estimated_prompt_tokens: int) -> 
         sse_usage, delta_text = _llm_usage_from_sse(req.response_body)
         if sse_usage is not None:
             return sse_usage
-        completion = _estimate_llm_tokens_from_text(delta_text)
+        # A live gateway counted the streamed text without its trailing space (2026-12-11).
+        completion = _estimate_llm_tokens_from_text(delta_text.strip(), runtime)
         total = estimated_prompt_tokens + completion
         return {"prompt": estimated_prompt_tokens, "completion": completion, "total": total}
     status = req.response_status_code
@@ -271,13 +271,15 @@ def _llm_observed_usage(req: PolicyRequest, *, estimated_prompt_tokens: int) -> 
     return {"prompt": estimated_prompt_tokens, "completion": 0, "total": estimated_prompt_tokens}
 
 
-def _llm_consumed_tokens(req: PolicyRequest, *, estimated_prompt_tokens: int) -> int:
+def _llm_consumed_tokens(
+    req: PolicyRequest, *, estimated_prompt_tokens: int, runtime: PolicyRuntime | None = None
+) -> int:
     """Tokens to charge. For a reply, not streamed, that reports no usage, a live gateway charged
     the prompt estimate when it estimates and nothing otherwise (2026-12-11)."""
     if not _looks_like_sse(req) and _llm_usage_from_response(req.response_body) is None:
         status = req.response_status_code
         return 0 if status is not None and status >= 400 else estimated_prompt_tokens
-    return _llm_observed_usage(req, estimated_prompt_tokens=estimated_prompt_tokens)["total"]
+    return _llm_observed_usage(req, estimated_prompt_tokens=estimated_prompt_tokens, runtime=runtime)["total"]
 
 
 def _llm_rate_bucket(store: dict[str, Any], key: str) -> list[list[float]]:
@@ -400,7 +402,9 @@ class LlmTokenLimitDeferred(DeferredPolicyAction):
             entry["tokens"] = int(entry.get("tokens") or 0) + consumed
         return max(0, self.token_quota - int(entry.get("tokens") or 0))
 
-    def _charge(self, req: PolicyRequest, *, backend_answered: bool = True) -> _TokenCharge:
+    def _charge(
+        self, req: PolicyRequest, runtime: PolicyRuntime | None = None, *, backend_answered: bool = True
+    ) -> _TokenCharge:
         """Charge the token budgets once, as soon as the response is known.
 
         A call the backend never answered, such as one a return-response ended, is
@@ -409,7 +413,9 @@ class LlmTokenLimitDeferred(DeferredPolicyAction):
         if self.charged:
             return self.charged[0]
         consumed = (
-            _llm_consumed_tokens(req, estimated_prompt_tokens=self.estimated_prompt_tokens) if backend_answered else 0
+            _llm_consumed_tokens(req, estimated_prompt_tokens=self.estimated_prompt_tokens, runtime=runtime)
+            if backend_answered
+            else 0
         )
         now = time.time()
         charge = _TokenCharge(
@@ -435,7 +441,7 @@ class LlmTokenLimitDeferred(DeferredPolicyAction):
         The remaining-quota header and variable are accepted, but a live gateway set
         neither, in either element form, with or without tokens-per-minute.
         """
-        charge = self._charge(req, backend_answered=not req.variables.get(ANSWERED_BY_POLICY))
+        charge = self._charge(req, runtime, backend_answered=not req.variables.get(ANSWERED_BY_POLICY))
         for value, name in (
             (charge.consumed, self.tokens_consumed_variable_name),
             (charge.remaining_rate, self.remaining_tokens_variable_name),
@@ -450,7 +456,7 @@ class LlmTokenLimitDeferred(DeferredPolicyAction):
             return
         if not self.charged:
             self.on_backend_response(req, runtime)
-        charge = self._charge(req)
+        charge = self._charge(req, runtime)
         headers = _response_header_target(req)
         for value, name in (
             (charge.consumed, self.tokens_consumed_header_name),
@@ -619,7 +625,7 @@ class LlmTokenLimit(PolicyNode):
             raise HTTPException(status_code=500, detail="llm-token-limit token-quota-period is invalid")
 
         estimate_prompt = estimate or _llm_request_is_streaming(req.body)
-        estimated_prompt_tokens = _estimate_prompt_tokens(req.body) if estimate_prompt else 0
+        estimated_prompt_tokens = _estimate_prompt_tokens(req.body, runtime) if estimate_prompt else 0
         now = time.time()
 
         use = _TokenUse(
@@ -742,7 +748,7 @@ class LlmEmitTokenMetricDeferred(DeferredPolicyAction):
     estimated_prompt_tokens: int
 
     def finalize(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
-        usage = _llm_observed_usage(req, estimated_prompt_tokens=self.estimated_prompt_tokens)
+        usage = _llm_observed_usage(req, estimated_prompt_tokens=self.estimated_prompt_tokens, runtime=runtime)
         emitter = runtime.llm_metric_emitter if runtime is not None else None
         if emitter is not None:
             attributes = {
@@ -778,7 +784,7 @@ class LlmEmitTokenMetric(PolicyNode):
                 resolved.append((name, _default_llm_dimension_value(req, name)))
             else:
                 resolved.append((name, render_policy_value(value, req, runtime)))
-        estimated_prompt_tokens = _estimate_llm_tokens_from_text(_llm_prompt_text(req.body))
+        estimated_prompt_tokens = _estimate_llm_tokens_from_text(_llm_prompt_text(req.body), runtime)
         req.variables["_policy_response_buffering_required"] = True
         if runtime is not None:
             runtime.deferred_actions.append(

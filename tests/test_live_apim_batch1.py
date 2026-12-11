@@ -33,9 +33,8 @@ BACKEND = "http://192.0.2.10:8080"
 PROMPT = "Tell me a short story about a small boat that sails across a wide blue sea."
 LONG_PROMPT = "boat " * 300
 WORDS = "one two three four five"
-# What the service counted for each of those texts. The simulator has no tokeniser.
-# The live estimates were 24 and 308: 3, plus 3 for the message, 1 for the role, and these tokens of its content.
-TOKENS = {PROMPT: 17, LONG_PROMPT.strip(): 301, WORDS: 5}
+# The live estimates were 24 and 308: 3, plus 3 for the message, 1 for the role, and the
+# cl100k_base tokens of the content, 17 and 301; the simulator counts with the same tokeniser.
 SECRETS = {"<key>": "right-key", "<wrong-key>": "wrong-key"}
 
 
@@ -166,7 +165,6 @@ def _without_wait(body: str) -> str:
 @pytest.mark.contract("POLICY-LLM-TOKEN-LIMIT")
 @pytest.mark.parametrize("key", dict.fromkeys(row["key"] for row in CAPTURE["tokens"]))
 def test_a_token_limit_answers_as_a_live_apim_did(gateway: _Gateway, key: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("app.policy_llm._estimate_llm_tokens_from_text", lambda text: TOKENS.get(text.strip(), 0))
     now = [0.0]
     monkeypatch.setattr(time, "time", lambda: now[0])
     for row in (row for row in CAPTURE["tokens"] if row["key"] == key):

@@ -46,3 +46,12 @@ regexTarget = "line"
 regexes = [
   '''^\s*"app/apim_expr(?:_runtime|_translate)?\.py": "[a-f0-9]{64}",?\s*$''',
 ]
+
+[[allowlists]]
+description = "Test values in live APIM recordings: temporary sim-* subscription keys, the RFC 6455 sample WebSocket nonce, and an unsigned alg:none JWT with made-up claims"
+regexTarget = "line"
+regexes = [
+  '''\bsim-limits-[a-z0-9]+-(?:primary|secondary)-key\b''',
+  '''Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==''',
+  '''Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0\.eyJpc3MiOiJtZSIsInN1YiI6InMxIiwiYXVkIjpbImExIiwiYTIiXSwiZXhwIjoxOTAwMDAwMDAwLCJuYmYiOjE3MDAwMDAwMDAsImlhdCI6MTcwMDAwMDAwMSwianRpIjoiajEiLCJyb2xlcyI6WyJyMSIsInIyIl0sIm5hbWUiOiJOIn0\.''',
+]

@@ -62,14 +62,8 @@ KNOWN: dict[str, str] = {
     "fwd: octxh / octxh HEAD": "the mock backend sends no Content-Length on a HEAD reply",
     "fwd: o / RAW plain body CE gzip claimed, AE gzip": "the test transport unpacks a body that claims gzip and fails before the gateway sees it",
     "fwd: o / RAW TE chunked from backend (with CL)": "the live call failed at the socket; the test transport cannot send that framing",
-    "fwd: o / PATH double slash": "path normalisation (collapsed //, kept %2F, escaped \\ and stray %, 400 for raw non-ASCII) is not simulated; # and ? cannot be sent raw through the test client",
-    "fwd: o / PATH enc slash": "path normalisation (collapsed //, kept %2F, escaped \\ and stray %, 400 for raw non-ASCII) is not simulated; # and ? cannot be sent raw through the test client",
-    "fwd: o / PATH unicode raw": "path normalisation (collapsed //, kept %2F, escaped \\ and stray %, 400 for raw non-ASCII) is not simulated; # and ? cannot be sent raw through the test client",
-    "fwd: o / PATH pct bad": "path normalisation (collapsed //, kept %2F, escaped \\ and stray %, 400 for raw non-ASCII) is not simulated; # and ? cannot be sent raw through the test client",
-    "fwd: o / PATH backslash": "path normalisation (collapsed //, kept %2F, escaped \\ and stray %, 400 for raw non-ASCII) is not simulated; # and ? cannot be sent raw through the test client",
-    "fwd: o / PATH fragment-like": "path normalisation (collapsed //, kept %2F, escaped \\ and stray %, 400 for raw non-ASCII) is not simulated; # and ? cannot be sent raw through the test client",
-    "fwd: o / PATH question enc": "path normalisation (collapsed //, kept %2F, escaped \\ and stray %, 400 for raw non-ASCII) is not simulated; # and ? cannot be sent raw through the test client",
-    "fwd: o / PATH unicode raw utf8 bytes": "path normalisation (collapsed //, kept %2F, escaped \\ and stray %, 400 for raw non-ASCII) is not simulated; # and ? cannot be sent raw through the test client",
+    "fwd: o / PATH unicode raw": "the test client escapes a raw non-ASCII path; test_forwarding_fidelity.py sends one through ASGI and gets the live 400",
+    "fwd: o / PATH unicode raw utf8 bytes": "the test client escapes a raw non-ASCII path; test_forwarding_fidelity.py sends one through ASGI and gets the live 400",
 }
 
 

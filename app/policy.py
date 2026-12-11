@@ -118,6 +118,7 @@ from app.policy_expr_types import element_type_error
 from app.policy_flow import (
     _RETRY_MAX_COUNT,
     Choose,
+    LimitConcurrency,
     Retry,
     _apply_steps_async,
     _iter_policy_nodes,
@@ -470,7 +471,7 @@ def _reads_response_body(step: PolicyNode) -> bool:
     if isinstance(step, Choose):
         nested = [item for _cond, steps in step.branches for item in steps] + list(step.otherwise)
         return any(_reads_response_body(item) for item in nested)
-    if isinstance(step, Retry):
+    if isinstance(step, Retry | LimitConcurrency):
         return any(_reads_response_body(item) for item in step.steps)
     from app.policy_content_safety import LlmContentSafety
     from app.policy_messaging import LogToEventHub, SendOneWayRequest, SendServiceBusMessage

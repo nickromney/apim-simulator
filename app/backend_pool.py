@@ -209,10 +209,14 @@ def _apply_credential_pairs(backend: BackendConfig, policy_req: PolicyRequest, c
         if rendered is not None:
             policy_req.headers[header_name.lower()] = rendered
 
+    # A credential replaces a caller's parameter of the same name where it stood (a live gateway, 2026-12-11).
     for query_name, query_value in backend.query_credentials.items():
-        rendered = render_backend_value(query_value, policy_req, cfg)
-        if rendered is not None:
-            policy_req.query[query_name] = rendered
+        values = query_value if isinstance(query_value, list) else [query_value]
+        rendered_values = [
+            rendered for value in values if (rendered := render_backend_value(value, policy_req, cfg)) is not None
+        ]
+        if rendered_values:
+            policy_req.query.set_list(query_name, rendered_values)
 
 
 def apply_backend_credentials(

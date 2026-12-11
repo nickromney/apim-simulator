@@ -56,7 +56,6 @@ teach the wrong thing, or the feature belongs to another project.
 
 ## Remaining gaps worth doing
 
-1. `limit-concurrency` and `wait` (already listed as next in
-   [apim-coverage](apim-coverage/README.md)).
+1. `wait` (already listed as next in [apim-coverage](apim-coverage/README.md)).
 2. Credential manager (`get-authorization-context`) against the local Keycloak.
 3. WebSocket and gRPC APIs, which need real transports.

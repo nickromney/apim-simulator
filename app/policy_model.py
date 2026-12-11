@@ -200,6 +200,8 @@ class PolicyRuntime:
     openid_cache: dict[str, tuple[float, dict[str, Any], dict[str, Any]]] = field(default_factory=dict)
     response_cache: dict[str, Any] = field(default_factory=dict)
     value_cache: dict[str, Any] = field(default_factory=dict)
+    # Slots taken per limit-concurrency key, shared by every request of the app.
+    concurrency_slots: dict[str, int] = field(default_factory=dict)
     # Value-cache keys this request looked up and missed; see CacheLookupValue.
     missed_cache_keys: set[str] = field(default_factory=set)
     backend_variable_initializers: list[tuple[str, Any]] = field(default_factory=list)

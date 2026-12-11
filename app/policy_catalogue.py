@@ -44,6 +44,7 @@ CATALOGUE: tuple[PolicyElement, ...] = (
     PolicyElement("base"),
     PolicyElement("choose"),
     PolicyElement("retry"),
+    PolicyElement("limit-concurrency", refusal_is_error=True),
     PolicyElement("include-fragment"),
     # Request and response shaping
     PolicyElement("set-header"),
@@ -54,6 +55,7 @@ CATALOGUE: tuple[PolicyElement, ...] = (
     PolicyElement("set-query-parameter"),
     PolicyElement("rewrite-uri", sections=("inbound", "backend")),
     PolicyElement("find-and-replace"),
+    PolicyElement("redirect-content-urls", sections=("inbound", "outbound")),
     PolicyElement("xml-to-json"),
     PolicyElement("json-to-xml"),
     PolicyElement("return-response"),

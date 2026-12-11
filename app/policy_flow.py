@@ -8,14 +8,22 @@ from __future__ import annotations
 
 import asyncio
 import random
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from fastapi import HTTPException
 
 from app.policy_errors import element_name
-from app.policy_model import Condition, PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec
-from app.policy_values import _policy_bool, _record_step, render_policy_value
+from app.policy_model import (
+    Condition,
+    DeferredPolicyAction,
+    PolicyNode,
+    PolicyRequest,
+    PolicyRuntime,
+    ResponseSpec,
+)
+from app.policy_values import _json_throttle_body, _policy_bool, _record_step, render_policy_value
 
 
 @dataclass(frozen=True)
@@ -138,6 +146,85 @@ async def retry_sleep(runtime: PolicyRuntime | None, seconds: float) -> None:
     await sleeper(seconds)
 
 
+# Slot releases still owed when the request ends; the pipeline settles them in a finally.
+PENDING_SLOT_RELEASES: ContextVar[list[Callable[[], None]] | None] = ContextVar("pending_slot_releases", default=None)
+
+_CONCURRENCY_MAX = 2147483647
+
+
+def _slot_release(slots: dict[str, int], key: str) -> Callable[[], None]:
+    released = False
+
+    def release() -> None:
+        nonlocal released
+        if released:
+            return
+        released = True
+        left = slots.get(key, 0) - 1
+        if left > 0:
+            slots[key] = left
+        else:
+            slots.pop(key, None)
+
+    return release
+
+
+@dataclass(frozen=True)
+class _ReleaseSlotOnResponse(DeferredPolicyAction):
+    release: Callable[[], None]
+
+    def on_backend_response(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
+        self.release()
+
+    def finalize(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
+        self.release()
+
+
+@dataclass(frozen=True)
+class LimitConcurrency(PolicyNode):
+    """Run the children while holding one of `max-count` slots for the key.
+
+    https://learn.microsoft.com/en-us/azure/api-management/limit-concurrency-policy
+    A live gateway (2026-12-11) refused a call that found every slot taken at
+    once, with 429 and Reason ConcurrencyLimitTimedOut; it did not queue. A slot
+    taken around forward-request is held until the backend answers.
+    """
+
+    key: str
+    max_count: str
+    steps: list[PolicyNode]
+
+    def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        raise RuntimeError("LimitConcurrency must be executed through apply_async")
+
+    async def apply_async(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        key = render_policy_value(self.key, req, runtime)
+        limit = int(render_policy_value(self.max_count, req, runtime).strip())
+        slots = runtime.concurrency_slots if runtime is not None else {}
+        if slots.get(key, 0) >= limit:
+            _record_step(runtime, "limit-concurrency", {"key": key, "refused": True})
+            message = "Failed to enter concurrency limited section"
+            return ResponseSpec(
+                status_code=429, headers={"Content-Type": "application/json"}, body=_json_throttle_body(429, message)
+            )
+        slots[key] = slots.get(key, 0) + 1
+        release = _slot_release(slots, key)
+        forwarding_before = bool(req.variables.get("_forward_request_present"))
+        try:
+            out = await _apply_steps_async(self.steps, req, runtime)
+        except BaseException:
+            release()
+            raise
+        forwards = out is None and not forwarding_before and bool(req.variables.get("_forward_request_present"))
+        pending = PENDING_SLOT_RELEASES.get()
+        if forwards and runtime is not None and pending is not None:
+            runtime.deferred_actions.append(_ReleaseSlotOnResponse(release))
+            pending.append(release)
+        else:
+            release()
+        return out
+
+
 def _iter_policy_nodes(nodes: list[PolicyNode]) -> Iterator[PolicyNode]:
     for node in nodes:
         yield node
@@ -145,7 +232,7 @@ def _iter_policy_nodes(nodes: list[PolicyNode]) -> Iterator[PolicyNode]:
             for _condition, steps in node.branches:
                 yield from _iter_policy_nodes(steps)
             yield from _iter_policy_nodes(node.otherwise)
-        if isinstance(node, Retry):
+        if isinstance(node, Retry | LimitConcurrency):
             yield from _iter_policy_nodes(node.steps)
 
 

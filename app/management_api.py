@@ -348,7 +348,8 @@ class BackendUpsert(ManagementBody):
     authorization_scheme: str | None = None
     authorization_parameter: str | None = None
     header_credentials: dict[str, str] = Field(default_factory=dict)
-    query_credentials: dict[str, str] = Field(default_factory=dict)
+    # A name may carry several values, sent as repeated parameters (as Azure's credentials.query does).
+    query_credentials: dict[str, str | list[str]] = Field(default_factory=dict)
     client_certificate_thumbprints: list[str] = Field(default_factory=list)
     workspace: str | None = None
 

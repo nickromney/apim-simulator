@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, m
 from app.certificate_security import TLSCertificateConfig
 from app.control_plane import ControlPlaneConfig, LocalClientConfig, PortalIdentityConfig
 from app.graphql_resolvers import GraphQLApiConfig
+from app.llm_tokens import LlmTokenizer
 from app.local_api_center import ApiCenterState
 from app.local_monitoring import MonitoringConfig
 from app.messaging_config import LocalMessagingConfig
@@ -631,7 +632,8 @@ class BackendConfig(BaseModel):
     authorization_scheme: str | None = None
     authorization_parameter: str | None = None
     header_credentials: dict[str, str] = Field(default_factory=dict)
-    query_credentials: dict[str, str] = Field(default_factory=dict)
+    # A name may carry several values, sent as repeated parameters (as Azure's credentials.query does).
+    query_credentials: dict[str, str | list[str]] = Field(default_factory=dict)
     client_certificate_thumbprints: list[str] = Field(default_factory=list)
     ca_file: str | None = None
     crl_file: str | None = None
@@ -1054,6 +1056,9 @@ class GatewayConfig(BaseModel):
     proxy_max_attempts: int = 1
     proxy_retry_statuses: list[int] = Field(default_factory=lambda: [502, 503, 504])
     proxy_streaming: bool = True
+    # How llm-* policies count prompt and completion text: cl100k_base as Azure does, or the
+    # length-based `estimate` (about four characters per token). See app/llm_tokens.py.
+    llm_tokenizer: LlmTokenizer = "cl100k_base"
     # These headers describe the simulator, not Azure API Management. They are
     # compatibility switches for demos that explicitly depend on them.
     inject_simulator_identity_headers: bool = False

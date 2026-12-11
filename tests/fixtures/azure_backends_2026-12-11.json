@@ -878,7 +878,11 @@
   "sim-be-cq": {
    "url": "http://192.0.2.10:8080/cu/p",
    "query_credentials": {
-    "qc": "qv"
+    "qc": "qv",
+    "q2": [
+     "a",
+     "b"
+    ]
    }
   },
   "sim-be-croot": {

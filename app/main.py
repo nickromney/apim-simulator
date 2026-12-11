@@ -440,6 +440,9 @@ def _build_catch_all_router() -> APIRouter:  # noqa: C901 - one branch per route
 
     @router.api_route("/{full_path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
     async def gateway_proxy(full_path: str, request: Request) -> Response:
+        # A request line with raw non-ASCII bytes got an empty 400 from a live gateway (2026-12-11).
+        if any(byte > 0x7F for byte in request.scope.get("raw_path") or b""):
+            return Response(status_code=400)
         preflight = await answer_preflight(request)
         if preflight is not None:
             return preflight

@@ -18,7 +18,7 @@ from collections.abc import Awaitable, Callable, Iterator, Mapping, MutableMappi
 from dataclasses import dataclass, field
 from email.utils import formatdate, parsedate_to_datetime
 from typing import Any
-from urllib.parse import parse_qsl, quote
+from urllib.parse import parse_qsl, quote, unquote
 
 import httpx
 from fastapi import HTTPException, Request, Response
@@ -79,6 +79,7 @@ from app.policy_errors import (
     exception_last_error,
     response_last_error,
 )
+from app.policy_flow import PENDING_SLOT_RELEASES
 from app.policy_throttling import forget_forwarded_request, note_forwarded_request
 from app.proxy import (
     INTERNAL_UPSTREAM_HEADERS,
@@ -1681,6 +1682,61 @@ def _backend_query(policy_req: PolicyRequest) -> str:
     return "&".join(parts) + trailing  # a caller's trailing `&` reached the backend
 
 
+_STRAY_PERCENT = re.compile(r"%(?![0-9A-Fa-f]{2})")
+_ESCAPED_UNRESERVED = re.compile(r"%(4[1-9A-Fa-f]|5[0-9Aa]|6[1-9A-Fa-f]|7[0-9Aa]|3[0-9]|2[DdEe]|5[Ff]|7[Ee])")
+
+
+def _normalised_path_tail(raw: str) -> str:
+    """A path as a live gateway forwarded it (2026-12-11): an escaped letter, digit or `-._~`
+    decoded (`%41` is `A`), other escapes kept as written (`%2F` stays), `//` collapsed, a
+    backslash sent as `%5C` and a stray `%` as `%25`."""
+    raw = _ESCAPED_UNRESERVED.sub(lambda match: chr(int(match.group(1), 16)), raw)
+    raw = re.sub(r"/{2,}", "/", raw)
+    return _STRAY_PERCENT.sub("%25", raw).replace("\\", "%5C")
+
+
+def _without_dot_segments(url: str) -> str:
+    """The URL with `.` and `..` path segments resolved, as a live gateway sent it (2026-12-11)."""
+    scheme, _, rest = url.partition("://")
+    authority, slash, path = rest.partition("/")
+    if not slash:
+        return url
+    path, mark, query = path.partition("?")
+    out: list[str] = []
+    for segment in path.split("/"):
+        if segment == "..":
+            if out:
+                out.pop()
+        elif segment != ".":
+            out.append(segment)
+    trailing = "/" if path.endswith(("/.", "/..")) else ""
+    return f"{scheme}://{authority}/{'/'.join(out)}{trailing}{mark}{query}"
+
+
+def _caller_spelt_url(url: str, policy_req: PolicyRequest) -> str:
+    """The backend URL with the part copied from the caller's path written as the caller sent it.
+
+    Routing works on the decoded path, which turns `%2F` into a separator and
+    `%3F` into a query; the raw path keeps what the caller wrote. A path a
+    policy rewrote is left as the policy wrote it.
+    """
+    raw_bytes = policy_req.variables.get("_raw_path")
+    if not isinstance(raw_bytes, bytes) or not raw_bytes or policy_req.variables.get("_rewrite_uri_applied"):
+        return url
+    raw = raw_bytes.decode("latin-1")
+    decoded = unquote(raw, encoding="latin-1")
+    common = 0
+    while common < min(len(url), len(decoded)) and url[-1 - common] == decoded[-1 - common]:
+        common += 1
+    tail = decoded[len(decoded) - common :]
+    if not tail:
+        return url
+    start = next((i for i in range(len(raw)) if unquote(raw[i:], encoding="latin-1") == tail), None)
+    if start is None:
+        return url
+    return _without_dot_segments(url[: len(url) - common] + _normalised_path_tail(raw[start:]))
+
+
 def _build_backend_request(
     client: httpx.AsyncClient, method: str, url: str, policy_req: PolicyRequest, body: bytes, timeout: httpx.Timeout
 ) -> httpx.Request:
@@ -1693,11 +1749,11 @@ def _build_backend_request(
     arrived_as_get = str(policy_req.variables.get("_caller_method") or "").upper() == "GET"
     if method.upper() == "GET" or (arrived_as_get and body == policy_req.variables.get("_caller_body")):
         body = b""
+    url = _caller_spelt_url(url, policy_req)
     query = _backend_query(policy_req)
-    params: tuple[tuple[str, str], ...] | None = None
-    if "?" in url:
-        params = tuple(policy_req.query.as_pairs())
-    elif query:
+    if query:
+        # Appended as text, also after a base-url that has a query of its own: a live gateway
+        # sent `/bu?x=1/bu4/echo?a=1` for base-url `.../bu?x=1` (2026-12-11).
         url = f"{url}?{query}"
     request = build_outgoing_request(
         client,
@@ -1707,7 +1763,6 @@ def _build_backend_request(
         body=body,
         timeout=timeout,
         caller=str(policy_req.variables.get("_forwarding_client") or ""),
-        params=params,
     )
     return request
 
@@ -2091,6 +2146,7 @@ def _build_policy_request(
         variables={
             "_caller_method": request.method,
             "_caller_body": body,
+            "_raw_path": request.scope.get("raw_path") or b"",
             "_caller_forwarded_for": "x-forwarded-for" in incoming_values,
             "route": route.name,
             "api_id": route.api_id or "",
@@ -2987,7 +3043,15 @@ async def execute_gateway_request(request: Request) -> Response:
     admitted = await _admit_or_answer(request, cfg)
     if isinstance(admitted, Response):
         return admitted
-    return await _serve_admitted(request, cfg, admitted)
+    releases: list[Callable[[], None]] = []
+    token = PENDING_SLOT_RELEASES.set(releases)
+    try:
+        return await _serve_admitted(request, cfg, admitted)
+    finally:
+        # A limit-concurrency slot is freed when the backend answers; this frees it on any other way out.
+        for release in releases:
+            release()
+        PENDING_SLOT_RELEASES.reset(token)
 
 
 async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _AdmittedRequest) -> Response:
@@ -3053,6 +3117,7 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
         openid_cache=request.app.state.policy_openid_cache,
         response_cache=request.app.state.policy_response_cache,
         value_cache=request.app.state.policy_value_cache,
+        concurrency_slots=request.app.state.concurrency_slots,
         llm_metric_emitter=lambda amount, attributes: gateway_metrics.llm_tokens.add(amount, attributes),
         custom_metric_emitter=lambda amount, attributes: gateway_metrics.custom_metrics.add(amount, attributes),
     )

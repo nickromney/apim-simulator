@@ -130,6 +130,19 @@ def _string_map(value: Any) -> dict[str, str]:
     return out
 
 
+def _value_lists(value: Any) -> dict[str, str | list[str]]:
+    """Azure's name-to-values map, keeping several values as a list."""
+    if not isinstance(value, dict):
+        return {}
+    out: dict[str, str | list[str]] = {}
+    for key, item in value.items():
+        if isinstance(item, list):
+            out[str(key)] = [str(part) for part in item] if len(item) != 1 else str(item[0])
+        elif item is not None:
+            out[str(key)] = str(item)
+    return out
+
+
 def _resource_name_from_id(resource_id: str, id_to_name: dict[str, str]) -> str | None:
     if not resource_id:
         return None
@@ -1230,7 +1243,7 @@ def _import_backend(res: TFResource, acc: _ImportAccumulator) -> None:
         authorization_scheme=(str(authorization.get("scheme")) if authorization.get("scheme") else None),
         authorization_parameter=(str(authorization.get("parameter")) if authorization.get("parameter") else None),
         header_credentials=_string_map(credentials.get("header")),
-        query_credentials=_string_map(credentials.get("query")),
+        query_credentials=_value_lists(credentials.get("query")),
         client_certificate_thumbprints=[
             str(item) for item in (credentials.get("certificate") or []) if str(item).strip()
         ],

@@ -118,17 +118,16 @@ Behaviour follows the documented Azure semantics:
   `remaining-quota-tokens-*` but no `token-quota`, with neither limit, or
   without `estimate-prompt-tokens` is refused with Azure's message.
 
+- Text is counted with the `cl100k_base` tokeniser, as the live service
+  counted it. The vocabulary ships with the simulator, so counting needs no
+  network. To use the older approximation of about four characters a token,
+  set `"llm_tokenizer": "estimate"` in the gateway config.
+
 These match a live service, recorded on 2026-12-11
 (`tests/test_live_apim_batch1.py`).
 
 Adapted, not parity:
 
-- The tokens of a piece of text are about one per four characters, not a
-  model tokeniser: the live service counted 17 for a sentence the simulator
-  counts as 19. The message overheads above are Azure's, so with a real
-  tokeniser the estimates match; estimated refusals here happen at slightly
-  different prompt sizes. Use it to exercise limit behaviour, not to predict
-  billing.
 - Microsoft documents `remaining-quota-tokens-header-name` and
   `-variable-name` as the quota left; a live Developer-tier service accepted
   both on 2026-12-11 and set neither, so the simulator sets neither.

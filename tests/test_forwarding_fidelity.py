@@ -430,3 +430,61 @@ def test_a_connection_named_header_reaches_the_backend_but_not_the_caller() -> N
     assert "connection" not in seen[0].headers
     assert "x-backend-private" not in response.headers
     assert response.headers["x-visible"] == "yes"
+
+
+def test_a_raw_non_ascii_path_is_answered_with_an_empty_400() -> None:
+    """A live gateway refused `GET /o/echo/é` sent unescaped (2026-12-11).
+
+    A test client always escapes the path, so the request is sent as ASGI
+    would deliver the raw bytes.
+    """
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200)
+
+    sent: list[dict] = []
+
+    async def receive() -> dict:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: dict) -> None:
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": "/api/ré",
+        "raw_path": "/api/ré".encode(),
+        "query_string": b"",
+        "headers": [(b"host", b"gateway.test")],
+        "client": ("192.0.2.4", 50000),
+        "server": ("gateway.test", 80),
+        "root_path": "",
+    }
+    with _app_client(_config(), httpx.MockTransport(handler)) as client:
+        client.portal.call(client.app, scope, receive, send)  # type: ignore[union-attr]
+
+    start = next(message for message in sent if message["type"] == "http.response.start")
+    assert start["status"] == 400
+    assert b"".join(message.get("body", b"") for message in sent if message["type"] == "http.response.body") == b""
+    assert seen == []
+
+
+def test_the_backend_path_is_spelt_as_a_live_gateway_spelt_it() -> None:
+    """2026-12-11: escapes kept as written, unreserved ones decoded, `//` and dot segments resolved."""
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.raw_path.decode())
+        return httpx.Response(200)
+
+    with _app_client(_config(), httpx.MockTransport(handler)) as client:
+        for path in ("/api/a%2Fb", "/api/%41", "/api/x//y", "/api/%zz", "/api/a%3Fb", "/api/q/%2e%2e/z"):
+            client.get(path)
+
+    assert seen == ["/a%2Fb", "/A", "/x/y", "/%25zz", "/a%3Fb", "/z"]

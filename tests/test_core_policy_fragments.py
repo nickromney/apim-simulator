@@ -850,7 +850,7 @@ def test_token_limit_fragment_without_its_named_values_fails_to_load(
 def test_token_limit_estimate_prompt_tokens_comes_from_the_named_value(
     monkeypatch: pytest.MonkeyPatch, estimate: str, second_status: int
 ) -> None:
-    big_prompt = {"model": "gpt-demo", "messages": [{"role": "user", "content": "x" * 200}]}  # about 50 tokens
+    big_prompt = {"model": "gpt-demo", "messages": [{"role": "user", "content": "boat " * 50}]}  # 50 tokens
     config = _config(monkeypatch, **{"core-token-limit-estimate-prompt-tokens": estimate})
     with _client(config) as client:
         first = client.post("/chat/chat/completions", headers=ALPHA, json=big_prompt)

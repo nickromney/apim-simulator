@@ -32,8 +32,6 @@ TLS_PORT = 8443
 
 # Calls the simulator does not yet answer as live did, and why.
 KNOWN = {
-    "credq": "multi-value query credentials: the config holds one string per name",
-    "bu4": "base-url with a query: live sent `/bu?x=1/bu4/echo?a=1`; the URL is built in forwarding code",
     "bu7": "live does not validate the certificate of a base-url backend; the simulator's client does",
     "tft": "name-only validation: Python's ssl cannot check a name with chain validation off",
     "ac1": "authentication-certificate needs certificates in the simulator config",
@@ -42,7 +40,6 @@ KNOWN = {
     "bu9": "authentication-certificate needs certificates in the simulator config",
 }
 # The LastError Message for a rejected certificate is set in app/policy_errors.py.
-TLS_MESSAGE = ("ttt", "tdef", "tccon", "ttf")
 
 
 def _certificate_rejected(request: httpx.Request) -> None:
@@ -223,8 +220,6 @@ def _call_params() -> list:
     for index, row in enumerate(CAPTURE["calls"]):
         marks = []
         reason = KNOWN.get(row["operation"])
-        if reason is None and row["operation"] in TLS_MESSAGE and "X-Dump" in dict(row["headers"]):
-            reason = "LastError Message for a rejected certificate: needs a mapping in app/policy_errors.py"
         if reason is not None:
             marks.append(pytest.mark.xfail(strict=True, reason=reason))
         params.append(pytest.param(index, id=f"{index:03d}-{row['operation']}-{row['label']}", marks=marks))
