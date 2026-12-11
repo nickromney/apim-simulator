@@ -9,6 +9,6 @@
     "smoke-authoring": "node authoring-smoke.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1"
+    "@playwright/test": "1.65.2"
   }
 }
