@@ -43,8 +43,8 @@ Differences from APIM:
   the retry wraps `forward-request`.
 - `return-response` inside a retry that wraps `forward-request` is rejected
   when the policy is loaded, as is a second nested retry around the forward.
-- `wait` is not implemented, so the documented "no `wait` child" rule is never
-  reached.
+- A retry that contains `wait`, which the docs forbid, is rejected when the
+  policy is loaded.
 
 The request trace records a `retry` step for each retry, with its delay.
 

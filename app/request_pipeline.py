@@ -50,6 +50,7 @@ from app.gateway_errors import (
     subscription_key_error,
 )
 from app.gateway_logs import note, note_last_error, without_query
+from app.http_protocol import RAW_HEADER_NAMES
 from app.named_values import mask_secret_data
 from app.policy import (
     MultiValueMap,
@@ -2138,6 +2139,10 @@ def _build_policy_request(
     for lowered, values in incoming_values.items():
         # The lines as the caller sent them: two Cookie lines are two values (a live gateway, 2026-12-11).
         expression_headers.set_list(lowered, values)
+    spellings: dict[str, str] = {}
+    for raw_name in request.scope.get(RAW_HEADER_NAMES) or ():
+        name = raw_name.decode("latin-1")
+        spellings.setdefault(name.lower(), name)
     return PolicyRequest(
         method=request.method,
         path=resolved.upstream_path,
@@ -2148,6 +2153,7 @@ def _build_policy_request(
             "_caller_body": body,
             "_raw_path": request.scope.get("raw_path") or b"",
             "_caller_forwarded_for": "x-forwarded-for" in incoming_values,
+            "_caller_header_spellings": spellings,
             "route": route.name,
             "api_id": route.api_id or "",
             "api_name": api.name if api is not None else "",

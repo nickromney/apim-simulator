@@ -51,7 +51,7 @@ def test_every_parser_table_entry_is_catalogued() -> None:
 
 
 def test_an_element_outside_the_catalogue_is_unsupported() -> None:
-    assert _parse_error("wait", "inbound") == "Unsupported policy element: wait"
+    assert _parse_error("publish-to-dapr", "inbound") == "Unsupported policy element: publish-to-dapr"
 
 
 def test_sections_are_enforced_from_the_catalogue() -> None:
@@ -131,7 +131,8 @@ def test_compat_report_reads_implemented_elements_from_the_catalogue() -> None:
     assert status("azure-openai-token-limit") == "supported"
     assert status("when") == "supported"
     assert status("limit-concurrency") == "supported"
-    assert status("wait") == "unsupported"
+    assert status("wait") == "supported"
+    assert status("publish-to-dapr") == "unsupported"
 
 
 def test_workspace_isolation_sees_every_backend_attribute() -> None:

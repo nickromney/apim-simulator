@@ -120,6 +120,7 @@ from app.policy_flow import (
     Choose,
     LimitConcurrency,
     Retry,
+    Wait,
     _apply_steps_async,
     _iter_policy_nodes,
     _retry_seconds,
@@ -471,7 +472,7 @@ def _reads_response_body(step: PolicyNode) -> bool:
     if isinstance(step, Choose):
         nested = [item for _cond, steps in step.branches for item in steps] + list(step.otherwise)
         return any(_reads_response_body(item) for item in nested)
-    if isinstance(step, Retry | LimitConcurrency):
+    if isinstance(step, Retry | LimitConcurrency | Wait):
         return any(_reads_response_body(item) for item in step.steps)
     from app.policy_content_safety import LlmContentSafety
     from app.policy_messaging import LogToEventHub, SendOneWayRequest, SendServiceBusMessage

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextvars
 import copy
 import gzip
 import json
@@ -26,6 +27,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import GatewayConfig
+from app.http_protocol import RAW_HEADER_NAMES
 from app.main import create_app
 
 CAPTURE = json.loads((Path(__file__).parent / "fixtures" / "azure_batch2_2026-12-11.json").read_text())
@@ -36,11 +38,6 @@ _ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 # Calls whose replay still differs, and why. A call that starts to match must be taken off this list.
 KNOWN: dict[str, str] = {
     "fwd: q / trailing ?": "the ASGI scope cannot tell `/x?` from `/x`",
-    "fwd: hc / hc dup X-D mixed case": "ASGI lower-cases header names, so context.Request.Headers cannot show the caller's spelling",
-    "fwd: hc / hc name case": "ASGI lower-cases header names, so context.Request.Headers cannot show the caller's spelling",
-    "fwd: hc / hc Connection names header": "context.Request.Headers splits Connection: close, X-Hop into two values; the live service kept one",
-    "fwd: hc / hc Upgrade": "ASGI lower-cases header names, so context.Request.Headers cannot show the caller's spelling",
-    "fwd: hc / hc X-Real-IP,X-Original-URL,X-Rewrite-URL": "ASGI lower-cases header names, so context.Request.Headers cannot show the caller's spelling",
     "fwd: hc / hc Transfer-Encoding chunked in": "the test client cannot send a chunked request",
     "fwd: hcg / hcg GET with Content-Length 0": "the test client sends no Content-Length: 0 on a GET",
     "fwd: rr6 / rr6": "recording artefact: the live send-request carried no X-Mark, so its backend request was not matched to the call",
@@ -65,6 +62,9 @@ KNOWN: dict[str, str] = {
     "fwd: o / PATH unicode raw": "the test client escapes a raw non-ASCII path; test_forwarding_fidelity.py sends one through ASGI and gets the live 400",
     "fwd: o / PATH unicode raw utf8 bytes": "the test client escapes a raw non-ASCII path; test_forwarding_fidelity.py sends one through ASGI and gets the live 400",
 }
+
+# The header names of the call being replayed, as its request spelt them.
+SENT_NAMES: contextvars.ContextVar[tuple[str, ...]] = contextvars.ContextVar("sent_names", default=())
 
 
 def _usage(query: dict[str, str]) -> dict[str, int]:
@@ -200,8 +200,19 @@ def _client(area: dict[str, Any], seen: list[httpx.Request]) -> TestClient:
         config=GatewayConfig.model_validate(config),
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(backend)),
     )
+
+    async def spelling_server(scope: dict, receive: Any, send: Any) -> None:
+        # The names as the call sent them, as app/http_protocol.py records them; the test
+        # client lower-cases names before the app sees them.
+        if scope["type"] == "http":
+            scope[RAW_HEADER_NAMES] = [name.encode("latin-1") for name in SENT_NAMES.get()]
+        await app(scope, receive, send)
+
     client = TestClient(
-        app, base_url="https://apim-example.azure-api.net", client=("192.0.2.10", 50000), follow_redirects=False
+        spelling_server,
+        base_url="https://apim-example.azure-api.net",
+        client=("192.0.2.10", 50000),
+        follow_redirects=False,
     )
     for name in ("accept", "accept-encoding", "connection", "user-agent"):
         client.headers.pop(name, None)
@@ -288,6 +299,7 @@ def _replay(area: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dict[str, 
             now[0] = row["at"] + row["took"]
             seen.clear()
             client.cookies.clear()
+            SENT_NAMES.set(tuple(name for name, _value in row["headers"]))
             got = client.request(
                 row["method"],
                 row["url"],

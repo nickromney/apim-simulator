@@ -34,7 +34,7 @@ from app.policy_callouts import ForwardRequest, _parse_forward_request, _parse_s
 from app.policy_catalogue import CATALOGUE, policy_element
 from app.policy_errors import element_name
 from app.policy_expr_types import element_type_error
-from app.policy_flow import _CONCURRENCY_MAX, Choose, LimitConcurrency, Retry, _iter_policy_nodes
+from app.policy_flow import _CONCURRENCY_MAX, WAIT_CHILDREN, Choose, LimitConcurrency, Retry, Wait, _iter_policy_nodes
 from app.policy_jwt import _parse_validate_azure_ad_token, _parse_validate_jwt
 from app.policy_llm import _parse_emit_metric, _parse_llm_emit_token_metric, _parse_llm_token_limit
 from app.policy_model import (
@@ -173,6 +173,9 @@ def _parse_retry(
         path_prefix=path,
         in_fragment=in_fragment,
     )
+    if any(isinstance(node, Wait) for node in _iter_policy_nodes(steps)):
+        # https://learn.microsoft.com/en-us/azure/api-management/retry-policy: a retry may not contain wait.
+        raise HTTPException(status_code=500, detail="retry may not contain wait")
     wraps_forward = _retry_wraps_forward(steps)
     return Retry(
         condition=condition,
@@ -219,10 +222,42 @@ def _parse_limit_concurrency(
     return LimitConcurrency(key=el.attrib["key"], max_count=max_count, steps=steps)
 
 
+def _parse_wait(
+    el: Element,
+    *,
+    policy_fragments: dict[str, str],
+    section_name: str,
+    seen_fragments: set[str],
+    path: str,
+    in_fragment: bool,
+) -> Wait:
+    """Parse `<wait for="all|any">`; the docs allow send-request, cache-lookup-value and choose inside."""
+    others = sorted({child.tag for child in el if isinstance(child.tag, str) and child.tag not in WAIT_CHILDREN})
+    if others:
+        raise HTTPException(
+            status_code=500,
+            detail=f"wait may contain only send-request, cache-lookup-value and choose, not {', '.join(others)}",
+        )
+    wait_for = (el.attrib.get("for") or "all").strip()
+    if not wait_for.startswith("@") and wait_for.lower() not in {"all", "any"}:
+        raise HTTPException(status_code=500, detail=f"wait for must be all or any: {wait_for}")
+    steps = _parse_children(
+        list(el),
+        policy_fragments=policy_fragments,
+        section_name=section_name,
+        seen_fragments=set(seen_fragments),
+        allow_base=False,
+        path_prefix=path,
+        in_fragment=in_fragment,
+    )
+    return Wait(steps=steps, wait_for=wait_for)
+
+
 # Elements that wrap a list of child policies, and nothing else.
 _WRAPPER_PARSERS: dict[str, Callable[..., PolicyNode]] = {
     "retry": _parse_retry,
     "limit-concurrency": _parse_limit_concurrency,
+    "wait": _parse_wait,
 }
 
 

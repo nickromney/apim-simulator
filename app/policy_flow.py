@@ -225,6 +225,45 @@ class LimitConcurrency(PolicyNode):
         return out
 
 
+# The children a wait may hold (https://learn.microsoft.com/en-us/azure/api-management/wait-policy).
+WAIT_CHILDREN = frozenset({"send-request", "cache-lookup-value", "choose"})
+
+
+@dataclass(frozen=True)
+class Wait(PolicyNode):
+    """Run the child policies at the same time, then go on.
+
+    https://learn.microsoft.com/en-us/azure/api-management/wait-policy
+    for="all" (the default) waits for every child; for="any" goes on when the
+    first finishes and stops the rest. Not compared with a live service.
+    """
+
+    steps: list[PolicyNode]
+    wait_for: str = "all"
+
+    def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        raise RuntimeError("Wait must be executed through apply_async")
+
+    async def apply_async(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        wait_for = render_policy_value(self.wait_for, req, runtime).strip().lower() or "all"
+        if wait_for not in {"all", "any"}:
+            raise HTTPException(status_code=500, detail=f"wait for must be all or any: {wait_for}")
+        tasks = [asyncio.ensure_future(_apply_steps_async([step], req, runtime)) for step in self.steps]
+        if not tasks:
+            return None
+        if wait_for == "all":
+            results = await asyncio.gather(*tasks)
+            _record_step(runtime, "wait", {"for": "all", "children": len(tasks)})
+            return next((result for result in results if result is not None), None)
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        _record_step(runtime, "wait", {"for": "any", "children": len(tasks), "finished": len(done)})
+        first = min(done, key=tasks.index)
+        return first.result()
+
+
 def _iter_policy_nodes(nodes: list[PolicyNode]) -> Iterator[PolicyNode]:
     for node in nodes:
         yield node
@@ -232,7 +271,7 @@ def _iter_policy_nodes(nodes: list[PolicyNode]) -> Iterator[PolicyNode]:
             for _condition, steps in node.branches:
                 yield from _iter_policy_nodes(steps)
             yield from _iter_policy_nodes(node.otherwise)
-        if isinstance(node, Retry | LimitConcurrency):
+        if isinstance(node, Retry | LimitConcurrency | Wait):
             yield from _iter_policy_nodes(node.steps)
 
 

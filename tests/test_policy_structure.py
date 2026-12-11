@@ -203,7 +203,7 @@ def test_mock_response_generates_a_simple_json_schema_sample() -> None:
 @pytest.mark.parametrize(
     "element",
     (
-        '<set-body template="liquid">ignored</set-body>',
+        '<set-body template="razor">ignored</set-body>',
         '<set-body xsi-nil="null">ignored</set-body>',
         '<set-body parse-date="false">ignored</set-body>',
     ),

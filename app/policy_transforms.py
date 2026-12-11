@@ -155,6 +155,12 @@ def _parse_set_method(element: Element) -> PolicyNode:
     return SetMethod(value)
 
 
+def _parse_xsl_transform(element: Element) -> PolicyNode:
+    from app.policy_xslt import parse_xsl_transform
+
+    return parse_xsl_transform(element)
+
+
 def parse_transform_policy(element: Element) -> PolicyNode | None:
     """Return a transform node, or None for another policy family.
 
@@ -167,6 +173,7 @@ def parse_transform_policy(element: Element) -> PolicyNode | None:
         "set-status": _parse_set_status,
         "set-method": _parse_set_method,
         "redirect-content-urls": lambda _element: RedirectContentUrls(),
+        "xsl-transform": _parse_xsl_transform,
     }.get(element.tag)
     return parser(element) if parser else None
 

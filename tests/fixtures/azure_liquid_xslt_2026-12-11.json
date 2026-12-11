@@ -1,0 +1,1606 @@
+{
+ "recorded": "2026-12-11",
+ "api": {
+  "displayName": "sim-expr",
+  "path": "sim-expr",
+  "protocols": [
+   "https"
+  ],
+  "subscriptionRequired": false,
+  "serviceUrl": "http://192.0.2.10:8080"
+ },
+ "api_policy": "<policies><inbound /><backend><forward-request /></backend><outbound /><on-error><choose><when condition='@(context.Request.Headers.GetValueOrDefault(\"X-Dump\",\"\") == \"1\")'><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section), new JProperty(\"Status\", context.Response.StatusCode)).ToString())</set-body></when></choose></on-error></policies>",
+ "operations": {
+  "xsl_in": {
+   "method": "POST",
+   "template": "/xsl_in/*",
+   "policy": "<policies><inbound><base /><xsl-transform><parameter name=\"p\">pv</parameter><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:output method=\"xml\" indent=\"no\" omit-xml-declaration=\"yes\"/><xsl:param name=\"p\"/><xsl:template match=\"/\"><out p=\"{$p}\"><xsl:for-each select=\"//k\"><i><xsl:value-of select=\"@a\"/></i></xsl:for-each></out></xsl:template></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "xsl_in_noparam": {
+   "method": "POST",
+   "template": "/xsl_in_noparam/*",
+   "policy": "<policies><inbound><base /><xsl-transform><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:output method=\"xml\" indent=\"no\" omit-xml-declaration=\"yes\"/><xsl:param name=\"p\"/><xsl:template match=\"/\"><out p=\"{$p}\"><xsl:for-each select=\"//k\"><i><xsl:value-of select=\"@a\"/></i></xsl:for-each></out></xsl:template></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "xsl_in_expr_param": {
+   "method": "POST",
+   "template": "/xsl_in_expr_param/*",
+   "policy": "<policies><inbound><base /><xsl-transform><parameter name=\"p\">@(context.Request.Method)</parameter><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:output method=\"xml\" indent=\"no\" omit-xml-declaration=\"yes\"/><xsl:param name=\"p\"/><xsl:template match=\"/\"><out p=\"{$p}\"><xsl:for-each select=\"//k\"><i><xsl:value-of select=\"@a\"/></i></xsl:for-each></out></xsl:template></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "xsl_out": {
+   "method": "GET",
+   "template": "/xsl_out/*",
+   "policy": "<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /><xsl-transform><parameter name=\"p\">pv</parameter><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:output method=\"xml\" indent=\"no\" omit-xml-declaration=\"yes\"/><xsl:param name=\"p\"/><xsl:template match=\"/\"><out p=\"{$p}\"><xsl:for-each select=\"//k\"><i><xsl:value-of select=\"@a\"/></i></xsl:for-each></out></xsl:template></xsl:stylesheet></xsl-transform></outbound><on-error><base /></on-error></policies>"
+  },
+  "xsl_indent": {
+   "method": "POST",
+   "template": "/xsl_indent/*",
+   "policy": "<policies><inbound><base /><xsl-transform><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:output method=\"xml\" indent=\"yes\"/><xsl:template match=\"/\"><a><b>1</b></a></xsl:template></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "xsl_decl": {
+   "method": "POST",
+   "template": "/xsl_decl/*",
+   "policy": "<policies><inbound><base /><xsl-transform><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:output method=\"xml\" omit-xml-declaration=\"no\" encoding=\"utf-8\"/><xsl:template match=\"/\"><a>é</a></xsl:template></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "xsl_text": {
+   "method": "POST",
+   "template": "/xsl_text/*",
+   "policy": "<policies><inbound><base /><xsl-transform><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:output method=\"text\"/><xsl:template match=\"/\">text:<xsl:value-of select=\"count(//k)\"/></xsl:template></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "xsl_html": {
+   "method": "POST",
+   "template": "/xsl_html/*",
+   "policy": "<policies><inbound><base /><xsl-transform><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:output method=\"html\"/><xsl:template match=\"/\"><html><body><br/></body></html></xsl:template></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "xsl_document": {
+   "method": "POST",
+   "template": "/xsl_document/*",
+   "policy": "<policies><inbound><base /><xsl-transform><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:template match=\"/\"><a><xsl:value-of select=\"document('http://192.0.2.10:8080/x')\"/></a></xsl:template></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "xsl_func": {
+   "method": "POST",
+   "template": "/xsl_func/*",
+   "policy": "<policies><inbound><base /><xsl-transform><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:template match=\"/\"><a><xsl:value-of select=\"format-number(1234.5,'#,##0.00')\"/>|<xsl:value-of select=\"translate('abc','a','X')\"/>|<xsl:value-of select=\"concat('a',string-length('xyz'))\"/></a></xsl:template></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "xsl_badxml": {
+   "method": "POST",
+   "template": "/xsl_badxml/*",
+   "policy": "<policies><inbound><base /><xsl-transform><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:template match=\"/\"><a/></xsl:template></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "xsl_v2": {
+   "method": "POST",
+   "template": "/xsl_v2/*",
+   "policy": "<policies><inbound><base /><xsl-transform><xsl:stylesheet version=\"2.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:template match=\"/\"><a><xsl:value-of select=\"upper-case('x')\"/></a></xsl:template></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "xsl_ct": {
+   "method": "POST",
+   "template": "/xsl_ct/*",
+   "policy": "<policies><inbound><base /><xsl-transform><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:template match=\"/\"><a/></xsl:template></xsl:stylesheet></xsl-transform><set-header name=\"X-After\" exists-action=\"override\"><value>1</value></set-header></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "lq_basic": {
+   "method": "POST",
+   "template": "/lq_basic/*",
+   "policy": "<policies><inbound><base /><set-body template=\"liquid\">{ \"m\": \"{{body.a}}\" }</set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "lq_plain": {
+   "method": "POST",
+   "template": "/lq_plain/*",
+   "policy": "<policies><inbound><base /><set-body template=\"liquid\">{ \"m\": \"{% if body.a %}yes{% else %}no{% endif %}\", \"meth\": \"{{context.Request.Method}}\" }</set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "lq_ctx": {
+   "method": "POST",
+   "template": "/lq_ctx/*",
+   "policy": "<policies><inbound><base /><set-body template=\"liquid\">{ \"p\": \"{{context.Request.Url.Path}}\", \"api\": \"{{context.Api.Name}}\", \"op\": \"{{context.Operation.Name}}\", \"q\": \"{{context.Request.Url.Query.a}}\" }</set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "lq_filter": {
+   "method": "POST",
+   "template": "/lq_filter/*",
+   "policy": "<policies><inbound><base /><set-body template=\"liquid\">{{ body.a | upcase }}|{{ body.n | plus: 1 }}|{{ body.a | append: \"!\" }}</set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "lq_xml": {
+   "method": "POST",
+   "template": "/lq_xml/*",
+   "policy": "<policies><inbound><base /><set-body template=\"liquid\"><r><a>{{body.r.a}}</a></r></set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "lq_out": {
+   "method": "GET",
+   "template": "/lq_out/*",
+   "policy": "<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /><set-body template=\"liquid\">{ \"m\": \"{{body.method}}\" }</set-body></outbound><on-error><base /></on-error></policies>"
+  },
+  "lq_badfilter": {
+   "method": "POST",
+   "template": "/lq_badfilter/*",
+   "policy": "<policies><inbound><base /><set-body template=\"liquid\">{{ body.a | nosuchfilter }}</set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "lq_body_empty": {
+   "method": "POST",
+   "template": "/lq_body_empty/*",
+   "policy": "<policies><inbound><base /><set-body template=\"liquid\">x{{body.a}}y</set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "lq_loop": {
+   "method": "POST",
+   "template": "/lq_loop/*",
+   "policy": "<policies><inbound><base /><set-body template=\"liquid\">[{% for i in body.items %}\"{{i}}\"{% unless forloop.last %},{% endunless %}{% endfor %}]</set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "lq_forbad": {
+   "method": "POST",
+   "template": "/lq_forbad/*",
+   "policy": "<policies><inbound><base /><set-body template=\"liquid\">{% for i in body.items %}{{i}}{% endfor %}</set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  }
+ },
+ "refused": [
+  {
+   "operation": "xsl_script",
+   "policy": "<policies><inbound><base /><xsl-transform><xsl:stylesheet version=\"1.0\" xmlns:msxsl=\"urn:schemas-microsoft-com:xslt\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><msxsl:script language=\"C#\" implements-prefix=\"u\">public string F(){return \"x\";}</msxsl:script><xsl:template match=\"/\"><a/></xsl:template></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "error": {
+    "code": "ValidationError",
+    "message": "One or more fields contain incorrect values:",
+    "details": [
+     {
+      "code": "ValidationError",
+      "target": "xsl-transform",
+      "message": "Error in element 'xsl-transform' on line 1, column 29:  XSL Transform cannot be compiled due to the error : Prefix 'u' is not defined."
+     }
+    ]
+   }
+  },
+  {
+   "operation": "xsl_invalid",
+   "policy": "<policies><inbound><base /><xsl-transform><xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:template match=\"/\"><a></xsl:stylesheet></xsl-transform></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "error": {
+    "code": "ValidationError",
+    "message": "One or more fields contain incorrect values:",
+    "details": [
+     {
+      "code": "ValidationError",
+      "target": "representation",
+      "message": "The 'a' start tag on line 1 position 147 does not match the end tag of 'xsl:stylesheet'. Line 1, position 151."
+     }
+    ]
+   }
+  },
+  {
+   "operation": "lq_loop",
+   "policy": "<policies><inbound><base /><set-body template=\"liquid\">{% JSONArrayToDictionary body.items \"k\" %}[{% for i in body.items %}\"{{i}}\"{% unless forloop.last %},{% endunless %}{% endfor %}]</set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "error": {
+    "code": "ValidationError",
+    "message": "One or more fields contain incorrect values:",
+    "details": [
+     {
+      "code": "ValidationError",
+      "target": "set-body",
+      "message": "Error in element 'set-body' on line 1, column 29: Liquid template in policy is invalid."
+     }
+    ]
+   }
+  },
+  {
+   "operation": "lq_bad",
+   "policy": "<policies><inbound><base /><set-body template=\"liquid\">{% if %}</set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "error": {
+    "code": "ValidationError",
+    "message": "One or more fields contain incorrect values:",
+    "details": [
+     {
+      "code": "ValidationError",
+      "target": "set-body",
+      "message": "Error in element 'set-body' on line 1, column 29: Liquid template in policy is invalid."
+     }
+    ]
+   }
+  }
+ ],
+ "calls": [
+  {
+   "operation": "xsl_in",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/xsl_in/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "269"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:06 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_in/echo\", \"headers\": {\"content-type\": \"application/xml\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"37\"}, \"body\": \"\\ufeff<out p=\\\"pv\\\"><i>1</i><i>2</i></out>\"}",
+   "backend_body": "ï»¿<out p=\"pv\"><i>1</i><i>2</i></out>"
+  },
+  {
+   "operation": "xsl_in",
+   "label": "textxml",
+   "method": "POST",
+   "url": "/sim-expr/xsl_in/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "text/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "262"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:06 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_in/echo\", \"headers\": {\"content-type\": \"text/xml\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"37\"}, \"body\": \"\\ufeff<out p=\\\"pv\\\"><i>1</i><i>2</i></out>\"}",
+   "backend_body": "ï»¿<out p=\"pv\"><i>1</i><i>2</i></out>"
+  },
+  {
+   "operation": "xsl_in",
+   "label": "no_ct",
+   "method": "POST",
+   "url": "/sim-expr/xsl_in/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "234"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:06 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_in/echo\", \"headers\": {\"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"37\"}, \"body\": \"\\ufeff<out p=\\\"pv\\\"><i>1</i><i>2</i></out>\"}",
+   "backend_body": "ï»¿<out p=\"pv\"><i>1</i><i>2</i></out>"
+  },
+  {
+   "operation": "xsl_in",
+   "label": "json_ct",
+   "method": "POST",
+   "url": "/sim-expr/xsl_in/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "270"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:06 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_in/echo\", \"headers\": {\"content-type\": \"application/json\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"37\"}, \"body\": \"\\ufeff<out p=\\\"pv\\\"><i>1</i><i>2</i></out>\"}",
+   "backend_body": "ï»¿<out p=\"pv\"><i>1</i><i>2</i></out>"
+  },
+  {
+   "operation": "xsl_in_noparam",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/xsl_in_noparam/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "275"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:07 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_in_noparam/echo\", \"headers\": {\"content-type\": \"application/xml\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"35\"}, \"body\": \"\\ufeff<out p=\\\"\\\"><i>1</i><i>2</i></out>\"}",
+   "backend_body": "ï»¿<out p=\"\"><i>1</i><i>2</i></out>"
+  },
+  {
+   "operation": "xsl_in_expr_param",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/xsl_in_expr_param/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "282"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:07 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_in_expr_param/echo\", \"headers\": {\"content-type\": \"application/xml\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"39\"}, \"body\": \"\\ufeff<out p=\\\"POST\\\"><i>1</i><i>2</i></out>\"}",
+   "backend_body": "ï»¿<out p=\"POST\"><i>1</i><i>2</i></out>"
+  },
+  {
+   "operation": "xsl_in",
+   "label": "badxml",
+   "method": "POST",
+   "url": "/sim-expr/xsl_in/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "not xml",
+   "status": 500,
+   "reply_headers": [
+    [
+     "content-length",
+     "200"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:07 GMT"
+    ]
+   ],
+   "reply": "{\r\n  \"Source\": \"xsl-transform\",\r\n  \"Reason\": null,\r\n  \"Message\": \"Invalid Xml passed to transform: Data at the root level is invalid. Line 1, position 1.\",\r\n  \"Section\": \"inbound\",\r\n  \"Status\": 500\r\n}",
+   "backend_body": null
+  },
+  {
+   "operation": "xsl_in",
+   "label": "json_body",
+   "method": "POST",
+   "url": "/sim-expr/xsl_in/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "{\"a\":1}",
+   "status": 500,
+   "reply_headers": [
+    [
+     "content-length",
+     "200"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:07 GMT"
+    ]
+   ],
+   "reply": "{\r\n  \"Source\": \"xsl-transform\",\r\n  \"Reason\": null,\r\n  \"Message\": \"Invalid Xml passed to transform: Data at the root level is invalid. Line 1, position 1.\",\r\n  \"Section\": \"inbound\",\r\n  \"Status\": 500\r\n}",
+   "backend_body": null
+  },
+  {
+   "operation": "xsl_in",
+   "label": "empty",
+   "method": "POST",
+   "url": "/sim-expr/xsl_in/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "",
+   "status": 500,
+   "reply_headers": [
+    [
+     "content-length",
+     "170"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:07 GMT"
+    ]
+   ],
+   "reply": "{\r\n  \"Source\": \"xsl-transform\",\r\n  \"Reason\": null,\r\n  \"Message\": \"Invalid Xml passed to transform: Root element is missing.\",\r\n  \"Section\": \"inbound\",\r\n  \"Status\": 500\r\n}",
+   "backend_body": null
+  },
+  {
+   "operation": "xsl_out",
+   "label": "xml",
+   "method": "GET",
+   "url": "/sim-expr/xsl_out/echo?b64=PHI-PGsgYT0iMSIvPjxrIGE9IjIiLz48L3I-&ct=application/xml",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "37"
+    ],
+    [
+     "content-type",
+     "application/xml"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:08 GMT"
+    ]
+   ],
+   "reply": "ï»¿<out p=\"pv\"><i>1</i><i>2</i></out>",
+   "backend_body": ""
+  },
+  {
+   "operation": "xsl_out",
+   "label": "textxml",
+   "method": "GET",
+   "url": "/sim-expr/xsl_out/echo?b64=PHI-PGsgYT0iMSIvPjxrIGE9IjIiLz48L3I-&ct=text/xml",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "37"
+    ],
+    [
+     "content-type",
+     "text/xml"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:08 GMT"
+    ]
+   ],
+   "reply": "ï»¿<out p=\"pv\"><i>1</i><i>2</i></out>",
+   "backend_body": ""
+  },
+  {
+   "operation": "xsl_out",
+   "label": "plain_ct",
+   "method": "GET",
+   "url": "/sim-expr/xsl_out/echo?b64=PHI-PGsgYT0iMSIvPjxrIGE9IjIiLz48L3I-&ct=text/plain",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "37"
+    ],
+    [
+     "content-type",
+     "text/plain"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:08 GMT"
+    ]
+   ],
+   "reply": "ï»¿<out p=\"pv\"><i>1</i><i>2</i></out>",
+   "backend_body": ""
+  },
+  {
+   "operation": "xsl_out",
+   "label": "bad",
+   "method": "GET",
+   "url": "/sim-expr/xsl_out/echo?b64=bm9wZQ&ct=application/xml",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 500,
+   "reply_headers": [
+    [
+     "content-length",
+     "201"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:08 GMT"
+    ]
+   ],
+   "reply": "{\r\n  \"Source\": \"xsl-transform\",\r\n  \"Reason\": null,\r\n  \"Message\": \"Invalid Xml passed to transform: Data at the root level is invalid. Line 1, position 1.\",\r\n  \"Section\": \"outbound\",\r\n  \"Status\": 500\r\n}",
+   "backend_body": ""
+  },
+  {
+   "operation": "xsl_out",
+   "label": "empty",
+   "method": "GET",
+   "url": "/sim-expr/xsl_out/echo?b64=&ct=application/xml",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 500,
+   "reply_headers": [
+    [
+     "content-length",
+     "201"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:09 GMT"
+    ]
+   ],
+   "reply": "{\r\n  \"Source\": \"xsl-transform\",\r\n  \"Reason\": null,\r\n  \"Message\": \"Invalid Xml passed to transform: Data at the root level is invalid. Line 1, position 1.\",\r\n  \"Section\": \"outbound\",\r\n  \"Status\": 500\r\n}",
+   "backend_body": ""
+  },
+  {
+   "operation": "xsl_indent",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/xsl_indent/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "308"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:09 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_indent/echo\", \"headers\": {\"content-type\": \"application/xml\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"64\"}, \"body\": \"\\ufeff<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?>\\r\\n<a>\\r\\n  <b>1</b>\\r\\n</a>\"}",
+   "backend_body": "ï»¿<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<a>\r\n  <b>1</b>\r\n</a>"
+  },
+  {
+   "operation": "xsl_decl",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/xsl_decl/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "290"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:09 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_decl/echo\", \"headers\": {\"content-type\": \"application/xml\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"50\"}, \"body\": \"\\ufeff<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?><a>\\u00e9</a>\"}",
+   "backend_body": "ï»¿<?xml version=\"1.0\" encoding=\"utf-8\"?><a>Ã©</a>"
+  },
+  {
+   "operation": "xsl_text",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/xsl_text/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "240"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:09 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_text/echo\", \"headers\": {\"content-type\": \"application/xml\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"9\"}, \"body\": \"\\ufefftext:2\"}",
+   "backend_body": "ï»¿text:2"
+  },
+  {
+   "operation": "xsl_html",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/xsl_html/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "275"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:09 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_html/echo\", \"headers\": {\"content-type\": \"application/xml\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"39\"}, \"body\": \"\\ufeff<html>\\r\\n  <body><br></body>\\r\\n</html>\"}",
+   "backend_body": "ï»¿<html>\r\n  <body><br></body>\r\n</html>"
+  },
+  {
+   "operation": "xsl_document",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/xsl_document/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 500,
+   "reply_headers": [
+    [
+     "content-length",
+     "283"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:10 GMT"
+    ]
+   ],
+   "reply": "{\r\n  \"Source\": \"xsl-transform\",\r\n  \"Reason\": null,\r\n  \"Message\": \"Transform failed: Execution of the 'document()' function was prohibited. Use the XsltSettings.EnableDocumentFunction property to enable it. An error occurred at , (4, 7).\",\r\n  \"Section\": \"inbound\",\r\n  \"Status\": 500\r\n}",
+   "backend_body": null
+  },
+  {
+   "operation": "xsl_func",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/xsl_func/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "299"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:10 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_func/echo\", \"headers\": {\"content-type\": \"application/xml\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"63\"}, \"body\": \"\\ufeff<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?><a>1,234.50|Xbc|a3</a>\"}",
+   "backend_body": "ï»¿<?xml version=\"1.0\" encoding=\"utf-8\"?><a>1,234.50|Xbc|a3</a>"
+  },
+  {
+   "operation": "xsl_v2",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/xsl_v2/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 500,
+   "reply_headers": [
+    [
+     "content-length",
+     "174"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:10 GMT"
+    ]
+   ],
+   "reply": "{\r\n  \"Source\": \"xsl-transform\",\r\n  \"Reason\": null,\r\n  \"Message\": \"Transform failed: 'upper-case()' is an unknown XSLT function.\",\r\n  \"Section\": \"inbound\",\r\n  \"Status\": 500\r\n}",
+   "backend_body": null
+  },
+  {
+   "operation": "xsl_badxml",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/xsl_badxml/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "284"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:10 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_badxml/echo\", \"headers\": {\"content-type\": \"application/xml\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"46\"}, \"body\": \"\\ufeff<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?><a />\"}",
+   "backend_body": "ï»¿<?xml version=\"1.0\" encoding=\"utf-8\"?><a />"
+  },
+  {
+   "operation": "xsl_ct",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/xsl_ct/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><k a=\"1\"/><k a=\"2\"/></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "296"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:11 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/xsl_ct/echo\", \"headers\": {\"content-type\": \"application/xml\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-after\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"46\"}, \"body\": \"\\ufeff<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?><a />\"}",
+   "backend_body": "ï»¿<?xml version=\"1.0\" encoding=\"utf-8\"?><a />"
+  },
+  {
+   "operation": "lq_basic",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/lq_basic/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "{\"a\":\"A\",\"n\":4,\"items\":[\"x\",\"y\"],\"r\":{\"a\":\"deep\"}}",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "246"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:13 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_basic/echo\", \"headers\": {\"content-type\": \"application/json\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"12\"}, \"body\": \"{ \\\"m\\\": \\\"A\\\" }\"}",
+   "backend_body": "{ \"m\": \"A\" }"
+  },
+  {
+   "operation": "lq_basic",
+   "label": "missing",
+   "method": "POST",
+   "url": "/sim-expr/lq_basic/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "{\"z\":1}",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "245"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:14 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_basic/echo\", \"headers\": {\"content-type\": \"application/json\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"11\"}, \"body\": \"{ \\\"m\\\": \\\"\\\" }\"}",
+   "backend_body": "{ \"m\": \"\" }"
+  },
+  {
+   "operation": "lq_basic",
+   "label": "text_ct",
+   "method": "POST",
+   "url": "/sim-expr/lq_basic/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "text/plain"
+    ]
+   ],
+   "body": "{\"a\":\"A\"}",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "239"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:14 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_basic/echo\", \"headers\": {\"content-type\": \"text/plain\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"11\"}, \"body\": \"{ \\\"m\\\": \\\"\\\" }\"}",
+   "backend_body": "{ \"m\": \"\" }"
+  },
+  {
+   "operation": "lq_basic",
+   "label": "empty",
+   "method": "POST",
+   "url": "/sim-expr/lq_basic/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "245"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:14 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_basic/echo\", \"headers\": {\"content-type\": \"application/json\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"11\"}, \"body\": \"{ \\\"m\\\": \\\"\\\" }\"}",
+   "backend_body": "{ \"m\": \"\" }"
+  },
+  {
+   "operation": "lq_plain",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/lq_plain/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "{\"a\":\"A\"}",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "268"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:14 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_plain/echo\", \"headers\": {\"content-type\": \"application/json\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"30\"}, \"body\": \"{ \\\"m\\\": \\\"yes\\\", \\\"meth\\\": \\\"POST\\\" }\"}",
+   "backend_body": "{ \"m\": \"yes\", \"meth\": \"POST\" }"
+  },
+  {
+   "operation": "lq_plain",
+   "label": "missing",
+   "method": "POST",
+   "url": "/sim-expr/lq_plain/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "{\"b\":\"A\"}",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "267"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:14 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_plain/echo\", \"headers\": {\"content-type\": \"application/json\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"29\"}, \"body\": \"{ \\\"m\\\": \\\"no\\\", \\\"meth\\\": \\\"POST\\\" }\"}",
+   "backend_body": "{ \"m\": \"no\", \"meth\": \"POST\" }"
+  },
+  {
+   "operation": "lq_ctx",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/lq_ctx/echo?a=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "{\"a\":\"A\"}",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "302"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:15 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_ctx/echo?a=1\", \"headers\": {\"content-type\": \"application/json\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"54\"}, \"body\": \"{ \\\"p\\\": \\\"/lq_ctx/echo\\\", \\\"api\\\": \\\"\\\", \\\"op\\\": \\\"\\\", \\\"q\\\": \\\"1\\\" }\"}",
+   "backend_body": "{ \"p\": \"/lq_ctx/echo\", \"api\": \"\", \"op\": \"\", \"q\": \"1\" }"
+  },
+  {
+   "operation": "lq_filter",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/lq_filter/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "{\"a\":\"abc\",\"n\":4}",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "239"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:15 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_filter/echo\", \"headers\": {\"content-type\": \"application/json\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"9\"}, \"body\": \"abc|4|abc\"}",
+   "backend_body": "abc|4|abc"
+  },
+  {
+   "operation": "lq_forbad",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/lq_forbad/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "{\"items\":[\"x\",\"y\",\"z\"]}",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "233"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:15 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_forbad/echo\", \"headers\": {\"content-type\": \"application/json\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"3\"}, \"body\": \"xyz\"}",
+   "backend_body": "xyz"
+  },
+  {
+   "operation": "lq_xml",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/lq_xml/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/xml"
+    ]
+   ],
+   "body": "<r><a>1</a></r>",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "242"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:15 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_xml/echo\", \"headers\": {\"content-type\": \"application/xml\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"15\"}, \"body\": \"<r><a>1</a></r>\"}",
+   "backend_body": "<r><a>1</a></r>"
+  },
+  {
+   "operation": "lq_xml",
+   "label": "json_in_xml_tpl",
+   "method": "POST",
+   "url": "/sim-expr/lq_xml/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "{\"r\":{\"a\":\"j\"}}",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "243"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:16 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_xml/echo\", \"headers\": {\"content-type\": \"application/json\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"15\"}, \"body\": \"<r><a>j</a></r>\"}",
+   "backend_body": "<r><a>j</a></r>"
+  },
+  {
+   "operation": "lq_out",
+   "label": "x",
+   "method": "GET",
+   "url": "/sim-expr/lq_out/echo?b64=eyJtZXRob2QiOiJtIn0&ct=application/json",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "12"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:16 GMT"
+    ]
+   ],
+   "reply": "{ \"m\": \"m\" }",
+   "backend_body": ""
+  },
+  {
+   "operation": "lq_out",
+   "label": "nonjson",
+   "method": "GET",
+   "url": "/sim-expr/lq_out/echo?b64=cGxhaW4&ct=text/plain",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "11"
+    ],
+    [
+     "content-type",
+     "text/plain"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:16 GMT"
+    ]
+   ],
+   "reply": "{ \"m\": \"\" }",
+   "backend_body": ""
+  },
+  {
+   "operation": "lq_body_empty",
+   "label": "x",
+   "method": "POST",
+   "url": "/sim-expr/lq_body_empty/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "{\"a\":\"A\"}",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "237"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:16 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_body_empty/echo\", \"headers\": {\"content-type\": \"application/json\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"3\"}, \"body\": \"xAy\"}",
+   "backend_body": "xAy"
+  },
+  {
+   "operation": "lq_body_empty",
+   "label": "form",
+   "method": "POST",
+   "url": "/sim-expr/lq_body_empty/echo",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ],
+    [
+     "Content-Type",
+     "application/x-www-form-urlencoded"
+    ]
+   ],
+   "body": "a=1",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "253"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:57:16 GMT"
+    ]
+   ],
+   "reply": "{\"method\": \"POST\", \"target\": \"/lq_body_empty/echo\", \"headers\": {\"content-type\": \"application/x-www-form-urlencoded\", \"x-mark\": \"<mark>\", \"x-dump\": \"1\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"2\"}, \"body\": \"xy\"}",
+   "backend_body": "xy"
+  }
+ ]
+}

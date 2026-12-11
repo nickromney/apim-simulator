@@ -27,7 +27,7 @@ SDKs and conceptual material. Feature-level contracts remain authoritative in
 | --- | --- | --- | --- |
 | First batch | Postman collection export; `set-method` policy | Small client interoperability and request-transform gaps | Scoped authorization, secret-free portable export; actual backend method/body and expression behaviour |
 | Done | XML `retry` ([subset](../RETRY-POLICY.md)) | Exercise resilience inside authored policies | Retry timing, termination and backend switching around forward-request |
-| Next | Parallel `wait` (keyed `limit-concurrency` is done) | Exercise fan-out inside authored policies | Cancellation, shared limits and body replay |
+| Done | Parallel `wait` and keyed `limit-concurrency` | Exercise fan-out and shared limits inside authored policies | Cancellation, shared limits and body replay |
 | Next | Shared Redis cache | Compare cache behaviour across gateway replicas | Cross-replica hits, TTL, region/default selection, cache outages and credential handling |
 | Next | Local APIOps extract/diff/publish | Review configuration in Git and apply atomically | Secret references, round trips, dry-run, conflict detection and failed-publish preservation |
 | Next | REST-to-MCP tools and GraphQL request validation | Real protocol adaptation and query safety | Tool discovery/invocation/auth; schema, depth/size limits and operation authorization |

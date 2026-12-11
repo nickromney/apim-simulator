@@ -716,8 +716,19 @@ _UNSPLIT_HEADERS = frozenset(
 )
 
 
+_CONNECTION_OPTIONS = frozenset({"close", "keep-alive", "upgrade"})
+
+
 def _header_values(name: str, values: list[str]) -> list[str]:
-    """A header sent as `a, b` is the values a and b."""
+    """A header sent as `a, b` is the values a and b.
+
+    Connection keeps only the options the gateway acts on: a live gateway showed
+    `close` for `Connection: close, X-Hop` (2026-12-11).
+    """
+    if name.lower() == "connection":
+        parts = [part.strip() for value in values for part in str(value).split(",")]
+        options = [part for part in parts if part.lower() in _CONNECTION_OPTIONS]
+        return options or parts
     if name.lower() in _UNSPLIT_HEADERS:
         return list(values)
     return [part.strip() for value in values for part in str(value).split(",")]
@@ -726,11 +737,14 @@ def _header_values(name: str, values: list[str]) -> list[str]:
 def _header_view(req: PolicyRequest, headers: Any) -> dict[str, list[str]]:
     """context.Request.Headers: known headers first in Kestrel's order and spelling, then the rest.
 
-    The ASGI server lower-cases names, so a header the gateway does not know is
-    shown in its usual capitalisation. The gateway's own X-Forwarded-For is not
-    one the caller sent.
+    A header the gateway does not know keeps the caller's first spelling of it, as
+    a live gateway showed it (2026-12-11), when the server recorded spellings
+    (app/http_protocol.py); otherwise it is shown in its usual capitalisation.
+    The gateway's own X-Forwarded-For is not one the caller sent.
     """
     values = _as_value_lists(headers)
+    spellings = req.variables.get("_caller_header_spellings")
+    spellings = spellings if isinstance(spellings, dict) else {}
     caller_sent = req.variables.get("forwarded_for") or req.variables.get("_caller_forwarded_for")
     hidden = set() if caller_sent else {"x-forwarded-for"}
     known: list[tuple[int, str, list[str]]] = []
@@ -743,7 +757,9 @@ def _header_view(req: PolicyRequest, headers: Any) -> dict[str, list[str]]:
         if entry is not None:
             known.append((entry[0], entry[1], _header_values(name, items)))
         else:
-            spelled = name if name != lowered else "-".join(part.capitalize() for part in name.split("-"))
+            spelled = spellings.get(lowered) or (
+                name if name != lowered else "-".join(part.capitalize() for part in name.split("-"))
+            )
             rest[spelled] = _header_values(name, items)
     return {name: items for _, name, items in sorted(known, key=lambda item: item[0])} | rest
 
