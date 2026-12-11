@@ -94,7 +94,7 @@ def test_upstream_uses_backend_host_and_appends_x_forwarded_for() -> None:
     assert len(seen) == 1
     assert seen[0].url.host == "backend.example"
     assert seen[0].headers["host"] == "backend.example:8080"
-    assert seen[0].headers["x-forwarded-for"].startswith("198.51.100.8, ")
+    assert seen[0].headers["x-forwarded-for"].startswith("198.51.100.8,")  # no space, as a live gateway wrote it
     assert seen[0].headers["x-forwarded-for"].endswith("testclient")
     assert "forwarded" not in seen[0].headers
 
@@ -409,7 +409,8 @@ def test_backend_connection_failure_exposes_last_error_reason_to_on_error() -> N
     assert response.headers["error-reason"] == "BackendConnectionFailure"
 
 
-def test_connection_named_headers_are_not_forwarded_in_either_direction() -> None:
+def test_a_connection_named_header_reaches_the_backend_but_not_the_caller() -> None:
+    """A live gateway passed a header the caller named in Connection to the backend (2026-12-11)."""
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -425,6 +426,7 @@ def test_connection_named_headers_are_not_forwarded_in_either_direction() -> Non
             headers=[("connection", "keep-alive, X-Client-Private"), ("x-client-private", "secret")],
         )
 
-    assert "x-client-private" not in seen[0].headers
+    assert seen[0].headers["x-client-private"] == "secret"
+    assert "connection" not in seen[0].headers
     assert "x-backend-private" not in response.headers
     assert response.headers["x-visible"] == "yes"

@@ -9,56 +9,53 @@ from __future__ import annotations
 import base64
 from typing import Any
 
+import httpx
 from fastapi import HTTPException
 
-from app.config import BackendCircuitBreakerConfig, BackendConfig, GatewayConfig
+from app.config import BackendCircuitBreakerConfig, BackendConfig, BackendPoolMemberConfig, GatewayConfig
 from app.policy import PolicyRequest, PolicyRuntime, issue_local_managed_identity_token, render_policy_value
 
-_DEFAULT_POOL_CIRCUIT_BREAKER = BackendCircuitBreakerConfig()
 
+def pool_member_breaker(
+    pool_backend: BackendConfig, member_backend: BackendConfig
+) -> BackendCircuitBreakerConfig | None:
+    """The breaker on a pool member: its own, else the pool's (a simulator extension Azure refuses).
 
-def pool_member_breaker(pool_backend: BackendConfig, member_backend: BackendConfig) -> BackendCircuitBreakerConfig:
-    return member_backend.circuit_breaker or pool_backend.circuit_breaker or _DEFAULT_POOL_CIRCUIT_BREAKER
-
-
-def _status_reason(status_code: int) -> str:
-    if 500 <= status_code <= 599:
-        return "Server errors"
-    if 400 <= status_code <= 499:
-        return "Client errors"
-    return ""
+    A member without one never trips: a live gateway kept sending a pool's
+    breakerless members every 503 (2026-12-11).
+    """
+    return member_backend.circuit_breaker or pool_backend.circuit_breaker
 
 
 def backend_failure_condition_matches(breaker: BackendCircuitBreakerConfig, status_code: int) -> bool:
-    """Apply the backend rule's status range and error-reason conditions."""
-    in_range = (
-        any(item.min <= status_code <= item.max for item in breaker.status_code_ranges)
-        if breaker.status_code_ranges
-        else status_code in breaker.error_statuses
-    )
-    if not in_range:
-        return False
-    if not breaker.error_reasons:
-        return True
-    reason = _status_reason(status_code)
-    return any(expected.casefold() == reason.casefold() for expected in breaker.error_reasons)
+    """Whether a response counts as a failure: its status is in one of the rule's ranges.
 
-
-def backend_connection_failure_matches(breaker: BackendCircuitBreakerConfig) -> bool:
-    """Match transport failures when a rule names a connection error reason.
-
-    The Learn article documents ``errorReasons`` but does not enumerate its
-    strings; these are the simulator's explicit mappings for transport errors.
+    A rule with error reasons and no ranges counts no status at all, and a reason
+    is not needed alongside a range (2026-12-11). A simulator-native rule with
+    neither keeps its legacy status list.
     """
-    transport_reasons = {
-        "backend connection failure",
-        "backend connection failures",
-        "connection failure",
-        "connection failures",
-        "timeout",
-        "timeouts",
-    }
-    return any(reason.casefold() in transport_reasons for reason in breaker.error_reasons)
+    if breaker.status_code_ranges:
+        return any(item.min <= status_code <= item.max for item in breaker.status_code_ranges)
+    if breaker.error_reasons:
+        return False
+    return status_code in breaker.error_statuses
+
+
+_CONNECTION_REASONS = {"backendconnectionfailure", "backendconnectionfailures", "connectionfailure"}
+_TIMEOUT_REASONS = {"timeout", "timeouts"}
+
+
+def backend_connection_failure_matches(breaker: BackendCircuitBreakerConfig, exc: BaseException | None = None) -> bool:
+    """Whether a request the gateway could not send counts as a failure.
+
+    As a live gateway counted them (2026-12-11): `BackendConnectionFailure` for a
+    refused or dropped connection, `Timeout` for a forward-request timeout. Other
+    names (Azure accepts any string) count nothing.
+    """
+    names = {reason.replace(" ", "").casefold() for reason in breaker.error_reasons}
+    if isinstance(exc, httpx.TimeoutException):
+        return bool(names & _TIMEOUT_REASONS)
+    return bool(names & _CONNECTION_REASONS)
 
 
 def backend_health_entry(health: dict[str, Any], backend_id: str) -> dict[str, Any]:
@@ -67,6 +64,13 @@ def backend_health_entry(health: dict[str, Any], backend_id: str) -> dict[str, A
         entry = {"failures": [], "open_until": 0.0}
         health[backend_id] = entry
     return entry
+
+
+def _rule_trips(breaker: BackendCircuitBreakerConfig, failures: int, successes: int) -> bool:
+    """A count rule trips on its count; a percentage rule on its share, with no minimum sample."""
+    if breaker.failure_percentage is not None:
+        return breaker.failure_percentage > 0 and failures * 100 >= breaker.failure_percentage * (failures + successes)
+    return failures >= max(1, breaker.failure_count)
 
 
 def record_backend_result(
@@ -78,18 +82,40 @@ def record_backend_result(
     failed: bool,
     trip_duration_seconds: float | None = None,
 ) -> None:
+    """Count one call against the backend's breaker, opening it when its rule says so.
+
+    The state belongs to the backend entity, whichever pool or operation called
+    it. A success does not reset a count rule; it does count towards a
+    percentage rule's total (2026-12-11).
+    """
     entry = backend_health_entry(health, backend_id)
-    if not failed:
-        entry["failures"] = []
-        return
-    failures = [t for t in entry.get("failures", []) if t > now - breaker.interval_seconds]
-    failures.append(now)
-    if len(failures) >= max(1, breaker.failure_count):
+    window = now - breaker.interval_seconds
+    failures = [t for t in entry.get("failures", []) if t > window]
+    successes = [t for t in entry.get("successes", []) if t > window]
+    if failed:
+        failures.append(now)
+    elif breaker.failure_percentage is not None:
+        successes.append(now)
+    entry["failures"] = failures
+    if successes:
+        entry["successes"] = successes
+    else:
+        entry.pop("successes", None)
+    if failed and _rule_trips(breaker, len(failures), len(successes)):
         duration = breaker.trip_duration_seconds if trip_duration_seconds is None else trip_duration_seconds
         entry["open_until"] = now + duration
         entry["failures"] = []
-    else:
-        entry["failures"] = failures
+        entry.pop("successes", None)
+
+
+def _weighted_schedule(group: list[BackendPoolMemberConfig]) -> list[BackendPoolMemberConfig]:
+    """Each member as many times in a row as its weight, the heaviest first.
+
+    A live gateway served weights 1 and 3 as `3331` repeated and equal weights
+    in member order (2026-12-11).
+    """
+    ordered = sorted(group, key=lambda member: -member.weight)
+    return [member for member in ordered for _ in range(max(1, member.weight))]
 
 
 def select_pool_member(
@@ -115,7 +141,7 @@ def select_pool_member(
         group = [m for m in members if m.priority == priority]
         # Deterministic weighted round-robin: expand by weight, then walk the
         # schedule from the pool's rotation cursor skipping open circuits.
-        schedule = [m for m in group for _ in range(max(1, m.weight))]
+        schedule = _weighted_schedule(group)
         start = int(rotation.get(f"rr:{priority}", 0))
         for offset in range(len(schedule)):
             member = schedule[(start + offset) % len(schedule)]
@@ -164,10 +190,12 @@ def _apply_auth_type(backend: BackendConfig, policy_req: PolicyRequest, cfg: Gat
 
 
 def _apply_authorization_header(backend: BackendConfig, policy_req: PolicyRequest, cfg: GatewayConfig) -> None:
-    """Set an explicit `scheme parameter` Authorization, unless one already exists."""
+    """Set the `scheme parameter` Authorization credential.
+
+    It replaces the caller's Authorization and a header credential of that name,
+    as on a live gateway (2026-12-11).
+    """
     if not (backend.authorization_scheme and backend.authorization_parameter):
-        return
-    if "authorization" in policy_req.headers:
         return
     scheme = render_backend_value(backend.authorization_scheme, policy_req, cfg) or ""
     parameter = render_backend_value(backend.authorization_parameter, policy_req, cfg) or ""
@@ -192,9 +220,13 @@ def apply_backend_credentials(
     policy_req: PolicyRequest,
     cfg: GatewayConfig,
 ) -> tuple[str, str] | None:
-    upstream_auth = _apply_auth_type(backend, policy_req, cfg)
-    _apply_authorization_header(backend, policy_req, cfg)
+    """Apply the backend's credentials: header and query pairs, then the Authorization credential.
+
+    The declared auth scheme (a simulator extension) goes last, so it still wins.
+    """
     _apply_credential_pairs(backend, policy_req, cfg)
+    _apply_authorization_header(backend, policy_req, cfg)
+    upstream_auth = _apply_auth_type(backend, policy_req, cfg)
 
     if backend.client_certificate_thumbprints and backend.allow_simulated_certificate:
         policy_req.headers.setdefault(

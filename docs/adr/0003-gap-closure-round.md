@@ -56,6 +56,8 @@ optional circuit breaker (`failure_count`/`interval_seconds`/
 - Exhausted pools return an empty `503` with `Retry-After`, as Azure does, and
   responses carry `x-apim-backend-pool` /
   `x-apim-backend-id` debug headers (simulator aid, not an Azure behaviour).
+  Superseded on 2026-12-11: the headers were removed to match a live gateway;
+  the mock deployments name themselves in `x-served-by` instead.
 - Health state is in-memory per gateway instance, like every other counter.
 
 ### D3. Streamed token counting

@@ -579,7 +579,7 @@ class _ObservabilityMiddleware:
 
 def _initialize_http_clients(app, http_client):
     from app.certificate_security import TLSClientPool
-    from app.egress_security import EgressTransport
+    from app.egress_security import EgressTransport, without_cookie_jar
 
     def provider():
         return app.state.gateway_config
@@ -589,13 +589,14 @@ def _initialize_http_clients(app, http_client):
     transport = httpx.AsyncHTTPTransport() if owns_client else http_client._transport
     guarded_transport = EgressTransport(transport, provider)
     if owns_client:
-        app.state.http_client = httpx.AsyncClient(
-            timeout=httpx.Timeout(30.0), transport=guarded_transport, trust_env=False
+        app.state.http_client = without_cookie_jar(
+            httpx.AsyncClient(timeout=httpx.Timeout(30.0), transport=guarded_transport, trust_env=False)
         )
     else:
         app.state.original_http_transport = http_client._transport
         app.state.original_http_mounts = dict(http_client._mounts)
         http_client._transport = guarded_transport
+        without_cookie_jar(http_client)
         http_client._mounts = {
             pattern: EgressTransport(mounted, provider) if mounted else None
             for pattern, mounted in http_client._mounts.items()

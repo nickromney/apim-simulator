@@ -7,14 +7,25 @@ cache-remove-value, with their parsers.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from collections.abc import MutableMapping
+from dataclasses import dataclass, field, replace
+from email.utils import formatdate, parsedate_to_datetime
 from typing import Any
 from xml.etree.ElementTree import Element
 
+import httpx
 from fastapi import HTTPException
 
 from app.apim_expr import is_apim_expression
-from app.policy_model import PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec
+from app.policy_model import (
+    MultiValueMap,
+    NoOp,
+    PolicyDocument,
+    PolicyNode,
+    PolicyRequest,
+    PolicyRuntime,
+    ResponseSpec,
+)
 from app.policy_values import (
     _policy_bool,
     _policy_int,
@@ -34,9 +45,11 @@ from app.policy_values import (
 class ResponseCacheEntry:
     expires_at: float
     status_code: int
-    headers: dict[str, str]
+    headers: tuple[tuple[str, str], ...]
     body: bytes
     media_type: str | None = None
+    stored_at: float = 0.0
+    duration: int = 0
 
 
 @dataclass(frozen=True)
@@ -51,6 +64,22 @@ class ResponseCachePolicyContext:
     downstream_caching_type: str
     must_revalidate: bool
     allow_private_response_caching: bool
+
+
+@dataclass(frozen=True)
+class CachedReply:
+    """What a cache-lookup hit answers with, before the outbound policies after cache-store run."""
+
+    status_code: int
+    headers: tuple[tuple[str, str], ...]
+    body: bytes
+
+
+_HIT_VARIABLE = "_policy_response_cache_hit"
+# The reply headers a cache-store replaces, whatever the backend sent (2026-12-11).
+_REPLACED_HEADERS = frozenset({"cache-control", "expires"})
+# A live gateway never answered from an entry stored for one second (2026-12-11).
+_SHORTEST_KEPT_DURATION = 2
 
 
 def _normalize_cache_caching_type(caching_type: str | None) -> tuple[str, bool]:
@@ -104,6 +133,20 @@ def _vary_values(values: list[str]) -> list[str]:
     return out
 
 
+def _raw_query_pairs(req: PolicyRequest) -> list[tuple[str, str]]:
+    """The query as the caller wrote it: names and values undecoded, a bare name an empty value."""
+    raw = req.variables.get("_raw_query")
+    if raw is None:
+        return [(name, value) for name, values in _request_query(req).as_dict_lists().items() for value in values]
+    text = raw.decode("latin-1") if isinstance(raw, bytes) else str(raw)
+    pairs: list[tuple[str, str]] = []
+    for segment in text.split("&"):
+        if segment:
+            name, _, value = segment.partition("=")
+            pairs.append((name, value))
+    return pairs
+
+
 def _build_response_cache_key(
     req: PolicyRequest,
     *,
@@ -112,11 +155,25 @@ def _build_response_cache_key(
     vary_by_developer: bool,
     vary_by_developer_groups: bool,
 ) -> str:
-    request_headers = _request_headers(req)
-    request_query = _request_query(req)
-    query_names = vary_by_query_parameters or sorted(request_query.keys())
-    query_part = {name: request_query.get(name, "") for name in query_names}
-    header_part = {name.lower(): request_headers.get(name.lower(), "") for name in vary_by_headers}
+    """The entry a request reads and writes, keyed as a live gateway keyed it (2026-12-11).
+
+    Without vary-by-query-parameter the whole query counts, its pairs sorted by
+    name but the values of a repeated name kept in order; with it, only the named
+    parameters, absent being a variant of its own. Names and values are compared
+    as written, and header values exactly.
+    """
+    pairs = _raw_query_pairs(req)
+    query_part: Any
+    if vary_by_query_parameters:
+        # `?A=1` was neither `?a=1` nor `a` absent: the name is found in any case and keyed as written.
+        query_part = {
+            name: [[key, value] for key, value in pairs if key.lower() == name.lower()] or None
+            for name in vary_by_query_parameters
+        }
+    else:
+        query_part = sorted(pairs, key=lambda pair: pair[0])
+    headers = _request_headers(req)
+    header_part = {name.lower(): headers.get_list(name) for name in vary_by_headers}
     developer = str(req.variables.get("subscription_owner") or "anonymous") if vary_by_developer else ""
     groups = req.variables.get("subscription_groups")
     group_part = sorted(str(item) for item in groups) if vary_by_developer_groups and isinstance(groups, list) else []
@@ -135,22 +192,159 @@ def _build_response_cache_key(
     )
 
 
-def _apply_downstream_cache_headers(
-    headers: dict[str, str],
-    *,
-    downstream_caching_type: str,
-    must_revalidate: bool,
-) -> None:
-    # Learn defines the modes and must-revalidate directive, but not the
-    # exact serialized Cache-Control value; retain the local header contract.
-    mode = _normalize_downstream_caching_type(downstream_caching_type)
+def _http_date(timestamp: float) -> str:
+    return formatdate(int(timestamp), usegmt=True)
+
+
+def downstream_cache_headers(
+    mode: str, *, must_revalidate: bool, now: float, stored_at: float, duration: int
+) -> dict[str, str]:
+    """The caching headers a live gateway put on a cache-eligible 200, stored or served (2026-12-11).
+
+    `none` forbids caching downstream and expires now. `private` and `public`
+    allow it for what is left of the entry's time, counted in whole seconds from
+    when it was stored, so `max-age` counts down on each hit.
+    """
+    revalidate = ["must-revalidate"] if must_revalidate else []
     if mode == "none":
-        headers["cache-control"] = "no-store"
-        return
-    directives = [mode]
-    if must_revalidate:
-        directives.append("must-revalidate")
-    headers["cache-control"] = ", ".join(directives)
+        return {
+            "cache-control": ", ".join(["no-store", *revalidate, "no-cache"]),
+            "expires": _http_date(now),
+            "pragma": "no-cache",
+        }
+    expires = int(stored_at) + duration
+    max_age = f"max-age={max(0, expires - int(now))}"
+    directives = [*revalidate, max_age, "private"] if mode == "private" else ["public", *revalidate, max_age]
+    return {
+        "cache-control": ", ".join(directives),
+        "expires": _http_date(expires),
+        "last-modified": _http_date(stored_at),
+    }
+
+
+def _replace_headers(target: MutableMapping[str, str], values: dict[str, str]) -> None:
+    """Put the caching headers on a reply in place of any it had."""
+    replaced = _REPLACED_HEADERS | set(values)
+    for name in [name for name in target if name.lower() in replaced]:
+        del target[name]
+    for name, value in values.items():
+        target[name] = value
+
+
+def _header_pairs(headers: Any) -> tuple[tuple[str, str], ...]:
+    """Every header, a repeated one once per value, without those a cache-store replaces."""
+    pairs = headers.as_pairs() if isinstance(headers, MultiValueMap) else list(headers.items())
+    return tuple((name, str(value)) for name, value in pairs if name.lower() not in _REPLACED_HEADERS)
+
+
+def _entry_header(entry: ResponseCacheEntry, name: str) -> str | None:
+    return next((value for key, value in entry.headers if key.lower() == name), None)
+
+
+def _etag_matches(condition: str, etag: str | None) -> bool:
+    tags = [item.strip() for item in condition.split(",")]
+    return "*" in tags or (etag is not None and etag in tags)
+
+
+def _not_modified(req: PolicyRequest, entry: ResponseCacheEntry) -> bool:
+    """Whether a conditional request is answered 304 from the entry, as a live gateway answered it (2026-12-11)."""
+    headers = _request_headers(req)
+    if_none_match = headers.get("if-none-match")
+    if if_none_match is not None:
+        return _etag_matches(if_none_match, _entry_header(entry, "etag"))
+    since = _parsed_http_date(headers.get("if-modified-since"))
+    if since is None:
+        return False
+    modified = _parsed_http_date(_entry_header(entry, "last-modified"))
+    return (modified if modified is not None else entry.stored_at) <= since
+
+
+def _parsed_http_date(value: str | None) -> float | None:
+    if not value:
+        return None
+    try:
+        return parsedate_to_datetime(value).timestamp()
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _cached_reply(
+    req: PolicyRequest, entry: ResponseCacheEntry, context: ResponseCachePolicyContext, now: float
+) -> CachedReply:
+    caching = downstream_cache_headers(
+        context.downstream_caching_type,
+        must_revalidate=context.must_revalidate,
+        now=now,
+        stored_at=entry.stored_at,
+        duration=entry.duration,
+    )
+    if _not_modified(req, entry):
+        etag = _entry_header(entry, "etag")
+        kept = (("etag", etag),) if etag is not None else ()
+        return CachedReply(304, kept + tuple(caching.items()), b"")
+    kept = tuple((name, value) for name, value in entry.headers if name.lower() not in caching)
+    return CachedReply(entry.status_code, kept + tuple(caching.items()), entry.body)
+
+
+def cache_hit_reply(req: PolicyRequest) -> httpx.Response | None:
+    """The reply a cache-lookup hit in inbound left for the outbound policies after cache-store, or None."""
+    reply = req.variables.get(_HIT_VARIABLE)
+    if not isinstance(reply, CachedReply):
+        return None
+    response = httpx.Response(reply.status_code, content=reply.body)
+    # Set after the body so a stored Content-Encoding is replayed, not decoded.
+    response.headers = httpx.Headers(_joined(reply.headers))
+    return response
+
+
+def _joined(pairs: tuple[tuple[str, str], ...]) -> list[tuple[str, str]]:
+    """A repeated header as one line, its values joined by a bare comma as a live gateway replayed it (2026-12-11)."""
+    joined: dict[str, tuple[str, list[str]]] = {}
+    out: list[tuple[str, str]] = []
+    for name, value in pairs:
+        if name.lower() == "set-cookie":
+            out.append((name, value))
+        else:
+            joined.setdefault(name.lower(), (name, []))[1].append(value)
+    return [(name, ",".join(values)) for name, values in joined.values()] + out
+
+
+def outbound_after_cache_store(docs: list[PolicyDocument]) -> list[PolicyDocument]:
+    """The documents with only the outbound policies after cache-store left, each in its own scope.
+
+    On a hit a live gateway kept what outbound set before cache-store, as it
+    was stored, and ran what follows it again (2026-12-11).
+    """
+    from app.policy import _effective_section_steps
+    from app.policy_flow import _iter_policy_nodes
+
+    steps = _effective_section_steps(docs, "outbound")
+    store = next(
+        (
+            index
+            for index, (_scope, step) in enumerate(steps)
+            if any(isinstance(node, CacheStore) for node in _iter_policy_nodes([step]))
+        ),
+        len(steps),
+    )
+    emptied = [replace(doc, outbound=[], sections_present=doc.sections_present | {"outbound"}) for doc in docs]
+    runs: list[PolicyDocument] = []
+    for scope, step in steps[store + 1 :]:
+        if runs and runs[-1].scope == scope:
+            runs[-1].outbound.append(step)
+            continue
+        runs.append(
+            PolicyDocument(
+                inbound=[],
+                backend=[],
+                outbound=[NoOp(), step],
+                on_error=[],
+                sections_present=frozenset({"outbound"}),
+                named_values_resolved=all(doc.named_values_resolved for doc in docs),
+                scope=scope,
+            )
+        )
+    return emptied + runs
 
 
 @dataclass(frozen=True)
@@ -167,58 +361,57 @@ class CacheLookup(PolicyNode):
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
         if runtime is None:
             return None
-        _, adapted = _normalize_cache_caching_type(self.caching_type)
         req.variables["_policy_response_cache_active"] = True
-        # Learn specifies GET-only lookup but is silent on GET request bodies;
-        # the local adaptation checks the method and does not add body filtering.
-        if req.method.upper() != "GET":
-            _record_step(runtime, "cache-lookup", {"status": "skipped", "reason": "method_not_get"})
+        context = self._context(req, runtime)
+        if context is None:
             return None
-        allow_private = _policy_bool(self.allow_private_response_caching, req, runtime, default=False)
-        request_headers = _request_headers(req)
-        if request_headers.get("authorization") and not allow_private:
-            _record_step(runtime, "cache-lookup", {"status": "skipped", "reason": "private_response_caching_disabled"})
+        req.variables["_policy_response_cache_context"] = context
+        req.variables["_log_cache"] = "miss"
+        now = _policy_now(runtime)
+        entry = runtime.response_cache.get(context.cache_key)
+        if isinstance(entry, ResponseCacheEntry) and entry.expires_at <= now:
+            runtime.response_cache.pop(context.cache_key, None)
+        elif isinstance(entry, ResponseCacheEntry):
+            reply = _cached_reply(req, entry, context, now)
+            req.variables[_HIT_VARIABLE] = reply
+            req.variables["_log_cache"] = "hit"
+            _record_step(runtime, "cache-lookup", {"status": "hit", "cache_key": context.cache_key})
+            return ResponseSpec(status_code=reply.status_code, headers=dict(reply.headers), body=reply.body)
+        _record_step(runtime, "cache-lookup", {"status": "miss", "cache_key": context.cache_key})
+        return None
+
+    def _context(self, req: PolicyRequest, runtime: PolicyRuntime) -> ResponseCachePolicyContext | None:
+        """How this request is cached, or None when it is neither looked up nor stored."""
+        skipped = self._skip_reason(req, runtime)
+        if skipped is not None:
+            _record_step(runtime, "cache-lookup", {"status": "skipped", "reason": skipped})
             return None
-        vary_by_developer = _policy_bool(self.vary_by_developer, req, runtime, default=False)
-        vary_by_developer_groups = _policy_bool(self.vary_by_developer_groups, req, runtime, default=False)
-        downstream_caching_type = _normalize_downstream_caching_type(
-            render_policy_value(self.downstream_caching_type or "none", req, runtime)
-        )
-        must_revalidate = _policy_bool(self.must_revalidate, req, runtime, default=True)
         cache_key = _build_response_cache_key(
             req,
             vary_by_headers=[item.lower() for item in self.vary_by_headers],
             vary_by_query_parameters=self.vary_by_query_parameters,
-            vary_by_developer=vary_by_developer,
-            vary_by_developer_groups=vary_by_developer_groups,
+            vary_by_developer=_policy_bool(self.vary_by_developer, req, runtime, default=False),
+            vary_by_developer_groups=_policy_bool(self.vary_by_developer_groups, req, runtime, default=False),
         )
-        req.variables["_policy_response_cache_context"] = ResponseCachePolicyContext(
+        return ResponseCachePolicyContext(
             cache_key=cache_key,
-            downstream_caching_type=downstream_caching_type,
-            must_revalidate=must_revalidate,
-            allow_private_response_caching=allow_private,
+            downstream_caching_type=_normalize_downstream_caching_type(
+                render_policy_value(self.downstream_caching_type or "none", req, runtime)
+            ),
+            must_revalidate=_policy_bool(self.must_revalidate, req, runtime, default=True),
+            allow_private_response_caching=_policy_bool(self.allow_private_response_caching, req, runtime),
         )
-        req.variables["_log_cache"] = "miss"
-        entry = runtime.response_cache.get(cache_key)
-        if isinstance(entry, ResponseCacheEntry):
-            if entry.expires_at <= _policy_now(runtime):
-                runtime.response_cache.pop(cache_key, None)
-            else:
-                headers = dict(entry.headers)
-                _apply_downstream_cache_headers(
-                    headers,
-                    downstream_caching_type=downstream_caching_type,
-                    must_revalidate=must_revalidate,
-                )
-                req.variables["_log_cache"] = "hit"
-                _record_step(runtime, "cache-lookup", {"status": "hit", "adapted": adapted, "cache_key": cache_key})
-                return ResponseSpec(
-                    status_code=entry.status_code,
-                    headers=headers,
-                    body=entry.body,
-                    media_type=entry.media_type,
-                )
-        _record_step(runtime, "cache-lookup", {"status": "miss", "adapted": adapted, "cache_key": cache_key})
+
+    def _skip_reason(self, req: PolicyRequest, runtime: PolicyRuntime) -> str | None:
+        # A live gateway with no external cache answered caching-type="external"
+        # uncached, with no caching headers and no error (2026-12-11).
+        if (self.caching_type or "").strip().lower() == "external":
+            return "no_external_cache"
+        if req.method.upper() != "GET":
+            return "method_not_get"
+        allow_private = _policy_bool(self.allow_private_response_caching, req, runtime, default=False)
+        if _request_headers(req).get("authorization") and not allow_private:
+            return "private_response_caching_disabled"
         return None
 
 
@@ -228,40 +421,42 @@ class CacheStore(PolicyNode):
     cache_response: str | None = None
 
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
-        if runtime is None:
+        if runtime is None or isinstance(req.variables.get(_HIT_VARIABLE), CachedReply):
             return None
         context = req.variables.get("_policy_response_cache_context")
         if not isinstance(context, ResponseCachePolicyContext):
             return None
-        if req.method.upper() != "GET":
-            _record_step(runtime, "cache-store", {"status": "skipped", "reason": "method_not_get"})
-            return None
-        should_store = (
-            _policy_bool(self.cache_response, req, runtime, default=False)
+        # Learn: without cache-response only a 200 is stored, as a live gateway did (2026-12-11).
+        if not (
+            _policy_bool(self.cache_response, req, runtime)
             if self.cache_response is not None
             else req.response_status_code == 200
-        )
-        if not should_store:
+        ):
             _record_step(runtime, "cache-store", {"status": "skipped", "reason": "response_not_cacheable"})
             return None
         ttl = max(0, _policy_int(self.duration, req, runtime, default=0))
-        if ttl <= 0:
-            _record_step(runtime, "cache-store", {"status": "skipped", "reason": "non_positive_ttl"})
-            return None
-        headers = dict(_response_header_target(req))
-        _apply_downstream_cache_headers(
-            headers,
-            downstream_caching_type=context.downstream_caching_type,
+        now = _policy_now(runtime)
+        target = _response_header_target(req)
+        if ttl >= _SHORTEST_KEPT_DURATION:
+            runtime.response_cache[context.cache_key] = ResponseCacheEntry(
+                expires_at=now + ttl,
+                status_code=req.response_status_code or 200,
+                headers=_header_pairs(target),
+                body=req.response_body,
+                media_type=req.response_media_type,
+                stored_at=now,
+                duration=ttl,
+            )
+        caching = downstream_cache_headers(
+            context.downstream_caching_type,
             must_revalidate=context.must_revalidate,
+            now=now,
+            stored_at=now,
+            duration=ttl,
         )
-        runtime.response_cache[context.cache_key] = ResponseCacheEntry(
-            expires_at=_policy_now(runtime) + ttl,
-            status_code=req.response_status_code or 200,
-            headers=headers,
-            body=req.response_body,
-            media_type=req.response_media_type,
-        )
-        _record_step(runtime, "cache-store", {"status": "stored", "cache_key": context.cache_key, "ttl_seconds": ttl})
+        _replace_headers(target, caching)
+        status = "stored" if ttl >= _SHORTEST_KEPT_DURATION else "not_kept"
+        _record_step(runtime, "cache-store", {"status": status, "cache_key": context.cache_key, "ttl_seconds": ttl})
         return None
 
 
@@ -278,12 +473,17 @@ class CacheLookupValue(PolicyNode):
         _, adapted = _normalize_cache_caching_type(self.caching_type)
         key = render_policy_value(self.key, req, runtime)
         now = _policy_now(runtime)
-        entry = _cleanup_value_cache(runtime.value_cache, key, now)
+        # A live gateway keeps answering "miss" for a key this request already missed, even after the request
+        # stores it, until the request next waits for something (2026-12-11). A store with no miss before it
+        # is seen at once, and the next request sees the stored value either way.
+        missed = key in runtime.missed_cache_keys
+        entry = None if missed else _cleanup_value_cache(runtime.value_cache, key, now)
         if entry is not None:
             req.variables[self.variable_name] = entry.value
             _record_variable_write(runtime, self.variable_name, entry.value, "cache-lookup-value")
             _record_step(runtime, "cache-lookup-value", {"status": "hit", "cache_key": key, "adapted": adapted})
             return None
+        runtime.missed_cache_keys.add(key)
         if self.default_value is not None:
             value = evaluate_policy_value(self.default_value, req, runtime)
             req.variables[self.variable_name] = value
@@ -306,8 +506,6 @@ class CacheStoreValue(PolicyNode):
         key = render_policy_value(self.key, req, runtime)
         value = evaluate_policy_value(self.value, req, runtime)
         ttl = max(0, _policy_int(self.duration, req, runtime, default=0))
-        # APIM stores this value asynchronously; the local in-memory adaptation
-        # writes it synchronously and deliberately does not emulate latency.
         runtime.value_cache[key] = ValueCacheEntry(expires_at=_policy_now(runtime) + ttl, value=value)
         _record_step(
             runtime, "cache-store-value", {"status": "stored", "cache_key": key, "ttl_seconds": ttl, "adapted": adapted}
@@ -347,27 +545,64 @@ class CacheRemoveValue(PolicyNode):
         return None
 
 
+_INT32_MAX = 2147483647
+_LOOKUP_ATTRIBUTES = frozenset(
+    {
+        "vary-by-developer",
+        "vary-by-developer-groups",
+        "downstream-caching-type",
+        "must-revalidate",
+        "allow-private-response-caching",
+        "caching-type",
+    }
+)
+_STORE_ATTRIBUTES = frozenset({"duration", "cache-response"})
+_LOOKUP_ENUMS = (
+    ("caching-type", frozenset({"internal", "external", "prefer-external"})),
+    ("downstream-caching-type", frozenset({"none", "private", "public"})),
+)
+
+
+def _cache_refusal(el: Element, reason: str) -> HTTPException:
+    """Azure's save-time refusal wording (2026-12-11), without the line and column the parser cannot know."""
+    return HTTPException(status_code=500, detail=f"Error in element '{el.tag}': {reason}")
+
+
+def _out_of_range(el: Element, name: str) -> HTTPException:
+    value = el.attrib.get(name, "")
+    return _cache_refusal(
+        el, f"The '{name}' attribute is invalid - The value '{value}' is not within allowed values range."
+    )
+
+
+def _check_declared(el: Element, declared: frozenset[str], required: tuple[str, ...]) -> None:
+    for name in required:
+        if name not in el.attrib:
+            raise _cache_refusal(el, f"The required attribute '{name}' is missing.")
+    for name in el.attrib:
+        if name not in declared:
+            raise _cache_refusal(el, f"The '{name}' attribute is not declared.")
+
+
+def _check_bool(el: Element, name: str) -> None:
+    value = el.attrib.get(name)
+    if value is None or is_apim_expression(value) or value.strip().lower() in {"true", "false"}:
+        return
+    raise _out_of_range(el, name)
+
+
 def _parse_cache_lookup(el: Element) -> CacheLookup:
-    for attribute in ("vary-by-developer", "vary-by-developer-groups"):
-        if attribute not in el.attrib:
-            # Learn marks both attributes required but does not define the
-            # policy-configuration error status/message.
-            raise HTTPException(status_code=500, detail=f"cache-lookup requires {attribute}")
-    _validate_cache_enum(
-        el.attrib.get("caching-type"),
-        name="caching-type",
-        allowed={"internal", "external", "prefer-external"},
-    )
-    _validate_cache_enum(
-        el.attrib.get("downstream-caching-type"),
-        name="downstream-caching-type",
-        allowed={"none", "private", "public"},
-        allow_expression=True,
-    )
+    _check_declared(el, _LOOKUP_ATTRIBUTES, ("vary-by-developer", "vary-by-developer-groups"))
+    for name in ("vary-by-developer", "vary-by-developer-groups", "allow-private-response-caching"):
+        _check_bool(el, name)
+    for name, allowed in _LOOKUP_ENUMS:
+        value = el.attrib.get(name)
+        if value is not None and not is_apim_expression(value) and value.strip().lower() not in allowed:
+            raise _out_of_range(el, name)
+    if any(not _text_or_empty(item) for item in el.findall("vary-by-header")):
+        raise _cache_refusal(el, "header name cannot be empty.")
     return CacheLookup(
-        vary_by_headers=_vary_values(
-            [_text_or_empty(item) for item in el.findall("vary-by-header") if _text_or_empty(item)]
-        ),
+        vary_by_headers=_vary_values([_text_or_empty(item) for item in el.findall("vary-by-header")]),
         vary_by_query_parameters=_vary_values(
             [_text_or_empty(item) for item in el.findall("vary-by-query-parameter") if _text_or_empty(item)]
         ),
@@ -380,11 +615,25 @@ def _parse_cache_lookup(el: Element) -> CacheLookup:
     )
 
 
+def _check_duration(el: Element) -> None:
+    duration = el.attrib["duration"].strip()
+    if is_apim_expression(duration):
+        return
+    try:
+        seconds = int(duration)
+    except ValueError:
+        raise _out_of_range(el, "duration") from None
+    if seconds > _INT32_MAX or seconds < -_INT32_MAX - 1:
+        raise _out_of_range(el, "duration")
+    if seconds < 1:
+        raise _cache_refusal(el, f"The field duration must be between 1 and {_INT32_MAX}.")
+
+
 def _parse_cache_store(el: Element) -> CacheStore:
-    duration = (el.attrib.get("duration") or "").strip()
-    if not duration:
-        raise HTTPException(status_code=500, detail="cache-store requires duration")
-    return CacheStore(duration=duration, cache_response=el.attrib.get("cache-response"))
+    _check_declared(el, _STORE_ATTRIBUTES, ("duration",))
+    _check_duration(el)
+    _check_bool(el, "cache-response")
+    return CacheStore(duration=el.attrib["duration"].strip(), cache_response=el.attrib.get("cache-response"))
 
 
 def _parse_cache_lookup_value(el: Element) -> CacheLookupValue:

@@ -197,7 +197,7 @@ def test_mock_response_generates_a_simple_json_schema_sample() -> None:
     )
     response = apply_inbound([doc], req, PolicyRuntime(gateway_config=config))
     assert response is not None
-    assert response.body == b'{"name": "", "age": 0}'
+    assert response.body == b'{\r\n  "name": "",\r\n  "age": 0\r\n}'  # indented as live mocks are
 
 
 @pytest.mark.parametrize(

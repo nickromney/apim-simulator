@@ -212,7 +212,7 @@
       "expression": "@(DateTime.UtcNow.ToString())",
       "request": "alpha",
       "type": "str",
-      "value": "2026-01-02 03:04:05+00:00"
+      "value": "1/2/2026 3:04:05 AM"
     },
     {
       "expression": "@{\n    string[] value;\n    if (context.Request.Headers.TryGetValue(\"Authorization\", out value)) {\n        if (value != null && value.Length > 0) { return value[0].ToUpper(); }\n    }\n    return null;\n}",
@@ -290,7 +290,7 @@
       "expression": "@(DateTime.UtcNow.ToString())",
       "request": "beta",
       "type": "str",
-      "value": "2026-01-02 03:04:05+00:00"
+      "value": "1/2/2026 3:04:05 AM"
     },
     {
       "expression": "@{\n    string[] value;\n    if (context.Request.Headers.TryGetValue(\"Authorization\", out value)) {\n        if (value != null && value.Length > 0) { return value[0].ToUpper(); }\n    }\n    return null;\n}",
@@ -368,7 +368,7 @@
       "expression": "@(DateTime.UtcNow.ToString())",
       "request": "alpha",
       "type": "str",
-      "value": "2026-01-02 03:04:05+00:00"
+      "value": "1/2/2026 3:04:05 AM"
     },
     {
       "expression": "@{\n    string[] value;\n    if (context.Request.Headers.TryGetValue(\"Authorization\", out value)) {\n        if (value != null && value.Length > 0) { return value[0].ToUpper(); }\n    }\n    return null;\n}",
@@ -417,9 +417,9 @@
       "message": "Unsupported expression name: unknown"
     },
     {
-      "error": "ZeroDivisionError",
+      "error": "DotNetError",
       "expression": "@(1 / 0)",
-      "message": "division by zero"
+      "message": "Expression evaluation failed. Attempted to divide by zero."
     },
     {
       "error": "ValueError",

@@ -266,10 +266,10 @@ def test_a_status_counts_against_a_breaker_only_when_its_rules_name_it(
     ranges: list[dict[str, int]], reasons: list[str], status: int
 ) -> None:
     breaker = BackendCircuitBreakerConfig(status_code_ranges=ranges, error_reasons=reasons)
-    in_range = (
-        any(item["min"] <= status <= item["max"] for item in ranges) if ranges else status in {500, 502, 503, 504}
-    )
-    status_class = "server errors" if status >= 500 else "client errors" if status >= 400 else ""
-    names_class = not reasons or status_class in {reason.lower() for reason in reasons}
+    # A range counts on its own; reasons with no range count no status (2026-12-11).
+    if ranges:
+        expected = any(item["min"] <= status <= item["max"] for item in ranges)
+    else:
+        expected = not reasons and status in {500, 502, 503, 504}
 
-    assert backend_failure_condition_matches(breaker, status) is (in_range and names_class)
+    assert backend_failure_condition_matches(breaker, status) is expected

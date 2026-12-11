@@ -32,6 +32,9 @@ _SET_HEADER_ACTIONS = {"override", "skip", "append", "delete"}
 
 
 _IMMUTABLE_HEADERS = {"connection", "content-length", "keep-alive", "transfer-encoding"}
+# Names a live gateway refused to save in set-header (2026-12-11); Host, Date, Via, Expect and
+# X-Forwarded-For were accepted.
+_REFUSED_AT_SAVE = frozenset({"connection", "content-length", "transfer-encoding"})
 
 
 def _render_exists_action(value: str, req: PolicyRequest, runtime: PolicyRuntime | None) -> str:
@@ -47,9 +50,8 @@ def _protected_header_action(req: PolicyRequest, name: str, action: str) -> bool
     lowered = name.lower()
     if lowered in _IMMUTABLE_HEADERS:
         return True
-    if action == "delete" and lowered == "x-forwarded-for":
-        return True
-    return req.in_outbound and action == "delete" and lowered == "server"
+    # A live gateway removed Server when outbound deleted it (2026-12-11).
+    return action == "delete" and lowered == "x-forwarded-for"
 
 
 def _sync_expression_header(req: PolicyRequest, name: str, values: list[str] | None) -> None:
@@ -152,8 +154,10 @@ class RewriteUri(PolicyNode):
             req.query.set_list(name, req.query.get_list(name, []) + [value])
         if _rewrite_uri_copies_unmatched(self.copy_unmatched_params, req, runtime):
             matched_names = {str(name).casefold() for name in req.variables.get("_matched_query_parameters", set())}
+            # A caller's parameter with a name the template also sets was dropped on a live gateway (2026-12-11).
+            template_names = {name for name, _ in template_query}
             for name, values in original_query.items():
-                if name.casefold() in matched_names:
+                if name.casefold() in matched_names or name in template_names:
                     continue
                 req.query.set_list(name, req.query.get_list(name, []) + list(values))
         req.variables["_rewrite_uri_applied"] = True
@@ -187,6 +191,8 @@ class SetQueryParameter(PolicyNode):
         key = render_policy_value(self.name, req, runtime).strip()
         action = _render_exists_action(self.exists_action, req, runtime)
         rendered_values = tuple(render_policy_value(value, req, runtime) for value in (self.values or (self.value,)))
+        # A value this policy writes is sent encoded afresh, even one equal to what the caller wrote (2026-12-11).
+        req.variables.setdefault("_query_pairs_set_by_policy", set()).update((key, value) for value in rendered_values)
         if action == "delete":
             req.query.pop(key, None)
             _record_step(runtime, "set-query-parameter", {"name": key, "action": "delete"})
@@ -237,6 +243,11 @@ def _parse_set_header(el: Element) -> SetHeader:
     name = el.attrib.get("name")
     if not name:
         raise HTTPException(status_code=500, detail="set-header missing name")
+    if name.strip().lower() in _REFUSED_AT_SAVE:
+        raise HTTPException(
+            status_code=500,
+            detail="Error in element 'set-header': Header name is invalid or restricted from modification.",
+        )
     exists_action = _parse_exists_action(el, "set-header")
     values = _policy_values(el)
     return SetHeader(name=name.strip(), value=values[0], exists_action=exists_action, values=values)

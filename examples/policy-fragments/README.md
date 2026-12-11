@@ -7,7 +7,7 @@ XML between APIs.
 | Fragment | Section | What it does |
 | --- | --- | --- |
 | [`core-rate-limit`](fragments/core-rate-limit.xml) | inbound | Call-count limit per subscription and API: 429 with `Retry-After` when exceeded |
-| [`core-token-limit`](fragments/core-token-limit.xml) | inbound | Token quota per subscription and API for the hour, day, week, month or year, through `llm-token-limit`: 403 with `Retry-After` when spent, `x-token-quota-remaining` and `x-tokens-consumed` on allowed calls |
+| [`core-token-limit`](fragments/core-token-limit.xml) | inbound | Token quota per subscription and API for the hour, day, week, month or year, through `llm-token-limit`: 403 with `Retry-After` when spent, `x-tokens-consumed` on allowed calls |
 | [`core-pii`](fragments/core-pii.xml) | inbound | Finds personal data in the message text of a request with Azure AI Language, then redacts it (the default), refuses the request with 403, or only records it. Nothing else in the JSON body is sent or changed |
 | [`core-pii-response`](fragments/core-pii-response.xml) | outbound | The same for the text the model returned: redacts it, refuses the response with 403, or only records it |
 | [`core-content-safety`](fragments/core-content-safety.xml) | inbound or outbound | Screens prompts, or completions, with Azure AI Content Safety through `llm-content-safety`: 403 when blocked |
@@ -53,7 +53,7 @@ for every API:
 | --- | --- | --- | --- |
 | `orders` | `/orders/health` | `core-rate-limit-calls` = 3 | The fourth call in a minute returns 429 |
 | `internal` | `/internal/health` | `core-rate-limit-enabled` = `false` | No limit; no `x-ratelimit-remaining` header |
-| `chat` | `/chat/chat/completions`, `/chat/responses`, `/chat/messages` | Global rate-limit default (60 a minute), `core-token-limit-quota` = 100 tokens, default period `Daily` | `x-token-quota-remaining` and `x-tokens-consumed` on each response; 403 once 100 tokens are spent |
+| `chat` | `/chat/chat/completions`, `/chat/responses`, `/chat/messages` | Global rate-limit default (60 a minute), `core-token-limit-quota` = 100 tokens, default period `Daily` | `x-tokens-consumed` on each allowed response; 403 once 100 tokens are spent |
 | `assistant` | `/assistant/chat/completions` | `core-pii` then `core-content-safety` inbound; `core-pii-response` then `core-content-safety` outbound; platform defaults | Email addresses and other personal data in messages reach the model as `*`, and in the completion reach the caller as `*`; harmful prompts, prompt attacks and harmful completions return 403 |
 | `cached-assistant` | `/cached-assistant/chat/completions` | `core-pii`, `core-content-safety`, then `core-semantic-cache-lookup` inbound; `core-content-safety`, then `core-semantic-cache-store` outbound | A repeated prompt is answered from the cache without a model call; another subscription misses; refused prompts never reach the embeddings service |
 
@@ -113,7 +113,8 @@ Each include reads the variables as they are at that point, so set the
 settings again before the second include.
 
 **Two rate limits.** Set `core-rate-limit-key` as well as the call count, or
-both includes share one counter and one call spends two of the allowed calls:
+both includes share one counter. A call is counted once on a shared counter, so
+the second include then only applies its own call count to the same tally:
 
 ```xml
 <set-variable name="core-rate-limit-calls" value="@(3)" />
@@ -156,8 +157,7 @@ Result: both quotas count every call, and whichever is spent first refuses with
 403. The tests use 100 and 150 tokens, 60 tokens a call: the hourly quota
 refuses the third call, and in the next hour the monthly quota, which counted
 the first hour, refuses the call after the next. Give each include its own
-period. Both includes write `x-token-quota-remaining` and `x-tokens-consumed`;
-the simulator returns the values from the include that runs last.
+period. Both includes write `x-tokens-consumed`, with the same value.
 
 ## Personal data and content safety
 
@@ -468,17 +468,19 @@ Slot 7 publishes the gateway on port 8700, so it leaves a stack on port 8000
 alone.
 
 Call the chat API four times through slot 7's published port. Each mock
-completion reports 34 tokens against the API's 100-token quota, so
-`x-token-quota-remaining` reads 66, 32, then 0 (`x-tokens-consumed` reads 34), and the fourth call returns 403
-with no quota headers. The third call starts with 32 tokens left and takes
-the count to 102, which shows the overshoot described below:
+completion reports 34 tokens against the API's 100-token quota, so each of
+the first three calls returns 200 with `x-tokens-consumed` reading 34, and the
+fourth call returns 403 with `Retry-After` and no `x-tokens-consumed`. The third call starts
+with 32 tokens left and takes the count to 102, which shows the overshoot
+described below. Azure accepts a remaining-quota header name but never sets
+it, so the fragment does not ask for one:
 
 ```bash
 for i in 1 2 3 4; do
   curl -s -o /dev/null -D - -X POST http://127.0.0.1:8700/chat/chat/completions \
     -H 'Ocp-Apim-Subscription-Key: team-alpha-key' -H 'Content-Type: application/json' \
     -d '{"model":"gpt-demo","messages":[{"role":"user","content":"hi"}]}' \
-    | grep -iE '^HTTP|x-token-quota-remaining|x-tokens-consumed'
+    | grep -iE '^HTTP|retry-after|x-tokens-consumed'
 done
 ```
 

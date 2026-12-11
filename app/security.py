@@ -20,7 +20,7 @@ from app.config import (
     SubscriptionState,
     TrustedClientCertificateConfig,
 )
-from app.gateway_errors import GatewayError, subscription_key_error
+from app.gateway_errors import GatewayError, query_value_any_case, subscription_key_error
 
 if TYPE_CHECKING:
     from app.control_plane import Permission, ScopedGrant
@@ -195,7 +195,7 @@ def _get_subscription_key_optional(
         if provided is not None:
             return provided
     for query_name in _subscription_query_param_names(config, route):
-        provided = request.query_params.get(query_name)
+        provided = query_value_any_case(request, query_name)
         if provided:
             return provided
     if route is not None and route.subscription_key_bearer:

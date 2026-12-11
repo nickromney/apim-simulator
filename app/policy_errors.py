@@ -125,6 +125,9 @@ def _connection_failure(exc: Exception | None) -> tuple[str | None, str]:
         return None, str(exc)
     if isinstance(exc, httpx.TimeoutException):
         return "Timeout", "Request to the backend service timed out"
+    if isinstance(exc, (httpx.RemoteProtocolError, httpx.ReadError)):
+        # The backend closed the connection without answering.
+        return "BackendConnectionFailure", "Underlying transport connection was unexpectedly closed."
     text = str(exc).lower()
     if any(marker in text for marker in _NAME_NOT_RESOLVED):
         return "BackendConnectionFailure", "No such host is known."

@@ -1,0 +1,2638 @@
+{
+ "recorded": "2026-12-11, Developer tier",
+ "api_policy": "<policies><inbound /><backend><forward-request /></backend><outbound /><on-error><choose><when condition='@(context.Request.Headers.GetValueOrDefault(\"X-Dump\",\"\") == \"1\")'><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section), new JProperty(\"Status\", context.Response.StatusCode)).ToString())</set-body></when></choose></on-error></policies>",
+ "policies": {
+  "bdead": "<policies><inbound><base /><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /><set-backend-service base-url=\"http://192.0.2.10:1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "bget": "<policies><inbound><base /><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "bhost": "<policies><inbound><base /><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /><set-header name=\"Host\" exists-action=\"override\"><value>zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.invalid</value></set-header></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "blate": "<policies><inbound><base /><set-header name=\"X-Before\" exists-action=\"override\"><value>zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz</value></set-header><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "bonerr": "<policies><inbound><base /><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /><set-variable name=\"x\" value=\"@(int.Parse(&quot;no&quot;).ToString())\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "brewrite": "<policies><inbound><base /><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /><rewrite-uri template=\"/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz/size\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "bsendreq": "<policies><inbound><base /><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /><send-request mode=\"new\" response-variable-name=\"r\" timeout=\"5\"><set-url>http://192.0.2.10:8080/side/size?n=20000</set-url><set-method>GET</set-method></send-request></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "btwo": "<policies><inbound><base /><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "bw10": "<policies><inbound><base /><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "bwboth": "<policies><inbound><base /><quota-by-key bandwidth='10' calls='3' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "bwcond": "<policies><inbound><base /><quota-by-key bandwidth='10' renewal-period='3600' increment-condition='@(context.Response.StatusCode == 200)' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "bwinhdr": "<policies><inbound><base /><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /><set-header name=\"X-Added\" exists-action=\"override\"><value>pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp</value></set-header></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "bwreturn": "<policies><inbound><base /><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /><return-response><set-status code='200' reason='OK' /><set-body>rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "bxff0": "<policies><inbound><base /><quota-by-key bandwidth='10' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /><set-header name=\"X-Forwarded-For\" exists-action=\"override\"><value>zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz</value></set-header></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "clook": "<policies><inbound><base /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='a' caching-type='internal' /><return-response><set-status code='200' reason='OK' /><set-body>@((string)context.Variables.GetValueOrDefault<string>(\"a\",\"missing\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "jattr": "<policies><inbound><base /><json-to-xml apply=\"always\" consider-accept-header=\"false\" parse-date=\"false\" attribute-block-name=\"#attrs\" /><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@(context.Request.Body.As<string>(true))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "jdate": "<policies><inbound><base /><json-to-xml apply=\"always\" consider-accept-header=\"false\" parse-date=\"true\" /><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@(context.Request.Body.As<string>(true))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "jdefault": "<policies><inbound><base /><json-to-xml apply=\"always\" consider-accept-header=\"false\"  /><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@(context.Request.Body.As<string>(true))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "jnodate": "<policies><inbound><base /><json-to-xml apply=\"always\" consider-accept-header=\"false\" parse-date=\"false\" /><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@(context.Request.Body.As<string>(true))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "jns": "<policies><inbound><base /><json-to-xml apply=\"always\" consider-accept-header=\"false\" parse-date=\"false\" namespace-separator=\":\" namespace-prefix=\"xmlns\" attribute-block-name=\"#attrs\" /><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@(context.Request.Body.As<string>(true))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "jnsu": "<policies><inbound><base /><json-to-xml apply=\"always\" consider-accept-header=\"false\" parse-date=\"false\" namespace-prefix=\"xmlns\" attribute-block-name=\"#attrs\" /><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@(context.Request.Body.As<string>(true))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "qdaily": "<policies><inbound><base /><llm-token-limit counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' estimate-prompt-tokens='false' token-quota='10' token-quota-period='Daily' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "qmonthly": "<policies><inbound><base /><llm-token-limit counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' estimate-prompt-tokens='false' token-quota='10' token-quota-period='Monthly' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "qremfalse": "<policies><inbound><base /><llm-token-limit counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' estimate-prompt-tokens='false' token-quota='1000' token-quota-period='Hourly' remaining-quota-tokens-header-name='X-QRem' remaining-quota-tokens-variable-name='qrem' /></inbound><backend><base /></backend><outbound><base /><set-header name=\"X-Var-Q\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"qrem\",-1).ToString())</value></set-header></outbound><on-error><base /></on-error></policies>",
+  "qremtrue": "<policies><inbound><base /><llm-token-limit counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' estimate-prompt-tokens='true' token-quota='1000' token-quota-period='Hourly' remaining-quota-tokens-header-name='X-QRem' remaining-quota-tokens-variable-name='qrem' /></inbound><backend><base /></backend><outbound><base /><set-header name=\"X-Var-Q\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"qrem\",-1).ToString())</value></set-header></outbound><on-error><base /></on-error></policies>",
+  "qweekly": "<policies><inbound><base /><llm-token-limit counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' estimate-prompt-tokens='false' token-quota='10' token-quota-period='Weekly' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "qyearly": "<policies><inbound><base /><llm-token-limit counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' estimate-prompt-tokens='false' token-quota='10' token-quota-period='Yearly' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "rc0": "<policies><inbound><base /><set-backend-service base-url=\"http://192.0.2.10:1\" /></inbound><backend><retry condition=\"@(context.Response.StatusCode == 0)\" count=\"1\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request timeout=\"3\" /></retry></backend><outbound><base /></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "rc200": "<policies><inbound><base /><set-backend-service base-url=\"http://192.0.2.10:1\" /></inbound><backend><retry condition=\"@(context.Response.StatusCode == 200)\" count=\"1\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request timeout=\"3\" /></retry></backend><outbound><base /></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "rc500": "<policies><inbound><base /><set-backend-service base-url=\"http://192.0.2.10:1\" /></inbound><backend><retry condition=\"@(context.Response.StatusCode == 500)\" count=\"1\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request timeout=\"3\" /></retry></backend><outbound><base /></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "rc502": "<policies><inbound><base /><set-backend-service base-url=\"http://192.0.2.10:1\" /></inbound><backend><retry condition=\"@(context.Response.StatusCode == 502)\" count=\"1\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request timeout=\"3\" /></retry></backend><outbound><base /></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "rcnull": "<policies><inbound><base /><set-backend-service base-url=\"http://192.0.2.10:1\" /></inbound><backend><retry condition=\"@(context.Response == null)\" count=\"1\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request timeout=\"3\" /></retry></backend><outbound><base /></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "rcreason": "<policies><inbound><base /><set-backend-service base-url=\"http://192.0.2.10:1\" /></inbound><backend><retry condition=\"@(context.LastError.Reason == &quot;BackendConnectionFailure&quot;)\" count=\"1\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request timeout=\"3\" /></retry></backend><outbound><base /></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "rctimeout": "<policies><inbound><base /><set-backend-service base-url=\"http://192.0.2.99\" /></inbound><backend><retry condition=\"@(context.LastError.Reason == &quot;Timeout&quot;)\" count=\"1\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request timeout=\"3\" /></retry></backend><outbound><base /></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "rdead": "<policies><inbound><base /><set-backend-service base-url=\"http://192.0.2.10:1\" /></inbound><backend><retry condition=\"@(context.Response.StatusCode == 503)\" count=\"2\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request buffer-request-body=\"true\" timeout=\"10\" /></retry></backend><outbound><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "rdeadnull": "<policies><inbound><base /><set-backend-service base-url=\"http://192.0.2.10:1\" /></inbound><backend><retry condition=\"@(context.Response == null || context.Response.StatusCode == 503)\" count=\"2\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request buffer-request-body=\"true\" timeout=\"10\" /></retry></backend><outbound><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "rdeadtrue": "<policies><inbound><base /><set-backend-service base-url=\"http://192.0.2.10:1\" /></inbound><backend><retry condition=\"@(true)\" count=\"2\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request buffer-request-body=\"true\" timeout=\"10\" /></retry></backend><outbound><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "rdrop": "<policies><inbound><base /></inbound><backend><retry condition=\"@(context.Response == null || context.Response.StatusCode == 503)\" count=\"2\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request buffer-request-body=\"true\" timeout=\"10\" /></retry></backend><outbound><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "rlasterr": "<policies><inbound><base /><set-backend-service base-url=\"http://192.0.2.10:1\" /></inbound><backend><retry condition=\"@(context.LastError != null)\" count=\"2\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request buffer-request-body=\"true\" timeout=\"10\" /></retry></backend><outbound><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "rstatus": "<policies><inbound><base /></inbound><backend><retry condition=\"@(context.Response.StatusCode == 503)\" count=\"2\" interval=\"1\" first-fast-retry=\"true\"><set-variable name=\"n\" value=\"@(context.Variables.GetValueOrDefault(&quot;n&quot;, 0) + 1)\" /><forward-request buffer-request-body=\"true\" timeout=\"10\" /></retry></backend><outbound><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></outbound><on-error><base /><set-header name=\"X-N\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"n\", 0).ToString())</value></set-header></on-error></policies>",
+  "sABL": "<policies><inbound><base /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='A' duration='60' caching-type='internal' /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='B' duration='60' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v2' caching-type='internal' /><return-response><set-body>@((string)context.Variables[\"v2\"])</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "sALBL": "<policies><inbound><base /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='A' duration='60' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v1' caching-type='internal' /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='B' duration='60' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v3' caching-type='internal' /><return-response><set-body>@((string)context.Variables[\"v1\"] + \"|\" + (string)context.Variables[\"v3\"])</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "sALBWL": "<policies><inbound><base /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='A' duration='60' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v1' caching-type='internal' /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='B' duration='60' caching-type='internal' /><send-request mode=\"new\" response-variable-name=\"r\" timeout=\"1\" ignore-error=\"true\"><set-url>http://192.0.2.99/</set-url><set-method>GET</set-method></send-request><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v4' caching-type='internal' /><return-response><set-body>@((string)context.Variables[\"v1\"] + \"|\" + (string)context.Variables[\"v4\"])</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "sALRAL": "<policies><inbound><base /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='A' duration='60' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v1' caching-type='internal' /><cache-remove-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' caching-type='internal' /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='A' duration='60' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v4' caching-type='internal' /><return-response><set-body>@((string)context.Variables[\"v1\"] + \"|\" + (string)context.Variables[\"v4\"])</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "sALRL": "<policies><inbound><base /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='A' duration='60' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v1' caching-type='internal' /><cache-remove-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v3' caching-type='internal' /><return-response><set-body>@((string)context.Variables[\"v1\"] + \"|\" + (string)context.Variables[\"v3\"])</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "sARL": "<policies><inbound><base /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='A' duration='60' caching-type='internal' /><cache-remove-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v2' caching-type='internal' /><return-response><set-body>@((string)context.Variables[\"v2\"])</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "sLAL": "<policies><inbound><base /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v0' caching-type='internal' /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='A' duration='60' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v2' caching-type='internal' /><return-response><set-body>@((string)context.Variables[\"v0\"] + \"|\" + (string)context.Variables[\"v2\"])</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "sLALL": "<policies><inbound><base /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v0' caching-type='internal' /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='A' duration='60' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v2' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v3' caching-type='internal' /><return-response><set-body>@((string)context.Variables[\"v0\"] + \"|\" + (string)context.Variables[\"v2\"] + \"|\" + (string)context.Variables[\"v3\"])</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "sLAWL": "<policies><inbound><base /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v0' caching-type='internal' /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='A' duration='60' caching-type='internal' /><send-request mode=\"new\" response-variable-name=\"r\" timeout=\"1\" ignore-error=\"true\"><set-url>http://192.0.2.99/</set-url><set-method>GET</set-method></send-request><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v3' caching-type='internal' /><return-response><set-body>@((string)context.Variables[\"v0\"] + \"|\" + (string)context.Variables[\"v3\"])</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "sRAL": "<policies><inbound><base /><cache-remove-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' caching-type='internal' /><cache-store-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' value='A' duration='60' caching-type='internal' /><cache-lookup-value key='@(\"v\" + context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' default-value='absent' variable-name='v2' caching-type='internal' /><return-response><set-body>@((string)context.Variables[\"v2\"])</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "tboth": "<policies><inbound><base /><llm-token-limit counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' estimate-prompt-tokens=\"true\" remaining-tokens-header-name=\"X-Rem\" tokens-consumed-header-name=\"X-Used\" tokens-per-minute=\"1000\" token-quota=\"100\" token-quota-period=\"Hourly\" remaining-quota-tokens-header-name=\"X-QRem\"  /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "tnames": "<policies><inbound><base /><llm-token-limit counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' estimate-prompt-tokens=\"false\" remaining-tokens-header-name=\"X-Rem\" tokens-consumed-header-name=\"X-Used\" tokens-per-minute=\"100\" retry-after-header-name=\"X-Retry\"  /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "tpm": "<policies><inbound><base /><llm-token-limit counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' estimate-prompt-tokens=\"false\" remaining-tokens-header-name=\"X-Rem\" tokens-consumed-header-name=\"X-Used\" tokens-per-minute=\"100\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "tpme": "<policies><inbound><base /><llm-token-limit counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' estimate-prompt-tokens=\"true\" remaining-tokens-header-name=\"X-Rem\" tokens-consumed-header-name=\"X-Used\" tokens-per-minute=\"100\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "tq": "<policies><inbound><base /><llm-token-limit counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' estimate-prompt-tokens=\"false\" tokens-consumed-header-name=\"X-Used\" token-quota=\"100\" token-quota-period=\"Hourly\" remaining-quota-tokens-header-name=\"X-QRem\"  /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "tvar": "<policies><inbound><base /><llm-token-limit counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' estimate-prompt-tokens=\"true\" tokens-per-minute=\"100\" tokens-consumed-variable-name=\"used\" remaining-tokens-variable-name=\"rem\"  /></inbound><backend><base /></backend><outbound><base /><set-header name=\"X-Var-Used\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"used\",-1).ToString())</value></set-header><set-header name=\"X-Var-Rem\" exists-action=\"override\"><value>@(context.Variables.GetValueOrDefault(\"rem\",-1).ToString())</value></set-header></outbound><on-error><base /></on-error></policies>",
+  "w100000": "<policies><inbound><base /><quota-by-key calls='1' renewal-period='100000' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "w300": "<policies><inbound><base /><quota-by-key calls='1' renewal-period='300' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "w3600": "<policies><inbound><base /><quota-by-key calls='1' renewal-period='3600' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "w420": "<policies><inbound><base /><quota-by-key calls='1' renewal-period='420' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "wfirst": "<policies><inbound><base /><quota-by-key calls='1' renewal-period='3600' first-period-start='2026-12-01T00:17:00Z' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "wfuture": "<policies><inbound><base /><quota-by-key calls='1' renewal-period='3600' first-period-start='2027-01-01T00:17:00Z' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+  "wzero": "<policies><inbound><base /><quota-by-key calls='1' renewal-period='0' counter-key='@(context.Request.Headers.GetValueOrDefault(\"X-K\",\"none\"))' /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+ },
+ "methods": {
+  "bget": "GET"
+ },
+ "tokens": [
+  {
+   "case": "rate-usage",
+   "key": "k1",
+   "operation": "tpm",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "60",
+    "x-used": "40"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:14:48 GMT"
+  },
+  {
+   "case": "rate-usage",
+   "key": "k1",
+   "operation": "tpm",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "20",
+    "x-used": "40"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:14:50 GMT"
+  },
+  {
+   "case": "rate-usage",
+   "key": "k1",
+   "operation": "tpm",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "40"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:14:51 GMT"
+  },
+  {
+   "case": "rate-usage",
+   "key": "k1",
+   "operation": "tpm",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "57",
+    "x-rem": "0"
+   },
+   "body": "{ \"statusCode\": 429, \"message\": \"Token limit is exceeded. Try again in 57 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:14:52 GMT"
+  },
+  {
+   "case": "rate-usage",
+   "key": "k1",
+   "operation": "tpm",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": true,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "55",
+    "x-rem": "0"
+   },
+   "body": "{\r\n  \"Source\": \"llm-token-limit\",\r\n  \"Reason\": \"OpenAITokenLimitExceeded\",\r\n  \"Message\": \"OpenAI token limit is already exceeded\",\r\n  \"Section\": \"inbound\",\r\n  \"Status\": 429\r\n}",
+   "date": "Fri, 11 Dec 2026 18:14:53 GMT"
+  },
+  {
+   "case": "rate-overshoot",
+   "key": "k2",
+   "operation": "tpm",
+   "query": {
+    "p": 100,
+    "c": 50
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "150"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:14:55 GMT"
+  },
+  {
+   "case": "rate-overshoot",
+   "key": "k2",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "59",
+    "x-rem": "0"
+   },
+   "body": "{ \"statusCode\": 429, \"message\": \"Token limit is exceeded. Try again in 59 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:14:56 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k3",
+   "operation": "tpm",
+   "query": {
+    "p": 60,
+    "c": 40
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "100"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:14:58 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k3",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "2"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:14:59 GMT"
+  },
+  {
+   "case": "rate-no-usage",
+   "key": "k4",
+   "operation": "tpm",
+   "query": {
+    "nousage": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "100",
+    "x-used": "0"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:00 GMT"
+  },
+  {
+   "case": "rate-no-usage",
+   "key": "k4",
+   "operation": "tpm",
+   "query": {
+    "nousage": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "100",
+    "x-used": "0"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:02 GMT"
+  },
+  {
+   "case": "rate-stream-usage",
+   "key": "k5",
+   "operation": "tpm",
+   "query": {
+    "s": 1,
+    "u": 1,
+    "p": 30,
+    "c": 10
+   },
+   "stream": true,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "100",
+    "x-used": "24"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:05 GMT"
+  },
+  {
+   "case": "rate-stream-usage",
+   "key": "k5",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "58",
+    "x-used": "2"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:06 GMT"
+  },
+  {
+   "case": "rate-stream-opt-usage",
+   "key": "k6",
+   "operation": "tpm",
+   "query": {
+    "s": 1,
+    "u": 1,
+    "p": 30,
+    "c": 10
+   },
+   "stream": true,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "100",
+    "x-used": "24"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:07 GMT"
+  },
+  {
+   "case": "rate-stream-opt-usage",
+   "key": "k6",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "58",
+    "x-used": "2"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:08 GMT"
+  },
+  {
+   "case": "rate-stream-no-usage",
+   "key": "k7",
+   "operation": "tpm",
+   "query": {
+    "s": 1
+   },
+   "stream": true,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "100",
+    "x-used": "24"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:09 GMT"
+  },
+  {
+   "case": "rate-stream-no-usage",
+   "key": "k7",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "69",
+    "x-used": "2"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:11 GMT"
+  },
+  {
+   "case": "rate-estimate",
+   "key": "k8",
+   "operation": "tpme",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "60",
+    "x-used": "40"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:12 GMT"
+  },
+  {
+   "case": "rate-estimate",
+   "key": "k8",
+   "operation": "tpme",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "20",
+    "x-used": "40"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:13 GMT"
+  },
+  {
+   "case": "rate-estimate",
+   "key": "k8",
+   "operation": "tpme",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "58",
+    "x-used": "24",
+    "x-rem": "20"
+   },
+   "body": "{ \"statusCode\": 429, \"message\": \"Token limit will exceed based on estimated request tokens. Try again in 58 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:15:15 GMT"
+  },
+  {
+   "case": "rate-estimate",
+   "key": "k8",
+   "operation": "tpme",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "57",
+    "x-used": "24",
+    "x-rem": "20"
+   },
+   "body": "{ \"statusCode\": 429, \"message\": \"Token limit will exceed based on estimated request tokens. Try again in 57 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:15:16 GMT"
+  },
+  {
+   "case": "rate-estimate-long-prompt",
+   "key": "k9",
+   "operation": "tpme",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": true,
+   "dump": false,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "60",
+    "x-used": "308",
+    "x-rem": "100"
+   },
+   "body": "{ \"statusCode\": 429, \"message\": \"Token limit will exceed based on estimated request tokens. Try again in 60 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:15:17 GMT"
+  },
+  {
+   "case": "rate-estimate-stream",
+   "key": "k10",
+   "operation": "tpme",
+   "query": {
+    "s": 1
+   },
+   "stream": true,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "100",
+    "x-used": "24"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:18 GMT"
+  },
+  {
+   "case": "rate-estimate-stream",
+   "key": "k10",
+   "operation": "tpme",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "69",
+    "x-used": "2"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:20 GMT"
+  },
+  {
+   "case": "rate-retry-name",
+   "key": "k11",
+   "operation": "tnames",
+   "query": {
+    "p": 100,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "110"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:21 GMT"
+  },
+  {
+   "case": "rate-retry-name",
+   "key": "k11",
+   "operation": "tnames",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "x-retry": "59",
+    "x-rem": "0"
+   },
+   "body": "{ \"statusCode\": 429, \"message\": \"Token limit is exceeded. Try again in 59 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:15:22 GMT"
+  },
+  {
+   "case": "quota",
+   "key": "k12",
+   "operation": "tq",
+   "query": {
+    "p": 50,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-used": "60"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:23 GMT"
+  },
+  {
+   "case": "quota",
+   "key": "k12",
+   "operation": "tq",
+   "query": {
+    "p": 50,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-used": "60"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:24 GMT"
+  },
+  {
+   "case": "quota",
+   "key": "k12",
+   "operation": "tq",
+   "query": {
+    "p": 50,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 403,
+   "reason": "Quota Exceeded",
+   "headers": {
+    "retry-after": "2674"
+   },
+   "body": "{ \"statusCode\": 403, \"message\": \"Token quota is exceeded. Try again in 44 minutes and 34 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:15:26 GMT"
+  },
+  {
+   "case": "quota",
+   "key": "k12",
+   "operation": "tq",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": true,
+   "status": 403,
+   "reason": "Quota Exceeded",
+   "headers": {
+    "retry-after": "2673"
+   },
+   "body": "{\r\n  \"Source\": \"llm-token-limit\",\r\n  \"Reason\": \"OpenAITokenQuotaExceeded\",\r\n  \"Message\": \"OpenAI token quota is already exceeded\",\r\n  \"Section\": \"inbound\",\r\n  \"Status\": 403\r\n}",
+   "date": "Fri, 11 Dec 2026 18:15:27 GMT"
+  },
+  {
+   "case": "quota-exact",
+   "key": "k13",
+   "operation": "tq",
+   "query": {
+    "p": 60,
+    "c": 40
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-used": "100"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:28 GMT"
+  },
+  {
+   "case": "quota-exact",
+   "key": "k13",
+   "operation": "tq",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 403,
+   "reason": "Quota Exceeded",
+   "headers": {
+    "retry-after": "2670"
+   },
+   "body": "{ \"statusCode\": 403, \"message\": \"Token quota is exceeded. Try again in 44 minutes and 30 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:15:29 GMT"
+  },
+  {
+   "case": "both-estimate",
+   "key": "k14",
+   "operation": "tboth",
+   "query": {
+    "p": 50,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "940",
+    "x-used": "60"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:31 GMT"
+  },
+  {
+   "case": "both-estimate",
+   "key": "k14",
+   "operation": "tboth",
+   "query": {
+    "p": 50,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "880",
+    "x-used": "60"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:32 GMT"
+  },
+  {
+   "case": "both-estimate",
+   "key": "k14",
+   "operation": "tboth",
+   "query": {
+    "p": 50,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 403,
+   "reason": "Quota Exceeded",
+   "headers": {
+    "retry-after": "2666",
+    "x-rem": "880"
+   },
+   "body": "{ \"statusCode\": 403, \"message\": \"Token quota is exceeded. Try again in 44 minutes and 26 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:15:33 GMT"
+  },
+  {
+   "case": "both-estimate-long",
+   "key": "k15",
+   "operation": "tboth",
+   "query": {
+    "p": 50,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": true,
+   "dump": false,
+   "status": 403,
+   "reason": "Quota Exceeded",
+   "headers": {
+    "retry-after": "2665",
+    "x-used": "308",
+    "x-rem": "1000"
+   },
+   "body": "{ \"statusCode\": 403, \"message\": \"Token quota will exceed based on estimated request tokens. Try again in 44 minutes and 25 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:15:34 GMT"
+  },
+  {
+   "case": "variables",
+   "key": "k16",
+   "operation": "tvar",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-var-used": "40",
+    "x-var-rem": "60"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:36 GMT"
+  },
+  {
+   "case": "variables",
+   "key": "k16",
+   "operation": "tvar",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-var-used": "40",
+    "x-var-rem": "20"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:15:37 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k17",
+   "operation": "tpm",
+   "query": {
+    "p": 60,
+    "c": 40
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "100"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:28 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k17",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "2"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:29 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k17",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "58",
+    "x-rem": "0"
+   },
+   "body": "{ \"statusCode\": 429, \"message\": \"Token limit is exceeded. Try again in 58 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:16:30 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k18",
+   "operation": "tpm",
+   "query": {
+    "p": 60,
+    "c": 40
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "100"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:31 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k18",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "2"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:33 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k18",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "58",
+    "x-rem": "0"
+   },
+   "body": "{ \"statusCode\": 429, \"message\": \"Token limit is exceeded. Try again in 58 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:16:34 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k19",
+   "operation": "tpm",
+   "query": {
+    "p": 60,
+    "c": 40
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "100"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:35 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k19",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "2"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:37 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k19",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "58",
+    "x-rem": "0"
+   },
+   "body": "{ \"statusCode\": 429, \"message\": \"Token limit is exceeded. Try again in 58 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:16:39 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k20",
+   "operation": "tpm",
+   "query": {
+    "p": 60,
+    "c": 40
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "100"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:40 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k20",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "2"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:41 GMT"
+  },
+  {
+   "case": "rate-exact",
+   "key": "k20",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "58",
+    "x-rem": "0"
+   },
+   "body": "{ \"statusCode\": 429, \"message\": \"Token limit is exceeded. Try again in 58 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:16:42 GMT"
+  },
+  {
+   "case": "rate-99",
+   "key": "k21",
+   "operation": "tpm",
+   "query": {
+    "p": 60,
+    "c": 39
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "1",
+    "x-used": "99"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:44 GMT"
+  },
+  {
+   "case": "rate-99",
+   "key": "k21",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 0
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:45 GMT"
+  },
+  {
+   "case": "rate-99",
+   "key": "k21",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 0
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "0",
+    "x-used": "1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:46 GMT"
+  },
+  {
+   "case": "rate-99",
+   "key": "k21",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 0
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "57",
+    "x-rem": "0"
+   },
+   "body": "{ \"statusCode\": 429, \"message\": \"Token limit is exceeded. Try again in 57 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:16:47 GMT"
+  },
+  {
+   "case": "quota-99",
+   "key": "k22",
+   "operation": "tq",
+   "query": {
+    "p": 60,
+    "c": 39
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-used": "99"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:49 GMT"
+  },
+  {
+   "case": "quota-99",
+   "key": "k22",
+   "operation": "tq",
+   "query": {
+    "p": 1,
+    "c": 0
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-used": "1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:50 GMT"
+  },
+  {
+   "case": "quota-99",
+   "key": "k22",
+   "operation": "tq",
+   "query": {
+    "p": 1,
+    "c": 0
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 403,
+   "reason": "Quota Exceeded",
+   "headers": {
+    "retry-after": "2588"
+   },
+   "body": "{ \"statusCode\": 403, \"message\": \"Token quota is exceeded. Try again in 43 minutes and 8 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:16:52 GMT"
+  },
+  {
+   "case": "rate-estimate-dump",
+   "key": "k23",
+   "operation": "tpme",
+   "query": {},
+   "stream": false,
+   "long_prompt": true,
+   "dump": true,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "60",
+    "x-used": "308",
+    "x-rem": "100"
+   },
+   "body": "{\r\n  \"Source\": \"token-limit-process-request-handler\",\r\n  \"Reason\": \"TokenLimitExceededAfterPrompt\",\r\n  \"Message\": \"Token limit will exceed\",\r\n  \"Section\": \"backend\",\r\n  \"Status\": 429\r\n}",
+   "date": "Fri, 11 Dec 2026 18:16:53 GMT"
+  },
+  {
+   "case": "quota-estimate-dump",
+   "key": "k24",
+   "operation": "tboth",
+   "query": {},
+   "stream": false,
+   "long_prompt": true,
+   "dump": true,
+   "status": 403,
+   "reason": "Quota Exceeded",
+   "headers": {
+    "retry-after": "2586",
+    "x-used": "308",
+    "x-rem": "1000"
+   },
+   "body": "{\r\n  \"Source\": \"token-limit-process-request-handler\",\r\n  \"Reason\": \"TokenLimitExceededAfterPrompt\",\r\n  \"Message\": \"Token quota will exceed\",\r\n  \"Section\": \"backend\",\r\n  \"Status\": 403\r\n}",
+   "date": "Fri, 11 Dec 2026 18:16:54 GMT"
+  },
+  {
+   "case": "estimate-edge",
+   "key": "k25",
+   "operation": "tpme",
+   "query": {
+    "p": 76,
+    "c": 0
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "24",
+    "x-used": "76"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:55 GMT"
+  },
+  {
+   "case": "estimate-edge",
+   "key": "k25",
+   "operation": "tpme",
+   "query": {
+    "p": 1,
+    "c": 0
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "23",
+    "x-used": "1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:57 GMT"
+  },
+  {
+   "case": "estimate-edge2",
+   "key": "k26",
+   "operation": "tpme",
+   "query": {
+    "p": 77,
+    "c": 0
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "23",
+    "x-used": "77"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:16:58 GMT"
+  },
+  {
+   "case": "estimate-edge2",
+   "key": "k26",
+   "operation": "tpme",
+   "query": {
+    "p": 1,
+    "c": 0
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 429,
+   "reason": "Too Many Requests",
+   "headers": {
+    "retry-after": "59",
+    "x-used": "24",
+    "x-rem": "23"
+   },
+   "body": "{ \"statusCode\": 429, \"message\": \"Token limit will exceed based on estimated request tokens. Try again in 59 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:16:59 GMT"
+  },
+  {
+   "case": "qremfalse",
+   "key": "k27",
+   "operation": "qremfalse",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-var-q": "-1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:02 GMT"
+  },
+  {
+   "case": "qremfalse",
+   "key": "k27",
+   "operation": "qremfalse",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-var-q": "-1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:03 GMT"
+  },
+  {
+   "case": "qremfalse",
+   "key": "k27",
+   "operation": "qremfalse",
+   "query": {
+    "s": 1,
+    "u": 1,
+    "p": 30,
+    "c": 10
+   },
+   "stream": true,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-var-q": "-1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:04 GMT"
+  },
+  {
+   "case": "qremfalse",
+   "key": "k27",
+   "operation": "qremfalse",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-var-q": "-1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:05 GMT"
+  },
+  {
+   "case": "qremtrue",
+   "key": "k28",
+   "operation": "qremtrue",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-var-q": "-1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:07 GMT"
+  },
+  {
+   "case": "qremtrue",
+   "key": "k28",
+   "operation": "qremtrue",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-var-q": "-1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:08 GMT"
+  },
+  {
+   "case": "qremtrue",
+   "key": "k28",
+   "operation": "qremtrue",
+   "query": {
+    "s": 1,
+    "u": 1,
+    "p": 30,
+    "c": 10
+   },
+   "stream": true,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-var-q": "-1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:10 GMT"
+  },
+  {
+   "case": "qremtrue",
+   "key": "k28",
+   "operation": "qremtrue",
+   "query": {
+    "p": 1,
+    "c": 1
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-var-q": "-1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:11 GMT"
+  },
+  {
+   "case": "qdaily",
+   "key": "k29",
+   "operation": "qdaily",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {},
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:12 GMT"
+  },
+  {
+   "case": "qdaily",
+   "key": "k29",
+   "operation": "qdaily",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 403,
+   "reason": "Quota Exceeded",
+   "headers": {
+    "retry-after": "20566"
+   },
+   "body": "{ \"statusCode\": 403, \"message\": \"Token quota is exceeded. Try again in 5 hours, 42 minutes, and 46 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:17:13 GMT"
+  },
+  {
+   "case": "qweekly",
+   "key": "k30",
+   "operation": "qweekly",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {},
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:15 GMT"
+  },
+  {
+   "case": "qweekly",
+   "key": "k30",
+   "operation": "qweekly",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 403,
+   "reason": "Quota Exceeded",
+   "headers": {
+    "retry-after": "193364"
+   },
+   "body": "{ \"statusCode\": 403, \"message\": \"Token quota is exceeded. Try again in 2 days, 5 hours, 42 minutes, and 44 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:17:16 GMT"
+  },
+  {
+   "case": "qmonthly",
+   "key": "k31",
+   "operation": "qmonthly",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {},
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:17 GMT"
+  },
+  {
+   "case": "qmonthly",
+   "key": "k31",
+   "operation": "qmonthly",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 403,
+   "reason": "Quota Exceeded",
+   "headers": {
+    "retry-after": "1748561"
+   },
+   "body": "{ \"statusCode\": 403, \"message\": \"Token quota is exceeded. Try again in 20 days, 5 hours, 42 minutes, and 41 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:17:18 GMT"
+  },
+  {
+   "case": "qyearly",
+   "key": "k32",
+   "operation": "qyearly",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {},
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:20 GMT"
+  },
+  {
+   "case": "qyearly",
+   "key": "k32",
+   "operation": "qyearly",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 403,
+   "reason": "Quota Exceeded",
+   "headers": {
+    "retry-after": "1748559"
+   },
+   "body": "{ \"statusCode\": 403, \"message\": \"Token quota is exceeded. Try again in 20 days, 5 hours, 42 minutes, and 39 seconds.\" }",
+   "date": "Fri, 11 Dec 2026 18:17:21 GMT"
+  },
+  {
+   "case": "window+0",
+   "key": "k33",
+   "operation": "tpm",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "60",
+    "x-used": "40"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:22 GMT"
+  },
+  {
+   "case": "window+30",
+   "key": "k33",
+   "operation": "tpm",
+   "query": {
+    "p": 30,
+    "c": 10
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "20",
+    "x-used": "40"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:17:52 GMT"
+  },
+  {
+   "case": "window+62",
+   "key": "k33",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 0
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "59",
+    "x-used": "1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:18:24 GMT"
+  },
+  {
+   "case": "window+92",
+   "key": "k33",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 0
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "98",
+    "x-used": "1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:18:55 GMT"
+  },
+  {
+   "case": "window+125",
+   "key": "k33",
+   "operation": "tpm",
+   "query": {
+    "p": 1,
+    "c": 0
+   },
+   "stream": false,
+   "long_prompt": false,
+   "dump": false,
+   "status": 200,
+   "reason": "OK",
+   "headers": {
+    "x-rem": "98",
+    "x-used": "1"
+   },
+   "body": null,
+   "date": "Fri, 11 Dec 2026 18:19:27 GMT"
+  }
+ ],
+ "bearer": [
+  {
+   "case": "good-bearer",
+   "sent": {
+    "Authorization": "Bearer <key>"
+   },
+   "status": 200,
+   "challenge": null,
+   "body": "{\"method\": \"POST\", \"target\": \"/echo\", \"headers\": {\"accept\": \"*/*\", \"user-agent\": \"python-httpx/0.29.0\", \"accept-encoding\": \"gzip,deflate\", \"authorization\": \"Bearer <key>\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"0\"}, \"body\": \"\"}"
+  },
+  {
+   "case": "wrong-bearer",
+   "sent": {
+    "Authorization": "Bearer <wrong-key>"
+   },
+   "status": 401,
+   "challenge": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/sim-parity-bearer\",name=\"subscription-key\",type=\"query\"",
+   "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "case": "none",
+   "sent": {},
+   "status": 401,
+   "challenge": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/sim-parity-bearer\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+   "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.\" }"
+  },
+  {
+   "case": "blank-bearer",
+   "sent": {
+    "Authorization": "Bearer"
+   },
+   "status": 401,
+   "challenge": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/sim-parity-bearer\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+   "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.\" }"
+  },
+  {
+   "case": "basic",
+   "sent": {
+    "Authorization": "Basic <key>"
+   },
+   "status": 401,
+   "challenge": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/sim-parity-bearer\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+   "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.\" }"
+  },
+  {
+   "case": "lower-scheme",
+   "sent": {
+    "Authorization": "bearer <key>"
+   },
+   "status": 200,
+   "challenge": null,
+   "body": "{\"method\": \"POST\", \"target\": \"/echo\", \"headers\": {\"accept\": \"*/*\", \"user-agent\": \"python-httpx/0.29.0\", \"accept-encoding\": \"gzip,deflate\", \"authorization\": \"bearer <key>\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"0\"}, \"body\": \"\"}"
+  },
+  {
+   "case": "raw",
+   "sent": {
+    "Authorization": "<key>"
+   },
+   "status": 401,
+   "challenge": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/sim-parity-bearer\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+   "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.\" }"
+  },
+  {
+   "case": "good-header",
+   "sent": {
+    "Ocp-Apim-Subscription-Key": "<key>"
+   },
+   "status": 200,
+   "challenge": null,
+   "body": "{\"method\": \"POST\", \"target\": \"/echo\", \"headers\": {\"accept\": \"*/*\", \"user-agent\": \"python-httpx/0.29.0\", \"accept-encoding\": \"gzip,deflate\", \"ocp-apim-subscription-key\": \"<key>\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"0\"}, \"body\": \"\"}"
+  },
+  {
+   "case": "good-header-other-bearer",
+   "sent": {
+    "Ocp-Apim-Subscription-Key": "<key>",
+    "Authorization": "Bearer other-token"
+   },
+   "status": 200,
+   "challenge": null,
+   "body": "{\"method\": \"POST\", \"target\": \"/echo\", \"headers\": {\"accept\": \"*/*\", \"user-agent\": \"python-httpx/0.29.0\", \"accept-encoding\": \"gzip,deflate\", \"authorization\": \"Bearer other-token\", \"ocp-apim-subscription-key\": \"<key>\", \"x-forwarded-for\": \"192.0.2.10\", \"host\": \"192.0.2.10:8080\", \"content-length\": \"0\"}, \"body\": \"\"}"
+  },
+  {
+   "case": "wrong-header-good-bearer",
+   "sent": {
+    "Ocp-Apim-Subscription-Key": "<wrong-key>",
+    "Authorization": "Bearer <key>"
+   },
+   "status": 401,
+   "challenge": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/sim-parity-bearer\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+   "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "case": "wrong-header",
+   "sent": {
+    "Ocp-Apim-Subscription-Key": "<wrong-key>"
+   },
+   "status": 401,
+   "challenge": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/sim-parity-bearer\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+   "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "case": "empty-header-good-bearer",
+   "sent": {
+    "Ocp-Apim-Subscription-Key": "",
+    "Authorization": "Bearer <key>"
+   },
+   "status": 401,
+   "challenge": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/sim-parity-bearer\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+   "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "case": "wrong-query-good-bearer",
+   "status": 401,
+   "challenge": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/sim-parity-bearer\",name=\"subscription-key\",type=\"query\"",
+   "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  }
+ ],
+ "cache_steps": [
+  {
+   "steps": "LAL",
+   "lookups": [
+    "absent|absent",
+    "absent|absent",
+    "absent|absent",
+    "absent|absent",
+    "absent|absent"
+   ],
+   "next_request": [
+    "A",
+    "A",
+    "A",
+    "A",
+    "A"
+   ]
+  },
+  {
+   "steps": "LAWL",
+   "lookups": [
+    "absent|A",
+    "absent|A",
+    "absent|A",
+    "absent|A",
+    "absent|A"
+   ],
+   "next_request": [
+    "A",
+    "A",
+    "A",
+    "A",
+    "A"
+   ]
+  },
+  {
+   "steps": "ALBL",
+   "lookups": [
+    "A|B",
+    "A|B",
+    "A|B",
+    "A|B",
+    "A|B"
+   ],
+   "next_request": [
+    "B",
+    "B",
+    "B",
+    "B",
+    "B"
+   ]
+  },
+  {
+   "steps": "ALRL",
+   "lookups": [
+    "A|absent",
+    "A|absent",
+    "A|absent",
+    "A|absent",
+    "A|absent"
+   ],
+   "next_request": [
+    "absent",
+    "absent",
+    "absent",
+    "absent",
+    "absent"
+   ]
+  },
+  {
+   "steps": "ALRAL",
+   "lookups": [
+    "A|A",
+    "A|A",
+    "A|A",
+    "A|A",
+    "A|A"
+   ],
+   "next_request": [
+    "A",
+    "A",
+    "A",
+    "A",
+    "A"
+   ]
+  },
+  {
+   "steps": "ARL",
+   "lookups": [
+    "absent",
+    "absent",
+    "absent",
+    "absent",
+    "absent"
+   ],
+   "next_request": [
+    "absent",
+    "absent",
+    "absent",
+    "absent",
+    "absent"
+   ]
+  },
+  {
+   "steps": "ABL",
+   "lookups": [
+    "B",
+    "B",
+    "B",
+    "B",
+    "B"
+   ],
+   "next_request": [
+    "B",
+    "B",
+    "B",
+    "B",
+    "B"
+   ]
+  },
+  {
+   "steps": "RAL",
+   "lookups": [
+    "A",
+    "A",
+    "A",
+    "A",
+    "A"
+   ],
+   "next_request": [
+    "A",
+    "A",
+    "A",
+    "A",
+    "A"
+   ]
+  },
+  {
+   "steps": "ALBWL",
+   "lookups": [
+    "A|B",
+    "A|B",
+    "A|B",
+    "A|B",
+    "A|B"
+   ],
+   "next_request": [
+    "B",
+    "B",
+    "B",
+    "B",
+    "B"
+   ]
+  },
+  {
+   "steps": "LALL",
+   "lookups": [
+    "absent|absent|absent",
+    "absent|absent|absent",
+    "absent|absent|absent",
+    "absent|absent|absent",
+    "absent|absent|absent"
+   ],
+   "next_request": [
+    "A",
+    "A",
+    "A",
+    "A",
+    "A"
+   ]
+  }
+ ],
+ "retry": [
+  {
+   "operation": "rdead",
+   "path": "size",
+   "dump": false,
+   "status": 500,
+   "attempts": 1,
+   "backend_calls": 0,
+   "body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<activity-id>\" }"
+  },
+  {
+   "operation": "rdead",
+   "path": "size",
+   "dump": true,
+   "status": 500,
+   "attempts": 1,
+   "backend_calls": 0,
+   "body": "{\r\n  \"Source\": \"request-forwarder\",\r\n  \"Reason\": \"BackendConnectionFailure\",\r\n  \"Message\": \"LogError connecting to 192.0.2.10:1\",\r\n  \"Section\": \"backend\",\r\n  \"Status\": 500\r\n}"
+  },
+  {
+   "operation": "rdeadnull",
+   "path": "size",
+   "dump": false,
+   "status": 500,
+   "attempts": 1,
+   "backend_calls": 0,
+   "body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<activity-id>\" }"
+  },
+  {
+   "operation": "rdeadnull",
+   "path": "size",
+   "dump": true,
+   "status": 500,
+   "attempts": 1,
+   "backend_calls": 0,
+   "body": "{\r\n  \"Source\": \"request-forwarder\",\r\n  \"Reason\": \"BackendConnectionFailure\",\r\n  \"Message\": \"LogError connecting to 192.0.2.10:1\",\r\n  \"Section\": \"backend\",\r\n  \"Status\": 500\r\n}"
+  },
+  {
+   "operation": "rdeadtrue",
+   "path": "size",
+   "dump": false,
+   "status": 500,
+   "attempts": 3,
+   "backend_calls": 0,
+   "body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<activity-id>\" }"
+  },
+  {
+   "operation": "rdeadtrue",
+   "path": "size",
+   "dump": true,
+   "status": 500,
+   "attempts": 3,
+   "backend_calls": 0,
+   "body": "{\r\n  \"Source\": \"request-forwarder\",\r\n  \"Reason\": \"BackendConnectionFailure\",\r\n  \"Message\": \"LogError connecting to 192.0.2.10:1\",\r\n  \"Section\": \"backend\",\r\n  \"Status\": 500\r\n}"
+  },
+  {
+   "operation": "rlasterr",
+   "path": "size",
+   "dump": false,
+   "status": 500,
+   "attempts": 3,
+   "backend_calls": 0,
+   "body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<activity-id>\" }"
+  },
+  {
+   "operation": "rlasterr",
+   "path": "size",
+   "dump": true,
+   "status": 500,
+   "attempts": 3,
+   "backend_calls": 0,
+   "body": "{\r\n  \"Source\": \"request-forwarder\",\r\n  \"Reason\": \"BackendConnectionFailure\",\r\n  \"Message\": \"LogError connecting to 192.0.2.10:1\",\r\n  \"Section\": \"backend\",\r\n  \"Status\": 500\r\n}"
+  },
+  {
+   "operation": "rdrop",
+   "path": "drop",
+   "dump": false,
+   "status": 500,
+   "attempts": 1,
+   "backend_calls": 1,
+   "body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<activity-id>\" }"
+  },
+  {
+   "operation": "rdrop",
+   "path": "drop",
+   "dump": true,
+   "status": 500,
+   "attempts": 1,
+   "backend_calls": 1,
+   "body": "{\r\n  \"Source\": \"request-forwarder\",\r\n  \"Reason\": \"BackendConnectionFailure\",\r\n  \"Message\": \"Underlying transport connection was unexpectedly closed.\",\r\n  \"Section\": \"backend\",\r\n  \"Status\": 500\r\n}"
+  },
+  {
+   "operation": "rstatus",
+   "path": "failstatus",
+   "dump": false,
+   "status": 503,
+   "attempts": 3,
+   "backend_calls": 3,
+   "body": null
+  },
+  {
+   "operation": "rcnull",
+   "path": "size",
+   "dump": false,
+   "status": 500,
+   "attempts": 1,
+   "backend_calls": 0,
+   "body": null
+  },
+  {
+   "operation": "rcnull",
+   "path": "size",
+   "dump": true,
+   "status": 500,
+   "attempts": 1,
+   "backend_calls": 0,
+   "body": "{\r\n  \"Source\": \"request-forwarder\",\r\n  \"Reason\": \"BackendConnectionFailure\",\r\n  \"Message\": \"LogError connecting to 192.0.2.10:1\",\r\n  \"Section\": \"backend\",\r\n  \"Status\": 500\r\n}"
+  },
+  {
+   "operation": "rc500",
+   "path": "size",
+   "dump": false,
+   "status": 500,
+   "attempts": 2,
+   "backend_calls": 0,
+   "body": null
+  },
+  {
+   "operation": "rc0",
+   "path": "size",
+   "dump": false,
+   "status": 500,
+   "attempts": 1,
+   "backend_calls": 0,
+   "body": null
+  },
+  {
+   "operation": "rc200",
+   "path": "size",
+   "dump": false,
+   "status": 500,
+   "attempts": 1,
+   "backend_calls": 0,
+   "body": null
+  },
+  {
+   "operation": "rc502",
+   "path": "size",
+   "dump": false,
+   "status": 500,
+   "attempts": 1,
+   "backend_calls": 0,
+   "body": null
+  },
+  {
+   "operation": "rcreason",
+   "path": "size",
+   "dump": false,
+   "status": 500,
+   "attempts": 2,
+   "backend_calls": 0,
+   "body": null
+  },
+  {
+   "operation": "rctimeout",
+   "path": "size",
+   "dump": false,
+   "status": 500,
+   "attempts": 2,
+   "backend_calls": 0,
+   "body": null
+  },
+  {
+   "operation": "rctimeout",
+   "path": "size",
+   "dump": true,
+   "status": 500,
+   "attempts": 2,
+   "backend_calls": 0,
+   "body": "{\r\n  \"Source\": \"request-forwarder\",\r\n  \"Reason\": \"Timeout\",\r\n  \"Message\": \"Request to the backend service timed out\",\r\n  \"Section\": \"backend\",\r\n  \"Status\": 500\r\n}"
+  }
+ ],
+ "json_to_xml": [
+  {
+   "operation": "jns",
+   "sent": "{\"Order\":{\"#attrs\":{\"id\":\"7\",\"v\":1},\"xmlns\":\"urn:d\",\"xmlns:a\":\"urn:a\",\"a:Item\":\"x\",\"a_Item\":\"y\",\"plain_name\":\"z\",\"xmlns_b\":\"urn:b\",\"b_Item\":\"w\"}}",
+   "status": 200,
+   "body": "<Order id=\"7\" v=\"1\" xmlns:a=\"urn:a\" xmlns:_b=\"urn:b\" xmlns=\"urn:d\"><a:Item>x</a:Item><a_Item xmlns=\"\">y</a_Item><plain_name xmlns=\"\">z</plain_name><b_Item xmlns=\"\">w</b_Item></Order>"
+  },
+  {
+   "operation": "jns",
+   "sent": "{\"soapenv:Envelope\":{\"xmlns:soapenv\":\"http://schemas.xmlsoap.org/soap/envelope/\",\"xmlns:v1\":\"http://localdomain.com/core/v1\",\"soapenv:Header\":{},\"soapenv:Body\":{\"v1:QueryList\":{\"#attrs\":{\"queryName\":\"test\"},\"v1:QueryItem\":{\"name\":\"dummy text\"}}}}}",
+   "status": 200,
+   "body": "<soapenv:Envelope xmlns:v1=\"http://localdomain.com/core/v1\" xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"><soapenv:Header /><soapenv:Body><v1:QueryList queryName=\"test\"><v1:QueryItem><name>dummy text</name></v1:QueryItem></v1:QueryList></soapenv:Body></soapenv:Envelope>"
+  },
+  {
+   "operation": "jns",
+   "sent": "{\"soapenv_Envelope\":{\"xmlns_soapenv\":\"http://schemas.xmlsoap.org/soap/envelope/\",\"xmlns_v1\":\"http://localdomain.com/core/v1\",\"soapenv_Header\":{},\"soapenv_Body\":{\"v1_QueryList\":{\"#attrs\":{\"queryName\":\"test\"},\"v1_QueryItem\":{\"name\":\"dummy text\"}}}}}",
+   "status": 200,
+   "body": "<soapenv_Envelope xmlns:_soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:_v1=\"http://localdomain.com/core/v1\"><soapenv_Header /><soapenv_Body><v1_QueryList queryName=\"test\"><v1_QueryItem><name>dummy text</name></v1_QueryItem></v1_QueryList></soapenv_Body></soapenv_Envelope>"
+  },
+  {
+   "operation": "jns",
+   "sent": "{\"#attrs\":{\"id\":\"7\"},\"a\":1}",
+   "status": 200,
+   "body": "<a>1</a>"
+  },
+  {
+   "operation": "jns",
+   "sent": "{\"a\":1,\"b\":2}",
+   "status": 200,
+   "body": "<a>1</a><b>2</b>"
+  },
+  {
+   "operation": "jns",
+   "sent": "{\"a\":{\"#attrs\":{\"n\":null,\"b\":true,\"o\":{\"x\":1},\"l\":[1,2]},\"#text\":\"t\"}}",
+   "status": 500,
+   "body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<activity-id>\" }"
+  },
+  {
+   "operation": "jnsu",
+   "sent": "{\"Order\":{\"#attrs\":{\"id\":\"7\",\"v\":1},\"xmlns\":\"urn:d\",\"xmlns:a\":\"urn:a\",\"a:Item\":\"x\",\"a_Item\":\"y\",\"plain_name\":\"z\",\"xmlns_b\":\"urn:b\",\"b_Item\":\"w\"}}",
+   "status": 200,
+   "body": "<Order id=\"7\" v=\"1\" xmlns:_a=\"urn:a\" xmlns:_b=\"urn:b\" xmlns=\"urn:d\"><a_Item xmlns=\"\">x</a_Item><a_Item xmlns=\"\">y</a_Item><plain_name xmlns=\"\">z</plain_name><b_Item xmlns=\"\">w</b_Item></Order>"
+  },
+  {
+   "operation": "jnsu",
+   "sent": "{\"soapenv:Envelope\":{\"xmlns:soapenv\":\"http://schemas.xmlsoap.org/soap/envelope/\",\"xmlns:v1\":\"http://localdomain.com/core/v1\",\"soapenv:Header\":{},\"soapenv:Body\":{\"v1:QueryList\":{\"#attrs\":{\"queryName\":\"test\"},\"v1:QueryItem\":{\"name\":\"dummy text\"}}}}}",
+   "status": 200,
+   "body": "<soapenv_Envelope xmlns:_soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:_v1=\"http://localdomain.com/core/v1\"><soapenv_Header /><soapenv_Body><v1_QueryList queryName=\"test\"><v1_QueryItem><name>dummy text</name></v1_QueryItem></v1_QueryList></soapenv_Body></soapenv_Envelope>"
+  },
+  {
+   "operation": "jnsu",
+   "sent": "{\"soapenv_Envelope\":{\"xmlns_soapenv\":\"http://schemas.xmlsoap.org/soap/envelope/\",\"xmlns_v1\":\"http://localdomain.com/core/v1\",\"soapenv_Header\":{},\"soapenv_Body\":{\"v1_QueryList\":{\"#attrs\":{\"queryName\":\"test\"},\"v1_QueryItem\":{\"name\":\"dummy text\"}}}}}",
+   "status": 200,
+   "body": "<soapenv_Envelope xmlns:_soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:_v1=\"http://localdomain.com/core/v1\"><soapenv_Header /><soapenv_Body><v1_QueryList queryName=\"test\"><v1_QueryItem><name>dummy text</name></v1_QueryItem></v1_QueryList></soapenv_Body></soapenv_Envelope>"
+  },
+  {
+   "operation": "jnsu",
+   "sent": "{\"#attrs\":{\"id\":\"7\"},\"a\":1}",
+   "status": 200,
+   "body": "<a>1</a>"
+  },
+  {
+   "operation": "jnsu",
+   "sent": "{\"a\":1,\"b\":2}",
+   "status": 200,
+   "body": "<a>1</a><b>2</b>"
+  },
+  {
+   "operation": "jnsu",
+   "sent": "{\"a\":{\"#attrs\":{\"n\":null,\"b\":true,\"o\":{\"x\":1},\"l\":[1,2]},\"#text\":\"t\"}}",
+   "status": 500,
+   "body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<activity-id>\" }"
+  },
+  {
+   "operation": "jattr",
+   "sent": "{\"Order\":{\"#attrs\":{\"id\":\"7\",\"v\":1},\"xmlns\":\"urn:d\",\"xmlns:a\":\"urn:a\",\"a:Item\":\"x\",\"a_Item\":\"y\",\"plain_name\":\"z\",\"xmlns_b\":\"urn:b\",\"b_Item\":\"w\"}}",
+   "status": 200,
+   "body": "<Order id=\"7\" v=\"1\"><xmlns>urn:d</xmlns><xmlns_a>urn:a</xmlns_a><a_Item>x</a_Item><a_Item>y</a_Item><plain_name>z</plain_name><xmlns_b>urn:b</xmlns_b><b_Item>w</b_Item></Order>"
+  },
+  {
+   "operation": "jattr",
+   "sent": "{\"soapenv:Envelope\":{\"xmlns:soapenv\":\"http://schemas.xmlsoap.org/soap/envelope/\",\"xmlns:v1\":\"http://localdomain.com/core/v1\",\"soapenv:Header\":{},\"soapenv:Body\":{\"v1:QueryList\":{\"#attrs\":{\"queryName\":\"test\"},\"v1:QueryItem\":{\"name\":\"dummy text\"}}}}}",
+   "status": 200,
+   "body": "<soapenv_Envelope><xmlns_soapenv>http://schemas.xmlsoap.org/soap/envelope/</xmlns_soapenv><xmlns_v1>http://localdomain.com/core/v1</xmlns_v1><soapenv_Header /><soapenv_Body><v1_QueryList queryName=\"test\"><v1_QueryItem><name>dummy text</name></v1_QueryItem></v1_QueryList></soapenv_Body></soapenv_Envelope>"
+  },
+  {
+   "operation": "jattr",
+   "sent": "{\"soapenv_Envelope\":{\"xmlns_soapenv\":\"http://schemas.xmlsoap.org/soap/envelope/\",\"xmlns_v1\":\"http://localdomain.com/core/v1\",\"soapenv_Header\":{},\"soapenv_Body\":{\"v1_QueryList\":{\"#attrs\":{\"queryName\":\"test\"},\"v1_QueryItem\":{\"name\":\"dummy text\"}}}}}",
+   "status": 200,
+   "body": "<soapenv_Envelope><xmlns_soapenv>http://schemas.xmlsoap.org/soap/envelope/</xmlns_soapenv><xmlns_v1>http://localdomain.com/core/v1</xmlns_v1><soapenv_Header /><soapenv_Body><v1_QueryList queryName=\"test\"><v1_QueryItem><name>dummy text</name></v1_QueryItem></v1_QueryList></soapenv_Body></soapenv_Envelope>"
+  },
+  {
+   "operation": "jattr",
+   "sent": "{\"#attrs\":{\"id\":\"7\"},\"a\":1}",
+   "status": 200,
+   "body": "<a>1</a>"
+  },
+  {
+   "operation": "jattr",
+   "sent": "{\"a\":1,\"b\":2}",
+   "status": 200,
+   "body": "<a>1</a><b>2</b>"
+  },
+  {
+   "operation": "jattr",
+   "sent": "{\"a\":{\"#attrs\":{\"n\":null,\"b\":true,\"o\":{\"x\":1},\"l\":[1,2]},\"#text\":\"t\"}}",
+   "status": 500,
+   "body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<activity-id>\" }"
+  },
+  {
+   "operation": "jnodate",
+   "sent": "{\"Order\":{\"#attrs\":{\"id\":\"7\",\"v\":1},\"xmlns\":\"urn:d\",\"xmlns:a\":\"urn:a\",\"a:Item\":\"x\",\"a_Item\":\"y\",\"plain_name\":\"z\",\"xmlns_b\":\"urn:b\",\"b_Item\":\"w\"}}",
+   "status": 200,
+   "body": "<Document><Order><_attrs><id>7</id><v>1</v></_attrs><xmlns>urn:d</xmlns><xmlns_a>urn:a</xmlns_a><a_Item>x</a_Item><a_Item>y</a_Item><plain_name>z</plain_name><xmlns_b>urn:b</xmlns_b><b_Item>w</b_Item></Order></Document>"
+  },
+  {
+   "operation": "jnodate",
+   "sent": "{\"soapenv:Envelope\":{\"xmlns:soapenv\":\"http://schemas.xmlsoap.org/soap/envelope/\",\"xmlns:v1\":\"http://localdomain.com/core/v1\",\"soapenv:Header\":{},\"soapenv:Body\":{\"v1:QueryList\":{\"#attrs\":{\"queryName\":\"test\"},\"v1:QueryItem\":{\"name\":\"dummy text\"}}}}}",
+   "status": 200,
+   "body": "<Document><soapenv_Envelope><xmlns_soapenv>http://schemas.xmlsoap.org/soap/envelope/</xmlns_soapenv><xmlns_v1>http://localdomain.com/core/v1</xmlns_v1><soapenv_Header /><soapenv_Body><v1_QueryList><_attrs><queryName>test</queryName></_attrs><v1_QueryItem><name>dummy text</name></v1_QueryItem></v1_QueryList></soapenv_Body></soapenv_Envelope></Document>"
+  },
+  {
+   "operation": "jnodate",
+   "sent": "{\"soapenv_Envelope\":{\"xmlns_soapenv\":\"http://schemas.xmlsoap.org/soap/envelope/\",\"xmlns_v1\":\"http://localdomain.com/core/v1\",\"soapenv_Header\":{},\"soapenv_Body\":{\"v1_QueryList\":{\"#attrs\":{\"queryName\":\"test\"},\"v1_QueryItem\":{\"name\":\"dummy text\"}}}}}",
+   "status": 200,
+   "body": "<Document><soapenv_Envelope><xmlns_soapenv>http://schemas.xmlsoap.org/soap/envelope/</xmlns_soapenv><xmlns_v1>http://localdomain.com/core/v1</xmlns_v1><soapenv_Header /><soapenv_Body><v1_QueryList><_attrs><queryName>test</queryName></_attrs><v1_QueryItem><name>dummy text</name></v1_QueryItem></v1_QueryList></soapenv_Body></soapenv_Envelope></Document>"
+  },
+  {
+   "operation": "jnodate",
+   "sent": "{\"#attrs\":{\"id\":\"7\"},\"a\":1}",
+   "status": 200,
+   "body": "<Document><_attrs><id>7</id></_attrs><a>1</a></Document>"
+  },
+  {
+   "operation": "jnodate",
+   "sent": "{\"a\":1,\"b\":2}",
+   "status": 200,
+   "body": "<Document><a>1</a><b>2</b></Document>"
+  },
+  {
+   "operation": "jnodate",
+   "sent": "{\"a\":{\"#attrs\":{\"n\":null,\"b\":true,\"o\":{\"x\":1},\"l\":[1,2]},\"#text\":\"t\"}}",
+   "status": 200,
+   "body": "<Document><a><_attrs><n xsi:nil=\"true\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" /><b>True</b><o><x>1</x></o><l>1</l><l>2</l></_attrs><_text>t</_text></a></Document>"
+  },
+  {
+   "operation": "jdefault",
+   "sent": "{\"Order\":{\"#attrs\":{\"id\":\"7\",\"v\":1},\"xmlns\":\"urn:d\",\"xmlns:a\":\"urn:a\",\"a:Item\":\"x\",\"a_Item\":\"y\",\"plain_name\":\"z\",\"xmlns_b\":\"urn:b\",\"b_Item\":\"w\"}}",
+   "status": 200,
+   "body": "<Document><Order><_attrs><id>7</id><v>1</v></_attrs><xmlns>urn:d</xmlns><xmlns_a>urn:a</xmlns_a><a_Item>x</a_Item><a_Item>y</a_Item><plain_name>z</plain_name><xmlns_b>urn:b</xmlns_b><b_Item>w</b_Item></Order></Document>"
+  },
+  {
+   "operation": "jdefault",
+   "sent": "{\"soapenv:Envelope\":{\"xmlns:soapenv\":\"http://schemas.xmlsoap.org/soap/envelope/\",\"xmlns:v1\":\"http://localdomain.com/core/v1\",\"soapenv:Header\":{},\"soapenv:Body\":{\"v1:QueryList\":{\"#attrs\":{\"queryName\":\"test\"},\"v1:QueryItem\":{\"name\":\"dummy text\"}}}}}",
+   "status": 200,
+   "body": "<Document><soapenv_Envelope><xmlns_soapenv>http://schemas.xmlsoap.org/soap/envelope/</xmlns_soapenv><xmlns_v1>http://localdomain.com/core/v1</xmlns_v1><soapenv_Header /><soapenv_Body><v1_QueryList><_attrs><queryName>test</queryName></_attrs><v1_QueryItem><name>dummy text</name></v1_QueryItem></v1_QueryList></soapenv_Body></soapenv_Envelope></Document>"
+  },
+  {
+   "operation": "jdefault",
+   "sent": "{\"soapenv_Envelope\":{\"xmlns_soapenv\":\"http://schemas.xmlsoap.org/soap/envelope/\",\"xmlns_v1\":\"http://localdomain.com/core/v1\",\"soapenv_Header\":{},\"soapenv_Body\":{\"v1_QueryList\":{\"#attrs\":{\"queryName\":\"test\"},\"v1_QueryItem\":{\"name\":\"dummy text\"}}}}}",
+   "status": 200,
+   "body": "<Document><soapenv_Envelope><xmlns_soapenv>http://schemas.xmlsoap.org/soap/envelope/</xmlns_soapenv><xmlns_v1>http://localdomain.com/core/v1</xmlns_v1><soapenv_Header /><soapenv_Body><v1_QueryList><_attrs><queryName>test</queryName></_attrs><v1_QueryItem><name>dummy text</name></v1_QueryItem></v1_QueryList></soapenv_Body></soapenv_Envelope></Document>"
+  },
+  {
+   "operation": "jdefault",
+   "sent": "{\"#attrs\":{\"id\":\"7\"},\"a\":1}",
+   "status": 200,
+   "body": "<Document><_attrs><id>7</id></_attrs><a>1</a></Document>"
+  },
+  {
+   "operation": "jdefault",
+   "sent": "{\"a\":1,\"b\":2}",
+   "status": 200,
+   "body": "<Document><a>1</a><b>2</b></Document>"
+  },
+  {
+   "operation": "jdefault",
+   "sent": "{\"a\":{\"#attrs\":{\"n\":null,\"b\":true,\"o\":{\"x\":1},\"l\":[1,2]},\"#text\":\"t\"}}",
+   "status": 200,
+   "body": "<Document><a><_attrs><n xsi:nil=\"true\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" /><b>True</b><o><x>1</x></o><l>1</l><l>2</l></_attrs><_text>t</_text></a></Document>"
+  },
+  {
+   "operation": "jdate",
+   "sent": "{\"d0\": \"2026-01-02T03:04:05\", \"d1\": \"2026-01-02T03:04:05.123Z\", \"d2\": \"2026-01-02T03:04:05.1234567+02:00\", \"d3\": \"2026-01-02T03:04:05.5\", \"d4\": \"2026-01-02\", \"d5\": \"2026-01-02T03:04\", \"d6\": \"2026-01-02T03:04:05Z\", \"d7\": \"2026-01-02T03:04:05.000Z\", \"d8\": \"2026-07-02T13:04:05\", \"d9\": \"2026-01-02 03:04:05\", \"d10\": \"/Date(1767323045000)/\"}",
+   "status": 200,
+   "body": "<Document><d0>1/2/2026 3:04:05 AM</d0><d1>1/2/2026 3:04:05 AM</d1><d2>1/2/2026 1:04:05 AM</d2><d3>1/2/2026 3:04:05 AM</d3><d4>2026-01-02</d4><d5>2026-01-02T03:04</d5><d6>1/2/2026 3:04:05 AM</d6><d7>1/2/2026 3:04:05 AM</d7><d8>7/2/2026 1:04:05 PM</d8><d9>2026-01-02 03:04:05</d9><d10>1/2/2026 3:04:05 AM</d10></Document>"
+  },
+  {
+   "operation": "jdefault",
+   "sent": "{\"d0\": \"2026-01-02T03:04:05\", \"d1\": \"2026-01-02T03:04:05.123Z\", \"d2\": \"2026-01-02T03:04:05.1234567+02:00\", \"d3\": \"2026-01-02T03:04:05.5\", \"d4\": \"2026-01-02\", \"d5\": \"2026-01-02T03:04\", \"d6\": \"2026-01-02T03:04:05Z\", \"d7\": \"2026-01-02T03:04:05.000Z\", \"d8\": \"2026-07-02T13:04:05\", \"d9\": \"2026-01-02 03:04:05\", \"d10\": \"/Date(1767323045000)/\"}",
+   "status": 200,
+   "body": "<Document><d0>1/2/2026 3:04:05 AM</d0><d1>1/2/2026 3:04:05 AM</d1><d2>1/2/2026 1:04:05 AM</d2><d3>1/2/2026 3:04:05 AM</d3><d4>2026-01-02</d4><d5>2026-01-02T03:04</d5><d6>1/2/2026 3:04:05 AM</d6><d7>1/2/2026 3:04:05 AM</d7><d8>7/2/2026 1:04:05 PM</d8><d9>2026-01-02 03:04:05</d9><d10>1/2/2026 3:04:05 AM</d10></Document>"
+  },
+  {
+   "operation": "jnodate",
+   "sent": "{\"d0\": \"2026-01-02T03:04:05\", \"d1\": \"2026-01-02T03:04:05.123Z\", \"d2\": \"2026-01-02T03:04:05.1234567+02:00\", \"d3\": \"2026-01-02T03:04:05.5\", \"d4\": \"2026-01-02\", \"d5\": \"2026-01-02T03:04\", \"d6\": \"2026-01-02T03:04:05Z\", \"d7\": \"2026-01-02T03:04:05.000Z\", \"d8\": \"2026-07-02T13:04:05\", \"d9\": \"2026-01-02 03:04:05\", \"d10\": \"/Date(1767323045000)/\"}",
+   "status": 200,
+   "body": "<Document><d0>2026-01-02T03:04:05</d0><d1>2026-01-02T03:04:05.123Z</d1><d2>2026-01-02T03:04:05.1234567+02:00</d2><d3>2026-01-02T03:04:05.5</d3><d4>2026-01-02</d4><d5>2026-01-02T03:04</d5><d6>2026-01-02T03:04:05Z</d6><d7>2026-01-02T03:04:05.000Z</d7><d8>2026-07-02T13:04:05</d8><d9>2026-01-02 03:04:05</d9><d10>/Date(1767323045000)/</d10></Document>"
+  }
+ ],
+ "quota_windows": [
+  {
+   "operation": "w300",
+   "second_call": 403,
+   "retry_after": 256,
+   "period_end": "2026-12-11T18:05:00Z",
+   "body": "{ \"statusCode\": 403, \"message\": \"Out of call volume quota. Quota will be replenished in 00:04:16.\" }"
+  },
+  {
+   "operation": "w420",
+   "second_call": 403,
+   "retry_after": 314,
+   "period_end": "2026-12-11T18:06:00Z",
+   "body": "{ \"statusCode\": 403, \"message\": \"Out of call volume quota. Quota will be replenished in 00:05:14.\" }"
+  },
+  {
+   "operation": "w3600",
+   "second_call": 403,
+   "retry_after": 3553,
+   "period_end": "2026-12-11T19:00:00Z",
+   "body": "{ \"statusCode\": 403, \"message\": \"Out of call volume quota. Quota will be replenished in 00:59:13.\" }"
+  },
+  {
+   "operation": "w100000",
+   "second_call": 403,
+   "retry_after": 91151,
+   "period_end": "2026-12-12T19:20:00Z",
+   "body": "{ \"statusCode\": 403, \"message\": \"Out of call volume quota. Quota will be replenished in 1.01:19:11.\" }"
+  },
+  {
+   "operation": "wfirst",
+   "second_call": 403,
+   "retry_after": 970,
+   "period_end": "2026-12-11T18:17:00Z",
+   "body": "{ \"statusCode\": 403, \"message\": \"Out of call volume quota. Quota will be replenished in 00:16:10.\" }"
+  },
+  {
+   "operation": "wfuture",
+   "second_call": 200,
+   "retry_after": null,
+   "period_end": null,
+   "body": null
+  },
+  {
+   "operation": "wzero",
+   "second_call": 403,
+   "retry_after": null,
+   "period_end": null,
+   "body": "{ \"statusCode\": 403, \"message\": \"Out of call volume quota.\" }"
+  }
+ ],
+ "bandwidth": [
+  {
+   "case": "reply body",
+   "operation": "bw10",
+   "varies": "reply",
+   "refused_from": 10017
+  },
+  {
+   "case": "reply body, 26-byte user agent",
+   "operation": "bw10",
+   "varies": "reply",
+   "refused_from": 9979,
+   "headers": {
+    "User-Agent": "uuuuuuuuuuuuuuuuuuuuuuuuuu"
+   }
+  },
+  {
+   "case": "reply body, 20 more bytes of query",
+   "operation": "bw10",
+   "varies": "reply",
+   "refused_from": 9999,
+   "query": "&zz=qqqqqqqqqqqqqqqq"
+  },
+  {
+   "case": "reply body after a policy adds a 2000-byte request header",
+   "operation": "bwinhdr",
+   "varies": "reply",
+   "refused_from": 8005
+  },
+  {
+   "case": "request body",
+   "operation": "bw10",
+   "varies": "body",
+   "refused_from": 10045
+  },
+  {
+   "case": "request body, 5000-byte reply",
+   "operation": "bw10",
+   "varies": "body",
+   "refused_from": 5014,
+   "reply": 5000
+  },
+  {
+   "case": "request header",
+   "operation": "bw10",
+   "varies": "header",
+   "refused_from": 10042
+  },
+  {
+   "case": "reply header",
+   "operation": "bw10",
+   "varies": "reply-header",
+   "refused_from": 10034
+  },
+  {
+   "case": "second call's reply body",
+   "operation": "bw10",
+   "varies": "reply",
+   "refused_from": 9830,
+   "calls_before": 1
+  },
+  {
+   "case": "rewritten URL",
+   "operation": "brewrite",
+   "varies": "reply",
+   "refused_from": 9923
+  },
+  {
+   "case": "overridden Host",
+   "operation": "bhost",
+   "varies": "reply",
+   "refused_from": 9932
+  },
+  {
+   "case": "GET",
+   "operation": "bget",
+   "varies": "reply",
+   "refused_from": 10037,
+   "method": "GET"
+  },
+  {
+   "case": "header set before the quota",
+   "operation": "blate",
+   "varies": "reply",
+   "refused_from": 9906
+  },
+  {
+   "case": "send-request with a 20000-byte reply",
+   "operation": "bsendreq",
+   "varies": "reply",
+   "refused_from": 10013
+  },
+  {
+   "case": "two quotas with one key",
+   "operation": "btwo",
+   "varies": "reply",
+   "refused_from": 10017
+  },
+  {
+   "case": "increment-condition",
+   "operation": "bwcond",
+   "varies": "reply",
+   "refused_from": 10015
+  },
+  {
+   "case": "longer X-Forwarded-For",
+   "operation": "bxff0",
+   "varies": "reply",
+   "refused_from": 9967
+  },
+  {
+   "case": "reply body, 1-byte request body",
+   "operation": "bw10",
+   "varies": "reply",
+   "refused_from": 10014,
+   "body": 1
+  },
+  {
+   "case": "reply body, 100-byte request body",
+   "operation": "bw10",
+   "varies": "reply",
+   "refused_from": 9915,
+   "body": 100
+  }
+ ],
+ "bandwidth_repeated": [
+  {
+   "case": "return-response in inbound, 4000-byte reply",
+   "operation": "bwreturn",
+   "statuses": [
+    200,
+    200,
+    200,
+    403
+   ]
+  },
+  {
+   "case": "backend that cannot be reached, 3000-byte request header",
+   "operation": "bdead",
+   "header": 3000,
+   "statuses": [
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500
+   ]
+  },
+  {
+   "case": "expression that fails, 3000-byte request header",
+   "operation": "bonerr",
+   "header": 3000,
+   "statuses": [
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500
+   ]
+  },
+  {
+   "case": "calls=3 beside bandwidth",
+   "operation": "bwboth",
+   "statuses": [
+    200,
+    200,
+    200,
+    403
+   ],
+   "refusal": "Out of call volume quota."
+  },
+  {
+   "case": "bandwidth beside calls=3",
+   "operation": "bwboth",
+   "reply": 11000,
+   "statuses": [
+    200,
+    403
+   ],
+   "refusal": "Out of bandwidth quota."
+  }
+ ]
+}

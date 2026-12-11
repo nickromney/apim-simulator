@@ -132,6 +132,8 @@ async def retry_sleep(runtime: PolicyRuntime | None, seconds: float) -> None:
     """Wait between retries; tests replace the sleeper on the runtime."""
     if seconds <= 0:
         return
+    if runtime is not None:
+        runtime.missed_cache_keys.clear()  # the request waits here; see CacheLookupValue
     sleeper = runtime.sleep if runtime is not None and runtime.sleep is not None else asyncio.sleep
     await sleeper(seconds)
 
@@ -164,3 +166,4 @@ def _set_policy_execution_context(req: PolicyRequest, step: PolicyNode) -> None:
     req.variables["_policy_step"] = element_name(step)
     req.variables["_policy_path"] = str(getattr(step, "_policy_path", "") or "")
     req.variables["_policy_id"] = str(getattr(step, "_policy_id", "") or "")
+    req.variables["_policy_source"] = str(getattr(step, "_policy_source", "") or "")

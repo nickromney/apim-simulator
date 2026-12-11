@@ -120,7 +120,7 @@ def test_the_setting_survives_a_config_round_trip_and_is_left_out_when_unset() -
 
 
 def test_authorization_still_reaches_the_backend() -> None:
-    """Not documented by Azure either way; the simulator forwards it like any other header."""
+    """As a live APIM does (2026-12-11, tests/test_live_apim_batch1.py); Azure's docs do not say."""
     seen: list[httpx.Request] = []
     with _client("enabled", seen) as client:
         client.get("/llm/chat", headers={"Authorization": "Bearer good"})

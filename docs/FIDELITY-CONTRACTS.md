@@ -267,8 +267,11 @@ steps use the explicit local adapters above.
 **Cache.** `cache-lookup`, `cache-store`, and value-cache policies use a local
 in-memory cache. GET eligibility, authorization/private-response rules,
 duration, key, default value, and policy order follow the documented subset.
-`prefer-external` falls back to local cache; `external` is unsupported; local
-writes are synchronous. A local cache is volatile and single-process, so shared
+`prefer-external` falls back to local cache; `external` is unsupported. A
+value stored is seen at once by later lookups in the same request, except a key
+that request already looked up and missed: as on a live service (2026-12-11),
+that key keeps missing until the request next waits on a backend, a callout or
+a retry interval. A local cache is volatile and single-process, so shared
 regional/distributed cache behaviour is not promised.
 
 **Throttling and quotas — supported subset.** `rate-limit` and
@@ -280,10 +283,9 @@ and cap their available tokens at `calls`. The guide's six-call, sixty-second
 bucket admits one additional call after ten seconds. `quota-by-key` supports
 call limits, bandwidth limits, or both, with response-conditioned increments
 and renewal. Repeated policies sharing a key count each request once.
-Bandwidth accounting includes request and response bodies after the response
-is known. Rounding up to kilobytes is a local choice where the reference does
-not specify rounding; exhaustion rejects the next request
-with 403 and Retry-After. Counters are local to one gateway process;
+Bandwidth is counted in bytes, request and response with their headers, as a
+live service counted them (see [throttling findings](policy-validation/throttling-findings.md));
+exhaustion rejects the next request with 403 and Retry-After. Counters are local to one gateway process;
 distributed counter drift and cross-gateway synchronization are not claimed.
 Evidence: `tests/test_advanced_throttling_guide.py`,
 `tests/test_policy_throttling.py`, the
@@ -305,8 +307,11 @@ yourself. Azure's distributed breaker timing and member selection are not claime
 policies. They parse supported OpenAI/Anthropic/Vertex usage shapes, count local
 streaming responses, and emit OTEL counters. Semantic cache and content safety
 remain unsupported in this repository and are delegated to the sibling AI
-Foundry simulator integration. Tokenization, remaining-quota precision, and
-metric backend behaviour do not claim Azure identity.
+Foundry simulator integration. Tokenization and metric backend behaviour do
+not claim Azure identity; the remaining-quota header and variable are never
+set, as on a live service. Refusal wording, the
+`Retry-After` wait, the `>`/`>=` edges, `context.LastError` and the counting of
+streamed replies match a live service (`tests/test_live_apim_batch1.py`).
 
 **Evidence.** [cache lookup](https://learn.microsoft.com/en-us/azure/api-management/cache-lookup-policy),
 [caching overview](https://learn.microsoft.com/en-us/azure/api-management/api-management-howto-cache),

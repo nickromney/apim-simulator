@@ -33,7 +33,7 @@
     "id": "rate-limit-by-key-response",
     "source": "https://learn.microsoft.com/en-us/azure/api-management/rate-limit-by-key-policy",
     "status": "supported",
-    "notes": "Validates response-aware deferred by-key throttling and custom response headers."
+    "notes": "Validates response-aware deferred by-key throttling and custom response headers. A live gateway (2026-12-11) reported what remained before each call and admitted one call more than calls."
   },
   {
     "id": "cache-lookup-store",

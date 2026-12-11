@@ -465,7 +465,7 @@ def test_gateway_without_rai_fragments_serves_the_rate_limited_apis(
         chat = client.post("/chat/chat/completions", headers=ALPHA, json=CHAT)
 
     assert [response.status_code for response in orders] == [200, 200, 200, 429]
-    assert (chat.status_code, chat.headers["x-token-quota-remaining"]) == (200, "40")
+    assert (chat.status_code, chat.headers["x-tokens-consumed"]) == (200, "60")
 
 
 @pytest.mark.contract("POLICY-CORE-FRAGMENTS")
@@ -497,17 +497,17 @@ def test_two_rate_limits_on_one_api_are_enforced_independently(tmp_path: Path, m
 
 
 @pytest.mark.contract("POLICY-CORE-FRAGMENTS")
-def test_two_rate_limit_includes_with_the_default_key_share_one_counter(
+def test_two_rate_limit_includes_with_the_default_key_count_a_call_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     include = '<include-fragment fragment-id="core-rate-limit" />'
     inbound = '<set-variable name="core-rate-limit-calls" value="@(3)" />' + include + include
     config = _variant(tmp_path, monkeypatch, lambda data, root: _add_api(data, "limits", inbound))
     with _mock_client(config, _backend) as client:
-        statuses = [client.get("/limits/ping", headers=ALPHA).status_code for _ in range(3)]
+        statuses = [client.get("/limits/ping", headers=ALPHA).status_code for _ in range(4)]
 
-    # Both includes increment the same counter, so each call spends two of the three calls.
-    assert statuses == [200, 429, 429]
+    # Both includes use the same counter, and a live gateway counted each call once there (2026-12-11).
+    assert statuses == [200, 200, 200, 429]
 
 
 def _two_content_safety_passes(first: tuple[str, int], second: tuple[str, int]) -> Callable[[dict, Path], None]:
@@ -569,7 +569,6 @@ def test_two_content_safety_passes_call_their_own_backend_with_their_own_thresho
 
 # --- core-token-limit --------------------------------------------------------
 
-QUOTA = "x-token-quota-remaining"
 CONSUMED = "x-tokens-consumed"
 TOKEN_NAMED_VALUES = (
     "core-token-limit-enabled",
@@ -598,9 +597,8 @@ def _post(client: TestClient, api: str, headers: dict[str, str] = ALPHA) -> http
     return client.post(f"/{api}/chat/completions", headers=headers, json=CHAT)
 
 
-def _steps(client: TestClient, api: str, count: int, headers: dict[str, str] = ALPHA) -> list[tuple[int, str | None]]:
-    responses = [_post(client, api, headers) for _ in range(count)]
-    return [(response.status_code, response.headers.get(QUOTA)) for response in responses]
+def _steps(client: TestClient, api: str, count: int, headers: dict[str, str] = ALPHA) -> list[int]:
+    return [_post(client, api, headers).status_code for _ in range(count)]
 
 
 @pytest.mark.contract("POLICY-CORE-FRAGMENTS", "POLICY-LLM-TOKEN-LIMIT")
@@ -611,29 +609,29 @@ def test_token_limit_counts_reported_usage_then_refuses(monkeypatch: pytest.Monk
         refused = client.post("/chat/chat/completions", headers=ALPHA, json=CHAT)
 
     # The chat API sets a 100-token quota; each mock completion reports 60 tokens.
-    assert (first.status_code, first.headers[QUOTA], first.headers[CONSUMED]) == (200, "40", "60")
+    assert (first.status_code, first.headers[CONSUMED]) == (200, "60")
     # The second call starts while quota remains, so it overspends: 120 of 100 used.
-    assert (second.status_code, second.headers[QUOTA], second.headers[CONSUMED]) == (200, "0", "60")
+    assert (second.status_code, second.headers[CONSUMED]) == (200, "60")
     assert refused.status_code == 403
     assert refused.headers["Retry-After"]
     assert "Token quota is exceeded" in refused.json()["message"]
-    assert QUOTA not in refused.headers
+    assert CONSUMED not in refused.headers
+    # Azure accepts a remaining-quota header name but never sets it, so the fragment does not ask for one.
+    assert not any("remaining" in name.lower() and "quota" in name.lower() for name in first.headers)
 
 
 @pytest.mark.contract("POLICY-CORE-FRAGMENTS", "POLICY-LLM-TOKEN-LIMIT")
 @pytest.mark.parametrize(
-    ("operation", "consumed", "remaining"),
-    [("chat/completions", "60", "40"), ("responses", "55", "45"), ("messages", "55", "45")],
+    ("operation", "consumed"),
+    [("chat/completions", "60"), ("responses", "55"), ("messages", "55")],
 )
-def test_token_limit_reads_each_usage_shape(
-    monkeypatch: pytest.MonkeyPatch, operation: str, consumed: str, remaining: str
-) -> None:
+def test_token_limit_reads_each_usage_shape(monkeypatch: pytest.MonkeyPatch, operation: str, consumed: str) -> None:
     with _client(_config(monkeypatch)) as client:
         response = client.post(f"/chat/{operation}", headers=ALPHA, json={"model": "m", "input": "hi"})
 
     # chat completions report usage.total_tokens; Responses and Messages report input_tokens + output_tokens.
     assert response.status_code == 200
-    assert (response.headers[CONSUMED], response.headers[QUOTA]) == (consumed, remaining)
+    assert response.headers[CONSUMED] == consumed
 
 
 @pytest.mark.contract("POLICY-CORE-FRAGMENTS", "POLICY-LLM-TOKEN-LIMIT")
@@ -648,11 +646,12 @@ def test_token_limit_takes_per_api_quota_and_platform_default(tmp_path: Path, mo
         **{"core-token-limit-default-quota": "500"},
     )
     with _mock_client(config, _backend) as client:
-        plain = _post(client, "plain")
-        tuned = _post(client, "tuned")
+        plain = _steps(client, "plain", 10)
+        tuned = _steps(client, "tuned", 5)
 
-    assert plain.headers[QUOTA] == "440"  # the named value, 500 - 60
-    assert tuned.headers[QUOTA] == "140"  # the per-API variable, 200 - 60
+    # 60 tokens a call; a call is refused once the count has reached the quota.
+    assert plain == [200] * 9 + [403]  # the named value, 500: nine calls fit
+    assert tuned == [200] * 4 + [403]  # the per-API variable, 200: four calls fit
 
 
 class _Clock:
@@ -686,17 +685,18 @@ def test_token_limit_period_is_per_api_and_defaults_to_the_named_value(
     )
     apis = ("hourly", "weekly", "default")
     with _mock_client(config, _backend) as client:
-        before = {api: _post(client, api).headers[QUOTA] for api in apis}
+        before = {api: _steps(client, api, 2) for api in apis}
         clock.now += 3600  # 11:30, same day
-        hour_later = {api: _post(client, api).headers[QUOTA] for api in apis}
+        hour_later = {api: _steps(client, api, 1) for api in apis}
         clock.now += 24 * 3600  # next day, same week
-        day_later = {api: _post(client, api).headers.get(QUOTA) for api in apis}
+        day_later = {api: _steps(client, api, 1) for api in apis}
 
-    assert before == {"hourly": "40", "weekly": "40", "default": "40"}
-    # Hourly started a fresh hour; the weekly and the default Daily quota (named value) kept counting.
-    assert hour_later == {"hourly": "40", "weekly": "0", "default": "0"}
-    # A new day resets the Daily default; the weekly quota is spent for the week, so it refuses (no header).
-    assert day_later == {"hourly": "40", "weekly": None, "default": "40"}
+    # 60 tokens a call against 100: two calls fit, then the quota is spent.
+    assert before == {api: [200, 200] for api in apis}
+    # Hourly started a fresh hour; the weekly and the default Daily quota (named value) are still spent.
+    assert hour_later == {"hourly": [200], "weekly": [403], "default": [403]}
+    # A new day clears the Daily default; the weekly quota stays spent for the week.
+    assert day_later == {"hourly": [200], "weekly": [403], "default": [200]}
 
 
 @pytest.mark.contract("POLICY-CORE-FRAGMENTS", "POLICY-LLM-TOKEN-LIMIT")
@@ -709,9 +709,9 @@ def test_token_limit_is_switched_off_per_api_and_by_named_value(
     with _mock_client(config, _backend) as client:
         on = _steps(client, "on", 2)
         off_api = [_post(client, "off") for _ in range(3)]
-    assert on == [(200, "0"), (403, None)]
+    assert on == [200, 403]
     assert {response.status_code for response in off_api} == {200}
-    assert all(QUOTA not in response.headers and CONSUMED not in response.headers for response in off_api)
+    assert all(CONSUMED not in response.headers for response in off_api)
 
     config = _variant(
         tmp_path / "b", monkeypatch, _metered_apis(on=quota + INCLUDE), **{"core-token-limit-enabled": "false"}
@@ -719,7 +719,7 @@ def test_token_limit_is_switched_off_per_api_and_by_named_value(
     with _mock_client(config, _backend) as client:
         by_name = [_post(client, "on") for _ in range(3)]
     assert {response.status_code for response in by_name} == {200}
-    assert all(QUOTA not in response.headers for response in by_name)
+    assert all(CONSUMED not in response.headers for response in by_name)
 
 
 @pytest.mark.contract("POLICY-CORE-FRAGMENTS", "POLICY-LLM-TOKEN-LIMIT")
@@ -745,12 +745,12 @@ def test_token_limit_counters_are_per_subscription_and_api_unless_a_key_is_set(
         pool_alpha = _steps(client, "pool_a", 1, ALPHA)
         pool_beta_other_api = _steps(client, "pool_b", 2, BETA)
 
-    assert alpha_a == [(200, "40"), (200, "0"), (403, None)]
-    assert beta_a == [(200, "40")]  # another subscription on the same API
-    assert alpha_b == [(200, "40")]  # the same subscription on another API
+    assert alpha_a == [200, 200, 403]
+    assert beta_a == [200]  # another subscription on the same API
+    assert alpha_b == [200]  # the same subscription on another API
     # core-token-limit-key shares one counter across subscriptions and APIs on purpose.
-    assert pool_alpha == [(200, "40")]
-    assert pool_beta_other_api == [(200, "0"), (403, None)]
+    assert pool_alpha == [200]
+    assert pool_beta_other_api == [200, 403]
 
 
 @pytest.mark.contract("POLICY-CORE-FRAGMENTS", "POLICY-LLM-TOKEN-LIMIT")
@@ -776,8 +776,7 @@ def test_two_token_quotas_on_one_api_are_both_enforced_and_both_counted(
         third = _post(client, "dual")
         monthly_refusal = _post(client, "dual")
 
-    # Both includes write x-token-quota-remaining; the monthly include runs last, so its 150 - 60 shows.
-    assert (first.headers[QUOTA], first.headers[CONSUMED]) == ("90", "60")
+    assert first.headers[CONSUMED] == "60"
     # 60 tokens a call. Hour one: both counters reach 120; the hourly 100 refuses the third call.
     assert [r.status_code for r in (first, second, hourly_refusal)] == [200, 200, 403]
     # Hour two: the hourly quota allows a call again. The monthly 150 counted hour one (120), so this
@@ -819,17 +818,19 @@ def test_token_limit_counts_a_streamed_completion(
     assert streamed[0].headers["content-type"].startswith("text/event-stream")
     assert "data: [DONE]" in streamed[0].text
     # The usage chunk at the end of each stream is counted: 60, then 120 of 100 used, then refused.
-    assert [r.headers.get(QUOTA) for r in streamed] == ["40", "0", None]
 
 
 @pytest.mark.contract("POLICY-CORE-FRAGMENTS", "POLICY-LLM-TOKEN-LIMIT")
 def test_token_limit_estimates_a_stream_that_reports_no_usage(monkeypatch: pytest.MonkeyPatch) -> None:
     with _mock_client(_config(monkeypatch), _streaming_backend(with_usage=False)) as client:
-        response = client.post("/chat/chat/completions", headers=ALPHA, json={**CHAT, "stream": True})
+        streamed = [
+            client.post("/chat/chat/completions", headers=ALPHA, json={**CHAT, "stream": True}) for _ in range(40)
+        ]
 
-    consumed = int(response.headers[CONSUMED])
-    assert consumed > 0
-    assert response.headers[QUOTA] == str(100 - consumed)
+    # The header is the prompt's estimate; what is charged adds the completion's, so the 100-token quota runs out.
+    assert int(streamed[0].headers[CONSUMED]) > 0
+    assert streamed[0].status_code == 200
+    assert 403 in [response.status_code for response in streamed]
 
 
 @pytest.mark.contract("POLICY-CORE-FRAGMENTS")

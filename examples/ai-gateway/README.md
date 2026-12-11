@@ -21,8 +21,8 @@ make smoke-ai
   `Authorization: Bearer <key>`, which is how the OpenAI SDK sends its
   `api_key`. The other APIs do not: the setting is per API and off by default
 - The Azure OpenAI-shaped API load-balances across two mock deployments via
-  the `llm-pool` backend; `x-apim-backend-id` shows the member that served
-  each call
+  the `llm-pool` backend; `x-served-by`, set by each mock deployment, shows the
+  member that served each call
 - `POST /ptu/openai/deployments/{deployment}/chat/completions` — PTU first,
   pay-as-you-go spillover: `llm-backend-ptu` has a small tokens-per-minute
   capacity and answers 429 with `Retry-After`; the `llm-ptu-paygo` pool's

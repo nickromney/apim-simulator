@@ -105,8 +105,8 @@ def test_a_user_needs_an_email_and_both_names(client: TestClient, change: dict, 
 
 
 def test_a_value_the_configuration_cannot_hold_is_refused_rather_than_crashing(client: TestClient) -> None:
-    refused = _put(client, "backends/b", {"url": ""})
-    assert refused.status_code == 400 and "url is required" in refused.json()["detail"]
+    # Azure's words for a backend with no URL (2026-12-11).
+    _refused(_put(client, "backends/b", {"url": ""}), "'url' should not be empty.")
 
 
 # --- duplicates ---------------------------------------------------------------

@@ -9,7 +9,7 @@ change the next.
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -47,9 +47,21 @@ def _reference_parse(url: str, *, fallback_path: str, fallback_host: str) -> dic
         "Host": fallback_host or ((parts.hostname or "") if parts else ""),
         "Port": explicit_port or (80 if scheme == "http" else 443),
         "Path": (parts.path if parts else "") or fallback_path,
-        "QueryString": f"?{query_string}" if query_string else "",
-        "Query": dict(ExpressionMap(parse_qs(query_string, keep_blank_values=True))),
+        # Rebuilt from the values, so a bare key reads `b=`.
+        "QueryString": "?" + "&".join(f"{k}={v}" for k, vs in _raw_pairs(query_string).items() for v in vs)
+        if _raw_pairs(query_string)
+        else "",
+        # Values still percent-encoded, as a live gateway gave them (2026-12-11).
+        "Query": dict(ExpressionMap(_raw_pairs(query_string))),
     }
+
+
+def _raw_pairs(query_string: str) -> dict[str, list[str]]:
+    values: dict[str, list[str]] = {}
+    for pair in filter(None, query_string.split("&")):
+        name, _, value = pair.partition("=")
+        values.setdefault(name, []).append(value)
+    return values
 
 
 def _outcome(parse, url: str, **fallbacks: str) -> Any:

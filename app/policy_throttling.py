@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 from xml.etree.ElementTree import Element
 
+import httpx
 from fastapi import HTTPException
 
 from app.apim_expr import is_apim_expression
@@ -288,7 +289,12 @@ def _quota_limit_exceeded(entry: dict[str, Any], rule: ThrottleRule) -> bool:
 
 
 def _quota_bandwidth_exceeded(entry: dict[str, Any], rule: ThrottleRule) -> bool:
-    return rule.bandwidth is not None and int(entry.get("bandwidth") or 0) >= rule.bandwidth
+    return _bandwidth_spent(entry, rule.bandwidth)
+
+
+def _bandwidth_spent(entry: dict[str, Any], kilobytes: int | None) -> bool:
+    """Whether the bytes counted so far have reached a limit given in units of 1,024 bytes."""
+    return kilobytes is not None and int(entry.get("bandwidth") or 0) >= kilobytes * 1024
 
 
 def _timespan(total_seconds: int) -> str:
@@ -305,22 +311,63 @@ def _timespan(total_seconds: int) -> str:
 
 
 def _quota_response(*, now: float, reset_at: int | None, bandwidth_exceeded: bool) -> ResponseSpec:
-    retry_after = max(0, math.ceil(reset_at - now)) if reset_at is not None else 0
     kind = "bandwidth" if bandwidth_exceeded else "call volume"
-    message = f"Out of {kind} quota. Quota will be replenished in {_timespan(retry_after)}."
-    return ResponseSpec(
-        status_code=403,
-        headers={"content-type": "application/json", "retry-after": str(retry_after)},
-        body=_json_throttle_body(403, message),
-    )
+    message = f"Out of {kind} quota."
+    headers = {"content-type": "application/json"}
+    # A quota that never renews has no time to give (a live gateway, 2026-12-11).
+    if reset_at is not None:
+        retry_after = max(0, math.ceil(reset_at - now))
+        message += f" Quota will be replenished in {_timespan(retry_after)}."
+        headers["retry-after"] = str(retry_after)
+    return ResponseSpec(status_code=403, headers=headers, body=_json_throttle_body(403, message))
 
 
-def _quota_bandwidth_kilobytes(req: PolicyRequest) -> int:
-    # The Learn policy references define the unit but not the rounding rule;
-    # the simulator counts the request and response bodies in whole KB, rounding
-    # up so a non-empty partial kilobyte is not silently free.
-    total_bytes = len(req.body) + len(req.response_body)
-    return math.ceil(total_bytes / 1024) if total_bytes else 0
+# What a live gateway counted towards a bandwidth quota on 2026-12-11, worked out
+# from the size at which the next call was refused
+# (tests/fixtures/azure_batch1_2026-12-11.json). The gateway writes its own Date,
+# and Connection and Transfer-Encoding were not counted.
+_FORWARDED_BYTES = "_forwarded_request_bytes"
+_UNCOUNTED_HEADERS = frozenset({"connection", "transfer-encoding", "content-length", "date"})
+_DATE_HEADER_BYTES = len("Date: Fri, 11 Dec 2026 18:00:43 GMT\r\n")
+
+
+def _header_bytes(name: str, value: str) -> int:
+    return len(f"{name}: {value}\r\n".encode())
+
+
+def note_forwarded_request(req: PolicyRequest, sent: httpx.Request) -> None:
+    """Record the size of a request a backend answered: method, absolute URL, headers and body.
+
+    The URL names the Host header sent, so an overridden Host counts in both places.
+    """
+    body = len(req.body)
+    host = sent.headers.get("host", sent.url.netloc.decode("ascii"))
+    size = len(sent.method) + len(f"{sent.url.scheme}://{host}") + len(sent.url.raw_path)
+    size += sum(_header_bytes(k, v) for k, v in sent.headers.multi_items() if k.lower() not in _UNCOUNTED_HEADERS)
+    if body or sent.method not in {"GET", "HEAD"}:
+        size += _header_bytes("Content-Length", str(body))
+    req.variables[_FORWARDED_BYTES] = size + (body + 2 if body else 0)
+
+
+def forget_forwarded_request(req: PolicyRequest) -> None:
+    """Start a new exchange: only a request some backend answered counts."""
+    req.variables.pop(_FORWARDED_BYTES, None)
+
+
+def _response_bytes(req: PolicyRequest) -> int:
+    """The size of the response the caller gets: status, headers and body."""
+    status = req.response_status_code or 200
+    size = len(f"{status} {httpx.codes.get_reason_phrase(status)}\r\n") + _DATE_HEADER_BYTES
+    headers = req.response_headers or {}
+    # A live gateway sends no Content-Type with an empty body.
+    uncounted = _UNCOUNTED_HEADERS if req.response_body else _UNCOUNTED_HEADERS | {"content-type"}
+    size += sum(_header_bytes(k, str(v)) for k, v in headers.items() if k.lower() not in uncounted)
+    return size + _header_bytes("Content-Length", str(len(req.response_body))) + len(req.response_body)
+
+
+def _quota_bandwidth_bytes(req: PolicyRequest) -> int:
+    """Bytes one call spends. A request no backend answered costs nothing; its response still counts."""
+    return int(req.variables.get(_FORWARDED_BYTES) or 0) + _response_bytes(req)
 
 
 def _queue_quota_finalization(
@@ -338,6 +385,16 @@ def _queue_quota_finalization(
             bandwidth=rule.bandwidth or 0,
         )
     )
+
+
+# quota-by-key counts its periods from here when it names no first-period-start, as documented and as a
+# live gateway does: a 420-second period ended at a multiple of 420 seconds since year 1, not since 1970.
+DEFAULT_FIRST_PERIOD_START = "0001-01-01T00:00:00Z"
+
+
+def _period_start(text: str) -> float:
+    start = datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    return (start - datetime(1970, 1, 1, tzinfo=UTC)).total_seconds()
 
 
 def _quota_window_state(
@@ -364,10 +421,8 @@ def _quota_window_state(
         # quota windows to that timestamp; first observation is the deterministic
         # fallback until the model can carry the real subscription start.
         anchor = float(previous.get("anchor", now)) if isinstance(previous, dict) else now
-    elif first_period_start != "0001-01-01T00:00:00Z":
-        anchor = datetime.strptime(first_period_start, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC).timestamp()
     else:
-        anchor = 0.0
+        anchor = _period_start(first_period_start)
 
     if now < anchor:
         window_start = anchor
@@ -403,7 +458,7 @@ class QuotaDeferred(DeferredPolicyAction):
             renewal_period=self.renewal_period,
             first_period_start=None,
         )
-        entry["bandwidth"] = int(entry.get("bandwidth") or 0) + _quota_bandwidth_kilobytes(req)
+        entry["bandwidth"] = int(entry.get("bandwidth") or 0) + _quota_bandwidth_bytes(req)
         _record_step(
             runtime,
             "quota",
@@ -440,9 +495,11 @@ class RateLimitByKeyDeferred(DeferredPolicyAction):
         increment = _nonnegative_policy_int(
             self.increment_count, req, runtime, name="rate-limit-by-key increment-count"
         )
-        if should_increment and increment:
-            bucket.extend([now] * increment)
+        # What remained before this call: the live gateway reported calls="2" as 2, 1, 0 over three calls.
         remaining = max(0, calls - len(bucket))
+        claimed = _claim_quota_key_increment(req, counter_key, variable_name="_rate_limit_by_key_incremented")
+        if should_increment and increment and claimed:
+            bucket.extend([now] * increment)
         if self.remaining_calls_variable_name:
             req.variables[self.remaining_calls_variable_name] = remaining
             _record_variable_write(runtime, self.remaining_calls_variable_name, remaining, "rate-limit-by-key")
@@ -484,8 +541,10 @@ class QuotaByKeyDeferred(DeferredPolicyAction):
     counter_key: str
     increment_condition: str | None
     increment_count: str | None
-    first_period_start: str | None
+    first_period_start: str
     bandwidth: int | None = None
+    # The call was counted in inbound, by this policy or another with its key; only its bytes are left to count.
+    already_counted: bool = False
 
     def finalize(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
         store = req.variables.get("quota_store")
@@ -503,14 +562,15 @@ class QuotaByKeyDeferred(DeferredPolicyAction):
         )
         should_increment = _policy_bool(self.increment_condition, req, runtime, default=True)
         increment = _nonnegative_policy_int(self.increment_count, req, runtime, name="quota-by-key increment-count")
-        if self.calls > 0 and should_increment and increment and _claim_quota_key_increment(req, counter_key):
+        counts_call = self.calls > 0 and not self.already_counted and should_increment and increment
+        if counts_call and _claim_quota_key_increment(req, counter_key):
             entry["count"] = int(entry.get("count") or 0) + increment
         if (
             self.bandwidth is not None
             and should_increment
             and _claim_quota_key_increment(req, counter_key, variable_name="_quota_by_key_bandwidth_incremented")
         ):
-            entry["bandwidth"] = int(entry.get("bandwidth") or 0) + _quota_bandwidth_kilobytes(req)
+            entry["bandwidth"] = int(entry.get("bandwidth") or 0) + _quota_bandwidth_bytes(req)
         _record_step(
             runtime,
             "quota-by-key",
@@ -585,7 +645,8 @@ class RateLimitByKey(PolicyNode):
         _prune_rate_limit_bucket(bucket, now, renewal_period)
 
         if _is_deferred_expression(self.increment_condition) or _is_deferred_expression(self.increment_count):
-            if len(bucket) >= calls:
+            # Counted after the response, so a live gateway let one more call in: calls="2" admitted a third.
+            if len(bucket) > calls:
                 return self._limit_response(
                     req,
                     runtime,
@@ -610,8 +671,12 @@ class RateLimitByKey(PolicyNode):
         increment = _nonnegative_policy_int(
             self.increment_count, req, runtime, name="rate-limit-by-key increment-count"
         )
-        would_exceed = should_increment and len(bucket) + increment > calls
-        if should_increment and increment and not would_exceed:
+        # Several policies with one key count a call once (a live gateway, 2026-12-11): after the first,
+        # this call is already in the bucket.
+        already = counter_key in req.__dict__.get("_rate_limit_by_key_incremented", set())
+        would_exceed = should_increment and len(bucket) + (0 if already else increment) > calls
+        counted = should_increment and increment and not would_exceed
+        if counted and _claim_quota_key_increment(req, counter_key, variable_name="_rate_limit_by_key_incremented"):
             bucket.extend([now] * increment)
 
         remaining = max(0, calls - len(bucket))
@@ -668,7 +733,7 @@ class QuotaByKey(PolicyNode):
     first_period_start: str | None = None
     bandwidth: int | None = None
 
-    def _defer(self, req: PolicyRequest, runtime: PolicyRuntime | None) -> None:
+    def _defer(self, req: PolicyRequest, runtime: PolicyRuntime | None, *, counter_key: str) -> None:
         if self.bandwidth is not None:
             req.variables["_policy_response_buffering_required"] = True
         if runtime is not None:
@@ -679,8 +744,9 @@ class QuotaByKey(PolicyNode):
                     counter_key=self.counter_key,
                     increment_condition=self.increment_condition,
                     increment_count=self.increment_count,
-                    first_period_start=self.first_period_start,
+                    first_period_start=self.first_period_start or DEFAULT_FIRST_PERIOD_START,
                     bandwidth=self.bandwidth,
+                    already_counted=counter_key in req.__dict__.get("_quota_by_key_incremented", set()),
                 )
             )
 
@@ -692,25 +758,46 @@ class QuotaByKey(PolicyNode):
         renewal_period = self.renewal_period
         counter_key = render_policy_value(self.counter_key, req, runtime)
         now = _policy_now(runtime)
+        first_period_start = self.first_period_start or DEFAULT_FIRST_PERIOD_START
+        if renewal_period and now < _period_start(first_period_start):
+            # A live gateway counts and refuses nothing before the first period (2026-12-11).
+            _record_step(runtime, "quota-by-key", {"counter_key": counter_key, "skipped": "before-first-period"})
+            return None
         entry, reset_at = _quota_window_state(
             store,
             f"quota-by-key:{counter_key}",
             now=now,
             renewal_period=renewal_period,
-            first_period_start=self.first_period_start,
+            first_period_start=first_period_start,
         )
         current = int(entry.get("count") or 0)
         already_counted = counter_key in req.__dict__.get("_quota_by_key_incremented", set())
-        bandwidth_exceeded = self.bandwidth is not None and int(entry.get("bandwidth") or 0) >= self.bandwidth
-        if bandwidth_exceeded:
+        if _bandwidth_spent(entry, self.bandwidth):
             return _quota_response(now=now, reset_at=reset_at, bandwidth_exceeded=True)
         if _is_deferred_expression(self.increment_condition) or _is_deferred_expression(self.increment_count):
             if calls > 0 and current >= calls and not already_counted:
                 return _quota_response(now=now, reset_at=reset_at, bandwidth_exceeded=False)
-            self._defer(req, runtime)
+            self._defer(req, runtime, counter_key=counter_key)
             _record_step(runtime, "quota-by-key", {"counter_key": counter_key, "deferred": True, "count": current})
             return None
+        if not self._count_now(req, runtime, entry, counter_key=counter_key, already_counted=already_counted):
+            return _quota_response(now=now, reset_at=reset_at, bandwidth_exceeded=False)
+        if self.bandwidth is not None:
+            self._defer(req, runtime, counter_key=counter_key)
+        return None
 
+    def _count_now(
+        self,
+        req: PolicyRequest,
+        runtime: PolicyRuntime | None,
+        entry: dict[str, Any],
+        *,
+        counter_key: str,
+        already_counted: bool,
+    ) -> bool:
+        """Count a call whose increment needs no response. False when it would pass the limit."""
+        calls = self.calls
+        current = int(entry.get("count") or 0)
         should_increment = _policy_bool(self.increment_condition, req, runtime, default=True)
         increment = _nonnegative_policy_int(self.increment_count, req, runtime, name="quota-by-key increment-count")
         would_exceed = calls > 0 and should_increment and not already_counted and current + increment > calls
@@ -724,11 +811,7 @@ class QuotaByKey(PolicyNode):
             current += increment
             entry["count"] = current
         _record_step(runtime, "quota-by-key", {"counter_key": counter_key, "count": current})
-        if would_exceed:
-            return _quota_response(now=now, reset_at=reset_at, bandwidth_exceeded=False)
-        if self.bandwidth is not None:
-            self._defer(req, runtime)
-        return None
+        return not would_exceed
 
 
 def _static_positive_int(

@@ -81,8 +81,8 @@ def smoke_completion() -> dict[str, Any]:
         "expected x-apim-remaining-tokens header from llm-token-limit policy",
     )
     require(
-        response.headers.get("x-apim-backend-pool") == "llm-pool",
-        f"expected x-apim-backend-pool=llm-pool, got {response.headers.get('x-apim-backend-pool')!r}",
+        response.headers.get("x-served-by") in {"llm-backend", "llm-backend-b"},
+        f"expected an llm-pool member in x-served-by, got {response.headers.get('x-served-by')!r}",
     )
     return payload
 
@@ -92,7 +92,7 @@ def smoke_pool_distribution() -> list[str]:
     for _ in range(2):
         response = chat_request(CHAT_PATH, key=SECOND_SUBSCRIPTION_KEY, prompt="Which deployment am I on?")
         require(response.status_code == 200, f"expected 200 during pool check, got {response.status_code}")
-        members.append(response.headers.get("x-apim-backend-id", ""))
+        members.append(response.headers.get("x-served-by", ""))
     require(
         len(set(members)) == 2,
         f"expected round-robin across both pool members, saw {members}",
@@ -113,7 +113,7 @@ def smoke_ptu_spillover() -> list[str]:
     for _ in range(12):
         response = chat_request(PTU_CHAT_PATH, key=SECOND_SUBSCRIPTION_KEY, prompt="Use the PTU capacity first.")
         require(response.status_code == 200, f"expected 200 during PTU spillover, got {response.status_code}")
-        members.append(response.headers.get("x-apim-backend-id", ""))
+        members.append(response.headers.get("x-served-by", ""))
     require("llm-backend-b" in members, f"expected spillover to pay-as-you-go, saw {members}")
     first_paygo = members.index("llm-backend-b")
     require(
@@ -155,8 +155,8 @@ def smoke_openai_compat_quota_headers() -> None:
     response = chat_request(COMPAT_CHAT_PATH, key=SUBSCRIPTION_KEY)
     require(response.status_code == 200, f"expected 200 from compat API, got {response.status_code}: {response.text}")
     require(
-        "x-apim-remaining-quota-tokens" in response.headers,
-        "expected x-apim-remaining-quota-tokens header from token-quota policy",
+        "x-apim-tokens-consumed" in response.headers,
+        "expected x-apim-tokens-consumed header from token-quota policy",
     )
 
 

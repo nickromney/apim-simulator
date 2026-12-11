@@ -5,7 +5,8 @@ https://learn.microsoft.com/en-us/azure/api-management/xml-to-json-policy
 https://learn.microsoft.com/en-us/azure/api-management/json-to-xml-policy
 
 Microsoft documents the attributes but not the document mapping, so the mapping
-is what a live gateway produced on 2026-12-08 (tests/test_live_apim_gateway.py).
+is what a live gateway produced on 2026-12-08 (tests/test_live_apim_gateway.py)
+and 2026-12-11 (tests/test_live_apim_batch1.py).
 docs/XML-JSON-TRANSFORMS.md describes it and lists what was not observed.
 """
 
@@ -14,7 +15,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from xml.dom.minidom import Element as DomElement
 from xml.dom.minidom import Node
@@ -174,13 +175,18 @@ _NAME_START = re.compile(r"[A-Za-z_:]")
 _NAME_CHAR = re.compile(r"[A-Za-z0-9_.:\-]")
 
 
-def _xml_name(name: str) -> str:
-    """A JSON property as an XML name: each character a name cannot hold becomes `_`."""
+def _xml_name(name: str, options: _JsonToXmlOptions) -> str:
+    """A JSON property as an XML name: each character a name cannot hold becomes `_`.
+
+    A colon is kept only when it is the namespace separator. The default
+    separator, `_`, joins no prefix to a name on a live gateway (2026-12-11).
+    """
     if not name:
         return "_"
-    return "".join(
+    kept = "".join(
         char if (_NAME_START if index == 0 else _NAME_CHAR).fullmatch(char) else "_" for index, char in enumerate(name)
     )
+    return kept if options.separator == ":" else kept.replace(":", "_")
 
 
 @dataclass
@@ -194,12 +200,18 @@ class _JsonToXmlOptions:
 _NIL = 'xsi:nil="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 # What Json.NET reads as a date rather than as text.
 _ISO_DATE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:?\d\d)?")
+_EPOCH_DATE = re.compile(r"/Date\((-?\d+)\)/")
 
 
 def _dotnet_date(text: str) -> str:
     """A date as .NET writes it in its invariant culture, in UTC when it gave an offset: `1/2/2026 1:04:05 AM`."""
+    epoch = _EPOCH_DATE.fullmatch(text)
     try:
-        moment = datetime.fromisoformat(text)
+        moment = (
+            datetime(1970, 1, 1, tzinfo=UTC) + timedelta(milliseconds=int(epoch.group(1)))
+            if epoch
+            else datetime.fromisoformat(text)
+        )
         if moment.tzinfo is not None:
             moment = moment.astimezone(UTC)
     except (ValueError, OverflowError):
@@ -210,54 +222,78 @@ def _dotnet_date(text: str) -> str:
 def _scalar_text(value: Any, options: _JsonToXmlOptions) -> str:
     if isinstance(value, bool):
         return "True" if value else "False"
-    if isinstance(value, str) and options.parse_date and _ISO_DATE.fullmatch(value):
+    if isinstance(value, str) and options.parse_date and (_ISO_DATE.fullmatch(value) or _EPOCH_DATE.fullmatch(value)):
         return _dotnet_date(value)
     return "" if value is None else str(value)
 
 
-def _qualified(name: str, options: _JsonToXmlOptions, prefixes: set[str]) -> str:
-    if options.separator and options.separator != ":" and options.separator in name:
-        prefix, local = name.split(options.separator, 1)
-        if prefix in prefixes:
-            return _xml_name(f"{prefix}:{local}")
-    return _xml_name(name)
+def _namespace_declaration(key: str, options: _JsonToXmlOptions) -> str | None:
+    """The prefix a property declares, "" for the default namespace, or None when it is an ordinary property.
+
+    With `:` as the separator `xmlns:a` declares `a`. Whatever else joins the two parts
+    stays in the prefix as `_`, so `xmlns_a`, and `xmlns:a` under the default separator, declare `_a`.
+    """
+    marker = options.namespace_prefix
+    if not marker or not key.startswith(marker):
+        return None
+    rest = key[len(marker) :]
+    if not rest:
+        return ""
+    if options.separator == ":" and rest.startswith(":"):
+        return _xml_name(rest[1:], options)
+    return _xml_name(rest, options) if not rest[0].isalnum() else None
 
 
-def _split_properties(
-    value: dict[str, Any], options: _JsonToXmlOptions, prefixes: set[str]
-) -> tuple[list[tuple[str, str]], list[tuple[str, Any]]]:
-    attributes: list[tuple[str, str]] = []
-    children: list[tuple[str, Any]] = []
+@dataclass
+class _XmlParts:
+    """One JSON object, sorted into what its element is written from."""
+
+    attributes: list[tuple[str, str]]
+    namespaces: dict[str, str]
+    children: list[tuple[str, Any]]
+
+
+def _split_properties(value: dict[str, Any], options: _JsonToXmlOptions) -> _XmlParts:
+    parts = _XmlParts([], {}, [])
     for key, item in value.items():
-        if options.namespace_prefix and (
-            key == options.namespace_prefix or key.startswith(f"{options.namespace_prefix}:")
-        ):
-            attributes.append((key, _scalar_text(item, options)))
-            if ":" in key:
-                prefixes.add(key.split(":", 1)[1])
+        prefix = _namespace_declaration(key, options)
+        if prefix is not None:
+            parts.namespaces[prefix] = _scalar_text(item, options)
         elif options.attribute_block and key == options.attribute_block and isinstance(item, dict):
-            attributes.extend(
-                (_qualified(name, options, prefixes), _scalar_text(v, options)) for name, v in item.items()
-            )
+            for name, attribute in item.items():
+                if attribute is None or isinstance(attribute, (dict, list)):
+                    # A live gateway fails the call (2026-12-11).
+                    raise HTTPException(status_code=500, detail=f"json-to-xml attribute {name} must be a single value")
+                parts.attributes.append((_xml_name(name, options), _scalar_text(attribute, options)))
         else:
-            children.append((key, item))
-    return attributes, children
+            parts.children.append((key, item))
+    return parts
 
 
-def _json_to_xml(name: str, value: Any, options: _JsonToXmlOptions, prefixes: set[str]) -> str:
+def _namespace_attributes(tag: str, namespaces: dict[str, str]) -> list[tuple[str, str]]:
+    """Declarations as a live gateway orders them: the one the element's own name uses comes last."""
+    own = tag.partition(":")[0] if ":" in tag else ""
+    ordered = sorted(namespaces.items(), key=lambda item: item[0] == own)
+    return [(f"xmlns:{prefix}" if prefix else "xmlns", uri) for prefix, uri in ordered]
+
+
+def _json_to_xml(name: str, value: Any, options: _JsonToXmlOptions, default_namespace: str = "") -> str:
     if isinstance(value, list) and value:
-        return "".join(_json_to_xml(name, item, options, prefixes) for item in value)
-    if not isinstance(value, dict):
-        tag = _qualified(name, options, prefixes)
-        if value is None:
-            return f"<{tag} {_NIL} />"
-        text = "" if isinstance(value, list) else _scalar_text(value, options)
-        return f"<{tag}>{escape(text)}</{tag}>" if text else f"<{tag} />"
-    scoped = set(prefixes)
-    attributes, children = _split_properties(value, options, scoped)
-    tag = _qualified(name, options, scoped)
-    attrs = "".join(f" {attr}={quoteattr(attr_value)}" for attr, attr_value in attributes)
-    inner = "".join(_json_to_xml(key, item, options, scoped) for key, item in children)
+        return "".join(_json_to_xml(name, item, options, default_namespace) for item in value)
+    tag = _xml_name(name, options)
+    parts = _split_properties(value, options) if isinstance(value, dict) else _XmlParts([], {}, [])
+    if ":" not in tag and default_namespace and "" not in parts.namespaces:
+        # A name with no prefix is in no namespace, which has to be said inside a default one.
+        parts.namespaces[""] = ""
+    default_namespace = parts.namespaces.get("", default_namespace)
+    written = [*parts.attributes, *_namespace_attributes(tag, parts.namespaces)]
+    attrs = "".join(f" {attr}={quoteattr(attr_value)}" for attr, attr_value in written)
+    if value is None:
+        return f"<{tag} {_NIL}{attrs} />"
+    if isinstance(value, (dict, list)):
+        inner = "".join(_json_to_xml(key, item, options, default_namespace) for key, item in parts.children)
+    else:
+        inner = escape(_scalar_text(value, options))
     return f"<{tag}{attrs}>{inner}</{tag}>" if inner else f"<{tag}{attrs} />"
 
 
@@ -271,17 +307,17 @@ def json_to_xml_document(
 ) -> str:
     """The payload inside a `Document` element, whose items are `Array` elements when it is an array.
 
-    Microsoft's SOAP example, which names the namespace and attribute properties,
-    shows its one property as the root instead. That was not run on a live gateway.
+    Naming the namespace or the attribute property removes the `Document`
+    element: each property of the payload is then written at the top level, even
+    when there are several, as a live gateway does (2026-12-11).
     """
     options = _JsonToXmlOptions(separator, namespace_prefix, attribute_block, parse_date)
-    if (namespace_prefix or attribute_block) and isinstance(payload, dict) and len(payload) == 1:
-        ((name, value),) = payload.items()
-        if not isinstance(value, list):
-            return _json_to_xml(name, value, options, set())
+    if (namespace_prefix or attribute_block) and isinstance(payload, dict):
+        children = _split_properties(payload, options).children
+        return "".join(_json_to_xml(name, value, options) for name, value in children)
     if isinstance(payload, list):
         payload = {"Array": payload}
-    return _json_to_xml("Document", payload, options, set())
+    return _json_to_xml("Document", payload, options)
 
 
 @dataclass(frozen=True)

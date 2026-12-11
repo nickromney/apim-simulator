@@ -59,23 +59,29 @@ so a live check can exhaust it with a small body. The exact monthly source
 example is separately exercised unchanged by the regression suite. Counters
 belong to the local gateway process; these checks use one local gateway.
 
-Bandwidth accounting is not yet the same as a live service. Probes of a live
-gateway on 2026-12-05 (`bandwidth="1"`, one request, then repeats) showed:
+Bandwidth accounting matches a live service recorded on 2026-12-11
+(`tests/test_live_apim_batch1.py`). The limit is `bandwidth` times 1,024 bytes,
+and the next call is refused once the bytes counted so far reach it. Each call
+adds, with no rounding:
 
-- A 2 KB request body answered by `return-response` in the inbound section was
-  never counted; the same body forwarded to a backend exhausted the quota. The
-  simulator counts the request body either way, so the journey forwards it.
-- Header bytes count: a forwarded request with no body and a 1.5 KB header
-  exhausted the quota. The simulator counts bodies only.
-- Bytes accumulate across calls: 247-byte responses were allowed three times and
-  refused on the fourth. The simulator rounds each call up to a whole kilobyte,
-  so it refuses the second.
-- The window did not start at the first call: `Retry-After` was 1 second on one
-  refusal and 285 on the next. The simulator starts the window at the first call
-  unless `first-period-start` is set.
+- the request a backend answered, as forwarded: method, absolute URL, each
+  header as `Name: value` plus a line break, and the body plus 2 bytes when
+  there is one. A request answered by `return-response`, refused by a policy,
+  failed by an expression or unable to reach its backend costs nothing.
+- the response the caller got: its status line, each header, and the body. A
+  body replaced by a policy counts at its new size.
 
-The refusal itself matches: HTTP 403 with
-`Out of bandwidth quota. Quota will be replenished in hh:mm:ss.`
+Two policies with the same key count a call once. `send-request` traffic is not
+counted.
+
+Periods count from `0001-01-01T00:00:00Z` unless `first-period-start` says
+otherwise: a 420-second period ends at a multiple of 420 seconds since year 1.
+Before a future `first-period-start` nothing is counted or refused.
+`renewal-period="0"` refuses with no `Retry-After` and no replenish time:
+
+```json
+{ "statusCode": 403, "message": "Out of call volume quota." }
+```
 
 Run the full local guide lab through its Makefile. For a gateway already
 running, set `APIM_BASE` (and `APIM_CLIENT_ID` and `APIM_CLIENT_SECRET` if you are not using the demo client) and invoke

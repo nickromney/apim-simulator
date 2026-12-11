@@ -571,6 +571,9 @@ class BackendCircuitBreakerConfig(BaseModel):
     # failure_count errors inside interval_seconds, stay open for
     # trip_duration_seconds.
     failure_count: int = 3
+    # ARM failureCondition.percentage: trips at failures/calls >= this share in
+    # the interval, with no minimum sample; 0 never trips (2026-12-11).
+    failure_percentage: float | None = None
     interval_seconds: float = 60.0
     trip_duration_seconds: float = 30.0
     status_code_ranges: list[BackendCodeRange] = Field(default_factory=list)
@@ -578,6 +581,8 @@ class BackendCircuitBreakerConfig(BaseModel):
     accept_retry_after: bool = False
     # Legacy exact statuses remain supported and are used when no ranges exist.
     error_statuses: list[int] = Field(default_factory=lambda: [500, 502, 503, 504])
+    # How many ARM rules the source gave, for the management save checks; None for the native shape.
+    rule_count: int | None = Field(default=None, exclude=True, repr=False)
 
     @model_validator(mode="before")
     @classmethod
@@ -586,11 +591,14 @@ class BackendCircuitBreakerConfig(BaseModel):
             return value
         rules = value.get("rules")
         mapped = dict(rules[0]) if isinstance(rules, list) and rules and isinstance(rules[0], dict) else dict(value)
+        if isinstance(rules, list):
+            mapped["rule_count"] = len(rules)
         failure = mapped.get("failureCondition") or mapped.get("failure_condition")
         if isinstance(failure, dict):
             mapped = {**failure, **mapped}
         aliases = {
             "count": "failure_count",
+            "percentage": "failure_percentage",
             "trip_threshold": "failure_count",
             "interval": "interval_seconds",
             "trip_duration": "trip_duration_seconds",

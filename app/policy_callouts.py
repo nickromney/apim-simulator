@@ -72,6 +72,43 @@ class SetBackendService(PolicyNode):
         return None
 
 
+_CLIENT_DEFAULT_HEADERS = ("accept", "accept-encoding", "connection", "user-agent")
+
+
+def build_outgoing_request(
+    client: httpx.AsyncClient,
+    method: str,
+    url: str,
+    *,
+    headers: MultiValueMap,
+    body: bytes | None,
+    timeout: httpx.Timeout | float,
+    caller: str,
+    params: tuple[tuple[str, str], ...] | None = None,
+) -> httpx.Request:
+    """A request the gateway sends: what the caller and the policies set, and nothing httpx would add.
+
+    A live gateway sends no Accept, Accept-Encoding or User-Agent of its own, and
+    adds the caller's address to X-Forwarded-For, also after a policy replaced it
+    and also on a send-request (2026-12-11).
+    """
+    request = client.build_request(
+        method,
+        url,
+        content=body,
+        headers=[(key, value) for key, value in headers.as_header_pairs() if key.lower() != "content-length"],
+        params=params,
+        timeout=timeout,
+    )
+    forwarded_for = request.headers.get("x-forwarded-for", "")
+    if caller and forwarded_for.rpartition(",")[2].strip() != caller:
+        request.headers["x-forwarded-for"] = f"{forwarded_for},{caller}" if forwarded_for else caller
+    for name in _CLIENT_DEFAULT_HEADERS:
+        if name not in headers:
+            request.headers.pop(name, None)
+    return request
+
+
 @dataclass(frozen=True)
 class ForwardRequest(PolicyNode):
     """Configure the backend forward operation for this policy request."""
@@ -85,6 +122,14 @@ class ForwardRequest(PolicyNode):
     http_version: str | None = None
 
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        pending = req.variables.pop("_pending_backend_refusal", None)
+        if pending is not None:
+            # An llm-token-limit estimate refusal, made as the call goes to the backend.
+            refusal, error_variables = pending
+            req.variables["_llm_refused_at_forward"] = True
+            req.variables["_policy_step"] = "llm-token-limit"
+            req.variables.update({name: value for name, value in error_variables.items() if value is not None})
+            return refusal
         if self.timeout_ms is not None:
             timeout_seconds = _policy_float(self.timeout_ms, req, runtime) / 1000
         else:
@@ -262,6 +307,7 @@ class SendRequest(PolicyNode):
         url, method, temp_req = self._build_callout_request(req, runtime)
         timeout = float(render_policy_value(self.timeout or "60", req, runtime)) if self.timeout else 60.0
 
+        runtime.missed_cache_keys.clear()  # the request waits here; see CacheLookupValue
         try:
             callout_client = runtime.http_client
             if runtime.tls_client_pool is not None and runtime.gateway_config is not None:
@@ -271,15 +317,16 @@ class SendRequest(PolicyNode):
                 backend = BackendConfig(url=url)
                 certificate = selected_backend_certificate(backend, temp_req.variables, runtime.gateway_config)
                 callout_client = runtime.tls_client_pool.client_for(backend, callout_client, certificate)
-            response = await callout_client.request(
+            outgoing = build_outgoing_request(
+                callout_client,
                 method,
                 url,
-                headers=[
-                    (key, value) for key, value in temp_req.headers.as_header_pairs() if key.lower() != "content-length"
-                ],
-                content=temp_req.body,
+                headers=temp_req.headers,
+                body=temp_req.body,
                 timeout=timeout,
+                caller=str(req.variables.get("_forwarding_client") or ""),
             )
+            response = await callout_client.send(outgoing)
         except httpx.RequestError as exc:
             if not self.ignore_error:
                 raise PolicyConnectionError(exc, policy="send-request") from exc

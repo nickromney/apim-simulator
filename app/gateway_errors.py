@@ -53,6 +53,23 @@ async def gateway_error_handler(request: Request, exc: Exception) -> Response:
     return Response(content=body, status_code=exc.status_code, headers=exc.headers, media_type="application/json")
 
 
+def query_value_any_case(request: Request, name: str) -> str | None:
+    """The first value of a query parameter whose name matches in any case.
+
+    A live gateway took `Subscription-Key` and `SUBSCRIPTION-KEY` for
+    `subscription-key` (2026-12-11).
+    """
+    wanted = name.casefold()
+    return next((value for key, value in request.query_params.multi_items() if key.casefold() == wanted), None)
+
+
+def _has_bearer_key(request: Request, route: RouteConfig | None) -> bool:
+    if route is None or not route.subscription_key_bearer:
+        return False
+    scheme, _, value = request.headers.get("authorization", "").partition(" ")
+    return scheme.lower() == "bearer" and bool(value.strip())
+
+
 def subscription_key_headers(request: Request, config: GatewayConfig, route: RouteConfig | None) -> dict[str, str]:
     """Build APIM's subscription-key challenge for one API route."""
     header_names = (
@@ -69,7 +86,10 @@ def subscription_key_headers(request: Request, config: GatewayConfig, route: Rou
             if route and route.subscription_query_param_names
             else config.subscription.query_param_names
         )
-        sent = next((candidate for candidate in query_names if request.query_params.get(candidate)), None)
+        sent = next((candidate for candidate in query_names if query_value_any_case(request, candidate)), None)
+        if sent is None and query_names and _has_bearer_key(request, route):
+            # So is a key sent as a bearer value (a live gateway, 2026-12-11).
+            sent = query_names[0]
         if sent:
             name, kind = sent, "query"
     # The realm names the API, not the operation that was called.

@@ -244,6 +244,7 @@ def _parse_children(
 ) -> list[PolicyNode]:
     out: list[PolicyNode] = []
     occurrences: dict[str, int] = {}
+    totals = Counter(child.tag for child in children)
     for child in children:
         occurrences[child.tag] = occurrences.get(child.tag, 0) + 1
         # APIM's base marker controls the containing section; it is not a
@@ -267,17 +268,18 @@ def _parse_children(
             continue
         component = f"{child.tag}[{occurrences[child.tag]}]"
         path = f"{path_prefix}\\{component}" if path_prefix else ""
-        out.append(
-            _parse_node(
-                child,
-                policy_fragments=policy_fragments,
-                section_name=section_name,
-                seen_fragments=seen_fragments,
-                path=path,
-                path_component=component,
-                in_fragment=in_fragment,
-            )
+        node = _parse_node(
+            child,
+            policy_fragments=policy_fragments,
+            section_name=section_name,
+            seen_fragments=seen_fragments,
+            path=path,
+            path_component=component,
+            in_fragment=in_fragment,
         )
+        # LastError numbers an element from 1 when its parent holds more than one of its kind (a live gateway, 2026-12-11).
+        object.__setattr__(node, "_policy_source", component if totals[child.tag] > 1 else child.tag)
+        out.append(node)
     return out
 
 

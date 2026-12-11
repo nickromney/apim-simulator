@@ -90,7 +90,6 @@ from app.policy_cache import (
     ResponseCacheEntry,
     ResponseCachePolicyContext,
     ValueCacheEntry,
-    _apply_downstream_cache_headers,
     _build_response_cache_key,
     _cleanup_value_cache,
     _normalize_cache_caching_type,
@@ -313,7 +312,6 @@ from app.policy_throttling import (
     _publish_rate_counts,
     _queue_quota_finalization,
     _quota_bandwidth_exceeded,
-    _quota_bandwidth_kilobytes,
     _quota_limit_exceeded,
     _quota_nested_rules,
     _quota_response,
@@ -538,6 +536,9 @@ async def apply_outbound_async(
     https://learn.microsoft.com/en-us/azure/api-management/return-response-policy
     """
     req.section = "outbound"
+    if runtime is not None:
+        for action in runtime.deferred_actions:
+            action.on_backend_response(req, runtime)
     return await _apply_section_async(docs, "outbound", req, runtime)
 
 

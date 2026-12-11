@@ -149,7 +149,9 @@ def test_keyed_bandwidth_quota_counts_request_and_response_once_across_scopes() 
     assert apply_inbound([doc], req, runtime) is None
     finalize_deferred_actions(req, runtime)
     assert quota_store["quota-by-key:same"]["count"] == 1
-    assert quota_store["quota-by-key:same"]["bandwidth"] == 2
+    # The response with its headers, once. No backend answered here, so the request cost nothing.
+    assert 2 * 1024 > quota_store["quota-by-key:same"]["bandwidth"] > 1024
+    quota_store["quota-by-key:same"]["bandwidth"] = 2 * 1024
     next_req = PolicyRequest(method="POST", path="/call", query={}, headers={}, variables={"quota_store": quota_store})
     blocked = apply_inbound([doc], next_req, PolicyRuntime(clock=lambda: 1001.0))
     assert blocked.status_code == 403
@@ -209,7 +211,8 @@ def test_keyed_bandwidth_conditional_accounting_waits_for_successful_response() 
         assert apply_inbound([doc], req, runtime) is None
         finalize_deferred_actions(req, runtime)
     assert store["quota-by-key:same"]["count"] == 1
-    assert store["quota-by-key:same"]["bandwidth"] == 1
+    # One response of 1,024 bytes with its headers: the failed call cost nothing.
+    assert 1024 < store["quota-by-key:same"]["bandwidth"] < 2 * 1024
 
 
 @pytest.mark.parametrize("condition", ["", ' increment-condition="@(context.Response.StatusCode &lt; 400)"'])
@@ -248,7 +251,7 @@ def test_keyed_bandwidth_quota_accounts_for_streaming_backend_response(condition
         with client.stream("POST", "/stream/call", content=b"request!" * 128) as first:
             assert first.status_code == 200
             assert first.read() == b"response" * 128
-        assert app.state.quota_store["quota-by-key:stream"]["bandwidth"] == 2
+        assert 2 * 1024 < app.state.quota_store["quota-by-key:stream"]["bandwidth"] < 3 * 1024
         second = client.post("/stream/call")
         assert second.status_code == 403
         assert "bandwidth" in second.json()["message"]

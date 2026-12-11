@@ -46,9 +46,10 @@ def test_xml_to_json_writes_a_namespace_prefix_with_a_dollar() -> None:
 
 @pytest.mark.contract("POLICY-XML-JSON")
 def test_json_to_xml_matches_microsoft_soap_example() -> None:
-    """The documented example, except that v1:QueryItem is kept.
+    """The documented example as a live gateway wrote it.
 
-    The page's output drops the v1:QueryItem element its input contains.
+    The page's output drops the v1:QueryItem element its input contains, and
+    declares soapenv before v1.
     """
     payload = {
         "soapenv:Envelope": {
@@ -59,8 +60,8 @@ def test_json_to_xml_matches_microsoft_soap_example() -> None:
         }
     }
     assert json_to_xml_document(payload, separator=":", namespace_prefix="xmlns", attribute_block="#attrs") == (
-        '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" '
-        'xmlns:v1="http://localdomain.com/core/v1"><soapenv:Header /><soapenv:Body>'
+        '<soapenv:Envelope xmlns:v1="http://localdomain.com/core/v1" '
+        'xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Header /><soapenv:Body>'
         '<v1:QueryList queryName="test"><v1:QueryItem><name>dummy text</name></v1:QueryItem>'
         "</v1:QueryList></soapenv:Body></soapenv:Envelope>"
     )
@@ -92,10 +93,10 @@ def test_json_to_xml_rewrites_a_date_unless_told_not_to(text: str, written: str)
     assert json_to_xml_document({"d": text}, parse_date=False) == f"<Document><d>{text}</d></Document>"
 
 
-def test_json_to_xml_default_separator_only_splits_declared_prefixes() -> None:
+def test_json_to_xml_default_separator_joins_no_prefix_to_a_name() -> None:
     payload = {"root": {"xmlns:ns": "urn:n", "ns_item": "1", "snake_case": "2"}}
     assert json_to_xml_document(payload, namespace_prefix="xmlns") == (
-        '<root xmlns:ns="urn:n"><ns:item>1</ns:item><snake_case>2</snake_case></root>'
+        '<root xmlns:_ns="urn:n"><ns_item>1</ns_item><snake_case>2</snake_case></root>'
     )
 
 

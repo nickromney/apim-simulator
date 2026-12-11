@@ -29,8 +29,11 @@ at 1. Microsoft's page gives the exponential formula and a worked example
 The gateway forwards after the backend section, so a retry that wraps
 `forward-request` is completed by the request pipeline. After each forward it
 evaluates the condition against the last response's status code and headers.
-If the condition holds, it waits, re-runs the retry's children and chooses the
-backend again, so `set-variable` and `set-backend-service` can switch to
+When the backend could not be reached, the condition sees
+`context.Response.StatusCode` 500 and `context.LastError` with the reason
+`BackendConnectionFailure` or `Timeout`, as on a live service (2026-12-11);
+`context.Response == null` is false. If the condition holds, it waits, re-runs
+the retry's children and chooses the backend again, so `set-variable` and `set-backend-service` can switch to
 another backend, then forwards again. This is Microsoft's "switch backend
 when error received" example; `tests/test_policy_retry.py` runs it.
 
@@ -38,8 +41,6 @@ Differences from APIM:
 
 - The condition cannot read the response body (`context.Response.Body`) when
   the retry wraps `forward-request`.
-- A transport failure, such as a refused connection, ends retrying and takes
-  the backend-unavailable path.
 - `return-response` inside a retry that wraps `forward-request` is rejected
   when the policy is loaded, as is a second nested retry around the forward.
 - `wait` is not implemented, so the documented "no `wait` child" rule is never

@@ -1,0 +1,2528 @@
+{
+ "recorded": "2026-12-11, a live API Management service (Developer tier), API sim-expr",
+ "api": {
+  "path": "sim-expr",
+  "serviceUrl": "http://192.0.2.10:8080"
+ },
+ "api_policy": "<policies><inbound /><backend><forward-request /></backend><outbound /><on-error><choose><when condition='@(context.Request.Headers.GetValueOrDefault(\"X-Dump\",\"\") == \"1\")'><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section), new JProperty(\"Status\", context.Response.StatusCode)).ToString())</set-body></when></choose></on-error></policies>",
+ "operations": {
+  "base64": {
+   "method": "POST",
+   "template": "/base64/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ return Convert.ToBase64String(Encoding.UTF8.GetBytes(\"héllo wörld?&gt;~\")) + \"|\" + Encoding.UTF8.GetString(Convert.FromBase64String(\"aMOpbGxv\")) + \"|\" + Convert.ToBase64String(new byte[]{251,255,254}) + \"|\" + BitConverter.ToString(Encoding.UTF8.GetBytes(\"hi\")) + \"|\" + Convert.ToString(255, 16); }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "basicauth": {
+   "method": "POST",
+   "template": "/basicauth/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(string.Join(\"|\", new string[]{ context.Request.Headers.GetValueOrDefault(\"Authorization\",\"\").AsBasic().UserId, context.Request.Headers.GetValueOrDefault(\"Authorization\",\"\").AsBasic().Password }))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "body_as_twice": {
+   "method": "POST",
+   "template": "/body_as_twice/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(context.Request.Body.As&lt;JObject&gt;(preserveContent: true).ToString(Newtonsoft.Json.Formatting.None) + \"|\" + context.Request.Body.As&lt;JObject&gt;(preserveContent: true).ToString(Newtonsoft.Json.Formatting.None) + \"|\" + context.Request.Body.As&lt;string&gt;())</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "body_str_twice": {
+   "method": "POST",
+   "template": "/body_str_twice/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(context.Request.Body.As&lt;string&gt;() + \"|\" + context.Request.Body.As&lt;string&gt;())</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "conv": {
+   "method": "POST",
+   "template": "/conv/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ return string.Join(\"|\", new string[]{Convert.ToInt32(\"1\").ToString(), Convert.ToDouble(\"1.5\").ToString(), Convert.ToBoolean(\"true\").ToString(), Convert.ToInt32(2.5).ToString(), Convert.ToInt32(3.5).ToString(), ((int)2.9).ToString(), Convert.ToString(12), Convert.ToDateTime(\"2024-03-05\").ToString(\"o\")}); }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "deploy2": {
+   "method": "POST",
+   "template": "/deploy2/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(string.Join(\"|\", new string[]{context.Deployment.Certificates.Count.ToString()}))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "dict": {
+   "method": "POST",
+   "template": "/dict/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ var d = new Dictionary&lt;string,int&gt;(); d[\"a\"]=1; d[\"b\"]=2; return string.Join(\",\", d.Select(kv=&gt;kv.Key+\"=\"+kv.Value)) + \"|\" + d.ContainsKey(\"a\") + \"|\" + string.Join(\",\", d.Keys); }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "dt_fixed": {
+   "method": "POST",
+   "template": "/dt_fixed/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(string.Join(\"|\", new string[]{new DateTime(2024,3,5,7,8,9,DateTimeKind.Utc).ToString(), new DateTime(2024,3,5,7,8,9,DateTimeKind.Utc).ToString(\"o\"), new DateTime(2024,3,5,7,8,9,DateTimeKind.Utc).ToString(\"r\"), new DateTime(2024,3,5,7,8,9,DateTimeKind.Utc).ToString(\"d\"),new DateTime(2024,3,5,7,8,9,DateTimeKind.Utc).ToString(\"D\"), new DateTime(2024,3,5,7,8,9,DateTimeKind.Utc).ToString(\"f\"), new DateTime(2024,3,5,7,8,9,DateTimeKind.Utc).ToString(\"MMMM\"), new DateTime(2024,3,5,7,8,9,DateTimeKind.Utc).AddDays(30).ToString(\"yyyy-MM-dd\")}))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "fmt": {
+   "method": "POST",
+   "template": "/fmt/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(string.Format(\"{0}-{1:N2}-{2,5}|{3,-5}|{4:yyyy}\", \"a\", 1234.567, \"b\", \"c\", new DateTime(2024,1,2)))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "hdr_count": {
+   "method": "POST",
+   "template": "/hdr_count/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(context.Request.Headers.Count.ToString())</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "hdr_multi": {
+   "method": "POST",
+   "template": "/hdr_multi/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ return context.Request.Headers.GetValueOrDefault(\"X-Multi\",\"\") + \"|\" + string.Join(\";\", context.Request.Headers[\"X-Multi\"]) + \"|\" + context.Request.Headers[\"X-Multi\"].Length + \"|\" + context.Request.Headers.GetValueOrDefault(\"X-Multi\", new string[0]).Length; }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "hdr_one_arg": {
+   "method": "POST",
+   "template": "/hdr_one_arg/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ return context.Request.Headers.GetValueOrDefault(\"Nope\") ?? \"NULL\"; }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "hdr_trycast2": {
+   "method": "POST",
+   "template": "/hdr_trycast2/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ string[] v; bool ok = context.Request.Headers.TryGetValue(\"x-cased\", out v); return ok + \"|\" + string.Join(\",\", v); }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "intparse_ok": {
+   "method": "POST",
+   "template": "/intparse_ok/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(int.Parse(\"42\").ToString() + \"|\" + int.Parse(\" 42 \").ToString() + \"|\" + double.Parse(\"1.5\").ToString() + \"|\" + decimal.Parse(\"1.50\").ToString() + \"|\" + Convert.ToInt32(\"12\").ToString())</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "intparse_overflow": {
+   "method": "POST",
+   "template": "/intparse_overflow/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(int.Parse(\"99999999999\").ToString())</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "jarray": {
+   "method": "POST",
+   "template": "/jarray/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(JArray.Parse(\"[3,1,2]\").Count.ToString() + \"|\" + JArray.Parse(\"[{\\\"a\\\":1},{\\\"a\\\":2}]\").ToString(Newtonsoft.Json.Formatting.None) + \"|\" + JToken.Parse(\"\\\"str\\\"\").Type + \"|\" + JsonConvert.SerializeObject(new {a=1,b=\"x\"}))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "jobj_build": {
+   "method": "POST",
+   "template": "/jobj_build/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(new JObject(new JProperty(\"z\",1), new JProperty(\"a\", new JArray(1,\"x\",null)), new JProperty(\"d\", new DateTime(2024,3,5,7,8,9,DateTimeKind.Utc)), new JProperty(\"g\", 1.0), new JProperty(\"m\", 1.5m), new JProperty(\"n\", (string)null)).ToString(Newtonsoft.Json.Formatting.None))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "jobj_none": {
+   "method": "POST",
+   "template": "/jobj_none/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(JObject.Parse(\"{\\\"b\\\":1,\\\"a\\\":{\\\"z\\\":[1,2],\\\"y\\\":\\\"s\\\"},\\\"c\\\":1.50,\\\"d\\\":true,\\\"e\\\":\\\"\\u00e9\\\\u003c\\\"}\").ToString(Newtonsoft.Json.Formatting.None))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "jobj_parse": {
+   "method": "POST",
+   "template": "/jobj_parse/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(JObject.Parse(\"{\\\"b\\\":1,\\\"a\\\":{\\\"z\\\":[1,2,{\\\"k\\\":null}],\\\"y\\\":\\\"s\\\"},\\\"c\\\":1.50,\\\"d\\\":true}\").ToString())</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "jobj_vals": {
+   "method": "POST",
+   "template": "/jobj_vals/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(string.Join(\"|\", new string[]{ JObject.Parse(\"{\\\"n\\\":1.50,\\\"i\\\":12,\\\"big\\\":12345678901234567890,\\\"f\\\":1e3}\")[\"n\"].ToString(), JObject.Parse(\"{\\\"n\\\":1.50,\\\"i\\\":12,\\\"f\\\":1e3}\")[\"i\"].Type.ToString(), JObject.Parse(\"{\\\"n\\\":1.50,\\\"f\\\":1e3}\")[\"n\"].Type.ToString(), JObject.Parse(\"{\\\"f\\\":1e3}\")[\"f\"].ToString(), JObject.Parse(\"{\\\"f\\\":\\\"x\\\"}\").Value&lt;string&gt;(\"f\"), (JObject.Parse(\"{}\")[\"missing\"]==null).ToString(), JObject.Parse(\"{\\\"a\\\":{\\\"b\\\":[10,20]}}\").SelectToken(\"a.b[1]\").ToString(), JObject.Parse(\"{\\\"a\\\":1,\\\"b\\\":2}\").Properties().Count().ToString() }))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "join": {
+   "method": "POST",
+   "template": "/join/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(string.Join(\",\", new string[]{\"a\",\"b\"}) + \"|\" + string.Join(\",\", new int[]{1,2,3}) + \"|\" + string.Join(\",\", new List&lt;string&gt;{\"x\",\"y\"}) + \"|\" + string.Concat(\"a\",\"b\",1) + \"|\" + string.IsNullOrWhiteSpace(\"  \").ToString())</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "jwt_as": {
+   "method": "POST",
+   "template": "/jwt_as/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(context.Request.Headers.GetValueOrDefault(\"Authorization\",\"\").Split(' ')[1].AsJwt().Subject + \"|\" + context.Request.Headers.GetValueOrDefault(\"Authorization\",\"\").Split(' ')[1].AsJwt().Issuer + \"|\" + string.Join(\",\", context.Request.Headers.GetValueOrDefault(\"Authorization\",\"\").Split(' ')[1].AsJwt().Audiences) + \"|\" + context.Request.Headers.GetValueOrDefault(\"Authorization\",\"\").Split(' ')[1].AsJwt().Claims.Count + \"|\" + string.Join(\",\", context.Request.Headers.GetValueOrDefault(\"Authorization\",\"\").Split(' ')[1].AsJwt().Claims.Keys))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "jwt_fields": {
+   "method": "POST",
+   "template": "/jwt_fields/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ var j = context.Request.Headers.GetValueOrDefault(\"Authorization\",\"\").Split(' ')[1].AsJwt(); return string.Join(\"|\", new string[]{ j.Id, j.ExpirationTime.ToString(), j.IssuedAt.ToString(), j.NotBefore.ToString(), j.Type, j.Algorithm, j.Claims[\"sub\"].FirstOrDefault(), string.Join(\",\", j.Claims[\"roles\"]), j.Claims.ContainsKey(\"name\").ToString(), j.Claims[\"name\"].Length.ToString()}); }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "jwt_getvalue": {
+   "method": "POST",
+   "template": "/jwt_getvalue/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ var j = context.Request.Headers.GetValueOrDefault(\"Authorization\",\"\").Split(' ')[1].AsJwt(); return j.Claims.GetValueOrDefault(\"nope\", new string[0]).Length.ToString() + \"|\" + j.Claims.GetValueOrDefault(\"roles\", new string[0]).Length; }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "jwt_try": {
+   "method": "POST",
+   "template": "/jwt_try/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ Jwt j; var tok = context.Request.Headers.GetValueOrDefault(\"Authorization\",\"\").Split(' ')[1]; bool ok = tok.TryParseJwt(out j); return ok.ToString() + \"|\" + (j==null?\"null\":j.Subject+\"|\"+j.Id+\"|\"+j.ExpirationTime.ToString()+\"|\"+j.NotBefore.ToString()+\"|\"+j.IssuedAt.ToString()+\"|\"+j.Type+\"|\"+j.Algorithm+\"|\"+string.Join(\",\",j.Claims.Select(c=&gt;c.Key))); }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "jwt_try_bad": {
+   "method": "POST",
+   "template": "/jwt_try_bad/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ Jwt j; bool ok = \"notajwt\".TryParseJwt(out j); return ok.ToString() + \"|\" + (j==null).ToString(); }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "jwt_try_nosig": {
+   "method": "POST",
+   "template": "/jwt_try_nosig/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ Jwt j; var tok = context.Request.Headers.GetValueOrDefault(\"Authorization\",\"\").Split(' ')[1]; bool ok = tok.TryParseJwt(out j); return ok.ToString(); }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "lasterr": {
+   "method": "POST",
+   "template": "/lasterr/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(context.LastError == null ? \"null\" : \"set\")</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "linq": {
+   "method": "POST",
+   "template": "/linq/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(new int[]{3,1,2}.OrderBy(x=&gt;x).Select(x=&gt;x.ToString()).Aggregate((a,b)=&gt;a+\",\"+b) + \"|\" + new int[]{1,2,3}.Sum() + \"|\" + new int[]{1,2,3}.Where(x=&gt;x&gt;1).Count() + \"|\" + new List&lt;int&gt;{1,2}.Any(x=&gt;x==2) + \"|\" + new int[]{1,2}.First() + \"|\" + new int[]{1,2,3}.Max() )</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "loop": {
+   "method": "POST",
+   "template": "/loop/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ var s = 0; for (int i=0;i&lt;5;i++){ s += i; } foreach (var h in context.Request.Headers) { s += 100; } return s.ToString(); }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "matched": {
+   "method": "POST",
+   "template": "/matched/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ return string.Join(\",\", context.Request.MatchedParameters.Select(p=&gt;p.Key+\"=\"+p.Value)); }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "matchedparams": {
+   "method": "POST",
+   "template": "/matchedparams/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(context.Request.MatchedParameters.Count.ToString())</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "math": {
+   "method": "POST",
+   "template": "/math/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(string.Join(\"|\", new string[]{Math.Round(2.5).ToString(), Math.Round(3.5).ToString(), Math.Round(2.345,2).ToString(), Math.Floor(-1.5).ToString(), Math.Max(1,2).ToString(), Math.Pow(2,10).ToString(), Math.Sqrt(2).ToString(), Math.Abs(-3).ToString(), Math.PI.ToString(), new Random().Next(1,2).ToString()}))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "num1": {
+   "method": "POST",
+   "template": "/num1/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(string.Join(\"|\", new string[]{(1.0/3).ToString(), (1.5).ToString(), 1e21.ToString(), (100.0).ToString(), (0.1+0.2).ToString(), 1234567.891.ToString(\"N2\"), 1234567.891.ToString(\"F1\"), 0.5.ToString(\"P0\"), 255.ToString(\"X\"), 5.ToString(\"D3\"), 1234.5.ToString(\"C\")}))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "num2": {
+   "method": "POST",
+   "template": "/num2/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(string.Join(\"|\", new string[]{(1m/3m).ToString(), 1.50m.ToString(), 10m.ToString(), (2.5m).ToString(\"N2\"), double.MaxValue.ToString(), (1d/0).ToString(), double.NaN.ToString(), (7/2).ToString(), (7%3).ToString(), (-7/2).ToString(), long.MaxValue.ToString(), int.MaxValue.ToString(), (1234567.891).ToString(\"N0\"), (12345678901234567890d).ToString()}))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "operation": {
+   "method": "POST",
+   "template": "/operation/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(string.Join(\"|\", new string[]{context.Operation.Id, context.Operation.Name, context.Operation.Method, context.Operation.UrlTemplate}))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "qs_enc": {
+   "method": "POST",
+   "template": "/qs_enc/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ return context.Request.Url.Query[\"b\"][0] + \"|\" + context.Request.Url.Query.GetValueOrDefault(\"b\",\"\") + \"|\" + context.Request.Url.Query[\"e\"].Length; }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "regex_match": {
+   "method": "POST",
+   "template": "/regex_match/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(Regex.Match(\"order-1234-xy\", @\"(\\d+)-(\\w+)\").Groups[2].Value + \"|\" + Regex.Match(\"order-1234\", @\"(\\d+)\").Value + \"|\" + Regex.Match(\"none\", @\"\\d+\").Success + \"|\" + Regex.Match(\"none\", @\"\\d+\").Value.Length)</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "regex_opts": {
+   "method": "POST",
+   "template": "/regex_opts/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(Regex.IsMatch(\"ABC\", \"abc\", RegexOptions.IgnoreCase).ToString() + \"|\" + new Regex(\"b+\").Match(\"abbbc\").Value)</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "ret_bytes": {
+   "method": "POST",
+   "template": "/ret_bytes/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ return new byte[]{65,66}; }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "sb": {
+   "method": "POST",
+   "template": "/sb/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ var sb = new System.Text.StringBuilder(); sb.Append(\"a\").Append(1); return sb.ToString(); }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "strops": {
+   "method": "POST",
+   "template": "/strops/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(\"Hello World\".ToUpper() + \"|\" + \"Hello\".Substring(1,3) + \"|\" + \"a,b,,c\".Split(',').Length + \"|\" + \"abc\".PadLeft(5,'*') + \"|\" + \"  x \".Trim() + \"|\" + \"abc\".IndexOf(\"c\") + \"|\" + \"x\".CompareTo(\"y\") + \"|\" + \"abc\".Contains(\"b\") + \"|\" + \"A\".Equals(\"a\", StringComparison.OrdinalIgnoreCase) + \"|\" + \"aXbX\".Replace(\"X\",\"--\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "sub": {
+   "method": "POST",
+   "template": "/sub/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(string.Join(\"|\", new string[]{ (context.Subscription==null).ToString(), (context.User==null).ToString(), (context.Product==null).ToString() }))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "tostr_url_qs": {
+   "method": "POST",
+   "template": "/tostr_url_qs/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(context.Request.Url.Query.GetValueOrDefault(\"a\",\"none\") + \"|\" + string.Join(\",\", context.Request.Url.Query.Keys) + \"|\" + string.Join(\";\", context.Request.Url.Query.GetValueOrDefault(\"m\", new string[0])))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "tostr_url_qs2": {
+   "method": "POST",
+   "template": "/tostr_url_qs2/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(context.Request.Url.Query.Count.ToString() + \"|\" + context.Request.Url.QueryString + \"|\" + context.Request.Url.Query[\"a\"].Length + \"|\" + context.Request.Url.Query.GetValueOrDefault(\"e\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "tryparse3": {
+   "method": "POST",
+   "template": "/tryparse3/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@((int.TryParse(\"12\", out int n) ? n : -1).ToString())</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "ts": {
+   "method": "POST",
+   "template": "/ts/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(context.Timestamp.ToString())</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "uri_esc": {
+   "method": "POST",
+   "template": "/uri_esc/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(Uri.EscapeDataString(\"a b&amp;c=d/é?~!*'()\") + \"|\" + Uri.EscapeUriString(\"a b&amp;c=d/é?\") + \"|\" + Uri.UnescapeDataString(\"a%20b%2Bc+d\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "url_trail": {
+   "method": "POST",
+   "template": "/url_trail/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@{ return context.Request.Url.Path + \"|\" + context.Request.OriginalUrl.Path; }</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "urlenc": {
+   "method": "POST",
+   "template": "/urlenc/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(System.Net.WebUtility.UrlEncode(\"a b&amp;c=d/é?~!*'()\") + \"|\" + System.Net.WebUtility.UrlDecode(\"a%20b%2Bc+d\") + \"|\" + System.Net.WebUtility.HtmlEncode(\"&lt;a href=\\\"x\\\"&gt;&amp;'&lt;/a&gt;\") + \"|\" + System.Net.WebUtility.HtmlDecode(\"&amp;lt;&amp;amp;&amp;#39;\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "utcnow": {
+   "method": "POST",
+   "template": "/utcnow/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(DateTime.UtcNow.ToString())</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "utcnow_r": {
+   "method": "POST",
+   "template": "/utcnow_r/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(DateTime.UtcNow.ToString(\"r\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "var": {
+   "method": "POST",
+   "template": "/var/*",
+   "policy": "<policies><inbound><base /><return-response><set-body>@(context.Variables.Count.ToString() + \"|\" + string.Join(\",\", context.Variables.Keys))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  }
+ },
+ "calls": [
+  {
+   "operation": "hdr_count",
+   "label": "hdr_count",
+   "at": 1797015150.201,
+   "took": 0.045,
+   "method": "POST",
+   "url": "/sim-expr/hdr_count/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "1"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:29 GMT"
+    ]
+   ],
+   "reply": "7"
+  },
+  {
+   "operation": "operation",
+   "label": "operation",
+   "at": 1797015150.692,
+   "took": 0.048,
+   "method": "POST",
+   "url": "/sim-expr/operation/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "37"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:30 GMT"
+    ]
+   ],
+   "reply": "operation|operation|POST|/operation/*"
+  },
+  {
+   "operation": "deploy2",
+   "label": "deploy2",
+   "at": 1797015150.921,
+   "took": 0.056,
+   "method": "POST",
+   "url": "/sim-expr/deploy2/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "1"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:30 GMT"
+    ]
+   ],
+   "reply": "0"
+  },
+  {
+   "operation": "ts",
+   "label": "ts",
+   "at": 1797015151.633,
+   "took": 0.043,
+   "method": "POST",
+   "url": "/sim-expr/ts/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "21"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:31 GMT"
+    ]
+   ],
+   "reply": "12/11/2026 6:52:31 PM"
+  },
+  {
+   "operation": "sub",
+   "label": "sub",
+   "at": 1797015152.099,
+   "took": 0.05,
+   "method": "POST",
+   "url": "/sim-expr/sub/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "14"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:31 GMT"
+    ]
+   ],
+   "reply": "True|True|True"
+  },
+  {
+   "operation": "var",
+   "label": "var",
+   "at": 1797015152.331,
+   "took": 0.055,
+   "method": "POST",
+   "url": "/sim-expr/var/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:31 GMT"
+    ]
+   ],
+   "reply": "0|"
+  },
+  {
+   "operation": "matchedparams",
+   "label": "matchedparams",
+   "at": 1797015152.79,
+   "took": 0.054,
+   "method": "POST",
+   "url": "/sim-expr/matchedparams/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "1"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:32 GMT"
+    ]
+   ],
+   "reply": "0"
+  },
+  {
+   "operation": "utcnow",
+   "label": "utcnow",
+   "at": 1797015153.034,
+   "took": 0.048,
+   "method": "POST",
+   "url": "/sim-expr/utcnow/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "21"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:32 GMT"
+    ]
+   ],
+   "reply": "12/11/2026 6:52:33 PM"
+  },
+  {
+   "operation": "utcnow_r",
+   "label": "utcnow_r",
+   "at": 1797015153.507,
+   "took": 0.057,
+   "method": "POST",
+   "url": "/sim-expr/utcnow_r/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "29"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:32 GMT"
+    ]
+   ],
+   "reply": "Fri, 11 Dec 2026 18:52:33 GMT"
+  },
+  {
+   "operation": "dt_fixed",
+   "label": "dt_fixed",
+   "at": 1797015154.238,
+   "took": 0.095,
+   "method": "POST",
+   "url": "/sim-expr/dt_fixed/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "158"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:33 GMT"
+    ]
+   ],
+   "reply": "3/5/2024 7:08:09 AM|2024-03-05T07:08:09.0000000Z|Tue, 05 Mar 2024 07:08:09 GMT|3/5/2024|Tuesday, March 5, 2024|Tuesday, March 5, 2024 7:08 AM|March|2024-04-04"
+  },
+  {
+   "operation": "num1",
+   "label": "num1",
+   "at": 1797015154.522,
+   "took": 0.065,
+   "method": "POST",
+   "url": "/sim-expr/num1/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "96"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:34 GMT"
+    ]
+   ],
+   "reply": "0.3333333333333333|1.5|1E+21|100|0.30000000000000004|1,234,567.89|1234567.9|50%|FF|005|$1,234.50"
+  },
+  {
+   "operation": "num2",
+   "label": "num2",
+   "at": 1797015154.773,
+   "took": 0.094,
+   "method": "POST",
+   "url": "/sim-expr/num2/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "146"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:34 GMT"
+    ]
+   ],
+   "reply": "0.3333333333333333333333333333|1.50|10|2.50|1.7976931348623157E+308|â|NaN|3|1|-3|9223372036854775807|2147483647|1,234,568|1.2345678901234567E+19"
+  },
+  {
+   "operation": "intparse_ok",
+   "label": "intparse_ok",
+   "at": 1797015155.05,
+   "took": 0.069,
+   "method": "POST",
+   "url": "/sim-expr/intparse_ok/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "17"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:34 GMT"
+    ]
+   ],
+   "reply": "42|42|1.5|1.50|12"
+  },
+  {
+   "operation": "intparse_overflow",
+   "label": "intparse_overflow",
+   "at": 1797015156.034,
+   "took": 0.057,
+   "method": "POST",
+   "url": "/sim-expr/intparse_overflow/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 500,
+   "reply_headers": [
+    [
+     "content-length",
+     "111"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:35 GMT"
+    ]
+   ],
+   "reply": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<id>\" }"
+  },
+  {
+   "operation": "tryparse3",
+   "label": "tryparse3",
+   "at": 1797015156.279,
+   "took": 0.06,
+   "method": "POST",
+   "url": "/sim-expr/tryparse3/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:35 GMT"
+    ]
+   ],
+   "reply": "12"
+  },
+  {
+   "operation": "fmt",
+   "label": "fmt",
+   "at": 1797015156.526,
+   "took": 0.049,
+   "method": "POST",
+   "url": "/sim-expr/fmt/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "27"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:35 GMT"
+    ]
+   ],
+   "reply": "a-1,234.57-    b|c    |2024"
+  },
+  {
+   "operation": "join",
+   "label": "join",
+   "at": 1797015156.761,
+   "took": 0.096,
+   "method": "POST",
+   "url": "/sim-expr/join/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "22"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:36 GMT"
+    ]
+   ],
+   "reply": "a,b|1,2,3|x,y|ab1|True"
+  },
+  {
+   "operation": "strops",
+   "label": "strops",
+   "at": 1797015157.039,
+   "took": 0.058,
+   "method": "POST",
+   "url": "/sim-expr/strops/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "47"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:36 GMT"
+    ]
+   ],
+   "reply": "HELLO WORLD|ell|4|**abc|x|2|-1|True|True|a--b--"
+  },
+  {
+   "operation": "regex_match",
+   "label": "regex_match",
+   "at": 1797015157.289,
+   "took": 0.066,
+   "method": "POST",
+   "url": "/sim-expr/regex_match/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "15"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:36 GMT"
+    ]
+   ],
+   "reply": "xy|1234|False|0"
+  },
+  {
+   "operation": "regex_opts",
+   "label": "regex_opts",
+   "at": 1797015157.545,
+   "took": 0.055,
+   "method": "POST",
+   "url": "/sim-expr/regex_opts/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "8"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:36 GMT"
+    ]
+   ],
+   "reply": "True|bbb"
+  },
+  {
+   "operation": "jobj_parse",
+   "label": "jobj_parse",
+   "at": 1797015157.784,
+   "took": 0.046,
+   "method": "POST",
+   "url": "/sim-expr/jobj_parse/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "148"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:37 GMT"
+    ]
+   ],
+   "reply": "{\r\n  \"b\": 1,\r\n  \"a\": {\r\n    \"z\": [\r\n      1,\r\n      2,\r\n      {\r\n        \"k\": null\r\n      }\r\n    ],\r\n    \"y\": \"s\"\r\n  },\r\n  \"c\": 1.5,\r\n  \"d\": true\r\n}"
+  },
+  {
+   "operation": "jobj_none",
+   "label": "jobj_none",
+   "at": 1797015158.021,
+   "took": 0.056,
+   "method": "POST",
+   "url": "/sim-expr/jobj_none/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "58"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:37 GMT"
+    ]
+   ],
+   "reply": "{\"b\":1,\"a\":{\"z\":[1,2],\"y\":\"s\"},\"c\":1.5,\"d\":true,\"e\":\"Ã©<\"}"
+  },
+  {
+   "operation": "jobj_vals",
+   "label": "jobj_vals",
+   "at": 1797015158.262,
+   "took": 0.079,
+   "method": "POST",
+   "url": "/sim-expr/jobj_vals/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "34"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:37 GMT"
+    ]
+   ],
+   "reply": "1.5|Integer|Float|1000|x|True|20|2"
+  },
+  {
+   "operation": "jobj_build",
+   "label": "jobj_build",
+   "at": 1797015158.53,
+   "took": 0.073,
+   "method": "POST",
+   "url": "/sim-expr/jobj_build/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "76"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:37 GMT"
+    ]
+   ],
+   "reply": "{\"z\":1,\"a\":[1,\"x\",null],\"d\":\"2024-03-05T07:08:09Z\",\"g\":1.0,\"m\":1.5,\"n\":null}"
+  },
+  {
+   "operation": "jarray",
+   "label": "jarray",
+   "at": 1797015159.023,
+   "took": 0.108,
+   "method": "POST",
+   "url": "/sim-expr/jarray/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "42"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:38 GMT"
+    ]
+   ],
+   "reply": "3|[{\"a\":1},{\"a\":2}]|String|{\"a\":1,\"b\":\"x\"}"
+  },
+  {
+   "operation": "body_as_twice",
+   "label": "body_as_twice",
+   "at": 1797015159.311,
+   "took": 0.058,
+   "method": "POST",
+   "url": "/sim-expr/body_as_twice/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "{\"b\":1,\"a\":{\"z\":2}}",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "59"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:38 GMT"
+    ]
+   ],
+   "reply": "{\"b\":1,\"a\":{\"z\":2}}|{\"b\":1,\"a\":{\"z\":2}}|{\"b\":1,\"a\":{\"z\":2}}"
+  },
+  {
+   "operation": "body_str_twice",
+   "label": "body_str_twice",
+   "at": 1797015159.782,
+   "took": 0.054,
+   "method": "POST",
+   "url": "/sim-expr/body_str_twice/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "{\"b\":1,\"a\":{\"z\":2}}",
+   "status": 500,
+   "reply_headers": [
+    [
+     "content-length",
+     "111"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:39 GMT"
+    ]
+   ],
+   "reply": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<id>\" }"
+  },
+  {
+   "operation": "basicauth",
+   "label": "basicauth",
+   "at": 1797015161.438,
+   "took": 0.063,
+   "method": "POST",
+   "url": "/sim-expr/basicauth/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "Authorization",
+     "Basic dXM6cDp3"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "6"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:40 GMT"
+    ]
+   ],
+   "reply": "us:p|w"
+  },
+  {
+   "operation": "jwt_as",
+   "label": "jwt_as",
+   "at": 1797015161.683,
+   "took": 0.096,
+   "method": "POST",
+   "url": "/sim-expr/jwt_as/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "Authorization",
+     "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJtZSIsInN1YiI6InMxIiwiYXVkIjpbImExIiwiYTIiXSwiZXhwIjoxOTAwMDAwMDAwLCJuYmYiOjE3MDAwMDAwMDAsImlhdCI6MTcwMDAwMDAwMSwianRpIjoiajEiLCJyb2xlcyI6WyJyMSIsInIyIl0sIm5hbWUiOiJOIn0."
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "52"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:41 GMT"
+    ]
+   ],
+   "reply": "s1|me|a1,a2|9|iss,sub,aud,exp,nbf,iat,jti,roles,name"
+  },
+  {
+   "operation": "uri_esc",
+   "label": "uri_esc",
+   "at": 1797015162.219,
+   "took": 0.087,
+   "method": "POST",
+   "url": "/sim-expr/uri_esc/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "67"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:41 GMT"
+    ]
+   ],
+   "reply": "a%20b%26c%3Dd%2F%C3%A9%3F~%21%2A%27%28%29|a%20b&c=d/%C3%A9?|a b+c+d"
+  },
+  {
+   "operation": "urlenc",
+   "label": "urlenc",
+   "at": 1797015162.493,
+   "took": 0.065,
+   "method": "POST",
+   "url": "/sim-expr/urlenc/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "94"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:41 GMT"
+    ]
+   ],
+   "reply": "a+b%26c%3Dd%2F%C3%A9%3F%7E!*%27()|a b+c d|&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;|<&'"
+  },
+  {
+   "operation": "math",
+   "label": "math",
+   "at": 1797015162.755,
+   "took": 0.079,
+   "method": "POST",
+   "url": "/sim-expr/math/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "59"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:42 GMT"
+    ]
+   ],
+   "reply": "2|4|2.35|-2|2|1024|1.4142135623730951|3|3.141592653589793|1"
+  },
+  {
+   "operation": "linq",
+   "label": "linq",
+   "at": 1797015163.01,
+   "took": 0.126,
+   "method": "POST",
+   "url": "/sim-expr/linq/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "18"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:42 GMT"
+    ]
+   ],
+   "reply": "1,2,3|6|2|True|1|3"
+  },
+  {
+   "operation": "lasterr",
+   "label": "lasterr",
+   "at": 1797015164.258,
+   "took": 0.06,
+   "method": "POST",
+   "url": "/sim-expr/lasterr/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "4"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:43 GMT"
+    ]
+   ],
+   "reply": "null"
+  },
+  {
+   "operation": "tostr_url_qs",
+   "label": "tostr_url_qs",
+   "at": 1797015164.735,
+   "took": 0.064,
+   "method": "POST",
+   "url": "/sim-expr/tostr_url_qs/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "15"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:44 GMT"
+    ]
+   ],
+   "reply": "1|a,e,m,b,Z|x;y"
+  },
+  {
+   "operation": "tostr_url_qs2",
+   "label": "tostr_url_qs2",
+   "at": 1797015164.985,
+   "took": 0.049,
+   "method": "POST",
+   "url": "/sim-expr/tostr_url_qs2/echo/sub/path?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "x-lower",
+     "l"
+    ],
+    [
+     "X-UPPER",
+     "U"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "36"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:52:44 GMT"
+    ]
+   ],
+   "reply": "5|?a=1&e=&m=x&m=y&b=c%20d%26e&Z=1|1|"
+  },
+  {
+   "operation": "base64",
+   "label": "base64",
+   "at": 1797015240.409,
+   "took": 0.075,
+   "method": "POST",
+   "url": "/sim-expr/base64/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "45"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:00 GMT"
+    ]
+   ],
+   "reply": "aMOpbGxvIHfDtnJsZD8+fg==|hÃ©llo|+//+|68-69|ff"
+  },
+  {
+   "operation": "jwt_try",
+   "label": "jwt_try",
+   "at": 1797015240.699,
+   "took": 0.084,
+   "method": "POST",
+   "url": "/sim-expr/jwt_try/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "Authorization",
+     "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJtZSIsInN1YiI6InMxIiwiYXVkIjpbImExIiwiYTIiXSwiZXhwIjoxOTAwMDAwMDAwLCJuYmYiOjE3MDAwMDAwMDAsImlhdCI6MTcwMDAwMDAwMSwianRpIjoiajEiLCJyb2xlcyI6WyJyMSIsInIyIl0sIm5hbWUiOiJOIn0."
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "125"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:00 GMT"
+    ]
+   ],
+   "reply": "True|s1|j1|3/17/2030 5:46:40 PM|11/14/2023 10:13:20 PM|11/14/2023 10:13:21 PM|JWT|none|iss,sub,aud,exp,nbf,iat,jti,roles,name"
+  },
+  {
+   "operation": "jwt_try_bad",
+   "label": "jwt_try_bad",
+   "at": 1797015240.969,
+   "took": 0.06,
+   "method": "POST",
+   "url": "/sim-expr/jwt_try_bad/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "Authorization",
+     "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJtZSIsInN1YiI6InMxIiwiYXVkIjpbImExIiwiYTIiXSwiZXhwIjoxOTAwMDAwMDAwLCJuYmYiOjE3MDAwMDAwMDAsImlhdCI6MTcwMDAwMDAwMSwianRpIjoiajEiLCJyb2xlcyI6WyJyMSIsInIyIl0sIm5hbWUiOiJOIn0."
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "10"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:00 GMT"
+    ]
+   ],
+   "reply": "False|True"
+  },
+  {
+   "operation": "jwt_try_nosig",
+   "label": "jwt_try_nosig",
+   "at": 1797015241.223,
+   "took": 0.052,
+   "method": "POST",
+   "url": "/sim-expr/jwt_try_nosig/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "Authorization",
+     "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJtZSIsInN1YiI6InMxIiwiYXVkIjpbImExIiwiYTIiXSwiZXhwIjoxOTAwMDAwMDAwLCJuYmYiOjE3MDAwMDAwMDAsImlhdCI6MTcwMDAwMDAwMSwianRpIjoiajEiLCJyb2xlcyI6WyJyMSIsInIyIl0sIm5hbWUiOiJOIn0."
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "4"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:00 GMT"
+    ]
+   ],
+   "reply": "True"
+  },
+  {
+   "operation": "jwt_fields",
+   "label": "jwt_fields",
+   "at": 1797015241.466,
+   "took": 0.068,
+   "method": "POST",
+   "url": "/sim-expr/jwt_fields/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "Authorization",
+     "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJtZSIsInN1YiI6InMxIiwiYXVkIjpbImExIiwiYTIiXSwiZXhwIjoxOTAwMDAwMDAwLCJuYmYiOjE3MDAwMDAwMDAsImlhdCI6MTcwMDAwMDAwMSwianRpIjoiajEiLCJyb2xlcyI6WyJyMSIsInIyIl0sIm5hbWUiOiJOIn0."
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "94"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:01 GMT"
+    ]
+   ],
+   "reply": "j1|3/17/2030 5:46:40 PM|11/14/2023 10:13:21 PM|11/14/2023 10:13:20 PM|JWT|none|s1|r1,r2|True|1"
+  },
+  {
+   "operation": "jwt_getvalue",
+   "label": "jwt_getvalue",
+   "at": 1797015241.949,
+   "took": 0.06,
+   "method": "POST",
+   "url": "/sim-expr/jwt_getvalue/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "Authorization",
+     "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJtZSIsInN1YiI6InMxIiwiYXVkIjpbImExIiwiYTIiXSwiZXhwIjoxOTAwMDAwMDAwLCJuYmYiOjE3MDAwMDAwMDAsImlhdCI6MTcwMDAwMDAwMSwianRpIjoiajEiLCJyb2xlcyI6WyJyMSIsInIyIl0sIm5hbWUiOiJOIn0."
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "3"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:01 GMT"
+    ]
+   ],
+   "reply": "0|2"
+  },
+  {
+   "operation": "dict",
+   "label": "dict",
+   "at": 1797015242.202,
+   "took": 0.089,
+   "method": "POST",
+   "url": "/sim-expr/dict/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "16"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:01 GMT"
+    ]
+   ],
+   "reply": "a=1,b=2|True|a,b"
+  },
+  {
+   "operation": "sb",
+   "label": "sb",
+   "at": 1797015242.479,
+   "took": 0.067,
+   "method": "POST",
+   "url": "/sim-expr/sb/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:02 GMT"
+    ]
+   ],
+   "reply": "a1"
+  },
+  {
+   "operation": "loop",
+   "label": "loop",
+   "at": 1797015242.736,
+   "took": 0.14,
+   "method": "POST",
+   "url": "/sim-expr/loop/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "3"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:02 GMT"
+    ]
+   ],
+   "reply": "610"
+  },
+  {
+   "operation": "conv",
+   "label": "conv",
+   "at": 1797015243.063,
+   "took": 0.078,
+   "method": "POST",
+   "url": "/sim-expr/conv/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "47"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:02 GMT"
+    ]
+   ],
+   "reply": "1|1.5|True|2|4|2|12|2024-03-05T00:00:00.0000000"
+  },
+  {
+   "operation": "hdr_one_arg",
+   "label": "hdr_one_arg",
+   "at": 1797015243.331,
+   "took": 0.068,
+   "method": "POST",
+   "url": "/sim-expr/hdr_one_arg/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "4"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:03 GMT"
+    ]
+   ],
+   "reply": "NULL"
+  },
+  {
+   "operation": "hdr_multi",
+   "label": "hdr_multi",
+   "at": 1797015243.599,
+   "took": 0.057,
+   "method": "POST",
+   "url": "/sim-expr/hdr_multi/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "X-Multi",
+     "a, b"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "11"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:03 GMT"
+    ]
+   ],
+   "reply": "a,b|a;b|2|2"
+  },
+  {
+   "operation": "hdr_trycast2",
+   "label": "hdr_trycast2",
+   "at": 1797015244.091,
+   "took": 0.073,
+   "method": "POST",
+   "url": "/sim-expr/hdr_trycast2/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "6"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:03 GMT"
+    ]
+   ],
+   "reply": "True|v"
+  },
+  {
+   "operation": "qs_enc",
+   "label": "qs_enc",
+   "at": 1797015244.629,
+   "took": 0.15,
+   "method": "POST",
+   "url": "/sim-expr/qs_enc/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "21"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:04 GMT"
+    ]
+   ],
+   "reply": "c%20d%26e|c%20d%26e|1"
+  },
+  {
+   "operation": "url_trail",
+   "label": "url_trail",
+   "at": 1797015245.016,
+   "took": 0.079,
+   "method": "POST",
+   "url": "/sim-expr/url_trail/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "42"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:04 GMT"
+    ]
+   ],
+   "reply": "/url_trail/echo/|/sim-expr/url_trail/echo/"
+  },
+  {
+   "operation": "matched",
+   "label": "matched",
+   "at": 1797015245.335,
+   "took": 0.061,
+   "method": "POST",
+   "url": "/sim-expr/matched/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "0"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:05 GMT"
+    ]
+   ],
+   "reply": ""
+  },
+  {
+   "operation": "ret_bytes",
+   "label": "ret_bytes",
+   "at": 1797015247.096,
+   "took": 0.062,
+   "method": "POST",
+   "url": "/sim-expr/ret_bytes/echo/?a=1&e=&b=c%20d%26e",
+   "headers": [
+    [
+     "X-Mark",
+     "<mark>"
+    ],
+    [
+     "X-Cased",
+     "v"
+    ],
+    [
+     "Content-Type",
+     "application/json"
+    ],
+    [
+     "X-Dump",
+     "1"
+    ]
+   ],
+   "body": "",
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "date",
+     "Fri, 11 Dec 2026 18:54:06 GMT"
+    ]
+   ],
+   "reply": "AB"
+  }
+ ]
+}

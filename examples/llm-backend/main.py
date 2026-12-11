@@ -21,6 +21,17 @@ telemetry = configure_observability(service_name=SERVICE_NAME, service_version=S
 
 app = FastAPI(title="Mock LLM Backend", version=SERVICE_VERSION)
 
+# Which deployment answered, for demos of a backend pool: the gateway relays it like any backend header.
+DEPLOYMENT_NAME = os.getenv("OTEL_SERVICE_NAME", SERVICE_NAME)
+
+
+@app.middleware("http")
+async def name_the_deployment(request: Request, call_next: Any) -> Response:
+    response = await call_next(request)
+    response.headers["x-served-by"] = DEPLOYMENT_NAME
+    return response
+
+
 LATENCY_MS = int(os.getenv("MOCK_LLM_LATENCY_MS", "0"))
 # Deployment capacity in tokens per minute, like a PTU deployment's provisioned
 # throughput. 0 means unlimited. Over capacity, the deployment answers 429

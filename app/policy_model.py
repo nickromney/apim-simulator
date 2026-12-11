@@ -104,6 +104,7 @@ class MultiValueMap(MutableMapping[str, str]):
 
     def as_header_pairs(self) -> list[tuple[str, str]]:
         separate = {
+            "content-type",  # a live gateway sent repeated Content-Type lines apart (2026-12-11)
             "cookie",
             "date",
             "expires",
@@ -199,6 +200,8 @@ class PolicyRuntime:
     openid_cache: dict[str, tuple[float, dict[str, Any], dict[str, Any]]] = field(default_factory=dict)
     response_cache: dict[str, Any] = field(default_factory=dict)
     value_cache: dict[str, Any] = field(default_factory=dict)
+    # Value-cache keys this request looked up and missed; see CacheLookupValue.
+    missed_cache_keys: set[str] = field(default_factory=set)
     backend_variable_initializers: list[tuple[str, Any]] = field(default_factory=list)
     deferred_actions: list[Any] = field(default_factory=list)
     llm_metric_emitter: Any = None
@@ -210,6 +213,9 @@ class PolicyRuntime:
 
 
 class DeferredPolicyAction:
+    def on_backend_response(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
+        """Called with the backend's response before outbound runs, for what outbound policies may read."""
+
     def finalize(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:  # pragma: no cover
         raise NotImplementedError
 

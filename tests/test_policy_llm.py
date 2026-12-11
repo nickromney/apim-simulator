@@ -16,6 +16,8 @@ from app.policy import (
     finalize_deferred_actions,
     parse_policies_xml,
 )
+from app.policy_callouts import ForwardRequest
+from app.policy_llm import _wait_text
 
 PROMPT_BODY = json.dumps(
     {
@@ -143,10 +145,12 @@ def test_llm_token_limit_estimate_blocks_before_backend() -> None:
     )
     runtime = PolicyRuntime()
     req = _request({}, {})
-    blocked = apply_inbound([doc], req, runtime)
+    # A live gateway makes the estimate check as the call goes to the backend, not at the policy (2026-12-11).
+    assert apply_inbound([doc], req, runtime) is None
+    blocked = ForwardRequest().apply(req, runtime)
     assert blocked is not None
     assert blocked.status_code == 429
-    assert not runtime.deferred_actions
+    assert req.variables["_policy_error_source"] == "token-limit-process-request-handler"
 
 
 @pytest.mark.contract("POLICY-LLM-TOKEN-LIMIT")
@@ -173,7 +177,8 @@ def test_llm_token_limit_quota_returns_403() -> None:
     req = _request(store, quota_store)
     assert apply_inbound([doc], req, runtime) is None
     headers = _finalize(req, runtime)
-    assert headers["x-remaining-quota"] == "0"
+    # Accepted, but a live gateway never set it (2026-12-11).
+    assert "x-remaining-quota" not in headers
 
     runtime = PolicyRuntime()
     req = _request(store, quota_store)
@@ -239,8 +244,20 @@ def test_llm_token_limit_refusals_use_apim_json_envelopes_and_retry_header() -> 
     assert blocked.headers["retry-after"].isdigit()
     assert json.loads(blocked.body) == {
         "statusCode": 403,
-        "message": f"Token quota is exceeded. Try again in {blocked.headers['retry-after']} seconds.",
+        "message": f"Token quota is exceeded. Try again in {_wait_text(int(blocked.headers['retry-after']))}.",
     }
+
+
+@pytest.mark.parametrize(
+    ("seconds", "text"),
+    [
+        (2674, "44 minutes and 34 seconds"),
+        (20566, "5 hours, 42 minutes, and 46 seconds"),
+        (193364, "2 days, 5 hours, 42 minutes, and 44 seconds"),
+    ],
+)
+def test_a_token_quota_wait_is_written_as_a_live_apim_wrote_it(seconds: int, text: str) -> None:
+    assert _wait_text(seconds) == text
 
 
 @pytest.mark.contract("POLICY-LLM-TOKEN-LIMIT")
@@ -275,6 +292,7 @@ def test_llm_token_limit_reads_usage_from_sse_chunk() -> None:
   <inbound>
     <llm-token-limit counter-key="demo" tokens-per-minute="1000"
         estimate-prompt-tokens="false"
+        remaining-tokens-header-name="x-remaining"
         tokens-consumed-header-name="x-tokens-consumed" />
   </inbound>
   <backend />
@@ -284,7 +302,8 @@ def test_llm_token_limit_reads_usage_from_sse_chunk() -> None:
 """
     )
     runtime = PolicyRuntime()
-    req = _request({}, {})
+    rate_store: dict[str, Any] = {}
+    req = _request(rate_store, {})
     assert apply_inbound([doc], req, runtime) is None
     sse_body = (
         b'data: {"choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}\n\n'
@@ -293,7 +312,12 @@ def test_llm_token_limit_reads_usage_from_sse_chunk() -> None:
         b"data: [DONE]\n\n"
     )
     headers = _finalize(req, runtime, body=sse_body, media_type="text/event-stream")
-    assert headers["x-tokens-consumed"] == "42"
+    # The headers leave before the usage chunk arrives; the 42 tokens show on the next call.
+    assert headers["x-remaining"] == "1000"
+    following = PolicyRuntime()
+    req = _request(rate_store, {})
+    assert apply_inbound([doc], req, following) is None
+    assert _finalize(req, following, body=b"{}", media_type="application/json")["x-remaining"] == "958"
 
 
 @pytest.mark.contract("POLICY-LLM-TOKEN-LIMIT")
@@ -312,9 +336,6 @@ def test_llm_token_limit_estimates_completion_from_sse_deltas() -> None:
 </policies>
 """
     )
-    runtime = PolicyRuntime()
-    req = _request({}, {})
-    assert apply_inbound([doc], req, runtime) is None
     completion_text = "This streamed completion has no usage chunk at all, only content deltas."
     half = len(completion_text) // 2
     sse_body = (
@@ -326,13 +347,19 @@ def test_llm_token_limit_estimates_completion_from_sse_deltas() -> None:
         + b'"},"finish_reason":null}]}\n\n'
         + b"data: [DONE]\n\n"
     )
+    runtime = PolicyRuntime()
+    prompt_store: dict[str, Any] = {}
+    req = _request(prompt_store, {})
+    assert apply_inbound([doc], req, runtime) is None
     prompt_only = _finalize_consumed(req, runtime, body=b"not json", media_type="text/plain")
     runtime = PolicyRuntime()
-    req = _request({}, {})
+    delta_store: dict[str, Any] = {}
+    req = _request(delta_store, {})
     assert apply_inbound([doc], req, runtime) is None
-    with_deltas = _finalize_consumed(req, runtime, body=sse_body, media_type="text/event-stream")
-    # Delta text adds completion tokens on top of the prompt estimate.
-    assert with_deltas > prompt_only
+    # A stream's headers carry the prompt estimate, as on a live gateway; the charge adds the deltas.
+    assert _finalize_consumed(req, runtime, body=sse_body, media_type="text/event-stream") == prompt_only
+    charged = [sum(int(tokens) for _, tokens in bucket) for bucket in (*prompt_store.values(), *delta_store.values())]
+    assert charged[1] > charged[0] == prompt_only
 
 
 def test_llm_token_limit_always_estimates_prompt_for_streaming_requests() -> None:
