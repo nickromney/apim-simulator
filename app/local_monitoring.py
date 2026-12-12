@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from bisect import bisect_left
 from collections import Counter, deque
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -69,8 +70,15 @@ class MonitoringStore:
             del self.request_buckets[self.bucket_seconds.popleft()]
 
     def _count_window(self, metric: str, *, now: float, window_seconds: int) -> int:
+        # bucket_seconds is sorted, so stop at the first second below the cutoff
+        # instead of scanning a day of buckets for every rule on every request.
         cutoff = int(now) - window_seconds
-        return sum(counts[metric] for second, counts in self.request_buckets.items() if second >= cutoff)
+        total = 0
+        for second in reversed(self.bucket_seconds):
+            if second < cutoff:
+                break
+            total += self.request_buckets[second][metric]
+        return total
 
     def evaluate(self, rules: dict[str, AlertRule]) -> None:
         now = time.time()
@@ -138,7 +146,11 @@ class MonitoringStore:
         second = int(event["timestamp"])
         if second not in self.request_buckets:
             self.request_buckets[second] = Counter()
-            self.bucket_seconds.append(second)
+            if not self.bucket_seconds or second > self.bucket_seconds[-1]:
+                self.bucket_seconds.append(second)
+            else:
+                # The clock stepped back: keep the seconds sorted for the bounded walk.
+                self.bucket_seconds.insert(bisect_left(self.bucket_seconds, second), second)
         self.request_buckets[second]["requests"] += 1
         if status_code >= 400:
             self.request_buckets[second]["failed_requests"] += 1

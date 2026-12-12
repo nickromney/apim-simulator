@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter, deque
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -150,3 +151,185 @@ def test_recent_requests_lists_every_gateway_call_newest_first_with_its_reason_a
         assert items[2]["trace_id"] is None
         assert items[1]["route"] == items[2]["route"] and items[1]["route"]
         assert client.get(BASE + "/requests?limit=1", headers=TENANT).json()["items"] == items[:1]
+
+
+# --- alert evaluation is bounded by the rule's window -----------------------
+
+
+def _request() -> Request:
+    app = SimpleNamespace(state=SimpleNamespace(gateway_config=GatewayConfig()))
+    return Request({"type": "http", "method": "GET", "path": "/sample", "query_string": b"", "headers": [], "app": app})
+
+
+def _old_count_window(store: MonitoringStore, metric: str, *, now: float, window_seconds: int) -> int:
+    """The full scan the store used before: the oracle for the bounded walk."""
+    cutoff = int(now) - window_seconds
+    return sum(counts[metric] for second, counts in store.request_buckets.items() if second >= cutoff)
+
+
+def _populate(store: MonitoringStore, seconds: dict[int, tuple[int, int]]) -> None:
+    """Add buckets as `record` does: ascending seconds, (requests, failed_requests) each."""
+    for second in sorted(seconds):
+        requests, failed = seconds[second]
+        store.request_buckets[second] = Counter(requests=requests, failed_requests=failed)
+        store.bucket_seconds.append(second)
+
+
+def test_bounded_count_matches_the_full_scan_over_sparse_histories() -> None:
+    store = MonitoringStore()
+    _populate(store, {second: (second % 7 + 1, second % 3) for second in range(0, 5000, 37)})
+    for now in (0.0, 36.9, 1000.0, 2500.5, 4995.0, 9000.0):
+        for window in (1, 10, 60, 300, 3600, 86400):
+            for metric in ("requests", "failed_requests"):
+                assert store._count_window(metric, now=now, window_seconds=window) == _old_count_window(
+                    store, metric, now=now, window_seconds=window
+                )
+
+
+def test_a_bucket_exactly_at_the_cutoff_is_counted_and_one_before_it_is_not() -> None:
+    store = MonitoringStore()
+    _populate(store, {939: (100, 0), 940: (1, 0), 1000: (2, 0)})
+    # int(1000.9) - 60 == 940: inclusive.
+    assert store._count_window("requests", now=1000.9, window_seconds=60) == 3
+    assert store._count_window("requests", now=1001.0, window_seconds=60) == 2
+
+
+def test_buckets_later_than_now_still_count() -> None:
+    store = MonitoringStore()
+    _populate(store, {90: (1, 0), 100: (2, 0), 150: (4, 0)})
+    assert store._count_window("requests", now=100.0, window_seconds=30) == 7
+    assert store._count_window("requests", now=100.0, window_seconds=30) == _old_count_window(
+        store, "requests", now=100.0, window_seconds=30
+    )
+
+
+def test_a_clock_rollback_keeps_buckets_sorted_and_counts_unchanged(monkeypatch) -> None:
+    import app.local_monitoring as monitoring
+
+    clock = [100.0]
+    monkeypatch.setattr(monitoring.time, "time", lambda: clock[0])
+    store = MonitoringStore()
+    request = _request()
+    for now in (100.0, 50.0, 120.0, 50.4):
+        clock[0] = now
+        store.record(request, status_code=500, duration_seconds=0.0)
+    assert list(store.bucket_seconds) == [50, 100, 120]
+    assert store.request_buckets[50]["requests"] == 2
+    assert len(store.bucket_seconds) == len(store.request_buckets)
+    for window in (1, 20, 70, 200):
+        assert store._count_window("requests", now=120.0, window_seconds=window) == _old_count_window(
+            store, "requests", now=120.0, window_seconds=window
+        )
+
+
+def test_pruning_drops_only_buckets_older_than_a_day_even_after_a_rollback(monkeypatch) -> None:
+    import app.local_monitoring as monitoring
+
+    clock = [200000.0]
+    monkeypatch.setattr(monitoring.time, "time", lambda: clock[0])
+    store = MonitoringStore()
+    request = _request()
+    for now in (200000.0, 100000.0, 190000.0):
+        clock[0] = now
+        store.record(request, status_code=200, duration_seconds=0.0)
+    clock[0] = 200000.0
+    store.evaluate({})
+    assert list(store.bucket_seconds) == [190000, 200000]
+    assert sorted(store.request_buckets) == [190000, 200000]
+
+
+class _ReferenceStore(MonitoringStore):
+    """The store as it was: every bucket scanned for every rule."""
+
+    def _count_window(self, metric: str, *, now: float, window_seconds: int) -> int:
+        return _old_count_window(self, metric, now=now, window_seconds=window_seconds)
+
+
+def test_alert_events_match_the_full_scan_across_windows_and_rule_edits(monkeypatch) -> None:
+    import app.local_monitoring as monitoring
+
+    clock = [1000.0]
+    monkeypatch.setattr(monitoring.time, "time", lambda: clock[0])
+    new, old = MonitoringStore(), _ReferenceStore()
+    request = _request()
+    rules = {
+        "short": AlertRule(name="short", metric="requests", threshold=2, window_seconds=5),
+        "long": AlertRule(name="long", metric="failed_requests", threshold=3, window_seconds=60),
+        "off": AlertRule(name="off", metric="requests", threshold=0, window_seconds=60, enabled=False),
+    }
+    request.app.state.gateway_config.monitoring.alert_rules.update(rules)
+    script = [
+        (1000.0, 500),
+        (1001.0, 200),
+        (1002.0, 500),
+        (1003.0, 500),
+        (1010.0, 200),
+        (990.0, 500),  # the clock steps back
+        (1040.0, 500),
+        (1100.0, 200),
+    ]
+    for step, (now, status) in enumerate(script):
+        clock[0] = now
+        for store in (new, old):
+            store.record(request, status_code=status, duration_seconds=0.0)
+        if step == 3:
+            # Edit a rule between evaluations: widen one window, and drop another rule.
+            edited = {**rules, "short": AlertRule(name="short", metric="requests", threshold=2, window_seconds=20)}
+            del edited["long"]
+            request.app.state.gateway_config.monitoring.alert_rules.clear()
+            request.app.state.gateway_config.monitoring.alert_rules.update(edited)
+            for store in (new, old):
+                store.evaluate(edited)
+    for store in (new, old):
+        clock[0] = 1100.0
+        store.evaluate(request.app.state.gateway_config.monitoring.alert_rules)
+
+    def strip(alerts):
+        return [{key: value for key, value in alert.items() if key != "time"} for alert in alerts]
+
+    assert strip(new.alerts) == strip(old.alerts)
+    assert new.alerts, "the script should fire and resolve at least one alert"
+    assert new.fired_rules == old.fired_rules
+
+
+class _VisitCounter:
+    visits = 0
+
+
+class _CountingBuckets(dict):
+    def items(self):
+        for item in super().items():
+            _VisitCounter.visits += 1
+            yield item
+
+    def __iter__(self):
+        for key in super().__iter__():
+            _VisitCounter.visits += 1
+            yield key
+
+
+class _CountingSeconds(deque):
+    def __iter__(self):
+        for second in super().__iter__():
+            _VisitCounter.visits += 1
+            yield second
+
+    def __reversed__(self):
+        for second in super().__reversed__():
+            _VisitCounter.visits += 1
+            yield second
+
+
+def test_a_short_window_visits_about_the_window_not_the_history() -> None:
+    store = MonitoringStore()
+    store.request_buckets = _CountingBuckets()  # ty: ignore[invalid-assignment] -- a counting stand-in for the dict
+    store.bucket_seconds = _CountingSeconds()
+    for second in range(86400):
+        store.request_buckets[second] = Counter(requests=1)
+        store.bucket_seconds.append(second)
+    _VisitCounter.visits = 0
+    value = store._count_window("requests", now=86399.0, window_seconds=60)
+    # Seconds 86339..86399 inclusive, plus the one that stops the walk; the old
+    # scan visited all 86,400 buckets.
+    assert value == 61
+    assert _VisitCounter.visits <= 62

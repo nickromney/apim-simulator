@@ -854,6 +854,17 @@ def _remove_path_prefix(path: str, prefix: str) -> str:
     return incoming
 
 
+# The gateway's route index (app/proxy.py) is derived from these fields alone.
+# Assigning one bumps the generation so a stale index is rebuilt; writes to any
+# other field leave it valid, because everything else is read live per request.
+_ROUTE_INDEX_FIELDS = frozenset({"api_version_set", "api_version", "api_path_prefix", "path_prefix", "url_template"})
+_route_index_generation = 0
+
+
+def route_index_generation() -> int:
+    return _route_index_generation
+
+
 class RouteConfig(BaseModel):
     name: str
     path_prefix: str
@@ -882,6 +893,12 @@ class RouteConfig(BaseModel):
     api_path_prefix: str | None = Field(default=None, exclude=True, repr=False)
     api_upstream_path_prefix: str | None = Field(default=None, exclude=True, repr=False)
     upstream_path_uses_operation_prefix: bool = Field(default=False, exclude=True, repr=False)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name in _ROUTE_INDEX_FIELDS:
+            global _route_index_generation
+            _route_index_generation += 1
+        super().__setattr__(name, value)
 
     def matches(self, *, method: str, path: str, query: Any = None) -> bool:
         return self.match(method=method, path=path, query=query) is not None

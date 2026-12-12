@@ -123,6 +123,33 @@ def _cleanup_value_cache(store: dict[str, Any], key: str, now: float) -> ValueCa
     return entry
 
 
+# A store is swept for expired entries once it holds this many, then again at twice what a sweep left.
+_SWEEP_FLOOR = 1024
+# The next sweep size per store. The stores are plain dicts on app.state, so the dict is held here with its
+# mark, which keeps its id from being reused; only the latest few are kept (a forgotten store sweeps at the floor).
+_SWEEP_MARKS: dict[int, tuple[dict[str, Any], int]] = {}
+_SWEEP_MARKS_KEPT = 16
+
+
+def _reclaim_expired(store: dict[str, Any], entry_type: type, now: float) -> None:
+    """Drop the expired entries of a store that has grown, so keys never looked up again do not stay for ever.
+
+    Only an `entry_type` entry past its own expiry goes, by the comparison and clock the lookups use; a live
+    entry, a semantic-cache partition and anything of another shape stay. Sweeping at twice the size a sweep
+    left keeps the cost per store constant and the store within a multiple of what is live.
+    """
+    held = _SWEEP_MARKS.get(id(store))
+    mark = held[1] if held is not None and held[0] is store else _SWEEP_FLOOR
+    if len(store) < mark:
+        return
+    for key in [key for key, entry in store.items() if isinstance(entry, entry_type) and entry.expires_at <= now]:
+        del store[key]
+    _SWEEP_MARKS.pop(id(store), None)
+    _SWEEP_MARKS[id(store)] = (store, max(_SWEEP_FLOOR, 2 * len(store)))
+    while len(_SWEEP_MARKS) > _SWEEP_MARKS_KEPT:
+        del _SWEEP_MARKS[next(iter(_SWEEP_MARKS))]
+
+
 def _vary_values(values: list[str]) -> list[str]:
     out: list[str] = []
     for item in values:
@@ -447,6 +474,7 @@ class CacheStore(PolicyNode):
                 stored_at=now,
                 duration=ttl,
             )
+            _reclaim_expired(runtime.response_cache, ResponseCacheEntry, now)
         caching = downstream_cache_headers(
             context.downstream_caching_type,
             must_revalidate=context.must_revalidate,
@@ -506,7 +534,9 @@ class CacheStoreValue(PolicyNode):
         key = render_policy_value(self.key, req, runtime)
         value = evaluate_policy_value(self.value, req, runtime)
         ttl = max(0, _policy_int(self.duration, req, runtime, default=0))
-        runtime.value_cache[key] = ValueCacheEntry(expires_at=_policy_now(runtime) + ttl, value=value)
+        now = _policy_now(runtime)
+        runtime.value_cache[key] = ValueCacheEntry(expires_at=now + ttl, value=value)
+        _reclaim_expired(runtime.value_cache, ValueCacheEntry, now)
         _record_step(
             runtime, "cache-store-value", {"status": "stored", "cache_key": key, "ttl_seconds": ttl, "adapted": adapted}
         )

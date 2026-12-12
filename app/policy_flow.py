@@ -277,14 +277,24 @@ class Wait(PolicyNode):
         tasks = [asyncio.ensure_future(_apply_steps_async([step], req, runtime)) for step in self.steps]
         for task in tasks:
             task.add_done_callback(finished.append)
-        await asyncio.wait(tasks, return_when=asyncio.ALL_COMPLETED if wait_for == "all" else asyncio.FIRST_COMPLETED)
-        settled = list(finished)
-        for task in tasks:
-            if not task.done():
-                task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        try:
+            await asyncio.wait(
+                tasks, return_when=asyncio.ALL_COMPLETED if wait_for == "all" else asyncio.FIRST_COMPLETED
+            )
+            settled = list(finished)
+        finally:
+            # asyncio.wait leaves its tasks running when this task is cancelled, so clean up regardless.
+            # gather retrieves each child's exception (no unretrieved-exception warning), and a cancelled
+            # gather still waits for every child to end, so a second cancellation cannot leave one running.
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
         _record_step(runtime, "wait", {"for": wait_for, "children": len(tasks), "finished": len(settled)})
-        failures = [failure for task in settled if not task.cancelled() and (failure := task.exception()) is not None]
+        # The done callbacks record completion order; for "any" only the first child to finish counts,
+        # even when a sibling finished before this task woke. A same-turn tie goes to the first callback.
+        judged = settled[:1] if wait_for == "any" else settled
+        failures = [failure for task in judged if not task.cancelled() and (failure := task.exception()) is not None]
         if failures:
             raise failures[0]
         # A return-response in a child does not end the request on a live gateway.

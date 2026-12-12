@@ -1,14 +1,27 @@
 from __future__ import annotations
 
+import heapq
+import operator
 import re
-from collections.abc import MutableMapping
+from collections.abc import Iterable, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from typing import Any
 
 from fastapi import Request
 
-from app.config import MANAGED_GATEWAY_ID, ApiConfig, ApiVersioningScheme, GatewayConfig, RouteConfig, RouteMatch
+from app.config import (
+    MANAGED_GATEWAY_ID,
+    ApiConfig,
+    ApiVersioningScheme,
+    GatewayConfig,
+    RouteConfig,
+    RouteMatch,
+    _path_segments,
+    _template_parameter,
+    _template_parts,
+    route_index_generation,
+)
 from app.security import AuthContext, build_client_principal
 from app.workspaces import route_served_on_gateway
 
@@ -146,6 +159,137 @@ def _route_on_gateway(config: GatewayConfig, route: RouteConfig, gateway_id: str
     return route_served_on_gateway(config, route, gateway_id)
 
 
+_IndexedRoute = tuple[int, RouteConfig]
+_DECLARATION_ORDER = operator.itemgetter(0)
+
+
+@dataclass(frozen=True)
+class _VersionBucket:
+    """One version's routes, sub-indexed by the first literal operation segment."""
+
+    by_segment: dict[tuple[int, str], list[_IndexedRoute]]
+    depths: tuple[int, ...]
+    rest: list[_IndexedRoute]
+
+    def candidates(self, upstream_path: str) -> Iterable[RouteConfig]:
+        # A route filed under (depth, literal) can only match a path whose
+        # segment at that depth casefolds to the literal (_match_segments);
+        # everything else stays in rest and is always offered.
+        segments = _path_segments(upstream_path)
+        lists = [self.rest] if self.rest else []
+        for depth in self.depths:
+            if depth < len(segments) and (hit := self.by_segment.get((depth, segments[depth].casefold()))):
+                lists.append(hit)
+        if not lists:
+            return ()
+        merged = lists[0] if len(lists) == 1 else heapq.merge(*lists, key=_DECLARATION_ORDER)
+        return (route for _, route in merged)
+
+
+@dataclass(frozen=True)
+class _RouteIndex:
+    """A declaration-ordered superset pre-filter over one routes list.
+
+    It holds only what the five indexed RouteConfig fields and list order
+    determine. Hosts, protocols, methods, gateways, online state and version
+    set schemes are still checked live on every survivor.
+    """
+
+    generation: int
+    routes: list[RouteConfig]
+    snapshot: tuple[RouteConfig, ...]
+    unversioned: tuple[_IndexedRoute, ...]
+    version_groups: tuple[tuple[_IndexedRoute, ...], ...]
+    exact: dict[tuple[str, str | None], _VersionBucket]
+    folded: dict[tuple[str, str], _VersionBucket]
+
+    def is_current(self, routes: Sequence[RouteConfig]) -> bool:
+        # Identity, not pydantic equality: a replaced or reordered route
+        # object must invalidate even when its fields compare equal.
+        return (
+            self.generation == route_index_generation()
+            and self.routes is routes
+            and len(routes) == len(self.snapshot)
+            and all(map(operator.is_, routes, self.snapshot))
+        )
+
+    def version_candidates(
+        self,
+        version_set_id: str,
+        scheme: ApiVersioningScheme,
+        requested_version: str | None,
+        upstream_path: str,
+    ) -> Iterable[RouteConfig]:
+        # Mirrors _match_versioned_candidate: Segment versions compare
+        # case-insensitively; otherwise exact, with None selecting the Original.
+        if scheme == ApiVersioningScheme.Segment and requested_version is not None:
+            bucket = self.folded.get((version_set_id, requested_version.casefold()))
+        else:
+            bucket = self.exact.get((version_set_id, requested_version))
+        return () if bucket is None else bucket.candidates(upstream_path)
+
+
+def _bucket(entries: list[_IndexedRoute]) -> _VersionBucket:
+    by_segment: dict[tuple[int, str], list[_IndexedRoute]] = {}
+    rest: list[_IndexedRoute] = []
+    for entry in entries:
+        route = entry[1]
+        if route.url_template is not None:
+            prefix_segments = _path_segments(route.api_path_prefix or route.path_prefix)
+            operation_segments = _path_segments(_template_parts(route.url_template)[0])
+            depth = len(prefix_segments)
+            if operation_segments and _template_parameter(operation_segments[0]) is None:
+                by_segment.setdefault((depth, operation_segments[0].casefold()), []).append(entry)
+                continue
+        rest.append(entry)
+    depths = tuple(sorted({depth for depth, _ in by_segment}))
+    return _VersionBucket(by_segment=by_segment, depths=depths, rest=rest)
+
+
+def _build_route_index(routes: list[RouteConfig], generation: int) -> _RouteIndex:
+    unversioned: list[_IndexedRoute] = []
+    groups: dict[tuple[str, str], list[_IndexedRoute]] = {}
+    exact: dict[tuple[str, str | None], list[_IndexedRoute]] = {}
+    folded: dict[tuple[str, str], list[_IndexedRoute]] = {}
+    for index, route in enumerate(routes):
+        version_set_id = route.api_version_set
+        if not version_set_id:
+            unversioned.append((index, route))
+            continue
+        groups.setdefault((version_set_id, route.api_path_prefix or route.path_prefix), []).append((index, route))
+        exact.setdefault((version_set_id, route.api_version), []).append((index, route))
+        if route.api_version:
+            folded.setdefault((version_set_id, route.api_version.casefold()), []).append((index, route))
+    return _RouteIndex(
+        generation=generation,
+        routes=routes,
+        snapshot=tuple(routes),
+        unversioned=tuple(unversioned),
+        version_groups=tuple(tuple(group) for group in groups.values()),
+        exact={key: _bucket(entries) for key, entries in exact.items()},
+        folded={key: _bucket(entries) for key, entries in folded.items()},
+    )
+
+
+# Keyed by id(routes); each index keeps a strong reference to its list so the
+# id cannot be reused while the entry exists. Bounded so replaced configs age out.
+_ROUTE_INDEX_CACHE_SIZE = 8
+_route_indexes: dict[int, _RouteIndex] = {}
+
+
+def _route_index(routes: list[RouteConfig]) -> _RouteIndex:
+    key = id(routes)
+    index = _route_indexes.get(key)
+    if index is not None and index.is_current(routes):
+        return index
+    index = _build_route_index(routes, route_index_generation())
+    _route_indexes.pop(key, None)
+    _route_indexes[key] = index
+    while len(_route_indexes) > _ROUTE_INDEX_CACHE_SIZE:
+        del _route_indexes[next(iter(_route_indexes))]
+    return index
+
+
 def _available_versions(config: GatewayConfig, *, path: str, version_set: str) -> set[str]:
     versions: set[str] = set()
     for route in config.routes:
@@ -266,6 +410,7 @@ def _resolve_versioned_route(
     request_scheme: str,
     request_hosts: list[str],
     gateway_id: str = MANAGED_GATEWAY_ID,
+    index: _RouteIndex | None = None,
 ) -> ResolvedRoute | None:
     """Pick the route for the API version this request asked for.
 
@@ -279,8 +424,16 @@ def _resolve_versioned_route(
         return None
 
     requested_version, upstream_path = _read_version(request, config=config, route=route, path=path)
+    # The index only drops routes that _match_versioned_candidate would reject
+    # and keeps declaration order, so the strict-greater rule below still
+    # breaks exact ties the same way.
+    candidates: Iterable[RouteConfig] = (
+        config.routes
+        if index is None
+        else index.version_candidates(version_set_id, version_set.versioning_scheme, requested_version, upstream_path)
+    )
     best: tuple[RouteMatch, RouteConfig] | None = None
-    for candidate in config.routes:
+    for candidate in candidates:
         match = _match_versioned_candidate(
             candidate,
             config=config,
@@ -321,6 +474,7 @@ def _resolve_versioned_candidate(
     request_scheme: str,
     request_hosts: list[str],
     gateway_id: str = MANAGED_GATEWAY_ID,
+    index: _RouteIndex | None = None,
 ) -> tuple[RouteMatch, ResolvedRoute] | None:
     resolved = _resolve_versioned_route(
         config,
@@ -330,11 +484,23 @@ def _resolve_versioned_candidate(
         request_scheme=request_scheme,
         request_hosts=request_hosts,
         gateway_id=gateway_id,
+        index=index,
     )
     if resolved is None:
         return None
     match = resolved.route.match(method=request.method, path=resolved.upstream_path, query=request.query_params)
     return (match, resolved) if match is not None else None
+
+
+def _route_eligible(
+    config: GatewayConfig, route: RouteConfig, *, request_scheme: str, request_hosts: list[str], gateway_id: str
+) -> bool:
+    if not _route_matches_host(route, request_hosts) or not _route_protocol_allowed(route, request_scheme):
+        return False
+    if not _route_on_gateway(config, route, gateway_id):
+        return False
+    api_config = config.apis.get(route.api_id or "")
+    return not (api_config is not None and api_config.is_online is False)
 
 
 def _resolve_route_candidate(
@@ -348,12 +514,9 @@ def _resolve_route_candidate(
     version_cache: dict[tuple[str, str], tuple[RouteMatch, ResolvedRoute] | None],
     gateway_id: str = MANAGED_GATEWAY_ID,
 ) -> tuple[RouteMatch, ResolvedRoute] | None:
-    if not _route_matches_host(route, request_hosts) or not _route_protocol_allowed(route, request_scheme):
-        return None
-    if not _route_on_gateway(config, route, gateway_id):
-        return None
-    api_config = config.apis.get(route.api_id or "")
-    if api_config is not None and api_config.is_online is False:
+    if not _route_eligible(
+        config, route, request_scheme=request_scheme, request_hosts=request_hosts, gateway_id=gateway_id
+    ):
         return None
     if not route.api_version_set:
         match = route.match(method=request.method, path=path, query=request.query_params)
@@ -442,10 +605,71 @@ def _select_api_revision(config: GatewayConfig, request: Request) -> tuple[Gatew
     return config, normalized_path
 
 
-def resolve_route(config: GatewayConfig, request: Request) -> ResolvedRoute | None:
+def _indexed_route_candidates(
+    config: GatewayConfig,
+    request: Request,
+    *,
+    index: _RouteIndex,
+    path: str,
+    request_scheme: str,
+    request_hosts: list[str],
+    gateway_id: str,
+) -> list[tuple[RouteMatch, int, ResolvedRoute]]:
+    candidates: list[tuple[RouteMatch, int, ResolvedRoute]] = []
+    # Unversioned routes never read or write the version cache.
+    no_version_cache: dict[tuple[str, str], tuple[RouteMatch, ResolvedRoute] | None] = {}
+    for route_index, route in index.unversioned:
+        candidate = _resolve_route_candidate(
+            config,
+            request,
+            route=route,
+            path=path,
+            request_scheme=request_scheme,
+            request_hosts=request_hosts,
+            version_cache=no_version_cache,
+            gateway_id=gateway_id,
+        )
+        if candidate is not None:
+            candidates.append((candidate[0], route_index, candidate[1]))
+    # Every eligible member of a version group shares one version key, so the
+    # linear loop gives each the same cached selection; only the lowest
+    # declaration index can win the (precedence, -index) comparison.
+    for group in index.version_groups:
+        if not group[0][1].matches_api_path(path):
+            continue
+        for route_index, route in group:
+            if not _route_eligible(
+                config, route, request_scheme=request_scheme, request_hosts=request_hosts, gateway_id=gateway_id
+            ):
+                continue
+            candidate = _resolve_versioned_candidate(
+                config,
+                request,
+                route=route,
+                path=path,
+                request_scheme=request_scheme,
+                request_hosts=request_hosts,
+                gateway_id=gateway_id,
+                index=index,
+            )
+            if candidate is not None:
+                candidates.append((candidate[0], route_index, candidate[1]))
+            break
+    return candidates
+
+
+def resolve_route(config: GatewayConfig, request: Request, *, use_index: bool = True) -> ResolvedRoute | None:
+    """Select the route for a request.
+
+    `use_index=False` keeps the linear scan, which is the reference the route
+    index is tested against.
+    """
     selected = _select_api_revision(config, request)
     if selected is None:
         return None
+    # A ;rev= request gets a per-request config with freshly built routes;
+    # indexing those would never be reused, so they take the linear scan.
+    index = _route_index(config.routes) if use_index and selected[0] is config else None
     config, path = selected
     request_host_groups = _request_host_candidate_groups(request)
     request_scheme = _request_scheme(request)
@@ -465,22 +689,33 @@ def resolve_route(config: GatewayConfig, request: Request) -> ResolvedRoute | No
             if forced_gateway_id is not None
             else (gateway_for_hosts(config, request_hosts) if config.workspace_gateways else MANAGED_GATEWAY_ID)
         )
-        candidates: list[tuple[RouteMatch, int, ResolvedRoute]] = []
-        for index, route in enumerate(config.routes):
-            candidate = _resolve_route_candidate(
+        if index is not None:
+            candidates = _indexed_route_candidates(
                 config,
                 request,
-                route=route,
+                index=index,
                 path=path,
                 request_scheme=request_scheme,
                 request_hosts=request_hosts,
-                version_cache=version_cache,
                 gateway_id=gateway_id,
             )
-            if candidate is None:
-                continue
-            match, resolved = candidate
-            candidates.append((match, index, resolved))
+        else:
+            candidates = []
+            for route_index, route in enumerate(config.routes):
+                candidate = _resolve_route_candidate(
+                    config,
+                    request,
+                    route=route,
+                    path=path,
+                    request_scheme=request_scheme,
+                    request_hosts=request_hosts,
+                    version_cache=version_cache,
+                    gateway_id=gateway_id,
+                )
+                if candidate is None:
+                    continue
+                match, resolved = candidate
+                candidates.append((match, route_index, resolved))
 
         if candidates:
             _, _, best_route = max(candidates, key=lambda item: (item[0].precedence, -item[1]))

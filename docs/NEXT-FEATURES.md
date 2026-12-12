@@ -12,6 +12,10 @@ reference, and owner tests are explicit.
 
 ## Highest-Value Next Work
 
+For improvements to existing gateway behaviour, start with the
+[December 12 fidelity and performance review](performance/2026-12-12-gateway-review/README.md).
+It includes measured costs, reproduction steps and acceptance criteria for each change.
+
 ### Broader Sample Compatibility Coverage
 
 Keep growing the curated APIM sample fixture set under [`tests/fixtures/apim_samples/`](../tests/fixtures/apim_samples/).

@@ -57,6 +57,7 @@ def _gateway_config(scenario: str, routes: int) -> GatewayConfig:
         apis = {
             version: ApiConfig(
                 name=f"Catalog {version}",
+                subscription_required=False,
                 path="catalog",
                 upstream_base_url="http://backend.test",
                 api_version_set="catalog",

@@ -1092,15 +1092,18 @@ def _policy_document_stack(
     """Parse the global -> product -> API -> operation policy stack, once each.
 
     Parsing is memoised on the XML plus the fragment table, because the same
-    documents are re-parsed on every single request otherwise.
+    documents are re-parsed on every single request otherwise. A document is
+    reparsed each time only when it, or any fragment (parsing resolves every
+    fragment, included or not), names a value that can change between requests.
     """
 
-    from app.named_values import named_values_are_dynamic
+    from app.named_values import named_values_are_dynamic, texts_use_dynamic_named_value
 
-    dynamic_values = named_values_are_dynamic(cfg)
+    any_dynamic = named_values_are_dynamic(cfg)
+    fragments_dynamic = any_dynamic and texts_use_dynamic_named_value(cfg.policy_fragments.values(), cfg)
 
     def _doc_for(xml: str) -> Any:
-        if dynamic_values:
+        if any_dynamic and (fragments_dynamic or texts_use_dynamic_named_value((xml,), cfg)):
             return parse_policies_xml(xml, policy_fragments=cfg.policy_fragments, gateway_config=cfg)
         cache_key = (xml, tuple(sorted(cfg.policy_fragments.items())))
         cached = policy_cache.get(cache_key)

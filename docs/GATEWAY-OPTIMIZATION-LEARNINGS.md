@@ -37,6 +37,35 @@ results. See `tests/test_apim_expr_unit.py` for scope, GUID, body, and eviction
 cases. If validation acquires another dependency, extend the key before reusing
 compilation across that dependency.
 
+## Message views build their parts on first read
+
+`build_expression_context` runs for every evaluation. `context.Request` and
+`context.Response` (`_ExpressionRequest`, `_ExpressionResponse` in
+`app/apim_expr.py`) now hold the cheap scalars and build headers, query,
+matched parameters, body and both URLs on first read, once per view. Keep
+these boundaries:
+
+- A view still belongs to one evaluation. Do not share views or parts between
+  evaluations or requests: the body's consume callback and the policy-modified
+  headers and query are per-evaluation state. Laziness is safe only because
+  every caller builds the context and evaluates at once, and the only request
+  mutation during an evaluation is a body read, which goes through the view's
+  one `CalloutBody`.
+- What can fail is checked in the constructor, in the old order, so a failure
+  still comes from `build_expression_context`, before evaluation: `urlsplit`
+  on the original and backend URLs (cached, so this costs nothing later), and
+  a header or query view whose source is not certain to build
+  (`_views_cannot_fail`; a policy can set `_request_headers` to a JObject).
+- The `PolicyRequest` is reached only through `_source`, a function in a slot.
+  The expression validator refuses `_` members; the liquid renderer walks them
+  but stops at callables, and `__slots__` leaves no `__dict__` to walk.
+
+Transfer check: compare every part against a frozen copy of the old eager
+construction, count `_header_view` and `_query_view` calls for an expression
+that reads neither and for one that reads headers twice, and assert the
+failure cases still raise from the build. See
+`tests/test_apim_expr_lazy_context.py`.
+
 ## Routing reuse belongs inside the eligibility boundary
 
 The outer route loop formerly repeated full version-selection scans. Within
@@ -95,6 +124,34 @@ bytes. Transfer checks must exceed capacity, revisit evicted inputs, mutate
 route fields, and mutate one returned match's parameters before matching again.
 See `tests/test_routing_path_cache.py` and
 `tests/test_routing_prefix_cache.py`.
+
+## A route index may only narrow, never decide
+
+`_RouteIndex` in `app/proxy.py` removes the two O(routes) scans per versioned
+request. It is derived only from the identity and order of `config.routes` and
+five fields per route: `api_version_set`, `api_version`, `api_path_prefix`,
+`path_prefix` and `url_template`. Hosts, protocols, methods, gateways, online
+state and version-set schemes stay live; adding any of them to the index would
+need its own invalidation.
+
+Staleness has two detectors. `RouteConfig.__setattr__` bumps a generation
+counter when one of the five fields is assigned, and the index keeps a tuple
+snapshot of the route objects, compared by identity, so reordering, appending,
+removing or swapping in equal copies all rebuild it. Writes to other fields do
+not rebuild. A `;rev=` request has a per-request config and takes the linear
+scan.
+
+The index is a superset pre-filter kept in declaration order. Version groups
+in the outer loop pick their lowest eligible member, which is the only one the
+linear `(precedence, -index)` comparison could choose. The inner scan offers a
+version bucket's routes whose first literal operation segment matches the
+request, plus every route without one. Merge sub-lists by declaration index:
+an exact tie can span a literal at one depth and a route from another prefix.
+
+Transfer check: compare `resolve_route(..., use_index=False)` with the index
+path on randomised configs, mutate each indexed field and the list between
+requests, and include nested prefixes that tie across sub-lists. See
+`tests/test_routing_index.py`.
 
 ## A differential oracle can share the bug under test
 
