@@ -1,0 +1,583 @@
+{
+ "recorded": "2026-12-12",
+ "note": "Backend address replaced by a placeholder; echoed replies reduced to the path the backend saw.",
+ "operations": {
+  "all_two": {
+   "method": "GET",
+   "template": "/all_two",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><send-request mode=\"new\" response-variable-name=\"a\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=300&amp;v=a</set-url><set-method>GET</set-method></send-request><send-request mode=\"new\" response-variable-name=\"b\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=1500&amp;v=b</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"a\") ? \"a=\" + (context.Variables.GetValueOrDefault<IResponse>(\"a\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"a\").StatusCode.ToString()) : \"a=-\") + \",\" + (context.Variables.ContainsKey(\"b\") ? \"b=\" + (context.Variables.GetValueOrDefault<IResponse>(\"b\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"b\").StatusCode.ToString()) : \"b=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "any_two": {
+   "method": "GET",
+   "template": "/any_two",
+   "policy": "<policies><inbound><base /><wait for=\"any\"><send-request mode=\"new\" response-variable-name=\"slow\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=4000&amp;v=slow</set-url><set-method>GET</set-method></send-request><send-request mode=\"new\" response-variable-name=\"fast\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=300&amp;v=fast</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"slow\") ? \"slow=\" + (context.Variables.GetValueOrDefault<IResponse>(\"slow\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"slow\").StatusCode.ToString()) : \"slow=-\") + \",\" + (context.Variables.ContainsKey(\"fast\") ? \"fast=\" + (context.Variables.GetValueOrDefault<IResponse>(\"fast\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"fast\").StatusCode.ToString()) : \"fast=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "any_expr": {
+   "method": "GET",
+   "template": "/any_expr",
+   "policy": "<policies><inbound><base /><wait for=\"@(&quot;any&quot;)\"><send-request mode=\"new\" response-variable-name=\"slow\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=4000&amp;v=slow</set-url><set-method>GET</set-method></send-request><send-request mode=\"new\" response-variable-name=\"fast\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=300&amp;v=fast</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"slow\") ? \"slow=\" + (context.Variables.GetValueOrDefault<IResponse>(\"slow\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"slow\").StatusCode.ToString()) : \"slow=-\") + \",\" + (context.Variables.ContainsKey(\"fast\") ? \"fast=\" + (context.Variables.GetValueOrDefault<IResponse>(\"fast\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"fast\").StatusCode.ToString()) : \"fast=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "any_choose_first": {
+   "method": "GET",
+   "template": "/any_choose_first",
+   "policy": "<policies><inbound><base /><wait for=\"any\"><choose><when condition=\"@(true)\"><send-request mode=\"new\" response-variable-name=\"c\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=300&amp;v=c</set-url><set-method>GET</set-method></send-request><set-variable name=\"cv\" value=\"set\" /></when></choose><send-request mode=\"new\" response-variable-name=\"slow\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=4000&amp;v=slow</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"c\") ? \"c=\" + (context.Variables.GetValueOrDefault<IResponse>(\"c\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"c\").StatusCode.ToString()) : \"c=-\") + \",\" + (context.Variables.ContainsKey(\"cv\") ? \"cv=\" + context.Variables.GetValueOrDefault<string>(\"cv\") : \"cv=-\") + \",\" + (context.Variables.ContainsKey(\"slow\") ? \"slow=\" + (context.Variables.GetValueOrDefault<IResponse>(\"slow\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"slow\").StatusCode.ToString()) : \"slow=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "any_choose_empty": {
+   "method": "GET",
+   "template": "/any_choose_empty",
+   "policy": "<policies><inbound><base /><wait for=\"any\"><choose><when condition=\"@(false)\"><send-request mode=\"new\" response-variable-name=\"c\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=300&amp;v=c</set-url><set-method>GET</set-method></send-request></when></choose><send-request mode=\"new\" response-variable-name=\"slow\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=2000&amp;v=slow</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"c\") ? \"c=\" + (context.Variables.GetValueOrDefault<IResponse>(\"c\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"c\").StatusCode.ToString()) : \"c=-\") + \",\" + (context.Variables.ContainsKey(\"slow\") ? \"slow=\" + (context.Variables.GetValueOrDefault<IResponse>(\"slow\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"slow\").StatusCode.ToString()) : \"slow=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "all_choose_setvar": {
+   "method": "GET",
+   "template": "/all_choose_setvar",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><choose><when condition=\"@(true)\"><set-variable name=\"cv\" value=\"1\" /><send-request mode=\"new\" response-variable-name=\"c\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=300&amp;v=c</set-url><set-method>GET</set-method></send-request></when></choose><send-request mode=\"new\" response-variable-name=\"s\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=600&amp;v=s</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"cv\") ? \"cv=\" + context.Variables.GetValueOrDefault<string>(\"cv\") : \"cv=-\") + \",\" + (context.Variables.ContainsKey(\"c\") ? \"c=\" + (context.Variables.GetValueOrDefault<IResponse>(\"c\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"c\").StatusCode.ToString()) : \"c=-\") + \",\" + (context.Variables.ContainsKey(\"s\") ? \"s=\" + (context.Variables.GetValueOrDefault<IResponse>(\"s\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"s\").StatusCode.ToString()) : \"s=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "all_cache": {
+   "method": "GET",
+   "template": "/all_cache",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><cache-lookup-value key=\"sim-wait-missing\" default-value=\"dflt\" variable-name=\"cached\" caching-type=\"internal\" /><send-request mode=\"new\" response-variable-name=\"s\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=600&amp;v=s</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"cached\") ? \"cached=\" + context.Variables.GetValueOrDefault<string>(\"cached\") : \"cached=-\") + \",\" + (context.Variables.ContainsKey(\"s\") ? \"s=\" + (context.Variables.GetValueOrDefault<IResponse>(\"s\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"s\").StatusCode.ToString()) : \"s=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "any_cache": {
+   "method": "GET",
+   "template": "/any_cache",
+   "policy": "<policies><inbound><base /><wait for=\"any\"><cache-lookup-value key=\"sim-wait-missing\" default-value=\"dflt\" variable-name=\"cached\" caching-type=\"internal\" /><send-request mode=\"new\" response-variable-name=\"s\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=3000&amp;v=s</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"cached\") ? \"cached=\" + context.Variables.GetValueOrDefault<string>(\"cached\") : \"cached=-\") + \",\" + (context.Variables.ContainsKey(\"s\") ? \"s=\" + (context.Variables.GetValueOrDefault<IResponse>(\"s\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"s\").StatusCode.ToString()) : \"s=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "all_err": {
+   "method": "GET",
+   "template": "/all_err",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><send-request mode=\"new\" response-variable-name=\"ok\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=1500&amp;v=ok</set-url><set-method>GET</set-method></send-request><send-request mode=\"new\" response-variable-name=\"bad\" timeout=\"1\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=4000&amp;v=bad</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"ok\") ? \"ok=\" + (context.Variables.GetValueOrDefault<IResponse>(\"ok\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"ok\").StatusCode.ToString()) : \"ok=-\") + \",\" + (context.Variables.ContainsKey(\"bad\") ? \"bad=\" + (context.Variables.GetValueOrDefault<IResponse>(\"bad\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"bad\").StatusCode.ToString()) : \"bad=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "any_err_first": {
+   "method": "GET",
+   "template": "/any_err_first",
+   "policy": "<policies><inbound><base /><wait for=\"any\"><send-request mode=\"new\" response-variable-name=\"ok\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=3000&amp;v=ok</set-url><set-method>GET</set-method></send-request><send-request mode=\"new\" response-variable-name=\"bad\" timeout=\"1\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=4000&amp;v=bad</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"ok\") ? \"ok=\" + (context.Variables.GetValueOrDefault<IResponse>(\"ok\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"ok\").StatusCode.ToString()) : \"ok=-\") + \",\" + (context.Variables.ContainsKey(\"bad\") ? \"bad=\" + (context.Variables.GetValueOrDefault<IResponse>(\"bad\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"bad\").StatusCode.ToString()) : \"bad=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "any_ignore_err": {
+   "method": "GET",
+   "template": "/any_ignore_err",
+   "policy": "<policies><inbound><base /><wait for=\"any\"><send-request mode=\"new\" response-variable-name=\"ok\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=3000&amp;v=ok</set-url><set-method>GET</set-method></send-request><send-request mode=\"new\" response-variable-name=\"bad\" timeout=\"1\" ignore-error=\"true\"><set-url>http://192.0.2.10:8080/echo?d=4000&amp;v=bad</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"ok\") ? \"ok=\" + (context.Variables.GetValueOrDefault<IResponse>(\"ok\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"ok\").StatusCode.ToString()) : \"ok=-\") + \",\" + (context.Variables.ContainsKey(\"bad\") ? \"bad=\" + (context.Variables.GetValueOrDefault<IResponse>(\"bad\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"bad\").StatusCode.ToString()) : \"bad=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "all_status": {
+   "method": "GET",
+   "template": "/all_status",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><send-request mode=\"new\" response-variable-name=\"x\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=100&amp;st=503_Busy&amp;v=x</set-url><set-method>GET</set-method></send-request><send-request mode=\"new\" response-variable-name=\"y\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=200&amp;v=y</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"x\") ? \"x=\" + (context.Variables.GetValueOrDefault<IResponse>(\"x\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"x\").StatusCode.ToString()) : \"x=-\") + \",\" + (context.Variables.ContainsKey(\"y\") ? \"y=\" + (context.Variables.GetValueOrDefault<IResponse>(\"y\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"y\").StatusCode.ToString()) : \"y=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "any_return": {
+   "method": "GET",
+   "template": "/any_return",
+   "policy": "<policies><inbound><base /><wait for=\"any\"><choose><when condition=\"@(true)\"><return-response><set-status code=\"418\" reason=\"Teapot\" /><set-body>early</set-body></return-response></when></choose><send-request mode=\"new\" response-variable-name=\"slow\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=3000&amp;v=slow</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"slow\") ? \"slow=\" + (context.Variables.GetValueOrDefault<IResponse>(\"slow\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"slow\").StatusCode.ToString()) : \"slow=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "all_return": {
+   "method": "GET",
+   "template": "/all_return",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><choose><when condition=\"@(true)\"><return-response><set-status code=\"418\" reason=\"Teapot\" /><set-body>early</set-body></return-response></when></choose><send-request mode=\"new\" response-variable-name=\"slow\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=1500&amp;v=slow</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"slow\") ? \"slow=\" + (context.Variables.GetValueOrDefault<IResponse>(\"slow\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"slow\").StatusCode.ToString()) : \"slow=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "outbound": {
+   "method": "GET",
+   "template": "/outbound",
+   "policy": "<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /><wait for=\"all\"><send-request mode=\"new\" response-variable-name=\"o\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=200&amp;v=o</set-url><set-method>GET</set-method></send-request></wait><set-body>@(context.Variables.ContainsKey(\"o\") ? \"o\" : \"-\")</set-body></outbound><on-error><base /></on-error></policies>"
+  },
+  "backend_section": {
+   "method": "GET",
+   "template": "/backend_section",
+   "policy": "<policies><inbound><base /></inbound><backend><wait for=\"all\"><send-request mode=\"new\" response-variable-name=\"k\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=200&amp;v=k</set-url><set-method>GET</set-method></send-request></wait></backend><outbound><base /><set-header name=\"X-K\" exists-action=\"override\"><value>@(context.Variables.ContainsKey(\"k\") ? \"k\" : \"-\")</value></set-header></outbound><on-error><base /></on-error></policies>"
+  },
+  "r_retry_wait": {
+   "method": "GET",
+   "template": "/r_retry_wait",
+   "policy": "<policies><inbound><base /><retry condition=\"@(false)\" count=\"1\" interval=\"1\"><wait for=\"all\"><send-request mode=\"new\" response-variable-name=\"a\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=1&amp;v=a</set-url><set-method>GET</set-method></send-request></wait></retry></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "r_on_error": {
+   "method": "GET",
+   "template": "/r_on_error",
+   "policy": "<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /><wait for=\"all\"><send-request mode=\"new\" response-variable-name=\"a\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=1&amp;v=a</set-url><set-method>GET</set-method></send-request></wait></on-error></policies>"
+  },
+  "r_in_choose": {
+   "method": "GET",
+   "template": "/r_in_choose",
+   "policy": "<policies><inbound><base /><choose><when condition=\"@(true)\"><wait for=\"all\"><send-request mode=\"new\" response-variable-name=\"a\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=1&amp;v=a</set-url><set-method>GET</set-method></send-request></wait></when></choose><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"a\") ? \"a=\" + (context.Variables.GetValueOrDefault<IResponse>(\"a\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"a\").StatusCode.ToString()) : \"a=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "any_return_alone": {
+   "method": "GET",
+   "template": "/any_return_alone",
+   "policy": "<policies><inbound><base /><wait for=\"any\"><choose><when condition=\"@(true)\"><return-response><set-status code=\"418\" reason=\"Teapot\" /><set-body>early</set-body></return-response></when></choose><send-request mode=\"new\" response-variable-name=\"slow\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=3000&amp;v=slow</set-url><set-method>GET</set-method></send-request></wait></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "all_return_alone": {
+   "method": "GET",
+   "template": "/all_return_alone",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><choose><when condition=\"@(true)\"><return-response><set-status code=\"418\" reason=\"Teapot\" /><set-body>early</set-body></return-response></when></choose><send-request mode=\"new\" response-variable-name=\"slow\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=1500&amp;v=slow</set-url><set-method>GET</set-method></send-request></wait></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "backend_forward": {
+   "method": "GET",
+   "template": "/backend_forward",
+   "policy": "<policies><inbound><base /></inbound><backend><wait for=\"all\"><forward-request /><send-request mode=\"new\" response-variable-name=\"s\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=600&amp;v=s</set-url><set-method>GET</set-method></send-request></wait></backend><outbound><base /><set-header name=\"X-S\" exists-action=\"override\"><value>@(context.Variables.ContainsKey(\"s\") ? \"s\" : \"-\")</value></set-header></outbound><on-error><base /></on-error></policies>"
+  },
+  "backend_forward_any": {
+   "method": "GET",
+   "template": "/backend_forward_any",
+   "policy": "<policies><inbound><base /></inbound><backend><wait for=\"any\"><forward-request /><send-request mode=\"new\" response-variable-name=\"s\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=3000&amp;v=s</set-url><set-method>GET</set-method></send-request></wait></backend><outbound><base /><set-header name=\"X-S\" exists-action=\"override\"><value>@(context.Variables.ContainsKey(\"s\") ? \"s\" : \"-\")</value></set-header></outbound><on-error><base /></on-error></policies>"
+  },
+  "store_then_lookup": {
+   "method": "GET",
+   "template": "/store_then_lookup",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><cache-store-value key=\"sim-wait-k\" value=\"stored\" duration=\"5\" caching-type=\"internal\" /><send-request mode=\"new\" response-variable-name=\"s\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=200&amp;v=s</set-url><set-method>GET</set-method></send-request></wait><cache-lookup-value key=\"sim-wait-k\" variable-name=\"cval\" caching-type=\"internal\" /><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"cval\") ? \"cval=\" + context.Variables.GetValueOrDefault<string>(\"cval\") : \"cval=-\") + \",\" + (context.Variables.ContainsKey(\"s\") ? \"s=\" + (context.Variables.GetValueOrDefault<IResponse>(\"s\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"s\").StatusCode.ToString()) : \"s=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "choose_set_header": {
+   "method": "GET",
+   "template": "/choose_set_header",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><choose><when condition=\"@(true)\"><set-header name=\"X-C\" exists-action=\"override\"><value>1</value></set-header></when></choose><send-request mode=\"new\" response-variable-name=\"s\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=200&amp;v=s</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"s\") ? \"s=\" + (context.Variables.GetValueOrDefault<IResponse>(\"s\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"s\").StatusCode.ToString()) : \"s=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "all_two_errors": {
+   "method": "GET",
+   "template": "/all_two_errors",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><send-request mode=\"new\" response-variable-name=\"e1\" timeout=\"1\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=4000&amp;v=e1</set-url><set-method>GET</set-method></send-request><send-request mode=\"new\" response-variable-name=\"e2\" timeout=\"2\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=4000&amp;v=e2</set-url><set-method>GET</set-method></send-request></wait><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"e1\") ? \"e1=\" + (context.Variables.GetValueOrDefault<IResponse>(\"e1\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"e1\").StatusCode.ToString()) : \"e1=-\") + \",\" + (context.Variables.ContainsKey(\"e2\") ? \"e2=\" + (context.Variables.GetValueOrDefault<IResponse>(\"e2\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"e2\").StatusCode.ToString()) : \"e2=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  },
+  "plain_timeout": {
+   "method": "GET",
+   "template": "/plain_timeout",
+   "policy": "<policies><inbound><base /><send-request mode=\"new\" response-variable-name=\"t\" timeout=\"1\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=4000&amp;v=t</set-url><set-method>GET</set-method></send-request><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>@((context.Variables.ContainsKey(\"t\") ? \"t=\" + (context.Variables.GetValueOrDefault<IResponse>(\"t\") == null ? \"null\" : context.Variables.GetValueOrDefault<IResponse>(\"t\").StatusCode.ToString()) : \"t=-\"))</set-body></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+  }
+ },
+ "refused": [
+  {
+   "operation": "r_set_header",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><set-header name=\"X\" exists-action=\"override\"><value>1</value></set-header></wait></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'wait' on line 1, column 29: The element 'wait' has invalid child element 'set-header'. List of possible elements expected: 'choose, forward-request, send-request, cache-lookup-value, cache-store-value, authentication-managed-identity, authentication-token'.",
+   "target": "wait"
+  },
+  {
+   "operation": "r_bad_for",
+   "policy": "<policies><inbound><base /><wait for=\"some\"><send-request mode=\"new\" response-variable-name=\"a\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=1&amp;v=a</set-url><set-method>GET</set-method></send-request></wait></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'wait' on line 1, column 29: The 'for' attribute is invalid - The value 'some' is not within allowed values range.",
+   "target": "wait"
+  },
+  {
+   "operation": "r_empty",
+   "policy": "<policies><inbound><base /><wait for=\"all\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'wait' on line 1, column 29: The element 'wait' has incomplete content. List of possible elements expected: 'choose, forward-request, send-request, cache-lookup-value, cache-store-value, authentication-managed-identity, authentication-token'.",
+   "target": "wait"
+  },
+  {
+   "operation": "r_no_for",
+   "policy": "<policies><inbound><base /><wait><send-request mode=\"new\" response-variable-name=\"a\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=1&amp;v=a</set-url><set-method>GET</set-method></send-request></wait></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'wait' on line 1, column 29: The required attribute 'for' is missing.",
+   "target": "wait"
+  },
+  {
+   "operation": "r_nested",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><wait for=\"all\"><send-request mode=\"new\" response-variable-name=\"a\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=1&amp;v=a</set-url><set-method>GET</set-method></send-request></wait></wait></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'wait' on line 1, column 29: The element 'wait' has invalid child element 'wait'. List of possible elements expected: 'choose, forward-request, send-request, cache-lookup-value, cache-store-value, authentication-managed-identity, authentication-token'.",
+   "target": "wait"
+  },
+  {
+   "operation": "r_set_variable",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><set-variable name=\"v\" value=\"1\" /></wait></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'wait' on line 1, column 29: The element 'wait' has invalid child element 'set-variable'. List of possible elements expected: 'choose, forward-request, send-request, cache-lookup-value, cache-store-value, authentication-managed-identity, authentication-token'.",
+   "target": "wait"
+  },
+  {
+   "operation": "r_return_response",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><return-response><set-status code=\"200\" reason=\"OK\" /></return-response></wait></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'wait' on line 1, column 29: The element 'wait' has invalid child element 'return-response'. List of possible elements expected: 'choose, forward-request, send-request, cache-lookup-value, cache-store-value, authentication-managed-identity, authentication-token'.",
+   "target": "wait"
+  },
+  {
+   "operation": "r_limit_concurrency",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><limit-concurrency key=\"k\" max-count=\"1\"><send-request mode=\"new\" response-variable-name=\"a\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=1&amp;v=a</set-url><set-method>GET</set-method></send-request></limit-concurrency></wait></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'wait' on line 1, column 29: The element 'wait' has invalid child element 'limit-concurrency'. List of possible elements expected: 'choose, forward-request, send-request, cache-lookup-value, cache-store-value, authentication-managed-identity, authentication-token'.",
+   "target": "wait"
+  },
+  {
+   "operation": "inbound_forward",
+   "policy": "<policies><inbound><base /><wait for=\"all\"><forward-request /><send-request mode=\"new\" response-variable-name=\"s\" timeout=\"20\" ignore-error=\"false\"><set-url>http://192.0.2.10:8080/echo?d=600&amp;v=s</set-url><set-method>GET</set-method></send-request></wait><set-header name=\"X-S\" exists-action=\"override\"><value>@(context.Variables.ContainsKey(\"s\") ? \"s\" : \"-\")</value></set-header></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'forward-request' on line 1, column 45: Policy is not allowed in this section",
+   "target": "forward-request"
+  }
+ ],
+ "calls": [
+  {
+   "operation": "all_two",
+   "status": 200,
+   "reply": "a=200,b=200",
+   "reply_headers": [],
+   "took": 1.729,
+   "answered": [
+    "a",
+    "b"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "any_two",
+   "status": 200,
+   "reply": "slow=-,fast=200",
+   "reply_headers": [],
+   "took": 0.388,
+   "answered": [
+    "fast"
+   ],
+   "abandoned": [
+    "slow"
+   ]
+  },
+  {
+   "operation": "any_expr",
+   "status": 200,
+   "reply": "slow=-,fast=200",
+   "reply_headers": [],
+   "took": 0.364,
+   "answered": [
+    "fast"
+   ],
+   "abandoned": [
+    "slow"
+   ]
+  },
+  {
+   "operation": "any_choose_first",
+   "status": 200,
+   "reply": "c=200,cv=set,slow=-",
+   "reply_headers": [],
+   "took": 0.379,
+   "answered": [
+    "c"
+   ],
+   "abandoned": [
+    "slow"
+   ]
+  },
+  {
+   "operation": "any_choose_empty",
+   "status": 200,
+   "reply": "c=-,slow=-",
+   "reply_headers": [],
+   "took": 0.082,
+   "answered": [],
+   "abandoned": []
+  },
+  {
+   "operation": "all_choose_setvar",
+   "status": 200,
+   "reply": "cv=1,c=200,s=200",
+   "reply_headers": [],
+   "took": 0.687,
+   "answered": [
+    "c",
+    "s"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "all_cache",
+   "status": 200,
+   "reply": "cached=dflt,s=200",
+   "reply_headers": [],
+   "took": 0.695,
+   "answered": [
+    "s"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "any_cache",
+   "status": 200,
+   "reply": "cached=dflt,s=-",
+   "reply_headers": [],
+   "took": 0.034,
+   "answered": [],
+   "abandoned": []
+  },
+  {
+   "operation": "all_err",
+   "status": 500,
+   "reply": "{\r\n  \"Source\": \"request-forwarder\",\r\n  \"Reason\": \"Timeout\",\r\n  \"Message\": \"Request to the backend service timed out\",\r\n  \"Section\": \"inbound\",\r\n  \"Status\": 500\r\n}",
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "took": 1.639,
+   "answered": [
+    "ok"
+   ],
+   "abandoned": [
+    "bad"
+   ]
+  },
+  {
+   "operation": "any_err_first",
+   "status": 500,
+   "reply": "{\r\n  \"Source\": \"request-forwarder\",\r\n  \"Reason\": \"Timeout\",\r\n  \"Message\": \"Request to the backend service timed out\",\r\n  \"Section\": \"inbound\",\r\n  \"Status\": 500\r\n}",
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "took": 1.028,
+   "answered": [],
+   "abandoned": [
+    "bad",
+    "ok"
+   ]
+  },
+  {
+   "operation": "any_ignore_err",
+   "status": 200,
+   "reply": "ok=-,bad=null",
+   "reply_headers": [],
+   "took": 1.024,
+   "answered": [],
+   "abandoned": [
+    "bad",
+    "ok"
+   ]
+  },
+  {
+   "operation": "all_status",
+   "status": 200,
+   "reply": "x=503,y=200",
+   "reply_headers": [],
+   "took": 0.285,
+   "answered": [
+    "x",
+    "y"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "any_return",
+   "status": 200,
+   "reply": "slow=-",
+   "reply_headers": [],
+   "took": 0.057,
+   "answered": [],
+   "abandoned": []
+  },
+  {
+   "operation": "all_return",
+   "status": 200,
+   "reply": "slow=200",
+   "reply_headers": [],
+   "took": 1.537,
+   "answered": [
+    "slow"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "outbound",
+   "status": 200,
+   "reply": "o",
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "took": 0.237,
+   "answered": [
+    "<forward>",
+    "o"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "backend_section",
+   "status": 200,
+   "reply": "",
+   "reply_headers": [
+    [
+     "x-k",
+     "k"
+    ]
+   ],
+   "took": 0.292,
+   "answered": [
+    "k"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "r_retry_wait",
+   "status": 500,
+   "reply": "{\r\n  \"Source\": \"wait\",\r\n  \"Reason\": \"GatewayFailure\",\r\n  \"Message\": \"The method or operation is not implemented.\",\r\n  \"Section\": \"inbound\",\r\n  \"Status\": 500\r\n}",
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "took": 0.055,
+   "answered": [],
+   "abandoned": []
+  },
+  {
+   "operation": "r_on_error",
+   "status": 200,
+   "reply": {
+    "echo": "/r_on_error"
+   },
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "took": 0.034,
+   "answered": [
+    "<forward>"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "r_in_choose",
+   "status": 200,
+   "reply": "a=200",
+   "reply_headers": [],
+   "took": 0.953,
+   "answered": [
+    "a"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "any_return_alone",
+   "status": 200,
+   "reply": {
+    "echo": "/any_return_alone"
+   },
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "took": 0.166,
+   "answered": [
+    "<forward>"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "all_return_alone",
+   "status": 200,
+   "reply": {
+    "echo": "/all_return_alone"
+   },
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "took": 1.54,
+   "answered": [
+    "<forward>",
+    "slow"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "backend_forward",
+   "status": 200,
+   "reply": {
+    "echo": "/backend_forward"
+   },
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-s",
+     "s"
+    ]
+   ],
+   "took": 0.662,
+   "answered": [
+    "<forward>",
+    "s"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "backend_forward_any",
+   "status": 200,
+   "reply": {
+    "echo": "/backend_forward_any"
+   },
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-s",
+     "-"
+    ]
+   ],
+   "took": 0.041,
+   "answered": [
+    "<forward>"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "store_then_lookup",
+   "status": 200,
+   "reply": "cval=stored,s=200",
+   "reply_headers": [],
+   "took": 1.264,
+   "answered": [
+    "s"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "choose_set_header",
+   "status": 200,
+   "reply": "s=200",
+   "reply_headers": [],
+   "took": 0.33,
+   "answered": [
+    "s"
+   ],
+   "abandoned": []
+  },
+  {
+   "operation": "all_two_errors",
+   "status": 500,
+   "reply": "{\r\n  \"Source\": \"request-forwarder\",\r\n  \"Reason\": \"Timeout\",\r\n  \"Message\": \"Request to the backend service timed out\",\r\n  \"Section\": \"inbound\",\r\n  \"Status\": 500\r\n}",
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "took": 2.345,
+   "answered": [],
+   "abandoned": [
+    "e1",
+    "e2"
+   ]
+  },
+  {
+   "operation": "plain_timeout",
+   "status": 500,
+   "reply": "{\r\n  \"Source\": \"request-forwarder\",\r\n  \"Reason\": \"Timeout\",\r\n  \"Message\": \"Request to the backend service timed out\",\r\n  \"Section\": \"inbound\",\r\n  \"Status\": 500\r\n}",
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "took": 1.057,
+   "answered": [],
+   "abandoned": [
+    "t"
+   ]
+  }
+ ]
+}

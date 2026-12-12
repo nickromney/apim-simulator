@@ -173,9 +173,6 @@ def _parse_retry(
         path_prefix=path,
         in_fragment=in_fragment,
     )
-    if any(isinstance(node, Wait) for node in _iter_policy_nodes(steps)):
-        # https://learn.microsoft.com/en-us/azure/api-management/retry-policy: a retry may not contain wait.
-        raise HTTPException(status_code=500, detail="retry may not contain wait")
     wraps_forward = _retry_wraps_forward(steps)
     return Retry(
         condition=condition,
@@ -222,6 +219,29 @@ def _parse_limit_concurrency(
     return LimitConcurrency(key=el.attrib["key"], max_count=max_count, steps=steps)
 
 
+def _wait_refusal(message: str) -> HTTPException:
+    return HTTPException(status_code=500, detail=f"Error in element 'wait': {message}")
+
+
+def _check_wait(el: Element) -> str:
+    """The for attribute, after the checks a live gateway makes at save (2026-12-12)."""
+    if "for" not in el.attrib:
+        raise _wait_refusal("The required attribute 'for' is missing.")
+    wait_for = el.attrib["for"]
+    if not wait_for.strip().startswith("@") and wait_for not in {"all", "any"}:
+        raise _wait_refusal(
+            f"The 'for' attribute is invalid - The value '{wait_for}' is not within allowed values range."
+        )
+    expected = f"List of possible elements expected: '{', '.join(WAIT_CHILDREN)}'."
+    children = [child for child in el if isinstance(child.tag, str)]
+    if not children:
+        raise _wait_refusal(f"The element 'wait' has incomplete content. {expected}")
+    for child in children:
+        if child.tag not in WAIT_CHILDREN:
+            raise _wait_refusal(f"The element 'wait' has invalid child element '{child.tag}'. {expected}")
+    return wait_for
+
+
 def _parse_wait(
     el: Element,
     *,
@@ -231,16 +251,8 @@ def _parse_wait(
     path: str,
     in_fragment: bool,
 ) -> Wait:
-    """Parse `<wait for="all|any">`; the docs allow send-request, cache-lookup-value and choose inside."""
-    others = sorted({child.tag for child in el if isinstance(child.tag, str) and child.tag not in WAIT_CHILDREN})
-    if others:
-        raise HTTPException(
-            status_code=500,
-            detail=f"wait may contain only send-request, cache-lookup-value and choose, not {', '.join(others)}",
-        )
-    wait_for = (el.attrib.get("for") or "all").strip()
-    if not wait_for.startswith("@") and wait_for.lower() not in {"all", "any"}:
-        raise HTTPException(status_code=500, detail=f"wait for must be all or any: {wait_for}")
+    """Parse `<wait for="all|any">`, refusing what a live gateway refuses at save."""
+    wait_for = _check_wait(el)
     steps = _parse_children(
         list(el),
         policy_fragments=policy_fragments,
