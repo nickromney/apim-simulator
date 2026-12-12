@@ -16,7 +16,7 @@ Use this file for durable, concise guidance for coding agents in this repository
 - Add a policy element as a row in `app/policy_catalogue.py` plus its parser; sections, aliases, once-per-section, on-error status and the backend attribute are read from the row.
 - A policy element's accepted scopes go in its catalogue row's `scopes`; management saves enforce them.
 - Add a `listTrace` entry as a builder in `app/trace_entries.py`, with wording seen on a live service; a policy without one adds no entry.
-- To compare with a live APIM, run `make -C examples/apim-policies live` (see its README) and record what Azure did in `tests/test_live_apim_differences.py`.
+- To compare with a live APIM, run `make -C examples/apim-policies live` (see its README) and record what Azure did in `tests/test_live_apim_differences.py`. Behaviour still waiting for a live service is listed under "To record next" in `tests/fixtures/azure_capture/README.md`; add to it when a question needs Azure, and work through it when one is provisioned.
 - Error status, body and `context.LastError` are held to `tests/fixtures/azure_capture`. A policy that fails raises; the caller gets the generic 500 and the cause goes to `LastError` and the log, unless the detail says `unsupported`.
 - Add an expression helper as a row in the tables at the end of `app/apim_expr_runtime.py`; the allowed names and the evaluation environment are read from them. Keep request access out of `app/apim_expr_translate.py`.
 - Add a field that names another resource to `app/config_references.py`; load validation, workspace isolation of policies and management delete checks read that walk.

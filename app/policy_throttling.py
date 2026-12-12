@@ -35,6 +35,87 @@ from app.policy_values import (
 )
 from app.throttling_config import TokenBucket, token_bucket
 
+# The longest renewal period a rate limit accepts. A call counted this long ago is outside every rate window.
+_MAX_RATE_WINDOW = 300
+
+# A store is swept for counters that can no longer be told from a missing one once it holds this many, then again at
+# twice what a sweep left, so the cost per write stays constant and the store stays within a multiple of what is live.
+_RECLAIM_FLOOR = 1024
+# The next sweep size per store. The stores are plain dicts on app.state, so each is held here with its mark, which
+# keeps its id from being reused; only the latest few are kept (a forgotten store sweeps at the floor).
+_RECLAIM_MARKS: dict[int, tuple[dict[str, Any], int]] = {}
+_RECLAIM_MARKS_KEPT = 16
+
+
+def _reclaim_due(store: dict[str, Any]) -> bool:
+    held = _RECLAIM_MARKS.get(id(store))
+    mark = held[1] if held is not None and held[0] is store else _RECLAIM_FLOOR
+    return len(store) >= mark
+
+
+def _reclaim_done(store: dict[str, Any]) -> None:
+    _RECLAIM_MARKS.pop(id(store), None)
+    _RECLAIM_MARKS[id(store)] = (store, max(_RECLAIM_FLOOR, 2 * len(store)))
+    while len(_RECLAIM_MARKS) > _RECLAIM_MARKS_KEPT:
+        del _RECLAIM_MARKS[next(iter(_RECLAIM_MARKS))]
+
+
+def _rate_counter_dead(key: str, entry: Any, now: float) -> bool:
+    """Whether the next request for this key would build exactly this entry afresh, by the policy's own arithmetic.
+
+    The renewal period is not kept with a call list, so it is judged against the longest period there is. A token
+    bucket stamped later than `now` stays: a clock that stepped back would refill it from that stamp.
+    """
+    if not key.startswith(("rate-limit:", "rate-limit-by-key:")):
+        return False  # the llm token limits keep their own shape in this store
+    if isinstance(entry, TokenBucket):
+        if entry.updated_at > now:
+            return False
+        elapsed = now - entry.updated_at
+        return entry.tokens + elapsed * entry.capacity / entry.renewal_period >= entry.capacity
+    if isinstance(entry, list) and all(isinstance(stamp, int | float) for stamp in entry):
+        return not entry or max(entry) <= now - _MAX_RATE_WINDOW
+    return False
+
+
+def _quota_counter_dead(key: str, entry: Any, now: float) -> bool:
+    """Whether the next request for this key would replace this entry, or build it again as it is.
+
+    Only quota-by-key counters qualify: its windows come from first-period-start, so nothing but the entry's own
+    window is lost. A plain quota keeps the anchor of its first call in the entry, which a fresh entry would move.
+    """
+    if not key.startswith("quota-by-key:") or not isinstance(entry, dict):
+        return False
+    start = entry.get("window_start")
+    if start is None:
+        # A quota that never renews: nothing counted is the entry a new call creates.
+        return not int(entry.get("count") or 0) and not int(entry.get("bandwidth") or 0)
+    period = entry.get("renewal_period")
+    return isinstance(period, int) and period > 0 and start + period <= now
+
+
+def _reclaim_rate_counters(store: dict[str, Any], now: float) -> None:
+    """Drop the rate-limit counters nothing can read any more, once the store has grown.
+
+    Called before a policy looks up its bucket, never while it holds one: a bucket dropped after it was fetched
+    would be counted into and lost. Judged by the clock the lookups use, so a clock that only moves forward sees
+    no difference from the entry being there.
+    """
+    if not _reclaim_due(store):
+        return
+    for key in [key for key, entry in store.items() if _rate_counter_dead(key, entry, now)]:
+        del store[key]
+    _reclaim_done(store)
+
+
+def _reclaim_quota_counters(store: dict[str, Any], now: float) -> None:
+    """Drop the quota-by-key counters whose window is over, once the store has grown. See _reclaim_rate_counters."""
+    if not _reclaim_due(store):
+        return
+    for key in [key for key, entry in store.items() if _quota_counter_dead(key, entry, now)]:
+        del store[key]
+    _reclaim_done(store)
+
 
 @dataclass(frozen=True)
 class ThrottleRule:
@@ -64,6 +145,7 @@ class RateLimit(PolicyNode):
             return None
 
         now = _policy_now(runtime)
+        _reclaim_rate_counters(store, now)
         rules = self._applicable_rules(req)
         buckets: list[tuple[ThrottleRule, list[float] | TokenBucket, str]] = []
         for rule in rules:
@@ -124,6 +206,7 @@ class Quota(PolicyNode):
             return None
 
         now = _policy_now(runtime)
+        _reclaim_quota_counters(store, now)
         rules = self._applicable_rules(req)
         entries: list[tuple[ThrottleRule, dict[str, Any], int | None, str]] = []
         for rule in rules:
@@ -158,8 +241,8 @@ class Quota(PolicyNode):
 
 def _rate_period(value: str | None, req: PolicyRequest, runtime: PolicyRuntime | None) -> int:
     period = _validated_policy_int(value, req, runtime, name="rate-limit-by-key renewal-period", minimum=1)
-    if period > 300:
-        raise HTTPException(status_code=500, detail="rate-limit-by-key renewal-period must be <= 300")
+    if period > _MAX_RATE_WINDOW:
+        raise HTTPException(status_code=500, detail=f"rate-limit-by-key renewal-period must be <= {_MAX_RATE_WINDOW}")
     return period
 
 
@@ -432,7 +515,14 @@ def _quota_window_state(
 
     entry = store.get(key)
     if not isinstance(previous, dict) or previous.get("window_start") != window_start:
-        entry = {"window_start": window_start, "anchor": anchor, "count": 0, "bandwidth": 0}
+        # The period is kept so a sweep can tell when the window is over; nothing reads it back.
+        entry = {
+            "window_start": window_start,
+            "anchor": anchor,
+            "renewal_period": renewal_period,
+            "count": 0,
+            "bandwidth": 0,
+        }
         store[key] = entry
     else:
         entry = previous
@@ -451,10 +541,12 @@ class QuotaDeferred(DeferredPolicyAction):
         store = req.variables.get("quota_store")
         if not isinstance(store, dict):
             return
+        now = _policy_now(runtime)
+        _reclaim_quota_counters(store, now)
         entry, _ = _quota_window_state(
             store,
             self.key,
-            now=_policy_now(runtime),
+            now=now,
             renewal_period=self.renewal_period,
             first_period_start=None,
         )
@@ -487,6 +579,7 @@ class RateLimitByKeyDeferred(DeferredPolicyAction):
         renewal_period = _rate_period(self.renewal_period, req, runtime)
         counter_key = render_policy_value(self.counter_key, req, runtime)
         now = _policy_now(runtime)
+        _reclaim_rate_counters(store, now)
         bucket = _configured_rate_limit_bucket(
             store, f"rate-limit-by-key:{counter_key}", runtime, now, calls, renewal_period
         )
@@ -553,6 +646,7 @@ class QuotaByKeyDeferred(DeferredPolicyAction):
         renewal_period = self.renewal_period
         counter_key = render_policy_value(self.counter_key, req, runtime)
         now = _policy_now(runtime)
+        _reclaim_quota_counters(store, now)
         entry, _ = _quota_window_state(
             store,
             f"quota-by-key:{counter_key}",
@@ -639,6 +733,7 @@ class RateLimitByKey(PolicyNode):
         counter_key = render_policy_value(self.counter_key, req, runtime)
 
         now = _policy_now(runtime)
+        _reclaim_rate_counters(store, now)
         bucket = _configured_rate_limit_bucket(
             store, f"rate-limit-by-key:{counter_key}", runtime, now, calls, renewal_period
         )
@@ -758,6 +853,7 @@ class QuotaByKey(PolicyNode):
         renewal_period = self.renewal_period
         counter_key = render_policy_value(self.counter_key, req, runtime)
         now = _policy_now(runtime)
+        _reclaim_quota_counters(store, now)
         first_period_start = self.first_period_start or DEFAULT_FIRST_PERIOD_START
         if renewal_period and now < _period_start(first_period_start):
             # A live gateway counts and refuses nothing before the first period (2026-12-11).
@@ -896,14 +992,14 @@ def _rate_limit_nested_rules(el: Element) -> tuple[ThrottleRule, ...]:
             raise HTTPException(status_code=500, detail=f"rate-limit unsupported child element: {api.tag}")
         api_name, api_id = _throttle_target(api, "api", "rate-limit", allow_bandwidth=False)
         api_calls = _static_positive_int(api, "calls", "rate-limit", maximum=None)
-        api_period = _static_period(api, "rate-limit", maximum=300)
+        api_period = _static_period(api, "rate-limit", maximum=_MAX_RATE_WINDOW)
         rules.append(ThrottleRule("api", api_name, api_id, api_calls or 0, api_period))
         for operation in api:
             if operation.tag != "operation":
                 raise HTTPException(status_code=500, detail=f"rate-limit unsupported child element: {operation.tag}")
             operation_name, operation_id = _throttle_target(operation, "operation", "rate-limit", allow_bandwidth=False)
             operation_calls = _static_positive_int(operation, "calls", "rate-limit", maximum=None)
-            operation_period = _static_period(operation, "rate-limit", maximum=300)
+            operation_period = _static_period(operation, "rate-limit", maximum=_MAX_RATE_WINDOW)
             rules.append(
                 ThrottleRule("operation", operation_name, operation_id, operation_calls or 0, operation_period)
             )
@@ -926,7 +1022,7 @@ def _parse_rate_limit(el: Element) -> RateLimit:
         "rate-limit",
     )
     calls = _static_positive_int(el, "calls", "rate-limit") or 0
-    renewal = _static_period(el, "rate-limit", maximum=300)
+    renewal = _static_period(el, "rate-limit", maximum=_MAX_RATE_WINDOW)
     names = {
         name: _static_policy_name(el, name, "rate-limit")
         for name in (
@@ -1018,7 +1114,7 @@ def _parse_rate_limit_by_key(el: Element) -> RateLimitByKey:
     if not is_apim_expression(calls):
         _static_positive_int(el, "calls", "rate-limit-by-key")
     if not is_apim_expression(renewal_period):
-        _static_period(el, "rate-limit-by-key", maximum=300)
+        _static_period(el, "rate-limit-by-key", maximum=_MAX_RATE_WINDOW)
     names = {
         name: _static_policy_name(el, name, "rate-limit-by-key")
         for name in (

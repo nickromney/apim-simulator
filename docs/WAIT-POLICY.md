@@ -67,10 +67,15 @@ Anywhere:
   recorded. In the simulator, two children that finish in the same event-loop
   turn are ordered as they finished in that turn, which is usually their
   order in the policy; the first one decides the wait.
-- With `for="any"`, a child that finishes after the first but before the
-  simulator goes on (the same or the next event-loop turn) has already set its
-  `response-variable-name` variable, although a live gateway never set an
-  abandoned child's variable. This is a known gap in the simulator.
+- With `for="any"`, the first child to finish decides the variables as well as
+  the result: once it has finished, no other child sets or removes a variable,
+  even one that finishes in the same event-loop turn or before the simulator
+  goes on. This holds when the first child failed, so a failed wait leaves no
+  abandoned child's variable set. A variable a child set before the first child
+  finished, such as a `set-variable` early in a `choose`, stays set. A `wait`
+  inside a `choose` follows its own `for`, and also sets nothing once an outer
+  `for="any"` wait has gone on without it. Headers, bodies and cache entries
+  that an abandoned child changes in that window are not held back.
 - If the request is cancelled while a `wait` runs, for example because the
   client disconnects, the simulator cancels every child and waits for them to
   end before the request ends. None of their variables is set afterwards.

@@ -24,7 +24,7 @@ from app.apim_expr import (
 )
 from app.gateway_errors import gateway_error_body
 from app.named_values import mask_secret_data, resolve_named_values_in_text
-from app.policy_model import MultiValueMap, PolicyRequest, PolicyRuntime, ResponseSpec
+from app.policy_model import MultiValueMap, PolicyRequest, PolicyRuntime, ResponseSpec, abandoned_by_wait
 
 
 def _json_error_response(status_code: int, message: str) -> ResponseSpec:
@@ -233,6 +233,8 @@ def _record_step(runtime: PolicyRuntime | None, step: str, detail: dict[str, Any
 
 def _record_variable_write(runtime: PolicyRuntime | None, name: str, value: Any, source: str) -> None:
     if runtime is None or runtime.trace is None:
+        return
+    if abandoned_by_wait():  # the write was dropped; see WaitVariables
         return
     runtime.trace.variable_writes.append({"name": name, "source": source, "value": _trace_safe_value(runtime, value)})
 

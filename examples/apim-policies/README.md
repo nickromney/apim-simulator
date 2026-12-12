@@ -40,6 +40,8 @@ make -C examples/apim-policies live                           # every journey
 make -C examples/apim-policies live JOURNEYS="overview vscode" # some of them
 ```
 
+Before a run, read [what to record next](../../tests/fixtures/azure_capture/README.md#to-record-next): it lists the behaviour the simulator could not be matched to for want of a recording.
+
 Each journey prints one JSON line with `passed`, `failed` and the assertion that failed, or `simulator-only`. The run creates APIs, products, subscriptions, named values, fragments and users on the service and deletes them at the end; it replaces the service-wide policy during a journey and puts the original back after each one. Use a service you can change freely.
 
 - For a gateway in an internal virtual network, open a tunnel to it, add the tunnel's port to `AZURE_APIM_GATEWAY_URL` and set `AZURE_APIM_RESOLVE_TO=127.0.0.1`.
