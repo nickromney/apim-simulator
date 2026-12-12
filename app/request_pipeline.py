@@ -11,12 +11,14 @@ import dataclasses
 import hashlib
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from email.utils import formatdate, parsedate_to_datetime
 from typing import Any
+from urllib.parse import parse_qsl, quote, unquote
 
 import httpx
 from fastapi import HTTPException, Request, Response
@@ -48,6 +50,7 @@ from app.gateway_errors import (
     subscription_key_error,
 )
 from app.gateway_logs import note, note_last_error, without_query
+from app.http_protocol import RAW_HEADER_NAMES
 from app.named_values import mask_secret_data
 from app.policy import (
     MultiValueMap,
@@ -66,6 +69,8 @@ from app.policy import (
     parse_policies_xml,
     retry_sleep,
 )
+from app.policy_cache import cache_hit_reply, outbound_after_cache_store
+from app.policy_callouts import build_outgoing_request
 from app.policy_errors import (
     CircuitOpenError,
     ForwardBodyError,
@@ -75,7 +80,15 @@ from app.policy_errors import (
     exception_last_error,
     response_last_error,
 )
-from app.proxy import apply_claim_headers, build_upstream_headers, hop_by_hop_headers, resolve_route
+from app.policy_flow import PENDING_SLOT_RELEASES
+from app.policy_throttling import forget_forwarded_request, note_forwarded_request
+from app.proxy import (
+    INTERNAL_UPSTREAM_HEADERS,
+    apply_claim_headers,
+    build_upstream_headers,
+    hop_by_hop_headers,
+    resolve_route,
+)
 from app.security import (
     AuthContext,
     authenticate_request,
@@ -83,7 +96,7 @@ from app.security import (
     subscription_bypassed,
     validate_client_certificate,
 )
-from app.upstream_stream import UpstreamStreamingResponse
+from app.upstream_stream import UpstreamStreamingResponse, raw_body_chunks
 from app.workspaces import route_workspace, subscription_workspace, workspaces_enabled
 
 APIM_ROUTE_NAME_ATTR = "apim.route.name"
@@ -432,11 +445,71 @@ def attach_trace(
     _store_trace(trace_store, trace_id, trace)
 
 
+# What a live gateway did not pass to the backend (2026-12-11). Keep-Alive, TE, Upgrade, Proxy-*, a header
+# named in Connection, X-Forwarded-* and Forwarded all reached it.
+_NOT_FORWARDED = frozenset({"connection", "expect", "host", "content-length", "transfer-encoding"})
+# Values a live gateway forwarded as written; it rewrote other headers as comma lists without spaces.
+_NOT_COMMA_LISTS = frozenset(
+    {
+        "authorization",
+        "proxy-authorization",
+        "date",
+        "expires",
+        "if-modified-since",
+        "if-unmodified-since",
+        "if-range",
+        "last-modified",
+        "retry-after",
+        "user-agent",
+    }
+)
+
+
+# Backend reply headers whose values may hold a comma that is not a list separator.
+_VALUES_AS_SENT = _NOT_COMMA_LISTS | {
+    "cache-control",
+    "content-disposition",
+    "content-type",
+    "link",
+    "location",
+    "set-cookie",
+    "warning",
+    "www-authenticate",
+}
+# Reply headers a live gateway kept as separate lines; it joined other repeated ones with `,` (2026-12-11).
+_SEPARATE_REPLY_LINES = frozenset({"set-cookie", "content-type"})
+
+
+def _live_reply_pairs(pairs: list[tuple[str, str]], *, no_content: bool) -> list[tuple[str, str]]:
+    """Reply headers laid out as a live gateway sent them (2026-12-11).
+
+    An empty value was left out; on a 204 or 304, so were Content-Type and
+    Content-Encoding; repeated headers became one comma-separated line except
+    Set-Cookie and Content-Type.
+    """
+    joined: dict[str, int] = {}
+    out: list[tuple[str, str]] = []
+    for name, value in pairs:
+        lower = name.lower()
+        if not value.strip() or (no_content and lower in {"content-type", "content-encoding"}):
+            continue
+        if lower in joined and lower not in _SEPARATE_REPLY_LINES:
+            index = joined[lower]
+            out[index] = (out[index][0], f"{out[index][1]},{value}")
+            continue
+        joined[lower] = len(out)
+        out.append((name, value))
+    return out
+
+
 def _response_with_headers(
     *, content: bytes, status_code: int, headers: Mapping[str, str], media_type: str | None
 ) -> Response:
+    if status_code in {204, 304}:
+        content = b""  # a live gateway sent no body with these, even one a policy set
     response = Response(content=content, status_code=status_code, media_type=media_type)
     pairs = headers.as_header_pairs() if isinstance(headers, MultiValueMap) else list(headers.items())
+    pairs = _live_reply_pairs(pairs, no_content=status_code in {204, 304})
     if (
         not any(name.lower() == "content-length" for name, _ in pairs)
         and status_code not in {204, 304}
@@ -620,14 +693,24 @@ async def _read_upstream_response(
     asked to buffer, or a non-streaming configuration.
     """
     headers = MultiValueMap()
-    excluded = hop_by_hop_headers(upstream_response.headers.get_list("connection"))
-    for name, value in upstream_response.headers.multi_items():
-        if name.lower() not in excluded:
+    # A live gateway passed a backend's Proxy-Authenticate, TE, Trailer and Upgrade on (2026-12-11).
+    excluded = hop_by_hop_headers(upstream_response.headers.get_list("connection")) - {
+        "proxy-authenticate",
+        "te",
+        "trailer",
+        "upgrade",
+    }
+    # Raw names: a live gateway kept the backend's spelling (2026-12-11).
+    for raw_name, raw_value in upstream_response.headers.raw:
+        name, value = raw_name.decode("latin-1"), raw_value.decode("latin-1")
+        lower = name.lower()
+        if lower not in excluded:
+            if lower not in _VALUES_AS_SENT:
+                value = ",".join(part.strip() for part in value.split(","))  # `a, b` reached the caller as `a,b`
             headers.set_list(name, headers.get_list(name, []) + [value])
     _add_simulator_response_headers(headers, cfg, correlation_id)
+    # A live gateway names neither the pool nor the member in its reply (2026-12-11).
     if pool.pool_backend is not None:
-        headers["x-apim-backend-pool"] = pool.pool_backend_id
-        headers["x-apim-backend-id"] = pool.backend_id
         if pool.session_cookie_name and pool.session_id != pool.backend_id:
             # As a live gateway sends it (2026-12-08): the member's ID in Base64, for the API's path.
             value = base64.b64encode(pool.backend_id.encode()).decode()
@@ -635,7 +718,7 @@ async def _read_upstream_response(
             headers.set_list("set-cookie", [*headers.get_list("set-cookie", []), cookie])
 
     status_code = int(upstream_response.status_code)
-    if not (100 <= status_code <= 599):
+    if not (100 <= status_code <= 600):  # a live gateway relayed 600 (2026-12-11); higher is unrecorded
         raise HTTPException(status_code=502, detail="Backend API returned invalid status code")
 
     requires_buffering = (
@@ -648,7 +731,8 @@ async def _read_upstream_response(
     )
     content = b""
     if requires_buffering:
-        content = await upstream_response.aread()
+        # Raw bytes: a live gateway neither decompressed nor recompressed a backend body (2026-12-11).
+        content = b"".join([chunk async for chunk in raw_body_chunks(upstream_response)])
         await upstream_response.aclose()
 
     return _UpstreamPayload(
@@ -691,10 +775,11 @@ async def _handle_backend_error_status(
         variables={
             **policy_req.variables,
             "error": "backend_response_failure",
+            # As a live gateway reported it (2026-12-11): no Source, the backend's reason phrase as Message.
             "_last_error": build_last_error(
-                source="forward-request",
-                reason="BackendResponseFailure",
-                message=f"Backend returned HTTP {status_code}",
+                source="",
+                reason="UnsuccessfulStatusCode",
+                message=str(getattr(upstream_response, "reason_phrase", "") or ""),
                 scope=str(policy_req.variables.get("_policy_scope") or ""),
                 section="backend",
                 path=str(policy_req.variables.get("_policy_path") or ""),
@@ -734,15 +819,16 @@ async def _handle_backend_error_status(
         )
 
     request.state.apim_result_reason = "backend_response_failure"
+    # Without a return-response the caller gets the backend reply as on-error left it.
     return _uncached_response(
         request=request,
         cfg=cfg,
         upstream_response=upstream_response,
         streaming=False,
-        status_code=status_code,
-        response_headers=upstream.headers,
-        media_type=upstream.media_type,
-        content=upstream.content,
+        status_code=failure_req.response_status_code or status_code,
+        response_headers=failure_req.response_headers if failure_req.response_headers is not None else upstream.headers,
+        media_type=failure_req.response_media_type,
+        content=failure_req.response_body,
         attempts_used=attempts_used,
         elapsed_seconds=elapsed_seconds,
         trace=trace,
@@ -1311,7 +1397,6 @@ def _choose_backend(
         pool.pool_backend = backend
         pool.pool_backend_id = backend_id
         backend_id, backend = _choose_pool_member(cfg, route, pool, request)
-        policy_req.headers["x-apim-backend-pool"] = pool.pool_backend_id
     elif backend is not None:
         _note_open_circuit(backend, pool, request)
 
@@ -1319,7 +1404,6 @@ def _choose_backend(
     pool.backend = backend
     if backend is not None:
         upstream_base_url = selected_backend_url or (render_backend_value(backend.url, policy_req, cfg) or backend.url)
-        policy_req.headers.setdefault("x-apim-backend-id", backend_id)
         upstream_auth = apply_backend_credentials(backend, policy_req, cfg)
 
     return _BackendChoice(upstream_base_url, upstream_auth, pool)
@@ -1394,7 +1478,7 @@ class _PoolState:
         if reselected is None:
             return None
         self.backend_id, self.backend = reselected
-        policy_req.headers["x-apim-backend-id"] = self.backend_id
+        policy_req.variables["backend_id"] = self.backend_id
         return render_backend_value(self.backend.url, policy_req, cfg) or self.backend.url
 
 
@@ -1475,8 +1559,8 @@ def _record_final_pool_result(pool: _PoolState, response: httpx.Response) -> Non
     )
 
 
-def _transport_failure_trips_breaker(pool: _PoolState) -> bool:
-    return pool.breaker is not None and backend_connection_failure_matches(pool.breaker)
+def _transport_failure_trips_breaker(pool: _PoolState, exc: Exception) -> bool:
+    return pool.breaker is not None and backend_connection_failure_matches(pool.breaker, exc)
 
 
 def _backend_tls_client(client, tls_client_pool, cfg, backend, upstream_url, policy_req):
@@ -1542,6 +1626,148 @@ async def _call_backend(
     return injected if injected is not None else await send()
 
 
+# What httpx adds to a request that does not set them.
+# Characters a live gateway left as written in a query value a policy set (2026-12-11).
+_QUERY_VALUE_SAFE = "!$&'()*+,/:;=?@[]~"
+_PERCENT = re.compile(rb"%(?![0-9A-Fa-f]{2})|%[0-9a-f]{2}|%[0-9A-F][a-f]|%[a-f][0-9A-F]|[\x80-\xff]")
+
+
+def _normalised_query_segment(raw: bytes) -> str:
+    """A caller's query segment as a live gateway forwarded it: as sent, except that a
+    non-ASCII byte and a stray `%` are escaped and hex digits are upper case."""
+
+    def fix(match: re.Match[bytes]) -> bytes:
+        text = match.group(0)
+        if text == b"%":
+            return b"%25"
+        if text.startswith(b"%"):
+            return text.upper()
+        return b"%%%02X" % text[0]
+
+    return _PERCENT.sub(fix, raw).decode("ascii")
+
+
+def _backend_query(policy_req: PolicyRequest) -> str:
+    """The query string the backend gets.
+
+    A live gateway forwarded each parameter the caller sent exactly as written
+    (`%20`, `+`, raw `/` and `:`, a bare key), in the order the policies left
+    them, and wrote a value a policy set with only spaces, non-ASCII and `%`
+    escaped (2026-12-11).
+    """
+    raw = policy_req.variables.get("_raw_query") or b""
+    sent: list[tuple[tuple[str, str], str]] = []
+    for segment in (raw if isinstance(raw, bytes) else str(raw).encode("latin-1")).split(b"&"):
+        if segment:
+            decoded = parse_qsl(segment.decode("latin-1"), keep_blank_values=True, encoding="latin-1")
+            pair = decoded[0] if decoded else (segment.decode("latin-1"), "")
+            sent.append(
+                (
+                    (
+                        pair[0].encode("latin-1").decode("utf-8", "replace"),
+                        pair[1].encode("latin-1").decode("utf-8", "replace"),
+                    ),
+                    _normalised_query_segment(segment),
+                )
+            )
+    parts: list[str] = []
+    written = policy_req.variables.get("_query_pairs_set_by_policy") or set()
+    for pair in policy_req.query.as_pairs():
+        candidates = () if tuple(pair) in written else enumerate(sent)
+        match = next((index for index, (seen, _) in candidates if seen == tuple(pair)), None)
+        if match is not None:
+            parts.append(sent.pop(match)[1])
+        else:
+            parts.append(f"{quote(pair[0], safe=_QUERY_VALUE_SAFE)}={quote(pair[1], safe=_QUERY_VALUE_SAFE)}")
+    trailing = "&" if parts and raw and raw.endswith(b"&" if isinstance(raw, bytes) else "&") else ""
+    return "&".join(parts) + trailing  # a caller's trailing `&` reached the backend
+
+
+_STRAY_PERCENT = re.compile(r"%(?![0-9A-Fa-f]{2})")
+_ESCAPED_UNRESERVED = re.compile(r"%(4[1-9A-Fa-f]|5[0-9Aa]|6[1-9A-Fa-f]|7[0-9Aa]|3[0-9]|2[DdEe]|5[Ff]|7[Ee])")
+
+
+def _normalised_path_tail(raw: str) -> str:
+    """A path as a live gateway forwarded it (2026-12-11): an escaped letter, digit or `-._~`
+    decoded (`%41` is `A`), other escapes kept as written (`%2F` stays), `//` collapsed, a
+    backslash sent as `%5C` and a stray `%` as `%25`."""
+    raw = _ESCAPED_UNRESERVED.sub(lambda match: chr(int(match.group(1), 16)), raw)
+    raw = re.sub(r"/{2,}", "/", raw)
+    return _STRAY_PERCENT.sub("%25", raw).replace("\\", "%5C")
+
+
+def _without_dot_segments(url: str) -> str:
+    """The URL with `.` and `..` path segments resolved, as a live gateway sent it (2026-12-11)."""
+    scheme, _, rest = url.partition("://")
+    authority, slash, path = rest.partition("/")
+    if not slash:
+        return url
+    path, mark, query = path.partition("?")
+    out: list[str] = []
+    for segment in path.split("/"):
+        if segment == "..":
+            if out:
+                out.pop()
+        elif segment != ".":
+            out.append(segment)
+    trailing = "/" if path.endswith(("/.", "/..")) else ""
+    return f"{scheme}://{authority}/{'/'.join(out)}{trailing}{mark}{query}"
+
+
+def _caller_spelt_url(url: str, policy_req: PolicyRequest) -> str:
+    """The backend URL with the part copied from the caller's path written as the caller sent it.
+
+    Routing works on the decoded path, which turns `%2F` into a separator and
+    `%3F` into a query; the raw path keeps what the caller wrote. A path a
+    policy rewrote is left as the policy wrote it.
+    """
+    raw_bytes = policy_req.variables.get("_raw_path")
+    if not isinstance(raw_bytes, bytes) or not raw_bytes or policy_req.variables.get("_rewrite_uri_applied"):
+        return url
+    raw = raw_bytes.decode("latin-1")
+    decoded = unquote(raw, encoding="latin-1")
+    common = 0
+    while common < min(len(url), len(decoded)) and url[-1 - common] == decoded[-1 - common]:
+        common += 1
+    tail = decoded[len(decoded) - common :]
+    if not tail:
+        return url
+    start = next((i for i in range(len(raw)) if unquote(raw[i:], encoding="latin-1") == tail), None)
+    if start is None:
+        return url
+    return _without_dot_segments(url[: len(url) - common] + _normalised_path_tail(raw[start:]))
+
+
+def _build_backend_request(
+    client: httpx.AsyncClient, method: str, url: str, policy_req: PolicyRequest, body: bytes, timeout: httpx.Timeout
+) -> httpx.Request:
+    """The request a backend gets; see build_outgoing_request.
+
+    A live gateway forwarded no body on a GET, nor the caller's body on a call
+    that arrived as a GET and was changed by set-method (2026-12-11). A body a
+    policy set on such a call is sent.
+    """
+    arrived_as_get = str(policy_req.variables.get("_caller_method") or "").upper() == "GET"
+    if method.upper() == "GET" or (arrived_as_get and body == policy_req.variables.get("_caller_body")):
+        body = b""
+    url = _caller_spelt_url(url, policy_req)
+    query = _backend_query(policy_req)
+    if query:
+        # Appended as text, also after a base-url that has a query of its own: a live gateway
+        # sent `/bu?x=1/bu4/echo?a=1` for base-url `.../bu?x=1` (2026-12-11).
+        url = f"{url}?{query}"
+    request = build_outgoing_request(
+        client,
+        method,
+        url,
+        headers=policy_req.headers,
+        body=body,
+        timeout=timeout,
+        caller=str(policy_req.variables.get("_forwarding_client") or ""),
+    )
+    return request
+
+
 async def _send_upstream_attempts(
     *,
     client: httpx.AsyncClient,
@@ -1569,6 +1795,7 @@ async def _send_upstream_attempts(
     upstream_response: httpx.Response | None = None
     attempts_used = 0
     injected_faults: list[dict[str, Any]] = []
+    forget_forwarded_request(policy_req)
     start = time.perf_counter()
 
     def _failover(*, trip_duration_seconds: float | None = None) -> None:
@@ -1584,16 +1811,8 @@ async def _send_upstream_attempts(
     for attempt in range(1, max_attempts + 1):
         attempts_used = attempt
         outgoing_client = _backend_tls_client(client, tls_client_pool, cfg, pool.backend, upstream_url, policy_req)
-        req = outgoing_client.build_request(
-            method,
-            upstream_url,
-            content=policy_req.body if attempt == 1 or buffer_request_body else b"",
-            headers=[
-                (key, value) for key, value in policy_req.headers.as_header_pairs() if key.lower() != "content-length"
-            ],
-            params=policy_req.query.as_pairs(),
-            timeout=timeout,
-        )
+        body = policy_req.body if attempt == 1 or buffer_request_body else b""
+        req = _build_backend_request(outgoing_client, method, upstream_url, policy_req, body, timeout)
         try:
             upstream_response = await _call_backend(
                 faults=faults,
@@ -1610,9 +1829,10 @@ async def _send_upstream_attempts(
                     follow_redirects=follow_redirects,
                 ),
             )
+            note_forwarded_request(policy_req, req)
         except httpx.RequestError as exc:
             last_exc = exc
-            if _transport_failure_trips_breaker(pool):
+            if _transport_failure_trips_breaker(pool, exc):
                 _failover()
             continue
 
@@ -1662,8 +1882,9 @@ async def _retry_forward_request(
     forwarded. While the condition holds and retries remain, wait, re-run the
     children (so set-variable and set-backend-service can pick another
     backend), choose the backend again and forward again. The condition sees
-    the last response's status and headers; its body is not read here. A
-    transport failure ends the retry and takes the backend-unavailable path.
+    the last response's status and headers; its body is not read here. When
+    the backend could not be reached it sees status 500 and context.LastError,
+    as on a live gateway (2026-12-11). An open circuit ends the retry.
     """
     retry: Retry | None = policy_req.variables.pop("_retry_forward", None)
     if retry is None:
@@ -1674,20 +1895,27 @@ async def _retry_forward_request(
     try:
         for retry_number in range(1, count + 1):
             response = result.response
-            if response is None:
+            if response is not None:
+                policy_req.response_status_code = response.status_code
+                policy_req.response_headers = dict(response.headers)
+                policy_req.variables.pop("_last_error", None)
+            elif isinstance(result.error, httpx.RequestError):
+                policy_req.response_status_code = 500
+                policy_req.response_headers = {}
+                policy_req.variables["_last_error"] = _upstream_last_error(result.error)
+            else:
                 break
-            policy_req.response_status_code = response.status_code
-            policy_req.response_headers = dict(response.headers)
+            policy_runtime.missed_cache_keys.clear()  # the request waited for the backend; see CacheLookupValue
             if not retry.condition(policy_req):
                 break
-            await response.aclose()
+            if response is not None:
+                await response.aclose()
             delay = retry.delay_seconds(retry_number, policy_req, policy_runtime)
             _record_step(policy_runtime, "retry", {"attempt": retry_number, "delay_seconds": delay})
             await retry_sleep(policy_runtime, delay)
             policy_req.section = "backend"
             await retry.run_children(policy_req, policy_runtime)
             policy_req.variables.pop("_retry_forward", None)
-            policy_req.headers.pop("x-apim-backend-id", None)
             choice = _choose_backend(
                 cfg=cfg,
                 route=route,
@@ -1721,6 +1949,7 @@ async def _retry_forward_request(
             )
     finally:
         policy_req.response_status_code, policy_req.response_headers = saved_status, saved_headers
+        policy_req.variables.pop("_last_error", None)
     return result
 
 
@@ -1902,21 +2131,29 @@ def _build_policy_request(
     product = cfg.products.get(effective_product_id)
     expression_headers = headers.copy()
     incoming_values: dict[str, list[str]] = {}
-    for name_bytes, value_bytes in request.scope.get("headers", []):
+    # As received: a live gateway showed the caller's own X-Forwarded-For here (2026-12-11).
+    for name_bytes, value_bytes in request.scope.get("apim.received_headers", request.scope.get("headers", [])):
         name = name_bytes.decode("latin-1")
         lowered = name.lower()
         incoming_values.setdefault(lowered, []).append(value_bytes.decode("latin-1"))
     for lowered, values in incoming_values.items():
-        expression_headers.set_list(
-            lowered,
-            values if expression_headers.get_list(lowered) is None else expression_headers.get_list(lowered, []),
-        )
+        # The lines as the caller sent them: two Cookie lines are two values (a live gateway, 2026-12-11).
+        expression_headers.set_list(lowered, values)
+    spellings: dict[str, str] = {}
+    for raw_name in request.scope.get(RAW_HEADER_NAMES) or ():
+        name = raw_name.decode("latin-1")
+        spellings.setdefault(name.lower(), name)
     return PolicyRequest(
         method=request.method,
         path=resolved.upstream_path,
         query=upstream_query,
         headers=headers,
         variables={
+            "_caller_method": request.method,
+            "_caller_body": body,
+            "_raw_path": request.scope.get("raw_path") or b"",
+            "_caller_forwarded_for": "x-forwarded-for" in incoming_values,
+            "_caller_header_spellings": spellings,
             "route": route.name,
             "api_id": route.api_id or "",
             "api_name": api.name if api is not None else "",
@@ -1941,6 +2178,12 @@ def _build_policy_request(
                 "Path": api.path if api else "",
                 "Version": api.api_version or "" if api else "",
                 "Revision": api.revision or "" if api else "",
+                # The backend URL a live gateway gave context.Request.Url before set-backend-service (2026-12-11).
+                "ServiceUrl": (
+                    (api.upstream_base_url or "").rstrip("/") + (api.upstream_path_prefix or "")
+                    if api
+                    else route.upstream_base_url.rstrip("/") + route.upstream_path_prefix
+                ),
             },
             "_expression_operation": {
                 "Id": route.operation_id or "",
@@ -1970,10 +2213,12 @@ def _build_policy_request(
             "rate_limit_store": request.app.state.rate_limit_store,
             "quota_store": request.app.state.quota_store,
             "original_request_url": str(request.url),
+            "_forwarding_client": request.client.host if request.client else "",
             "_request_headers": expression_headers,
             "_client_certificate_pem": request.scope.get("apim.client_certificate_pem"),
             "_client_certificate_verified": request.scope.get("apim.client_certificate_verified", False),
             "_request_query": upstream_query,
+            "_raw_query": request.scope.get("query_string", b""),
             "_request_path": request.url.path,
             "_matched_parameters": dict(resolved.matched_parameters),
             "_matched_query_parameters": set(getattr(resolved, "matched_query_parameters", ())),
@@ -2113,6 +2358,18 @@ async def _run_on_error(
     )
 
 
+_REPORTS_OTHER_SOURCE = frozenset({"llm-content-safety", "llm-token-limit", "azure-openai-token-limit"})
+
+
+def _number_source(last_error: LastError | None, policy_req: PolicyRequest) -> LastError | None:
+    """Name the policy as written: `rate-limit-by-key[2]` when its parent holds more than one of
+    its kind, and an alias such as `azure-openai-token-limit` by its own name (a live gateway, 2026-12-11)."""
+    written = str(policy_req.variables.get("_policy_source") or "")
+    if last_error is not None and written and last_error["Source"] == policy_req.variables.get("_policy_step"):
+        last_error["Source"] = written
+    return last_error
+
+
 def _last_error_for_response(
     *,
     source: str,
@@ -2134,11 +2391,13 @@ def _last_error_for_response(
         reason=policy_req.variables.get("_policy_error_reason"),
         details=details,
     )
-    # A policy may report another component as the source, as a live gateway does for llm-content-safety.
+    # A policy may report another component as the source, as a live gateway does for these.
     reported_source = policy_req.variables.get("_policy_error_source")
-    if last_error is not None and source == "llm-content-safety" and isinstance(reported_source, str):
+    if last_error is not None and source in _REPORTS_OTHER_SOURCE and isinstance(reported_source, str):
         last_error["Source"] = reported_source
-    return last_error
+        last_error["Section"] = str(policy_req.variables.get("_policy_error_section") or section)
+        return last_error
+    return _number_source(last_error, policy_req)
 
 
 async def _on_error_for_exception(
@@ -2157,6 +2416,7 @@ async def _on_error_for_exception(
         path=str(policy_req.variables.get("_policy_path") or ""),
         policy_id=str(policy_req.variables.get("_policy_id") or ""),
     )
+    _number_source(last_error, policy_req)
     default = _apim_500_response()
     # A policy that fails outright gets the gateway's generic 500; its reason is in LastError and the log.
     # What the simulator does not implement is no live behaviour to copy, so the caller is told which.
@@ -2200,6 +2460,7 @@ async def _guarded_stage(
         ), True
     if early is None:
         return None, False
+    policy_req.variables["_answered_by_policy"] = True
     source = str(policy_req.variables.get("_policy_step") or "")
     last_error = _last_error_for_response(
         source=source,
@@ -2454,6 +2715,24 @@ async def _short_circuit_policy_stages(
         )
         if early is None:
             continue
+        cached = None if on_error_ran else cache_hit_reply(policy_req)
+        if cached is not None:
+            # A live gateway ran the outbound policies after cache-store on a hit (2026-12-11).
+            request.state.apim_result_reason = "cache_hit"
+            request.state.apim_upstream_attempts = 0
+            return await _respond_without_backend(
+                policy_docs=outbound_after_cache_store(policy_docs),
+                policy_runtime=policy_runtime,
+                request=request,
+                policy_req=policy_req,
+                cfg=cfg,
+                correlation_id=correlation_id,
+                trace_id=trace_id,
+                trace_store=trace_store,
+                trace_base=trace_base,
+                trace_collector=trace_collector,
+                prepared_response=cached,
+            )
         reason = "policy_on_error_override" if on_error_ran else f"policy_{stage}_short_circuit"
         request.state.apim_result_reason = reason
         request.state.apim_upstream_attempts = 0
@@ -2574,32 +2853,38 @@ def _record_selected_backend(trace_collector: Any, backend_id: str | None, upstr
         }
 
 
+def _forwarded_header_value(name: str, values: list[str]) -> str:
+    """One header as a live gateway forwarded it: repeated lines joined, `a, b` as `a,b`, cookies with `; `."""
+    if name == "cookie":
+        return "; ".join(values)
+    if name in _NOT_COMMA_LISTS:
+        return ",".join(values)
+    return ",".join(part.strip() for value in values for part in value.split(","))
+
+
 def _initial_upstream_headers(
     request: Request, auth: AuthContext, cfg: GatewayConfig, correlation_id: str | None
 ) -> MultiValueMap:
     """The backend request headers before any policy runs, keyed in lower case.
 
-    Simulator identity and correlation headers are added only when the config
-    opts in; APIM itself adds neither.
+    The caller's headers as they arrived, laid out as a live gateway forwarded
+    them; the caller's address is added to X-Forwarded-For when the request is
+    sent. Simulator identity and correlation headers are added only when the
+    config opts in; APIM itself adds neither.
     """
-    headers = MultiValueMap(
-        {
-            key.lower(): value
-            for key, value in build_upstream_headers(
-                request,
-                auth,
-                inject_simulator_identity_headers=cfg.inject_simulator_identity_headers,
-            ).items()
-        }
+    received = request.scope.get("apim.received_headers", request.scope.get("headers", []))
+    grouped: dict[str, list[str]] = {}
+    for name_bytes, value_bytes in received:
+        name = name_bytes.decode("latin-1").lower()
+        if name not in _NOT_FORWARDED and name not in INTERNAL_UPSTREAM_HEADERS:
+            grouped.setdefault(name, []).append(value_bytes.decode("latin-1"))
+    headers = MultiValueMap({name: _forwarded_header_value(name, values) for name, values in grouped.items()})
+    simulated = build_upstream_headers(
+        request, auth, inject_simulator_identity_headers=cfg.inject_simulator_identity_headers
     )
-    raw_headers = [
-        (name.decode("latin-1"), value.decode("latin-1")) for name, value in request.scope.get("headers", [])
-    ]
-    for name in {key.lower() for key, _ in raw_headers}:
-        if name == "x-forwarded-for" or headers.get_list(name) is None:
-            continue
-        values = [value for key, value in raw_headers if key.lower() == name]
-        headers.set_list(name, values)
+    for key, value in simulated.items():
+        if key.lower() not in grouped and key.lower() != "x-forwarded-for" and key.lower() not in _NOT_FORWARDED:
+            headers[key.lower()] = value
     if cfg.propagate_simulator_correlation_id and correlation_id:
         headers.setdefault("x-correlation-id", correlation_id)
     return headers
@@ -2631,26 +2916,42 @@ def _api_for_path(cfg: GatewayConfig, path: str) -> tuple[str, Any] | None:
     return max(under, key=lambda item: len(item[1].path), default=None)
 
 
-async def _unmatched_operation_response(request: Request, cfg: GatewayConfig) -> Response | None:
-    """The API's on-error section for a request under an API that matches none of its operations.
+async def _unmatched_operation_response(
+    request: Request,
+    cfg: GatewayConfig,
+    *,
+    route: RouteConfig | None = None,
+    status_code: int = 404,
+    message: str = "Resource not found",
+    headers: Mapping[str, str] | None = None,
+    last_error: LastError | None = None,
+) -> Response | None:
+    """The on-error sections for a request the gateway refused before any policy ran.
 
     A live gateway ran the API's on-error with LastError naming `configuration`
     as the source and OperationNotFound as the reason, and answered 404
-    (tests/fixtures/azure_capture/traces.jsonl). None when no API owns the path
-    or on-error changes nothing, so the caller gets the plain 404.
+    (tests/fixtures/azure_capture/traces.jsonl). It did the same for a missing
+    or invalid subscription key, with the source `authorization`
+    (tests/fixtures/azure_limits_2026-12-11.json). None when no API owns the
+    path or on-error changes nothing, so the caller gets the plain refusal.
     """
     found = _api_for_path(cfg, request.url.path)
-    if found is None or not found[1].policies_xml:
+    if found is None:
         return None
     api_id, api = found
-    global_documents = [xml for xml in (*cfg.policies_xml_documents, cfg.policies_xml) if xml]
-    scoped = [("global", xml) for xml in global_documents] + [(f"api:{api_id}", api.policies_xml)]
-    docs = [
-        dataclasses.replace(
-            parse_policies_xml(xml, policy_fragments=cfg.policy_fragments, gateway_config=cfg), scope=scope
-        )
-        for scope, xml in scoped
-    ]
+    if route is not None:
+        docs = _policy_document_stack(cfg, route, "", request.app.state.policy_cache)
+    elif api.policies_xml:
+        global_documents = [xml for xml in (*cfg.policies_xml_documents, cfg.policies_xml) if xml]
+        scoped = [("global", xml) for xml in global_documents] + [(f"api:{api_id}", api.policies_xml)]
+        docs = [
+            dataclasses.replace(
+                parse_policies_xml(xml, policy_fragments=cfg.policy_fragments, gateway_config=cfg), scope=scope
+            )
+            for scope, xml in scoped
+        ]
+    else:
+        return None
     sent = {name.lower(): value for name, value in request.headers.items()}
     policy_req = PolicyRequest(
         method=request.method,
@@ -2661,24 +2962,25 @@ async def _unmatched_operation_response(request: Request, cfg: GatewayConfig) ->
     )
     runtime = PolicyRuntime(gateway_config=cfg, http_client=request.app.state.http_client)
     default = ResponseSpec(
-        status_code=404,
-        headers={"content-type": "application/json"},
-        body=gateway_error_body(404, "Resource not found"),
+        status_code=status_code,
+        headers={"content-type": "application/json", **{k.lower(): v for k, v in (headers or {}).items()}},
+        body=gateway_error_body(status_code, message),
     )
-    last_error = build_last_error(
-        source="configuration",
-        reason="OperationNotFound",
-        message="Unable to match incoming request to an operation.",
-        scope=None,
-        section="backend",
-        policy_id=None,
-    )
+    if last_error is None:
+        last_error = build_last_error(
+            source="configuration",
+            reason="OperationNotFound",
+            message="Unable to match incoming request to an operation.",
+            scope=None,
+            section="backend",
+            policy_id=None,
+        )
     result, returned = await _run_on_error(
         policy_docs=docs,
         policy_req=policy_req,
         policy_runtime=runtime,
         last_error=last_error,
-        status_code=404,
+        status_code=status_code,
         default=default,
     )
     if not returned and result == default:
@@ -2686,7 +2988,7 @@ async def _unmatched_operation_response(request: Request, cfg: GatewayConfig) ->
     return Response(content=result.body, status_code=result.status_code, headers=dict(result.headers))
 
 
-def _note_refusal(request: Request, cfg: GatewayConfig, exc: HTTPException) -> None:
+def _note_refusal(request: Request, cfg: GatewayConfig, exc: HTTPException) -> LastError | None:
     """Log the predefined error Azure reports for a call that reached no policy.
 
     https://learn.microsoft.com/en-us/azure/api-management/api-management-error-handling-policies#predefined-errors-for-built-in-steps
@@ -2703,9 +3005,11 @@ def _note_refusal(request: Request, cfg: GatewayConfig, exc: HTTPException) -> N
             INVALID_SUBSCRIPTION_KEY_MESSAGE: "SubscriptionKeyInvalid",
         }
         if message not in reasons:
-            return
+            return None
         source, reason = "authorization", reasons[message]
-    note_last_error(request, build_last_error(source=source, reason=reason, message=message))
+    last_error = build_last_error(source=source, reason=reason, message=message)
+    note_last_error(request, last_error)
+    return last_error
 
 
 async def _admit_or_answer(request: Request, cfg: GatewayConfig) -> _AdmittedRequest | Response:
@@ -2713,10 +3017,28 @@ async def _admit_or_answer(request: Request, cfg: GatewayConfig) -> _AdmittedReq
     try:
         return _admit_request(request, cfg)
     except HTTPException as exc:
-        _note_refusal(request, cfg, exc)
+        refusal = _note_refusal(request, cfg, exc)
         unmatched = None
         if getattr(request.state, "apim_result_reason", None) == "no_route":
             unmatched = await _unmatched_operation_response(request, cfg)
+        elif refusal is not None:
+            resolved = resolve_route(cfg, request)
+            unmatched = await _unmatched_operation_response(
+                request,
+                cfg,
+                route=resolved.route if resolved else None,
+                status_code=exc.status_code,
+                message=str(exc.detail),
+                headers=exc.headers,
+                last_error=build_last_error(
+                    source=refusal["Source"] or "",
+                    reason=refusal["Reason"],
+                    message=refusal["Message"] or "",
+                    scope=None,
+                    section="backend",
+                    policy_id=None,
+                ),
+            )
         if unmatched is None:
             raise
         return unmatched
@@ -2727,7 +3049,15 @@ async def execute_gateway_request(request: Request) -> Response:
     admitted = await _admit_or_answer(request, cfg)
     if isinstance(admitted, Response):
         return admitted
-    return await _serve_admitted(request, cfg, admitted)
+    releases: list[Callable[[], None]] = []
+    token = PENDING_SLOT_RELEASES.set(releases)
+    try:
+        return await _serve_admitted(request, cfg, admitted)
+    finally:
+        # A limit-concurrency slot is freed when the backend answers; this frees it on any other way out.
+        for release in releases:
+            release()
+        PENDING_SLOT_RELEASES.reset(token)
 
 
 async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _AdmittedRequest) -> Response:
@@ -2793,6 +3123,7 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
         openid_cache=request.app.state.policy_openid_cache,
         response_cache=request.app.state.policy_response_cache,
         value_cache=request.app.state.policy_value_cache,
+        concurrency_slots=request.app.state.concurrency_slots,
         llm_metric_emitter=lambda amount, attributes: gateway_metrics.llm_tokens.add(amount, attributes),
         custom_metric_emitter=lambda amount, attributes: gateway_metrics.custom_metrics.add(amount, attributes),
     )
@@ -2924,6 +3255,7 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
         policy_runtime=policy_runtime,
         request=request,
     )
+    policy_runtime.missed_cache_keys.clear()  # the request waited for the backend; see CacheLookupValue
     capture_stage(request.state, cfg, "backend_request", headers=policy_req.headers, body=policy_req.body)
     upstream_response = attempt_result.response
     attempts_used = attempt_result.attempts

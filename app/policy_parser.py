@@ -34,7 +34,7 @@ from app.policy_callouts import ForwardRequest, _parse_forward_request, _parse_s
 from app.policy_catalogue import CATALOGUE, policy_element
 from app.policy_errors import element_name
 from app.policy_expr_types import element_type_error
-from app.policy_flow import Choose, Retry, _iter_policy_nodes
+from app.policy_flow import _CONCURRENCY_MAX, WAIT_CHILDREN, Choose, LimitConcurrency, Retry, Wait, _iter_policy_nodes
 from app.policy_jwt import _parse_validate_azure_ad_token, _parse_validate_jwt
 from app.policy_llm import _parse_emit_metric, _parse_llm_emit_token_metric, _parse_llm_token_limit
 from app.policy_model import (
@@ -173,6 +173,9 @@ def _parse_retry(
         path_prefix=path,
         in_fragment=in_fragment,
     )
+    if any(isinstance(node, Wait) for node in _iter_policy_nodes(steps)):
+        # https://learn.microsoft.com/en-us/azure/api-management/retry-policy: a retry may not contain wait.
+        raise HTTPException(status_code=500, detail="retry may not contain wait")
     wraps_forward = _retry_wraps_forward(steps)
     return Retry(
         condition=condition,
@@ -184,6 +187,78 @@ def _parse_retry(
         first_fast_retry=el.attrib.get("first-fast-retry"),
         wraps_forward=wraps_forward,
     )
+
+
+def _parse_limit_concurrency(
+    el: Element,
+    *,
+    policy_fragments: dict[str, str],
+    section_name: str,
+    seen_fragments: set[str],
+    path: str,
+    in_fragment: bool,
+) -> LimitConcurrency:
+    """Parse `<limit-concurrency key max-count>`; the children run while a slot is held."""
+    for required in ("key", "max-count"):
+        if not (el.attrib.get(required) or "").strip():
+            raise HTTPException(status_code=500, detail=f"limit-concurrency requires {required}")
+    max_count = el.attrib["max-count"].strip()
+    if not max_count.startswith("@"):
+        # As a live service refused max-count="0" at save (2026-12-11).
+        if not max_count.isdigit() or not 1 <= int(max_count) <= _CONCURRENCY_MAX:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Error in element 'limit-concurrency': The field max-count must be between 1 and {_CONCURRENCY_MAX}.",
+            )
+    steps = _parse_children(
+        list(el),
+        policy_fragments=policy_fragments,
+        section_name=section_name,
+        seen_fragments=set(seen_fragments),
+        allow_base=False,
+        path_prefix=path,
+        in_fragment=in_fragment,
+    )
+    return LimitConcurrency(key=el.attrib["key"], max_count=max_count, steps=steps)
+
+
+def _parse_wait(
+    el: Element,
+    *,
+    policy_fragments: dict[str, str],
+    section_name: str,
+    seen_fragments: set[str],
+    path: str,
+    in_fragment: bool,
+) -> Wait:
+    """Parse `<wait for="all|any">`; the docs allow send-request, cache-lookup-value and choose inside."""
+    others = sorted({child.tag for child in el if isinstance(child.tag, str) and child.tag not in WAIT_CHILDREN})
+    if others:
+        raise HTTPException(
+            status_code=500,
+            detail=f"wait may contain only send-request, cache-lookup-value and choose, not {', '.join(others)}",
+        )
+    wait_for = (el.attrib.get("for") or "all").strip()
+    if not wait_for.startswith("@") and wait_for.lower() not in {"all", "any"}:
+        raise HTTPException(status_code=500, detail=f"wait for must be all or any: {wait_for}")
+    steps = _parse_children(
+        list(el),
+        policy_fragments=policy_fragments,
+        section_name=section_name,
+        seen_fragments=set(seen_fragments),
+        allow_base=False,
+        path_prefix=path,
+        in_fragment=in_fragment,
+    )
+    return Wait(steps=steps, wait_for=wait_for)
+
+
+# Elements that wrap a list of child policies, and nothing else.
+_WRAPPER_PARSERS: dict[str, Callable[..., PolicyNode]] = {
+    "retry": _parse_retry,
+    "limit-concurrency": _parse_limit_concurrency,
+    "wait": _parse_wait,
+}
 
 
 def _fragment_elements(xml: str, *, section_name: str) -> list[Element]:
@@ -244,6 +319,7 @@ def _parse_children(
 ) -> list[PolicyNode]:
     out: list[PolicyNode] = []
     occurrences: dict[str, int] = {}
+    totals = Counter(child.tag for child in children)
     for child in children:
         occurrences[child.tag] = occurrences.get(child.tag, 0) + 1
         # APIM's base marker controls the containing section; it is not a
@@ -267,17 +343,18 @@ def _parse_children(
             continue
         component = f"{child.tag}[{occurrences[child.tag]}]"
         path = f"{path_prefix}\\{component}" if path_prefix else ""
-        out.append(
-            _parse_node(
-                child,
-                policy_fragments=policy_fragments,
-                section_name=section_name,
-                seen_fragments=seen_fragments,
-                path=path,
-                path_component=component,
-                in_fragment=in_fragment,
-            )
+        node = _parse_node(
+            child,
+            policy_fragments=policy_fragments,
+            section_name=section_name,
+            seen_fragments=seen_fragments,
+            path=path,
+            path_component=component,
+            in_fragment=in_fragment,
         )
+        # LastError numbers an element from 1 when its parent holds more than one of its kind (a live gateway, 2026-12-11).
+        object.__setattr__(node, "_policy_source", component if totals[child.tag] > 1 else child.tag)
+        out.append(node)
     return out
 
 
@@ -380,8 +457,9 @@ def _parse_node(
 ) -> PolicyNode:
     """One policy element to one node.
 
-    `choose` and `retry` are the only elements that contain other elements, so
-    they are the only ones that need the fragment table and the recursion guard.
+    `choose`, `retry` and `limit-concurrency` are the only elements that contain
+    other elements, so they are the only ones that need the fragment table and the
+    recursion guard.
     """
     tag = el.tag
     catalogued = policy_element(tag)
@@ -406,8 +484,9 @@ def _parse_node(
             in_fragment=in_fragment,
         )
         return _annotate_policy_node(node, policy_id=el.attrib.get("id"), path=path)
-    if tag == "retry":
-        node = _parse_retry(
+    wrapper = _WRAPPER_PARSERS.get(tag)
+    if wrapper is not None:
+        node = wrapper(
             el,
             policy_fragments=policy_fragments,
             section_name=section_name,

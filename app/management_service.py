@@ -50,6 +50,7 @@ from app.management_checks import (
     ResourceNotFound,
     check_api_path_is_free,
     check_api_values,
+    check_backend,
     check_backend_url,
     check_name_is_free,
     check_named_value,
@@ -1307,6 +1308,8 @@ class ManagementService:
 
     def upsert_backend(self, cfg: GatewayConfig, backend_id: str, body: Any) -> GatewayConfig:
         existing = cfg.backends.get(backend_id)
+        if hasattr(body, "model_fields_set"):
+            check_backend(cfg, body)
         payload = body.model_dump(mode="json") if hasattr(body, "model_dump") else dict(body)
         payload["workspace"] = owner_from_body(body, existing)
         stored = existing.model_dump(mode="json") if existing is not None else {}

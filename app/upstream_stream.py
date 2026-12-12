@@ -9,6 +9,18 @@ from starlette.responses import StreamingResponse
 from starlette.types import Receive, Scope, Send
 
 
+def raw_body_chunks(upstream: httpx.Response) -> AsyncIterator[bytes]:
+    """The backend body as sent, still compressed if it was.
+
+    A response built from bytes (a test transport) counts as already
+    streamed, but its stream can still be read again.
+    """
+    stream = upstream.stream
+    if upstream.is_stream_consumed and isinstance(stream, httpx.AsyncByteStream):
+        return stream.__aiter__()
+    return upstream.aiter_raw()
+
+
 class UpstreamStreamingResponse(StreamingResponse):
     """Relay an open upstream body to the client, then close the upstream.
 
@@ -26,7 +38,8 @@ class UpstreamStreamingResponse(StreamingResponse):
         headers: Mapping[str, str] | None = None,
         body: AsyncIterator[bytes] | None = None,
     ) -> None:
-        content = upstream.aiter_bytes() if body is None else body
+        # A live gateway relayed a compressed backend body as it came (2026-12-11).
+        content = raw_body_chunks(upstream) if body is None else body
         super().__init__(content, status_code=status_code, media_type=media_type, headers=headers)
         self._upstream = upstream
 

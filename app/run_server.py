@@ -10,6 +10,7 @@ from string import Template
 import uvicorn
 
 from app import sample_data
+from app.http_protocol import SpellingH11Protocol
 
 
 def _prepare_runtime_config() -> None:
@@ -96,7 +97,8 @@ def main() -> None:
         access_log=False,
         proxy_headers=False,
         # httptools, if something installs it, accepts requests with no Host or two; h11 refuses them.
-        http="h11",
+        # The subclass also keeps the caller's header spellings for context.Request.Headers.
+        http=SpellingH11Protocol,
     )
 
 

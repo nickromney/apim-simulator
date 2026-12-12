@@ -1,0 +1,5857 @@
+{
+ "recorded": "2026-12-11, Developer tier",
+ "api_path": "sim-fwd",
+ "api_policy": "<policies><inbound /><backend><forward-request /></backend><outbound /><on-error><choose><when condition='@(context.Request.Headers.GetValueOrDefault(\"X-Dump\",\"\") == \"1\")'><set-body>@(new JObject(new JProperty(\"Source\", context.LastError.Source), new JProperty(\"Reason\", context.LastError.Reason), new JProperty(\"Message\", context.LastError.Message), new JProperty(\"Section\", context.LastError.Section), new JProperty(\"Status\", context.Response.StatusCode)).ToString())</set-body></when></choose></on-error></policies>",
+ "operations": {
+  "ca": {
+   "method": "GET",
+   "template": "/ca/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\"  /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cb": {
+   "method": "GET",
+   "template": "/cb/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\"><vary-by-header>Accept</vary-by-header><vary-by-header>X-V</vary-by-header></cache-lookup></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cc": {
+   "method": "GET",
+   "template": "/cc/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\"><vary-by-query-parameter>a</vary-by-query-parameter></cache-lookup></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cd": {
+   "method": "GET",
+   "template": "/cd/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"true\" vary-by-developer-groups=\"true\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "ce_n": {
+   "method": "GET",
+   "template": "/ce_n/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" downstream-caching-type=\"none\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "ce_pv": {
+   "method": "GET",
+   "template": "/ce_pv/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" downstream-caching-type=\"private\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "ce_pu": {
+   "method": "GET",
+   "template": "/ce_pu/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" downstream-caching-type=\"public\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "ce_pumr": {
+   "method": "GET",
+   "template": "/ce_pumr/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" downstream-caching-type=\"public\" must-revalidate=\"true\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cf": {
+   "method": "GET",
+   "template": "/cf/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" allow-private-response-caching=\"true\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cg": {
+   "method": "GET",
+   "template": "/cg/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\"  /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "ch": {
+   "method": "GET",
+   "template": "/ch/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\"  /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" cache-response=\"@(context.Response.StatusCode == 200)\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "ci": {
+   "method": "GET",
+   "template": "/ci/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\"  /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"3\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cj_p": {
+   "method": "POST",
+   "template": "/cj_p/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\"  /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cj_h": {
+   "method": "HEAD",
+   "template": "/cj_h/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\"  /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "ck": {
+   "method": "GET",
+   "template": "/ck/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\"  /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cl": {
+   "method": "GET",
+   "template": "/cl/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" caching-type=\"internal\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cn": {
+   "method": "GET",
+   "template": "/cn/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"@(2)\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "co": {
+   "method": "GET",
+   "template": "/co/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"1\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cp": {
+   "method": "GET",
+   "template": "/cp/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" cache-response=\"false\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cq": {
+   "method": "GET",
+   "template": "/cq/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\"><vary-by-header>X-V</vary-by-header><vary-by-query-parameter>q</vary-by-query-parameter></cache-lookup></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cs": {
+   "method": "GET",
+   "template": "/cs/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "ct": {
+   "method": "GET",
+   "template": "/ct/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><set-status code=\"203\" reason=\"Mine\" /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cu": {
+   "method": "PUT",
+   "template": "/cu/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "co2": {
+   "method": "GET",
+   "template": "/co2/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"1\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cn2": {
+   "method": "GET",
+   "template": "/cn2/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"2\" /></outbound><on-error><base /></on-error></policies>"
+  },
+  "cw": {
+   "method": "GET",
+   "template": "/cw/*",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" caching-type=\"external\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>"
+  }
+ },
+ "calls": [
+  {
+   "operation": "cn",
+   "label": "N duration expr 2 #1",
+   "method": "GET",
+   "url": "/sim-fwd/cn/270043n/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016061.353,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:41 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cn",
+   "label": "N #2",
+   "method": "GET",
+   "url": "/sim-fwd/cn/270043n/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016062.083,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:42 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cn",
+   "label": "N after 2.5s",
+   "method": "GET",
+   "url": "/sim-fwd/cn/270043n/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016064.313,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:44 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "co",
+   "label": "O duration1 #1",
+   "method": "GET",
+   "url": "/sim-fwd/co/270043o/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016064.542,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:44 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "co",
+   "label": "O #2 (0.3s)",
+   "method": "GET",
+   "url": "/sim-fwd/co/270043o/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016065.083,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:45 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "co",
+   "label": "O after 1.5s",
+   "method": "GET",
+   "url": "/sim-fwd/co/270043o/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016066.52,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:46 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cp",
+   "label": "P cache-response false #1",
+   "method": "GET",
+   "url": "/sim-fwd/cp/270043p/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016066.749,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cp",
+   "label": "P #2",
+   "method": "GET",
+   "url": "/sim-fwd/cp/270043p/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016066.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cq",
+   "label": "Q none",
+   "method": "GET",
+   "url": "/sim-fwd/cq/270043q/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016067.508,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:47 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cq",
+   "label": "Q none",
+   "method": "GET",
+   "url": "/sim-fwd/cq/270043q/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016068.047,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:48 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cq",
+   "label": "Q q=1",
+   "method": "GET",
+   "url": "/sim-fwd/cq/270043q/counter?q=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016068.584,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:48 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cq",
+   "label": "Q q=1",
+   "method": "GET",
+   "url": "/sim-fwd/cq/270043q/counter?q=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016069.123,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:49 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cq",
+   "label": "Q q=1 X-V a",
+   "method": "GET",
+   "url": "/sim-fwd/cq/270043q/counter?q=1",
+   "headers": [
+    [
+     "X-V",
+     "a"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016069.659,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:49 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cq",
+   "label": "Q q=1 X-V a",
+   "method": "GET",
+   "url": "/sim-fwd/cq/270043q/counter?q=1",
+   "headers": [
+    [
+     "X-V",
+     "a"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016070.189,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:50 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cq",
+   "label": "Q X-V a only",
+   "method": "GET",
+   "url": "/sim-fwd/cq/270043q/counter",
+   "headers": [
+    [
+     "X-V",
+     "a"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016070.74,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:50 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cq",
+   "label": "Q q=1 other param",
+   "method": "GET",
+   "url": "/sim-fwd/cq/270043q/counter?q=1&z=9",
+   "headers": [],
+   "body": "",
+   "clock": 1797016071.283,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:51 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cq",
+   "label": "Q z=9",
+   "method": "GET",
+   "url": "/sim-fwd/cq/270043q/counter?z=9",
+   "headers": [],
+   "body": "",
+   "clock": 1797016071.818,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:51 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cs",
+   "label": "S base",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016072.348,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:52 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S upper path Counter",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/Counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016072.874,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:52 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S upper path token",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043S/COUNTER",
+   "headers": [],
+   "body": "",
+   "clock": 1797016073.407,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:53 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S trailing slash",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter/",
+   "headers": [],
+   "body": "",
+   "clock": 1797016073.937,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:53 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S query a=x",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?a=x",
+   "headers": [],
+   "body": "",
+   "clock": 1797016074.47,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:54 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S query a=%78",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?a=%78",
+   "headers": [],
+   "body": "",
+   "clock": 1797016075.033,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:55 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S query a=x again",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?a=x",
+   "headers": [],
+   "body": "",
+   "clock": 1797016075.557,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:55 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cs",
+   "label": "S query b=1&a=2",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?b=1&a=2",
+   "headers": [],
+   "body": "",
+   "clock": 1797016076.085,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:56 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S query a=2&b=1",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?a=2&b=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016076.621,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:56 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cs",
+   "label": "S query A=2&B=1",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?A=2&B=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016077.201,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:57 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S query c=1&c=2",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?c=1&c=2",
+   "headers": [],
+   "body": "",
+   "clock": 1797016077.752,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:57 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S query c=2&c=1",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?c=2&c=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016078.288,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:58 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S query x&y",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?x&y",
+   "headers": [],
+   "body": "",
+   "clock": 1797016078.823,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:58 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S query x=&y=",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?x=&y=",
+   "headers": [],
+   "body": "",
+   "clock": 1797016079.358,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:59 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cs",
+   "label": "S query plus vs %20 a",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?p=a+b",
+   "headers": [],
+   "body": "",
+   "clock": 1797016079.906,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:07:59 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S query plus vs %20 b",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?p=a%20b",
+   "headers": [],
+   "body": "",
+   "clock": 1797016080.441,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:08:00 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S body 100KB",
+   "method": "GET",
+   "url": "/sim-fwd/cs/size?n=100000",
+   "headers": [],
+   "body": "",
+   "clock": 1797016080.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "text/plain"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:08:00 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S body 100KB again",
+   "method": "GET",
+   "url": "/sim-fwd/cs/size?n=100000",
+   "headers": [],
+   "body": "",
+   "clock": 1797016081.603,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "text/plain"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:08:01 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cs",
+   "label": "S custom reason",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?status=200%20Fine%20Thing",
+   "headers": [],
+   "body": "",
+   "clock": 1797016082.132,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:08:02 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S custom reason again",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?status=200%20Fine%20Thing",
+   "headers": [],
+   "body": "",
+   "clock": 1797016082.677,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:08:02 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cs",
+   "label": "S noct",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?noct=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016083.21,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:08:03 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "S noct again",
+   "method": "GET",
+   "url": "/sim-fwd/cs/270043s/counter?noct=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016083.747,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:08:03 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ct",
+   "label": "T set-status 203 #1",
+   "method": "GET",
+   "url": "/sim-fwd/ct/270043t/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016084.999,
+   "status": 203,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ct",
+   "label": "T #2",
+   "method": "GET",
+   "url": "/sim-fwd/ct/270043t/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016085.968,
+   "status": 203,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cu",
+   "label": "U PUT #1",
+   "method": "PUT",
+   "url": "/sim-fwd/cu/270043u/counter",
+   "headers": [],
+   "body": "1",
+   "clock": 1797016087.959,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cu",
+   "label": "U PUT #2",
+   "method": "PUT",
+   "url": "/sim-fwd/cu/270043u/counter",
+   "headers": [],
+   "body": "1",
+   "clock": 1797016087.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "co2",
+   "label": "co2 #1",
+   "method": "GET",
+   "url": "/sim-fwd/co2/47e65aco2/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016136.816,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:08:56 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "co2",
+   "label": "co2 #2 immediate",
+   "method": "GET",
+   "url": "/sim-fwd/co2/47e65aco2/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016137.096,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:08:57 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "co2",
+   "label": "co2 #3",
+   "method": "GET",
+   "url": "/sim-fwd/co2/47e65aco2/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016137.177,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:08:57 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "co2",
+   "label": "co2 after 1.5s",
+   "method": "GET",
+   "url": "/sim-fwd/co2/47e65aco2/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016138.822,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:08:58 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "co2",
+   "label": "co2 after 3s",
+   "method": "GET",
+   "url": "/sim-fwd/co2/47e65aco2/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016140.567,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:09:00 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cn2",
+   "label": "cn2 #1",
+   "method": "GET",
+   "url": "/sim-fwd/cn2/47e65acn2/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016140.809,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:09:00 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cn2",
+   "label": "cn2 #2 immediate",
+   "method": "GET",
+   "url": "/sim-fwd/cn2/47e65acn2/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016141.033,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:09:01 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cn2",
+   "label": "cn2 #3",
+   "method": "GET",
+   "url": "/sim-fwd/cn2/47e65acn2/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016141.11,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:09:01 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cn2",
+   "label": "cn2 after 1.5s",
+   "method": "GET",
+   "url": "/sim-fwd/cn2/47e65acn2/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016142.688,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:09:02 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cn2",
+   "label": "cn2 after 3s",
+   "method": "GET",
+   "url": "/sim-fwd/cn2/47e65acn2/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016144.439,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:09:04 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cw",
+   "label": "W lookup external, store default #1",
+   "method": "GET",
+   "url": "/sim-fwd/cw/47e65aw/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016144.672,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cw",
+   "label": "W #2",
+   "method": "GET",
+   "url": "/sim-fwd/cw/47e65aw/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016144.912,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "ETag #1",
+   "method": "GET",
+   "url": "/sim-fwd/cs/47e65aetag/counter?rh=ETag:%20%22abc%22&rh=Last-Modified:%20Mon,%2001%20Jan%202029%2000:00:00%20GMT",
+   "headers": [],
+   "body": "",
+   "clock": 1797016151.878,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "etag",
+     "\"abc\""
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:09:11 GMT"
+    ],
+    [
+     "last-modified",
+     "Mon, 01 Jan 2029 00:00:00 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cs",
+   "label": "ETag #2 If-None-Match match",
+   "method": "GET",
+   "url": "/sim-fwd/cs/47e65aetag/counter?rh=ETag:%20%22abc%22&rh=Last-Modified:%20Mon,%2001%20Jan%202029%2000:00:00%20GMT",
+   "headers": [
+    [
+     "If-None-Match",
+     "\"abc\""
+    ]
+   ],
+   "body": "",
+   "clock": 1797016152.412,
+   "status": 304,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "etag",
+     "\"abc\""
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:09:12 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": "",
+   "backend_requests": 0
+  },
+  {
+   "operation": "cs",
+   "label": "ETag #3 If-Modified-Since future",
+   "method": "GET",
+   "url": "/sim-fwd/cs/47e65aetag/counter?rh=ETag:%20%22abc%22&rh=Last-Modified:%20Mon,%2001%20Jan%202029%2000:00:00%20GMT",
+   "headers": [
+    [
+     "If-Modified-Since",
+     "Tue, 01 Jan 2030 00:00:00 GMT"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016152.937,
+   "status": 304,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "etag",
+     "\"abc\""
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:09:12 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": "",
+   "backend_requests": 0
+  },
+  {
+   "operation": "cs",
+   "label": "ETag #4 Range",
+   "method": "GET",
+   "url": "/sim-fwd/cs/47e65aetag/counter?rh=ETag:%20%22abc%22&rh=Last-Modified:%20Mon,%2001%20Jan%202029%2000:00:00%20GMT",
+   "headers": [
+    [
+     "Range",
+     "bytes=0-5"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016153.477,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "etag",
+     "\"abc\""
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:09:13 GMT"
+    ],
+    [
+     "last-modified",
+     "Mon, 01 Jan 2029 00:00:00 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cs",
+   "label": "ETag #5 plain",
+   "method": "GET",
+   "url": "/sim-fwd/cs/47e65aetag/counter?rh=ETag:%20%22abc%22&rh=Last-Modified:%20Mon,%2001%20Jan%202029%2000:00:00%20GMT",
+   "headers": [],
+   "body": "",
+   "clock": 1797016153.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "etag",
+     "\"abc\""
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:09:13 GMT"
+    ],
+    [
+     "last-modified",
+     "Mon, 01 Jan 2029 00:00:00 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A plain #1",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016424.75,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:44 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ca",
+   "label": "A plain #2",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016425.456,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:45 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A plain #3",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016426.1,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:46 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A query x=1 #1",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter?x=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016426.745,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:46 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ca",
+   "label": "A query x=1 #2",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter?x=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016427.384,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:47 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A query x=2 #1",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter?x=2",
+   "headers": [],
+   "body": "",
+   "clock": 1797016428.031,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:48 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ca",
+   "label": "A query x=1&y=2 vs y=2&x=1 #1",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter?x=1&y=2",
+   "headers": [],
+   "body": "",
+   "clock": 1797016428.67,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:48 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ca",
+   "label": "A query y=2&x=1",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter?y=2&x=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016429.313,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:49 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A path case differs",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/Counter?z=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016429.546,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:49 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ca",
+   "label": "A path case differs again",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/Counter?z=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016429.778,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:49 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A with Accept json",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [
+    [
+     "Accept",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016429.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:49 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A with Accept text",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [
+    [
+     "Accept",
+     "text/plain"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016430.239,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:50 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A with AE gzip",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [
+    [
+     "Accept-Encoding",
+     "gzip"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016430.464,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:50 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A with Cookie",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [
+    [
+     "Cookie",
+     "a=1"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016430.699,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:50 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A req Cache-Control no-cache",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [
+    [
+     "Cache-Control",
+     "no-cache"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016430.931,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:50 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A req Cache-Control no-store",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [
+    [
+     "Cache-Control",
+     "no-store"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016431.164,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:51 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A req Cache-Control max-age=0",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [
+    [
+     "Cache-Control",
+     "max-age=0"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016431.395,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:51 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A req Cache-Control max-stale",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [
+    [
+     "Cache-Control",
+     "max-stale"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016431.64,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:51 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A req Cache-Control only-if-cached",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [
+    [
+     "Cache-Control",
+     "only-if-cached"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016431.874,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:51 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ca",
+   "label": "A req Pragma no-cache",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7a/counter",
+   "headers": [
+    [
+     "Pragma",
+     "no-cache"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016432.103,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:52 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cb",
+   "label": "B Accept json",
+   "method": "GET",
+   "url": "/sim-fwd/cb/ff14b7b/counter",
+   "headers": [
+    [
+     "Accept",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016432.337,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:52 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cb",
+   "label": "B Accept json",
+   "method": "GET",
+   "url": "/sim-fwd/cb/ff14b7b/counter",
+   "headers": [
+    [
+     "Accept",
+     "application/json"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016432.877,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:52 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cb",
+   "label": "B Accept text",
+   "method": "GET",
+   "url": "/sim-fwd/cb/ff14b7b/counter",
+   "headers": [
+    [
+     "Accept",
+     "text/plain"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016433.417,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:53 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cb",
+   "label": "B no headers",
+   "method": "GET",
+   "url": "/sim-fwd/cb/ff14b7b/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016434.041,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:54 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cb",
+   "label": "B no headers",
+   "method": "GET",
+   "url": "/sim-fwd/cb/ff14b7b/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016434.575,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:54 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cb",
+   "label": "B X-V a",
+   "method": "GET",
+   "url": "/sim-fwd/cb/ff14b7b/counter",
+   "headers": [
+    [
+     "X-V",
+     "a"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016435.116,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:55 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cb",
+   "label": "B X-V a",
+   "method": "GET",
+   "url": "/sim-fwd/cb/ff14b7b/counter",
+   "headers": [
+    [
+     "X-V",
+     "a"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016435.653,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:55 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cb",
+   "label": "B X-V A",
+   "method": "GET",
+   "url": "/sim-fwd/cb/ff14b7b/counter",
+   "headers": [
+    [
+     "X-V",
+     "A"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016436.556,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:56 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cb",
+   "label": "B Accept json X-V a",
+   "method": "GET",
+   "url": "/sim-fwd/cb/ff14b7b/counter",
+   "headers": [
+    [
+     "Accept",
+     "application/json"
+    ],
+    [
+     "X-V",
+     "a"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016437.101,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:57 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cb",
+   "label": "B Accept json X-V a",
+   "method": "GET",
+   "url": "/sim-fwd/cb/ff14b7b/counter",
+   "headers": [
+    [
+     "Accept",
+     "application/json"
+    ],
+    [
+     "X-V",
+     "a"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016437.646,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:57 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cb",
+   "label": "B Accept JSON caps",
+   "method": "GET",
+   "url": "/sim-fwd/cb/ff14b7b/counter",
+   "headers": [
+    [
+     "Accept",
+     "APPLICATION/JSON"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016438.181,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:58 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cb",
+   "label": "B Accept with q",
+   "method": "GET",
+   "url": "/sim-fwd/cb/ff14b7b/counter",
+   "headers": [
+    [
+     "Accept",
+     "application/json;q=0.9"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016438.725,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:58 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cc",
+   "label": "C ?a=1",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?a=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016439.693,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:13:59 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cc",
+   "label": "C ?a=1",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?a=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016440.229,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:00 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cc",
+   "label": "C ?a=1&b=2",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?a=1&b=2",
+   "headers": [],
+   "body": "",
+   "clock": 1797016440.771,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:00 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cc",
+   "label": "C ?b=2&a=1",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?b=2&a=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016441.316,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:01 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cc",
+   "label": "C ?a=2",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?a=2",
+   "headers": [],
+   "body": "",
+   "clock": 1797016441.85,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:01 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cc",
+   "label": "C ?b=2",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?b=2",
+   "headers": [],
+   "body": "",
+   "clock": 1797016442.396,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:02 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cc",
+   "label": "C ?",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?",
+   "headers": [],
+   "body": "",
+   "clock": 1797016442.937,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:02 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cc",
+   "label": "C (none)",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016443.472,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:03 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cc",
+   "label": "C ?a=",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?a=",
+   "headers": [],
+   "body": "",
+   "clock": 1797016443.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:03 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cc",
+   "label": "C ?a",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?a",
+   "headers": [],
+   "body": "",
+   "clock": 1797016444.551,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:04 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cc",
+   "label": "C ?A=1",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?A=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016445.093,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:05 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cc",
+   "label": "C ?a=1&a=2",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?a=1&a=2",
+   "headers": [],
+   "body": "",
+   "clock": 1797016445.638,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:05 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cc",
+   "label": "C ?a=2&a=1",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?a=2&a=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016446.18,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:06 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cc",
+   "label": "C ?a=1&a=2",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?a=1&a=2",
+   "headers": [],
+   "body": "",
+   "clock": 1797016446.719,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:06 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cc",
+   "label": "C ?a=x%20y",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?a=x%20y",
+   "headers": [],
+   "body": "",
+   "clock": 1797016447.255,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:07 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cc",
+   "label": "C ?a=x+y",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?a=x+y",
+   "headers": [],
+   "body": "",
+   "clock": 1797016447.798,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:07 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cc",
+   "label": "C ?a=%78",
+   "method": "GET",
+   "url": "/sim-fwd/cc/ff14b7c/counter?a=%78",
+   "headers": [],
+   "body": "",
+   "clock": 1797016448.37,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:08 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cd",
+   "label": "D dev true #1",
+   "method": "GET",
+   "url": "/sim-fwd/cd/ff14b7d/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016448.925,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:08 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cd",
+   "label": "D dev true #2",
+   "method": "GET",
+   "url": "/sim-fwd/cd/ff14b7d/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016449.57,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:09 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ce_n",
+   "label": "E ce_n #1",
+   "method": "GET",
+   "url": "/sim-fwd/ce_n/ff14b7e/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016450.226,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:10 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ce_n",
+   "label": "E ce_n #2",
+   "method": "GET",
+   "url": "/sim-fwd/ce_n/ff14b7e/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016450.858,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:10 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ce_n",
+   "label": "E ce_n #3",
+   "method": "GET",
+   "url": "/sim-fwd/ce_n/ff14b7e/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016451.498,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:11 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ce_pv",
+   "label": "E ce_pv #1",
+   "method": "GET",
+   "url": "/sim-fwd/ce_pv/ff14b7e/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016452.134,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "must-revalidate, max-age=60, private"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:12 GMT"
+    ],
+    [
+     "last-modified",
+     "Fri, 11 Dec 2026 19:14:12 GMT"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ce_pv",
+   "label": "E ce_pv #2",
+   "method": "GET",
+   "url": "/sim-fwd/ce_pv/ff14b7e/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016452.801,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "must-revalidate, max-age=60, private"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:12 GMT"
+    ],
+    [
+     "last-modified",
+     "Fri, 11 Dec 2026 19:14:12 GMT"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ce_pv",
+   "label": "E ce_pv #3",
+   "method": "GET",
+   "url": "/sim-fwd/ce_pv/ff14b7e/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016453.451,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "must-revalidate, max-age=59, private"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:12 GMT"
+    ],
+    [
+     "last-modified",
+     "Fri, 11 Dec 2026 19:14:12 GMT"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ce_pu",
+   "label": "E ce_pu #1",
+   "method": "GET",
+   "url": "/sim-fwd/ce_pu/ff14b7e/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016454.103,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "public, must-revalidate, max-age=60"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:14 GMT"
+    ],
+    [
+     "last-modified",
+     "Fri, 11 Dec 2026 19:14:14 GMT"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ce_pu",
+   "label": "E ce_pu #2",
+   "method": "GET",
+   "url": "/sim-fwd/ce_pu/ff14b7e/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016454.766,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "public, must-revalidate, max-age=60"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:14 GMT"
+    ],
+    [
+     "last-modified",
+     "Fri, 11 Dec 2026 19:14:14 GMT"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ce_pu",
+   "label": "E ce_pu #3",
+   "method": "GET",
+   "url": "/sim-fwd/ce_pu/ff14b7e/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016455.415,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "public, must-revalidate, max-age=59"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:14 GMT"
+    ],
+    [
+     "last-modified",
+     "Fri, 11 Dec 2026 19:14:14 GMT"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ce_pumr",
+   "label": "E ce_pumr #1",
+   "method": "GET",
+   "url": "/sim-fwd/ce_pumr/ff14b7e/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016456.091,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "public, must-revalidate, max-age=60"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:16 GMT"
+    ],
+    [
+     "last-modified",
+     "Fri, 11 Dec 2026 19:14:16 GMT"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ce_pumr",
+   "label": "E ce_pumr #2",
+   "method": "GET",
+   "url": "/sim-fwd/ce_pumr/ff14b7e/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016456.743,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "public, must-revalidate, max-age=60"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:16 GMT"
+    ],
+    [
+     "last-modified",
+     "Fri, 11 Dec 2026 19:14:16 GMT"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ce_pumr",
+   "label": "E ce_pumr #3",
+   "method": "GET",
+   "url": "/sim-fwd/ce_pumr/ff14b7e/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016457.384,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "public, must-revalidate, max-age=59"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:16 GMT"
+    ],
+    [
+     "last-modified",
+     "Fri, 11 Dec 2026 19:14:16 GMT"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ce_pu",
+   "label": "E pu Authorization",
+   "method": "GET",
+   "url": "/sim-fwd/ce_pu/ff14b7e/counter?auth=1",
+   "headers": [
+    [
+     "Authorization",
+     "Bearer x"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016458.911,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ce_pu",
+   "label": "E pu Authorization again",
+   "method": "GET",
+   "url": "/sim-fwd/ce_pu/ff14b7e/counter?auth=1",
+   "headers": [
+    [
+     "Authorization",
+     "Bearer x"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016458.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ca",
+   "label": "F ca Authorization #1",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7fca/counter",
+   "headers": [
+    [
+     "Authorization",
+     "Bearer x"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016458.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ca",
+   "label": "F ca Authorization #2",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7fca/counter",
+   "headers": [
+    [
+     "Authorization",
+     "Bearer x"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016459.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ca",
+   "label": "F ca Authorization other #3",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7fca/counter",
+   "headers": [
+    [
+     "Authorization",
+     "Bearer y"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016460.738,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ca",
+   "label": "F ca no Authorization #4",
+   "method": "GET",
+   "url": "/sim-fwd/ca/ff14b7fca/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016461.405,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:21 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cf",
+   "label": "F cf Authorization #1",
+   "method": "GET",
+   "url": "/sim-fwd/cf/ff14b7fcf/counter",
+   "headers": [
+    [
+     "Authorization",
+     "Bearer x"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016461.646,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:21 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cf",
+   "label": "F cf Authorization #2",
+   "method": "GET",
+   "url": "/sim-fwd/cf/ff14b7fcf/counter",
+   "headers": [
+    [
+     "Authorization",
+     "Bearer x"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016462.424,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:22 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cf",
+   "label": "F cf Authorization other #3",
+   "method": "GET",
+   "url": "/sim-fwd/cf/ff14b7fcf/counter",
+   "headers": [
+    [
+     "Authorization",
+     "Bearer y"
+    ]
+   ],
+   "body": "",
+   "clock": 1797016463.091,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:23 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cf",
+   "label": "F cf no Authorization #4",
+   "method": "GET",
+   "url": "/sim-fwd/cf/ff14b7fcf/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016463.735,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:23 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cg",
+   "label": "G status 200%20OK #1",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=200%20OK",
+   "headers": [],
+   "body": "",
+   "clock": 1797016463.976,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:23 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 200%20OK #2",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=200%20OK",
+   "headers": [],
+   "body": "",
+   "clock": 1797016464.631,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:24 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cg",
+   "label": "G status 201%20Created #1",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=201%20Created",
+   "headers": [],
+   "body": "",
+   "clock": 1797016464.999,
+   "status": 201,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 201%20Created #2",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=201%20Created",
+   "headers": [],
+   "body": "",
+   "clock": 1797016465.926,
+   "status": 201,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 202%20Accepted #1",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=202%20Accepted",
+   "headers": [],
+   "body": "",
+   "clock": 1797016466.963,
+   "status": 202,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 202%20Accepted #2",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=202%20Accepted",
+   "headers": [],
+   "body": "",
+   "clock": 1797016467.608,
+   "status": 202,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 204%20No%20Content #1",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=204%20No%20Content",
+   "headers": [],
+   "body": "",
+   "clock": 1797016467.999,
+   "status": 204,
+   "reply_headers": [],
+   "reply": "",
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 204%20No%20Content #2",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=204%20No%20Content",
+   "headers": [],
+   "body": "",
+   "clock": 1797016468.89,
+   "status": 204,
+   "reply_headers": [],
+   "reply": "",
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 301%20Moved #1",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=301%20Moved",
+   "headers": [],
+   "body": "",
+   "clock": 1797016468.999,
+   "status": 301,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 301%20Moved #2",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=301%20Moved",
+   "headers": [],
+   "body": "",
+   "clock": 1797016469.999,
+   "status": 301,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 302%20Found #1",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=302%20Found",
+   "headers": [],
+   "body": "",
+   "clock": 1797016470.823,
+   "status": 302,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 302%20Found #2",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=302%20Found",
+   "headers": [],
+   "body": "",
+   "clock": 1797016470.999,
+   "status": 302,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 304%20Not%20Modified #1",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=304%20Not%20Modified",
+   "headers": [],
+   "body": "",
+   "clock": 1797016471.999,
+   "status": 304,
+   "reply_headers": [],
+   "reply": "",
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 304%20Not%20Modified #2",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=304%20Not%20Modified",
+   "headers": [],
+   "body": "",
+   "clock": 1797016472.743,
+   "status": 304,
+   "reply_headers": [],
+   "reply": "",
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 400%20Bad #1",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=400%20Bad",
+   "headers": [],
+   "body": "",
+   "clock": 1797016472.999,
+   "status": 400,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 400%20Bad #2",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=400%20Bad",
+   "headers": [],
+   "body": "",
+   "clock": 1797016473.999,
+   "status": 400,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 401%20Unauth #1",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=401%20Unauth",
+   "headers": [],
+   "body": "",
+   "clock": 1797016474.677,
+   "status": 401,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 401%20Unauth #2",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=401%20Unauth",
+   "headers": [],
+   "body": "",
+   "clock": 1797016474.999,
+   "status": 401,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 404%20Nope #1",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=404%20Nope",
+   "headers": [],
+   "body": "",
+   "clock": 1797016475.962,
+   "status": 404,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 404%20Nope #2",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=404%20Nope",
+   "headers": [],
+   "body": "",
+   "clock": 1797016475.999,
+   "status": 404,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 500%20Boom #1",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=500%20Boom",
+   "headers": [],
+   "body": "",
+   "clock": 1797016476.999,
+   "status": 500,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 500%20Boom #2",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=500%20Boom",
+   "headers": [],
+   "body": "",
+   "clock": 1797016477.889,
+   "status": 500,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 503%20Down #1",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=503%20Down",
+   "headers": [],
+   "body": "",
+   "clock": 1797016477.999,
+   "status": 503,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cg",
+   "label": "G status 503%20Down #2",
+   "method": "GET",
+   "url": "/sim-fwd/cg/ff14b7g/counter?status=503%20Down",
+   "headers": [],
+   "body": "",
+   "clock": 1797016478.999,
+   "status": 503,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ch",
+   "label": "H cache-response==200 status 200%20OK #1",
+   "method": "GET",
+   "url": "/sim-fwd/ch/ff14b7h/counter?status=200%20OK",
+   "headers": [],
+   "body": "",
+   "clock": 1797016479.803,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:39 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ch",
+   "label": "H cache-response==200 status 200%20OK #2",
+   "method": "GET",
+   "url": "/sim-fwd/ch/ff14b7h/counter?status=200%20OK",
+   "headers": [],
+   "body": "",
+   "clock": 1797016480.452,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:40 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ch",
+   "label": "H cache-response==200 status 404%20Nope #1",
+   "method": "GET",
+   "url": "/sim-fwd/ch/ff14b7h/counter?status=404%20Nope",
+   "headers": [],
+   "body": "",
+   "clock": 1797016480.999,
+   "status": 404,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ch",
+   "label": "H cache-response==200 status 404%20Nope #2",
+   "method": "GET",
+   "url": "/sim-fwd/ch/ff14b7h/counter?status=404%20Nope",
+   "headers": [],
+   "body": "",
+   "clock": 1797016481.723,
+   "status": 404,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Cache-Control no-store #1",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kCachore/counter?rh=Cache-Control:%20no-store",
+   "headers": [],
+   "body": "",
+   "clock": 1797016482.365,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:42 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Cache-Control no-store #2",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kCachore/counter?rh=Cache-Control:%20no-store",
+   "headers": [],
+   "body": "",
+   "clock": 1797016482.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:42 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Cache-Control private #1",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kCachate/counter?rh=Cache-Control:%20private",
+   "headers": [],
+   "body": "",
+   "clock": 1797016483.66,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:43 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Cache-Control private #2",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kCachate/counter?rh=Cache-Control:%20private",
+   "headers": [],
+   "body": "",
+   "clock": 1797016484.303,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:44 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Cache-Control max-age=0 #1",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kCache=0/counter?rh=Cache-Control:%20max-age=0",
+   "headers": [],
+   "body": "",
+   "clock": 1797016484.947,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:44 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Cache-Control max-age=0 #2",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kCache=0/counter?rh=Cache-Control:%20max-age=0",
+   "headers": [],
+   "body": "",
+   "clock": 1797016485.593,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:45 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Cache-Control public max-age=120 #1",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kCach120/counter?rh=Cache-Control:%20public,%20max-age=120",
+   "headers": [],
+   "body": "",
+   "clock": 1797016486.245,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:46 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Cache-Control public max-age=120 #2",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kCach120/counter?rh=Cache-Control:%20public,%20max-age=120",
+   "headers": [],
+   "body": "",
+   "clock": 1797016486.881,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:46 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Set-Cookie #1",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kSet-kie/counter?rh=Set-Cookie:%20a=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016487.545,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:47 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ],
+    [
+     "set-cookie",
+     "a=1"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Set-Cookie #2",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kSet-kie/counter?rh=Set-Cookie:%20a=1",
+   "headers": [],
+   "body": "",
+   "clock": 1797016488.245,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:48 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ],
+    [
+     "set-cookie",
+     "a=1"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Vary star #1",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kVarytar/counter?rh=Vary:%20*",
+   "headers": [],
+   "body": "",
+   "clock": 1797016488.902,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:48 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ],
+    [
+     "vary",
+     "*"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Vary star #2",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kVarytar/counter?rh=Vary:%20*",
+   "headers": [],
+   "body": "",
+   "clock": 1797016489.583,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:49 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ],
+    [
+     "vary",
+     "*"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Vary Accept #1",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kVaryept/counter?rh=Vary:%20Accept",
+   "headers": [],
+   "body": "",
+   "clock": 1797016490.248,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:50 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ],
+    [
+     "vary",
+     "Accept"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Vary Accept #2",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kVaryept/counter?rh=Vary:%20Accept",
+   "headers": [],
+   "body": "",
+   "clock": 1797016490.892,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:50 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ],
+    [
+     "vary",
+     "Accept"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Expires past #1",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kExpiast/counter?rh=Expires:%20Thu,%2001%20Jan%201970%2000:00:00%20GMT",
+   "headers": [],
+   "body": "",
+   "clock": 1797016491.549,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:51 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Expires past #2",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kExpiast/counter?rh=Expires:%20Thu,%2001%20Jan%201970%2000:00:00%20GMT",
+   "headers": [],
+   "body": "",
+   "clock": 1797016492.193,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:52 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ck",
+   "label": "K backend custom X-C #1",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kcustX-C/counter?rh=X-C:%20one&rh=X-C:%20two",
+   "headers": [],
+   "body": "",
+   "clock": 1797016492.839,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:52 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ],
+    [
+     "x-c",
+     "one,two"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend custom X-C #2",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kcustX-C/counter?rh=X-C:%20one&rh=X-C:%20two",
+   "headers": [],
+   "body": "",
+   "clock": 1797016493.484,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:53 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ],
+    [
+     "x-c",
+     "one,two"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ck",
+   "label": "K backend ETag #1",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kETagTag/counter?rh=ETag:%20%22abc%22",
+   "headers": [],
+   "body": "",
+   "clock": 1797016494.123,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "etag",
+     "\"abc\""
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:54 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend ETag #2",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kETagTag/counter?rh=ETag:%20%22abc%22",
+   "headers": [],
+   "body": "",
+   "clock": 1797016494.833,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "etag",
+     "\"abc\""
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:54 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Content-Encoding #1",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kConting/counter?rh=Content-Encoding:%20identity",
+   "headers": [],
+   "body": "",
+   "clock": 1797016495.498,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-encoding",
+     "identity"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:55 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Content-Encoding #2",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kConting/counter?rh=Content-Encoding:%20identity",
+   "headers": [],
+   "body": "",
+   "clock": 1797016496.139,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-encoding",
+     "identity"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:56 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Age #1",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kAgeAge/counter?rh=Age:%2099",
+   "headers": [],
+   "body": "",
+   "clock": 1797016496.785,
+   "status": 200,
+   "reply_headers": [
+    [
+     "age",
+     "99"
+    ],
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:56 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ck",
+   "label": "K backend Age #2",
+   "method": "GET",
+   "url": "/sim-fwd/ck/ff14b7kAgeAge/counter?rh=Age:%2099",
+   "headers": [],
+   "body": "",
+   "clock": 1797016497.424,
+   "status": 200,
+   "reply_headers": [
+    [
+     "age",
+     "99"
+    ],
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:57 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ci",
+   "label": "I duration3 #1",
+   "method": "GET",
+   "url": "/sim-fwd/ci/ff14b7i/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016498.073,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:58 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ci",
+   "label": "I duration3 #2",
+   "method": "GET",
+   "url": "/sim-fwd/ci/ff14b7i/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016498.826,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:14:58 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "ci",
+   "label": "I duration3 after 3.7s",
+   "method": "GET",
+   "url": "/sim-fwd/ci/ff14b7i/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016502.286,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:02 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "ci",
+   "label": "I duration3 again",
+   "method": "GET",
+   "url": "/sim-fwd/ci/ff14b7i/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016503.044,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:03 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  },
+  {
+   "operation": "cj_p",
+   "label": "J POST cached #1",
+   "method": "POST",
+   "url": "/sim-fwd/cj_p/ff14b7j/counter",
+   "headers": [],
+   "body": "x",
+   "clock": 1797016502.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cj_p",
+   "label": "J POST cached #2",
+   "method": "POST",
+   "url": "/sim-fwd/cj_p/ff14b7j/counter",
+   "headers": [],
+   "body": "x",
+   "clock": 1797016503.926,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cj_p",
+   "label": "J POST diff body",
+   "method": "POST",
+   "url": "/sim-fwd/cj_p/ff14b7j/counter",
+   "headers": [],
+   "body": "yy",
+   "clock": 1797016503.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cj_h",
+   "label": "J HEAD cached #1",
+   "method": "HEAD",
+   "url": "/sim-fwd/cj_h/ff14b7jh/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016503.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": "",
+   "backend_requests": 1
+  },
+  {
+   "operation": "cj_h",
+   "label": "J HEAD cached #2",
+   "method": "HEAD",
+   "url": "/sim-fwd/cj_h/ff14b7jh/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016504.999,
+   "status": 200,
+   "reply_headers": [
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "reply": "",
+   "backend_requests": 1
+  },
+  {
+   "operation": "cl",
+   "label": "L caching-type internal #1",
+   "method": "GET",
+   "url": "/sim-fwd/cl/ff14b7l/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016506.074,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:06 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 1
+  },
+  {
+   "operation": "cl",
+   "label": "L caching-type internal #2",
+   "method": "GET",
+   "url": "/sim-fwd/cl/ff14b7l/counter",
+   "headers": [],
+   "body": "",
+   "clock": 1797016506.729,
+   "status": 200,
+   "reply_headers": [
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "expires",
+     "Fri, 11 Dec 2026 19:15:06 GMT"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "reply": null,
+   "backend_requests": 0
+  }
+ ],
+ "refused": [
+  {
+   "operation": "r1",
+   "policy": "<policies><inbound><base /><cache-lookup /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-lookup' on line 1, column 29: The required attribute 'vary-by-developer' is missing."
+  },
+  {
+   "operation": "r2",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-store' on line 1, column 159: The required attribute 'duration' is missing."
+  },
+  {
+   "operation": "r3",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"abc\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-store' on line 1, column 159: The 'duration' attribute is invalid - The value 'abc' is not within allowed values range."
+  },
+  {
+   "operation": "r4",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"-1\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-store' on line 1, column 159: The field duration must be between 1 and 2147483647."
+  },
+  {
+   "operation": "r5",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" caching-type=\"bogus\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-lookup' on line 1, column 29: The 'caching-type' attribute is invalid - The value 'bogus' is not within allowed values range."
+  },
+  {
+   "operation": "r6",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" caching-type=\"external\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" caching-type=\"external\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-store' on line 1, column 183: The 'caching-type' attribute is not declared."
+  },
+  {
+   "operation": "r8",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" downstream-caching-type=\"bogus\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-lookup' on line 1, column 29: The 'downstream-caching-type' attribute is invalid - The value 'bogus' is not within allowed values range."
+  },
+  {
+   "operation": "r9",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-lookup' on line 1, column 29: Only one policy statement of this type is allowed per section"
+  },
+  {
+   "operation": "r10",
+   "policy": "<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-store' on line 1, column 84: There has to be one-to-one correspondence between cache-lookup and cache-store statements."
+  },
+  {
+   "operation": "r11",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-lookup' on line 1, column 29: There has to be one-to-one correspondence between cache-lookup and cache-store statements."
+  },
+  {
+   "operation": "r12",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"maybe\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-lookup' on line 1, column 29: The 'vary-by-developer' attribute is invalid - The value 'maybe' is not within allowed values range."
+  },
+  {
+   "operation": "r13",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-lookup' on line 1, column 29: The required attribute 'vary-by-developer-groups' is missing."
+  },
+  {
+   "operation": "r14",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-store' on line 1, column 159: Only one policy statement of this type is allowed per section"
+  },
+  {
+   "operation": "r15",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"0\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-store' on line 1, column 159: The field duration must be between 1 and 2147483647."
+  },
+  {
+   "operation": "r16",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"99999999999\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-store' on line 1, column 159: The 'duration' attribute is invalid - The value '99999999999' is not within allowed values range."
+  },
+  {
+   "operation": "r18",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" cache-response=\"maybe\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-store' on line 1, column 159: The 'cache-response' attribute is invalid - The value 'maybe' is not within allowed values range."
+  },
+  {
+   "operation": "r20",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" allow-private-response-caching=\"maybe\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-lookup' on line 1, column 29: The 'allow-private-response-caching' attribute is invalid - The value 'maybe' is not within allowed values range."
+  },
+  {
+   "operation": "r21",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\"><vary-by-header></vary-by-header></cache-lookup></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-lookup' on line 1, column 29: header name cannot be empty."
+  },
+  {
+   "operation": "r26",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /><cache-store duration=\"60\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-store' on line 1, column 104: Policy is not allowed in this section"
+  },
+  {
+   "operation": "r27",
+   "policy": "<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-lookup' on line 1, column 84: Policy is not allowed in this section"
+  },
+  {
+   "operation": "r28",
+   "policy": "<policies><inbound><base /></inbound><backend><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-lookup' on line 1, column 48: Policy is not allowed in this section"
+  },
+  {
+   "operation": "r29",
+   "policy": "<policies><inbound><base /><cache-lookup vary-by-developer=\"false\" vary-by-developer-groups=\"false\" duration=\"60\" /></inbound><backend><base /></backend><outbound><base /><cache-store duration=\"60\" /></outbound><on-error><base /></on-error></policies>",
+   "message": "Error in element 'cache-lookup' on line 1, column 29: The 'duration' attribute is not declared."
+  }
+ ]
+}

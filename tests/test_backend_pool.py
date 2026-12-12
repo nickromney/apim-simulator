@@ -70,15 +70,13 @@ def test_pool_round_robin_alternates_members() -> None:
     )
     with _host_echo_client(config) as client:
         hosts = []
-        backend_ids = []
         for _ in range(4):
             resp = client.get("/api/health")
             assert resp.status_code == 200
-            assert resp.headers["x-apim-backend-pool"] == "llm-pool"
+            # A live gateway names neither the pool nor the member (2026-12-11).
+            assert not {"x-apim-backend-pool", "x-apim-backend-id"} & resp.headers.keys()
             hosts.append(resp.json()["host"])
-            backend_ids.append(resp.headers["x-apim-backend-id"])
     assert hosts == ["backend-a", "backend-b", "backend-a", "backend-b"]
-    assert backend_ids == ["backend-a", "backend-b", "backend-a", "backend-b"]
 
 
 @pytest.mark.contract("BACKEND-POOL")
@@ -109,7 +107,6 @@ def test_pool_fails_over_and_opens_circuit() -> None:
         first = client.get("/api/health")
         assert first.status_code == 200
         assert first.json()["host"] == "backend-b"
-        assert first.headers["x-apim-backend-id"] == "backend-b"
 
         # backend-a's circuit is now open, so the rotation sticks to backend-b.
         for _ in range(3):

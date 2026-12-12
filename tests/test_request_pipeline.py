@@ -82,7 +82,8 @@ def test_build_policy_request_retains_repeated_headers_and_query_parameters() ->
         subscription_owner=None,
         subscription_groups=[],
     )
-    assert policy_request.headers.get_list("x-test") == ["one", "two"]
+    # The backend gets repeated lines as one, as a live gateway sent them (2026-12-11).
+    assert policy_request.headers.get_list("x-test") == ["one,two"]
     assert policy_request.query.get_list("q") == ["a", "b"]
     assert policy_request.query.as_pairs() == [("q", "a"), ("q", "b")]
 

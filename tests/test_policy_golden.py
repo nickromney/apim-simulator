@@ -99,15 +99,28 @@ def test_set_header_does_not_change_protected_headers_and_separates_exception_va
     doc = parse_policies_xml(
         """\
 <policies><inbound>
-  <set-header name="Content-Length" exists-action="override"><value>99</value></set-header>
+  <set-header name="Keep-Alive" exists-action="override"><value>99</value></set-header>
   <set-header name="Set-Cookie" exists-action="override"><value>a=1</value><value>b=2</value></set-header>
 </inbound></policies>
 """
     )
-    req = PolicyRequest(method="GET", path="/", query={}, headers={"Content-Length": "5"}, variables={})
+    req = PolicyRequest(method="GET", path="/", query={}, headers={"Keep-Alive": "5"}, variables={})
     assert apply_inbound([doc], req) is None
-    assert req.headers.get("content-length") == "5"
+    assert req.headers.get("keep-alive") == "5"
     assert req.headers.as_header_pairs()[-2:] == [("Set-Cookie", "a=1"), ("Set-Cookie", "b=2")]
+
+
+@pytest.mark.parametrize("name", ["Content-Length", "Connection", "Transfer-Encoding"])
+def test_set_header_on_a_restricted_header_is_refused_as_a_live_apim_refused_it(name: str) -> None:
+    """A live gateway refused to save these on 2026-12-11."""
+    with pytest.raises(HTTPException) as caught:
+        parse_policies_xml(
+            f'<policies><inbound><set-header name="{name}" exists-action="override"><value>1</value>'
+            "</set-header></inbound></policies>"
+        )
+    assert caught.value.detail == (
+        "Error in element 'set-header': Header name is invalid or restricted from modification."
+    )
 
 
 @pytest.mark.contract("POLICY-RETURN-RESPONSE")
@@ -565,7 +578,8 @@ def test_cache_lookup_requires_developer_variation_attributes(attribute: str) ->
     https://learn.microsoft.com/en-us/azure/api-management/cache-lookup-policy
     """
     other = "vary-by-developer-groups" if attribute == "vary-by-developer" else "vary-by-developer"
-    with pytest.raises(HTTPException, match=f"cache-lookup requires {attribute}"):
+    # The wording a live APIM refused it with at save (2026-12-11).
+    with pytest.raises(HTTPException, match=f"The required attribute '{attribute}' is missing."):
         parse_policies_xml(
             f"""\
 <policies>
@@ -581,7 +595,12 @@ def test_cache_lookup_requires_developer_variation_attributes(attribute: str) ->
         ("cache-lookup-value", "caching-type", "unknown", "Unsupported caching-type unknown"),
         ("cache-store-value", "caching-type", "unknown", "Unsupported caching-type unknown"),
         ("cache-remove-value", "caching-type", "unknown", "Unsupported caching-type unknown"),
-        ("cache-lookup", "downstream-caching-type", "unknown", "Unsupported downstream-caching-type unknown"),
+        (
+            "cache-lookup",
+            "downstream-caching-type",
+            "unknown",
+            "The 'downstream-caching-type' attribute is invalid - The value 'unknown' is not within allowed values range.",
+        ),
     ],
 )
 def test_cache_policies_reject_unknown_enum_values(element: str, attribute: str, value: str, message: str) -> None:

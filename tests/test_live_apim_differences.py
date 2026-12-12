@@ -360,7 +360,6 @@ CAPTURED_AT = (2026, 12, 5, 17, 5, 51)
 _NOT_COMPARED = {
     "root": "the simulator serves a page naming its own endpoints at /",
     "set-body-liquid": "liquid templates are not implemented",
-    "cache-value": "Azure's internal cache missed a value stored earlier in the same request",
 }
 _FIELDS_NOT_COMPARED = {
     "authentication-managed-identity": {"Message"},  # names the live service's identity setup
@@ -450,13 +449,13 @@ def _steady(text: object) -> str:
 
 
 def _last_error_differences(row: dict, ours: dict) -> dict:
-    """LastError fields that differ; a .NET stack trace after the message is not the simulator's to give."""
+    """LastError fields that differ, compared up to any .NET stack trace after the message."""
     azure = json.loads(row["body"])
     skipped = _FIELDS_NOT_COMPARED.get(row["scenario"], set())
     differences = {
         name: (value, ours.get(name))
         for name, value in azure.items()
-        if name not in skipped and _steady(str(value).split("\r\n")[0]) != _steady(ours.get(name))
+        if name not in skipped and _steady(str(value).split("\r\n")[0]) != _steady(str(ours.get(name)).split("\r\n")[0])
     }
     if row["scenario"] in _MESSAGE_STARTS and azure["Message"].startswith(str(ours.get("Message"))):
         differences.pop("Message", None)

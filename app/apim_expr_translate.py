@@ -15,7 +15,7 @@ from functools import lru_cache
 from types import CodeType
 from typing import Any
 
-from app.apim_expr_runtime import ALLOWED_FUNCTIONS
+from app.apim_expr_runtime import ALLOWED_FUNCTIONS, STATIC_RECEIVERS
 
 ALLOWED_AST_NODES = (
     ast.Expression,
@@ -156,24 +156,145 @@ def _replace_generic_call(match: re.Match[str]) -> str:
         return "AsJObject"
     if method == "As" and type_name == "string":
         return "AsString"
+    if method == "As" and type_name == "byte[]":
+        return "AsBytes"
     return method
+
+
+def _mask_strings(text: str) -> str:
+    """The text with every string and character literal's content blanked, so brackets can be counted."""
+    out = list(text)
+    position = 0
+    while position < len(text):
+        char = text[position]
+        if char not in {'"', "'"}:
+            position += 1
+            continue
+        verbatim = char == '"' and position > 0 and text[position - 1] == "@"
+        end = _verbatim_end(text, position + 1) if verbatim else _string_end(text, position)
+        for index in range(position + 1, end):
+            out[index] = " "
+        position = end + 1
+    return "".join(out)
+
+
+def _closing(masked: str, start: int, opening: str, closing: str) -> int:
+    depth = 0
+    for index in range(start, len(masked)):
+        depth += (masked[index] == opening) - (masked[index] == closing)
+        if depth == 0:
+            return index
+    raise SyntaxError(f"Unclosed '{opening}' in expression")
+
+
+# new T[] {...}, new[] {...}, new List<T> {...}, new { a = 1 } and new T[n].
+_ARRAY_INIT = re.compile(r"\bnew\s*(?:(?:System\.)?(?P<type>[A-Za-z_]\w*)\s*)?\[\s*\]\s*\{")
+_COLLECTION_INIT = re.compile(
+    r"\bnew\s+(?:System\.Collections\.Generic\.)?(?:List|HashSet)\s*<[^<>]*>\s*(?:\(\s*\))?\s*\{"
+)
+_ANONYMOUS_INIT = re.compile(r"\bnew\s*\{")
+_SIZED_ARRAY = re.compile(r"\bnew\s+(?:System\.)?(?P<type>[A-Za-z_]\w*)\s*\[(?=\s*[^\s\]])")
+_DICTIONARY_NEW = re.compile(r"\bnew\s+(?:System\.Collections\.Generic\.)?Dictionary\s*<[^<>]*>\s*\(\s*\)")
+
+
+def _anonymous_members(body: str) -> str:
+    members = []
+    for member in _split_top_level(body):
+        name, equals, value = member.partition("=")
+        if not member.strip():
+            continue
+        if not equals or not re.fullmatch(r"\s*[A-Za-z_]\w*\s*", name):
+            raise SyntaxError("Unsupported anonymous type member")
+        members.append(f'("{name.strip()}", {value.strip()})')
+    return ", ".join(members)
+
+
+def _rewrite_one_initialiser(text: str) -> str | None:
+    """Rewrite the last initialiser in `text`, or None when there is none left."""
+    masked = _mask_strings(text)
+    found: list[tuple[int, re.Match[str], str]] = []
+    for kind, pattern in (("array", _ARRAY_INIT), ("list", _COLLECTION_INIT), ("anonymous", _ANONYMOUS_INIT)):
+        found += [(match.start(), match, kind) for match in pattern.finditer(masked)]
+    found += [(match.start(), match, "sized") for match in _SIZED_ARRAY.finditer(masked)]
+    if not found:
+        return None
+    _, match, kind = max(found, key=lambda item: item[0])
+    if kind == "sized":
+        end = _closing(masked, match.end() - 1, "[", "]")
+        size = text[match.end() : end]
+        return f'{text[: match.start()]}_new_sized_array("{match.group("type")}", {size}){text[end + 1 :]}'
+    end = _closing(masked, match.end() - 1, "{", "}")
+    body = text[match.end() : end]
+    if kind == "array":
+        replacement = f'_new_array("{match.group("type") or ""}", [{body}])'
+    elif kind == "list":
+        replacement = f"_new_list([{body}])"
+    else:
+        replacement = f"_new_anonymous({_anonymous_members(body)})"
+    return text[: match.start()] + replacement + text[end + 1 :]
+
+
+def _rewrite_initialisers(text: str) -> str:
+    text = _DICTIONARY_NEW.sub("_new_dict()", text) if "Dictionary" in text else text
+    if "new" not in text:
+        return text
+    for _ in range(200):
+        rewritten = _rewrite_one_initialiser(text)
+        if rewritten is None:
+            return text
+        text = rewritten
+    raise SyntaxError("Too many initialisers in one expression")
 
 
 _NULL_CONDITIONAL_PREFIX = "NullConditional_"
 _NULL_CONDITIONAL_INDEX = "NullConditionalIndex_"
-_NON_NULL_CONTEXT_MEMBER = r"\bcontext\.(Request|Response|Deployment|Api|Operation|Variables|LastError)\?\."
+_NON_NULL_CONTEXT_MEMBER = r"\bcontext\.(Request|Response|Deployment|Api|Operation|Variables)\?\."
+# `out int n`, `out var n` and `out n` all hand the name n to the call.
+_OUT_ARGUMENT = re.compile(r"\bout\s+(?:(?:var|[A-Za-z_][\w.]*(?:<[^<>]*>)?(?:\[\])?)\s+)?([A-Za-z_]\w*)")
+
+
+_CHECKED_CAST = re.compile(
+    r"(?<![\w.\]])\(\s*(string|object|bool|int|long|double|decimal|float)\s*\)(?=\s*[\w(\"'@!~-]|\s*$)"
+)
+_NEW_OBJECT = re.compile(
+    r"\bnew\s+(?:System\.(?:Text\.(?:RegularExpressions\.)?)?)?"
+    r"(DateTime|Random|Regex|Exception|StringBuilder|TimeSpan)\s*\("
+)
+# A numeric literal with a C# suffix: 1.50m is a decimal, 1d and 2f doubles.
+_SUFFIXED_NUMBER = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)([mMdDfF])\b")
+# A member read straight off a numeric literal: 255.ToString() needs parentheses in Python.
+_NUMBER_MEMBER = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\.(?=[A-Za-z_])")
+
+
+def _translate_literals(translated: str) -> str:
+    def suffixed(match: re.Match[str]) -> str:
+        helper = "_decimal" if match.group(2) in "mM" else "_double"
+        return f'{helper}("{match.group(1)}")'
+
+    translated = _SUFFIXED_NUMBER.sub(suffixed, translated)
+    return _NUMBER_MEMBER.sub(r"(\1).", translated)
 
 
 def _translate_code_fragment(fragment: str) -> str:
+    # A cast to a value type or string is checked when it runs; other casts only satisfy the compiler.
+    # `**` binds as a C# cast does: tighter than any binary operator, looser than member access.
+    translated = _CHECKED_CAST.sub(lambda match: f'_cast_to("{match.group(1)}") ** ', fragment)
     translated = re.sub(
-        r"\((?:string|object|bool|int|long|double|decimal|float|IResponse|Jwt|JObject|JToken|JArray|JProperty|JValue"
-        r"|List<[\w.]+>)\)",
+        r"\((?:IResponse|Jwt|JObject|JToken|JArray|JProperty|JValue|List<[\w.]+>|string\[\]|byte\[\])\)",
         "",
-        fragment,
+        translated,
     )
     translated = re.sub(r"\s*\n\s*", " ", translated)
+    translated = re.sub(
+        r"\b(?:System\.Text\.RegularExpressions\.|System\.Text\.|System\.Net\.|Newtonsoft\.Json\.Linq\.|Newtonsoft\.Json\.)",
+        "",
+        translated,
+    )
+    translated = re.sub(r"\bFormatting\.(None|Indented)\b", r'"Formatting.\1"', translated)
     translated = re.sub(r"\bnew\s+List<[\w.]+>\(", "_new_list(", translated)
-    translated = re.sub(r"\.Value<(int|long|double|decimal|float|string|bool)>\(\)", r'.ValueAs("\1")', translated)
+    translated = _NEW_OBJECT.sub(r"_new_\1(", translated)
+    translated = _translate_literals(translated)
+    translated = re.sub(r"\.Value<(int|long|double|decimal|float|string|bool)>\(\s*", r'.ValueAs("\1", ', translated)
     translated = translated.replace(
         "context.Subscription?.Id", "(context.Subscription.Id if context.Subscription else None)"
     )
@@ -197,17 +318,20 @@ def _translate_code_fragment(fragment: str) -> str:
         translated,
     )
     translated = re.sub(
-        r"\b(GetValueOrDefault|As)<([A-Za-z][\w.]*)>",
+        r"\b(GetValueOrDefault|As)<([A-Za-z][\w.]*(?:\[\])?)>",
         _replace_generic_call,
         translated,
     )
     translated = re.sub(
-        r"\b(AsString|AsJObject)\(\s*preserveContent\s*:\s*(true|false)\b", r"\1(\2", translated, flags=re.IGNORECASE
+        r"\b(AsString|AsJObject|AsBytes)\(\s*preserveContent\s*:\s*(true|false)\b",
+        r"\1(\2",
+        translated,
+        flags=re.IGNORECASE,
     )
     translated = re.sub(r"\btrue\b", "True", translated, flags=re.IGNORECASE)
     translated = re.sub(r"\bfalse\b", "False", translated, flags=re.IGNORECASE)
     translated = re.sub(r"\bnull\b", "None", translated)
-    translated = re.sub(r"\bout\s+([A-Za-z_]\w*)", r'"\1"', translated)
+    translated = _OUT_ARGUMENT.sub(r'"\1"', translated)
     translated = re.sub(r"\b(?:System\.)?(?:Int64|long)\.TryParse\(", "_try_parse_int64(", translated)
     translated = re.sub(r"\b(?:System\.)?(?:Int32|int)\.TryParse\(", "_try_parse_int32(", translated)
     translated = re.sub(r"\b(?:System\.)?(?:Int64|long)\.Parse\(", "_parse_long(", translated)
@@ -219,6 +343,7 @@ def _translate_code_fragment(fragment: str) -> str:
     translated = re.sub(r"\bSystem\.Uri\.", "Uri.", translated)
     # C# lambdas: (x) => body and x => body. A Python lambda body also extends
     # to the end of its argument, matching C#'s lowest-precedence =>.
+    translated = re.sub(r"\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)\s*=>", r"lambda \1, \2:", translated)
     translated = re.sub(r"\(\s*([A-Za-z_]\w*)\s*\)\s*=>", r"lambda \1:", translated)
     translated = re.sub(r"\b([A-Za-z_]\w*)\s*=>", r"lambda \1:", translated)
     translated = translated.replace("&&", " and ").replace("||", " or ")
@@ -240,9 +365,11 @@ def _translate_code_fragment(fragment: str) -> str:
         ("context.Request.OriginalUrl", "context.request.original_url"),
         ("context.Request.IpAddress", "context.request.ip_address"),
         ("context.Request.Url.Path", "context.request.path"),
+        ("context.Request.Url", "context.request.url"),
         ("context.Request.Method", "context.request.method"),
         ("context.Response.Body", "context.response.body"),
         ("context.Response.Headers.GetValueOrDefault", "context.response.headers_get"),
+        ("context.Response.Headers", "context.response.headers"),
         ("context.Response.StatusCode", "context.response.status_code"),
         ("context.Subscription.Id", "context.subscription.id"),
         ("context.Variables.GetValueOrDefault", "context.variables_get"),
@@ -251,12 +378,13 @@ def _translate_code_fragment(fragment: str) -> str:
         (".Last()", "[-1]"),
     )
     for source, target in replacements:
-        translated = translated.replace(source, target)
+        # Whole member names only: context.Request.Url.Query must not rewrite Url.QueryString.
+        translated = re.sub(re.escape(source) + (r"(?!\w)" if source[-1].isalnum() else ""), target, translated)
     return translated.strip()
 
 
 def _translate_expression(expr: str) -> str:
-    translated = _rewrite_outside_strings(expr, _translate_code_fragment)
+    translated = _rewrite_outside_strings(_rewrite_initialisers(expr), _translate_code_fragment)
     return _translate_ternary(translated).strip()
 
 
@@ -323,7 +451,7 @@ def _translate_ternary(expression: str) -> str:
     ?: has the lowest precedence and ?? binds tighter, so the top-level
     conditional splits first and its parts are searched for null coalescing.
     """
-    lambda_head = re.match(r"\s*lambda\s+[A-Za-z_]\w*\s*:", expression)
+    lambda_head = re.match(r"\s*lambda\s+[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)?\s*:", expression)
     if lambda_head:
         # The lambda's own colon is not a conditional operator; translate its body.
         return f"{lambda_head.group(0)} {_translate_ternary(expression[lambda_head.end() :])}"
@@ -388,7 +516,7 @@ class _CSharpAstTransformer(ast.NodeTransformer):
     _methods = {
         "Contains": "_csharp_contains",
         "Equals": "_csharp_equals",
-        "ToString": "_csharp_tostring",
+        "ToString": "_to_string_method",
         "ContainsKey": "_dict_contains_key",
         "AsJwt": "_as_jwt",
         "NullableJwtSubject": "_nullable_jwt_subject",
@@ -398,6 +526,32 @@ class _CSharpAstTransformer(ast.NodeTransformer):
         "Any": "_linq_any",
         "All": "_linq_all",
         "Add": "_collection_add",
+        "AsBasic": "_as_basic",
+        "TryParseJwt": "_try_parse_jwt",
+        "CompareTo": "_csharp_compare_to",
+        "IndexOf": "_csharp_index_of",
+        "Remove": "_csharp_remove",
+        "SelectToken": "_jtoken_select",
+        "Properties": "_jobject_properties",
+        "Select": "_linq_select",
+        "Where": "_linq_where",
+        "OrderBy": "_linq_order_by",
+        "OrderByDescending": "_linq_order_by_descending",
+        "Aggregate": "_linq_aggregate",
+        "Sum": "_linq_sum",
+        "Max": "_linq_max",
+        "Min": "_linq_min",
+        "Average": "_linq_average",
+        "Count": "_linq_count",
+        "First": "_linq_first",
+        "FirstOrDefault": "_linq_first_or_default",
+        "LastOrDefault": "_linq_last_or_default",
+        "ToList": "_linq_to_list",
+        "ToArray": "_linq_to_list",
+        "Distinct": "_linq_distinct",
+        "Skip": "_linq_skip",
+        "Take": "_linq_take",
+        "Reverse": "_linq_reverse",
     }
     _aliases = {
         "StartsWith": "startswith",
@@ -406,6 +560,13 @@ class _CSharpAstTransformer(ast.NodeTransformer):
         "ToLower": "lower",
         "Trim": "strip",
         "Replace": "replace",
+        "PadLeft": "rjust",
+        "PadRight": "ljust",
+        "LastIndexOf": "rfind",
+        "ToUpperInvariant": "upper",
+        "ToLowerInvariant": "lower",
+        "TrimStart": "lstrip",
+        "TrimEnd": "rstrip",
     }
 
     def visit_Attribute(self, node: ast.Attribute) -> ast.AST:
@@ -447,6 +608,21 @@ class _CSharpAstTransformer(ast.NodeTransformer):
 
     def visit_Call(self, node: ast.Call) -> ast.AST:
         func = node.func
+        if (
+            isinstance(func, ast.Attribute)
+            and func.attr in self._methods
+            and not (isinstance(func.value, ast.Name) and func.value.id in STATIC_RECEIVERS)
+        ):
+            # value.Method(args) becomes helper(value, args); visiting the member on its own
+            # would first turn `.Count` into a length.
+            return ast.copy_location(
+                ast.Call(
+                    func=ast.Name(id=self._methods[func.attr], ctx=ast.Load()),
+                    args=[self.visit(func.value), *[self.visit(arg) for arg in node.args]],
+                    keywords=[],
+                ),
+                node,
+            )
         if isinstance(func, ast.Attribute) and func.attr.startswith(_NULL_CONDITIONAL_PREFIX):
             # a?.Method(args): null when a is null, else the translated call.
             member = func.attr.removeprefix(_NULL_CONDITIONAL_PREFIX)
@@ -463,15 +639,8 @@ class _CSharpAstTransformer(ast.NodeTransformer):
             return node
         # Static members such as Convert.ToString(x) are real methods on the
         # namespace object, not instance calls on a value.
-        if isinstance(node.func.value, ast.Name) and node.func.value.id in {"Convert", "Math", "DateTime", "Regex"}:
+        if isinstance(node.func.value, ast.Name) and node.func.value.id in STATIC_RECEIVERS:
             return node
-        helper = self._methods.get(node.func.attr)
-        if helper is not None:
-            args = [node.func.value, *node.args]
-            return ast.copy_location(
-                ast.Call(func=ast.Name(id=helper, ctx=ast.Load()), args=args, keywords=[]),
-                node,
-            )
         alias = self._aliases.get(node.func.attr)
         if alias is not None:
             node.func.attr = alias
@@ -485,6 +654,18 @@ class _CSharpAstTransformer(ast.NodeTransformer):
 
     def visit_BinOp(self, node: ast.BinOp) -> ast.AST:
         self.generic_visit(node)  # NodeTransformer.generic_visit mutates and returns the same node
+        cast = node.left
+        if (
+            isinstance(node.op, ast.Pow)
+            and isinstance(cast, ast.Call)
+            and isinstance(cast.func, ast.Name)
+            and cast.func.id == "_cast_to"
+        ):
+            # (T)value, written as _cast_to("T") ** value by the text rewrite.
+            return ast.copy_location(
+                ast.Call(func=ast.Name(id="_csharp_cast", ctx=ast.Load()), args=[*cast.args, node.right], keywords=[]),
+                node,
+            )
         helper = {ast.Div: "_csharp_divide", ast.Mod: "_csharp_remainder", ast.Add: "_csharp_add"}.get(type(node.op))
         if helper is None:
             return node
@@ -495,14 +676,14 @@ class _CSharpAstTransformer(ast.NodeTransformer):
 
 
 def _lambda_parameter_names(tree: ast.AST) -> set[str]:
-    """Translated C# lambdas take exactly one plain parameter; anything else is refused."""
+    """Translated C# lambdas take one or two plain parameters; anything else is refused."""
     names: set[str] = set()
     for node in ast.walk(tree):
         if not isinstance(node, ast.Lambda):
             continue
         arguments = node.args
         if (
-            len(arguments.args) != 1
+            len(arguments.args) not in {1, 2}
             or arguments.posonlyargs
             or arguments.kwonlyargs
             or arguments.vararg
@@ -510,10 +691,10 @@ def _lambda_parameter_names(tree: ast.AST) -> set[str]:
             or arguments.defaults
         ):
             raise ValueError("Unsupported lambda: use a single parameter, as in x => x.Length > 0")
-        name = arguments.args[0].arg
-        if name.startswith("_"):
-            raise ValueError("Lambda parameters cannot start with an underscore")
-        names.add(name)
+        for argument in arguments.args:
+            if argument.arg.startswith("_"):
+                raise ValueError("Lambda parameters cannot start with an underscore")
+            names.add(argument.arg)
     return names
 
 
@@ -797,6 +978,8 @@ def _simple(text: str) -> Simple:
     """Classify one statement that is not a block, a branch or a loop."""
     if _keyword_at(text, 0, "return"):
         return Return(text[6:].strip())
+    if _keyword_at(text, 0, "throw"):
+        return Effect(f"_throw({text[5:].strip()})", None, None, True)
     declaration = _DECLARATION.match(text)
     if declaration:
         return Declare(declaration.group(1), declaration.group(2) or None)
@@ -951,5 +1134,7 @@ def compile_expression(expression: str, allowed_names: frozenset[str]) -> CodeTy
     builds its own environment and performs all runtime effects.
     """
     translated = _translate_expression(expression)
-    tree = _validate_ast(translated, set(allowed_names))
+    # `out int n` declares n for the rest of the expression.
+    declared = {match.group(1) for match in _OUT_ARGUMENT.finditer(_mask_strings(expression))}
+    tree = _validate_ast(translated, set(allowed_names) | declared)
     return compile(tree, "<apim-expression>", "eval")

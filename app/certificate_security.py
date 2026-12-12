@@ -8,6 +8,7 @@ import hashlib
 import os
 import ssl
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -227,6 +228,8 @@ class TLSClientPool:
         self.slots: dict[str, str] = {}
         self.retired_clients: set[httpx.AsyncClient] = set()
         self.retirement_tasks: set[asyncio.Task] = set()
+        # What builds a pooled client's connection; tests swap in a mock that honours the TLS context.
+        self.transport_factory: Callable[..., httpx.AsyncBaseTransport] = httpx.AsyncHTTPTransport
 
     def client_for(
         self, backend: Any, fallback: httpx.AsyncClient, certificate: TLSCertificateConfig | None = None
@@ -258,13 +261,15 @@ class TLSClientPool:
             previous = self.slots.get(slot)
             if previous is not None:
                 self._retire(previous)
-            transport = httpx.AsyncHTTPTransport(verify=tls_context(backend, certificate, material))
+            transport = self.transport_factory(verify=tls_context(backend, certificate, material))
             if self.config_provider is not None:
                 from app.egress_security import EgressTransport
 
                 transport = EgressTransport(transport, self.config_provider)
-            self.clients[key] = httpx.AsyncClient(
-                transport=LeasedTLSTransport(transport), timeout=fallback.timeout, trust_env=False
+            from app.egress_security import without_cookie_jar
+
+            self.clients[key] = without_cookie_jar(
+                httpx.AsyncClient(transport=LeasedTLSTransport(transport), timeout=fallback.timeout, trust_env=False)
             )
             self.slots[slot] = key
             self._trim_idle_cache()

@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import parse_qsl, urlsplit
-from xml.etree.ElementTree import Element
+from xml.etree.ElementTree import Element, tostring
 
 from fastapi import HTTPException
 
-from app import trace_entries
+from app import liquid_template, trace_entries
 from app.apim_expr import is_apim_expression
 from app.policy_model import MultiValueMap, PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec
 from app.policy_values import (
@@ -24,6 +25,7 @@ from app.policy_values import (
     _record_step,
     _record_variable_write,
     _reject_unknown_attributes,
+    _stringify_policy_value,
     evaluate_policy_value,
     render_policy_value,
 )
@@ -32,6 +34,9 @@ _SET_HEADER_ACTIONS = {"override", "skip", "append", "delete"}
 
 
 _IMMUTABLE_HEADERS = {"connection", "content-length", "keep-alive", "transfer-encoding"}
+# Names a live gateway refused to save in set-header (2026-12-11); Host, Date, Via, Expect and
+# X-Forwarded-For were accepted.
+_REFUSED_AT_SAVE = frozenset({"connection", "content-length", "transfer-encoding"})
 
 
 def _render_exists_action(value: str, req: PolicyRequest, runtime: PolicyRuntime | None) -> str:
@@ -47,9 +52,8 @@ def _protected_header_action(req: PolicyRequest, name: str, action: str) -> bool
     lowered = name.lower()
     if lowered in _IMMUTABLE_HEADERS:
         return True
-    if action == "delete" and lowered == "x-forwarded-for":
-        return True
-    return req.in_outbound and action == "delete" and lowered == "server"
+    # A live gateway removed Server when outbound deleted it (2026-12-11).
+    return action == "delete" and lowered == "x-forwarded-for"
 
 
 def _sync_expression_header(req: PolicyRequest, name: str, values: list[str] | None) -> None:
@@ -152,8 +156,10 @@ class RewriteUri(PolicyNode):
             req.query.set_list(name, req.query.get_list(name, []) + [value])
         if _rewrite_uri_copies_unmatched(self.copy_unmatched_params, req, runtime):
             matched_names = {str(name).casefold() for name in req.variables.get("_matched_query_parameters", set())}
+            # A caller's parameter with a name the template also sets was dropped on a live gateway (2026-12-11).
+            template_names = {name for name, _ in template_query}
             for name, values in original_query.items():
-                if name.casefold() in matched_names:
+                if name.casefold() in matched_names or name in template_names:
                     continue
                 req.query.set_list(name, req.query.get_list(name, []) + list(values))
         req.variables["_rewrite_uri_applied"] = True
@@ -187,6 +193,8 @@ class SetQueryParameter(PolicyNode):
         key = render_policy_value(self.name, req, runtime).strip()
         action = _render_exists_action(self.exists_action, req, runtime)
         rendered_values = tuple(render_policy_value(value, req, runtime) for value in (self.values or (self.value,)))
+        # A value this policy writes is sent encoded afresh, even one equal to what the caller wrote (2026-12-11).
+        req.variables.setdefault("_query_pairs_set_by_policy", set()).update((key, value) for value in rendered_values)
         if action == "delete":
             req.query.pop(key, None)
             _record_step(runtime, "set-query-parameter", {"name": key, "action": "delete"})
@@ -210,11 +218,16 @@ class SetQueryParameter(PolicyNode):
 @dataclass(frozen=True)
 class SetBody(PolicyNode):
     value: str
+    # The parsed template of `template="liquid"`; see app/liquid_template.py.
+    liquid: tuple[Any, ...] | None = None
 
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
         # https://learn.microsoft.com/en-us/azure/api-management/set-body-policy
         # In the outbound section set-body sets the response body.
-        body = render_policy_value(self.value, req, runtime).encode("utf-8")
+        if self.liquid is not None:
+            body = self._render_liquid(req).encode("utf-8")
+        else:
+            body = render_policy_value(self.value, req, runtime).encode("utf-8")
         if req.section in {"outbound", "on-error"}:
             req.response_body = body
         else:
@@ -222,6 +235,24 @@ class SetBody(PolicyNode):
         _record_step(runtime, "set-body", {"length": len(body)})
         _record_entry(runtime, req, "set-body", trace_entries.BODY_SET)
         return None
+
+    def _render_liquid(self, req: PolicyRequest) -> str:
+        from app.apim_expr import build_expression_context
+
+        response = req.section in {"outbound", "on-error"}
+        if response:
+            headers = {key.lower(): value for key, value in (req.response_headers or {}).items()}
+            source = req.response_body
+        else:
+            headers = {key.lower(): value for key, value in req.headers.items()}
+            source = req.body
+        context = build_expression_context(req)
+        variables = {
+            "body": liquid_template.body_value(source, str(headers.get("content-type") or "")),
+            # Only the message: a live gateway rendered context.Api.Name and context.Operation.Name empty.
+            "context": {"Request": context.Request, "Response": context.Response},
+        }
+        return liquid_template.render(list(self.liquid or ()), variables, _stringify_policy_value)
 
 
 def _parse_exists_action(el: Element, policy_name: str) -> str:
@@ -237,6 +268,11 @@ def _parse_set_header(el: Element) -> SetHeader:
     name = el.attrib.get("name")
     if not name:
         raise HTTPException(status_code=500, detail="set-header missing name")
+    if name.strip().lower() in _REFUSED_AT_SAVE:
+        raise HTTPException(
+            status_code=500,
+            detail="Error in element 'set-header': Header name is invalid or restricted from modification.",
+        )
     exists_action = _parse_exists_action(el, "set-header")
     values = _policy_values(el)
     return SetHeader(name=name.strip(), value=values[0], exists_action=exists_action, values=values)
@@ -261,13 +297,23 @@ def _parse_set_query_parameter(el: Element) -> SetQueryParameter:
 
 
 def _parse_set_body(el: Element) -> SetBody:
-    template = el.attrib.get("template")
-    if template:
+    template = (el.attrib.get("template") or "").strip()
+    if template and template.lower() != "liquid":
         raise HTTPException(status_code=500, detail=f"set-body template {template} is unsupported")
     for attribute in ("xsi-nil", "parse-date"):
         if attribute in el.attrib:
             raise HTTPException(status_code=500, detail=f"set-body {attribute} is unsupported")
-    return SetBody(value=_policy_value_or_empty(el))
+    value = _policy_value_or_empty(el)
+    if not template:
+        return SetBody(value=value)
+    if len(el):
+        # A template of markup, such as `<r><a>{{body.r.a}}</a></r>`, is its inner XML.
+        value = (el.text or "") + "".join(tostring(child, encoding="unicode") for child in el)
+    try:
+        nodes = liquid_template.parse(value)
+    except liquid_template.LiquidError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return SetBody(value=value, liquid=tuple(nodes))
 
 
 def _parse_rewrite_uri(el: Element) -> RewriteUri:

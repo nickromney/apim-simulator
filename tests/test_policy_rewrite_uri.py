@@ -154,7 +154,8 @@ def test_rewrite_uri_documented_expression_template() -> None:
         response = client.get("/api/original")
 
     assert response.status_code == 200
-    assert seen == [f"{http_url('upstream')}/api/v3/api/original"]
+    # context.Request.Url.Path is the backend path, without the API's own path (a live gateway, 2026-12-11).
+    assert seen == [f"{http_url('upstream')}/api/v3/original"]
 
 
 def test_rewrite_uri_substitutes_path_and_query_template_parameters() -> None:

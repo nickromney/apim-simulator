@@ -1,7 +1,7 @@
 # APIM gateway on Laravel Rust (prototype)
 
 A prototype port of the gateway's request path to [Laravel for Rust](https://laravel.com/rust)
-0.2.0 (beta), to see how much code it takes there and how fast it runs. It reads the same
+0.3.0 (beta), to see how much code it takes there and how fast it runs. It reads the same
 JSON configuration file as the Python simulator.
 
 It ports one slice:

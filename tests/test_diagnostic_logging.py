@@ -118,7 +118,7 @@ def test_verbosity_filters_trace_policy_messages() -> None:
         {
             "source": "orders",
             "severity": "information",
-            "message": "looked up /orders/1",
+            "message": "looked up /1",
             "metadata": {"kind": "lookup"},
         }
     ]
@@ -126,7 +126,7 @@ def test_verbosity_filters_trace_policy_messages() -> None:
 
     verbose = _client(verbosity="verbose")
     verbose.get("/orders/1")
-    assert [t["message"] for t in _telemetry(verbose)[0]["traces"]] == ["looked up /orders/1", "noisy detail"]
+    assert [t["message"] for t in _telemetry(verbose)[0]["traces"]] == ["looked up /1", "noisy detail"]
     verbose.__exit__(None, None, None)
 
 

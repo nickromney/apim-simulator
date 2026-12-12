@@ -43,6 +43,8 @@ def install_observation_stores(app: FastAPI) -> None:
 def install_runtime_stores(app: FastAPI) -> None:
     """Give the app the empty per-process stores the pipeline expects."""
     install_observation_stores(app)
+    # Slots held by requests in flight; a reset must not free them under those requests.
+    app.state.concurrency_slots = {}
     app.state.debug_credentials = {}
     app.state.policy_background_tasks = set()
 

@@ -12,7 +12,7 @@
         "call": 1
       },
       "headers": {
-        "cache-control": "public, must-revalidate"
+        "cache-control": "public, must-revalidate, max-age=60"
       }
     },
     {

@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 import math
 import time
-from collections.abc import Iterator, MutableMapping
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from xml.etree.ElementTree import Element
@@ -18,6 +18,7 @@ from xml.etree.ElementTree import Element
 from fastapi import HTTPException
 
 from app.apim_expr import is_apim_expression
+from app.llm_tokens import count_tokens
 from app.policy_model import DeferredPolicyAction, PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec
 from app.policy_values import (
     _json_throttle_body,
@@ -37,14 +38,50 @@ LLM_RATE_WINDOW_SECONDS = 60
 LLM_QUOTA_PERIODS = ("hourly", "daily", "weekly", "monthly", "yearly")
 
 
-def _estimate_llm_tokens_from_text(text: str) -> int:
-    # Adapted heuristic: Azure estimates from the prompt schema; the simulator
-    # approximates roughly four characters per token, which is close enough to
-    # exercise limit behaviour locally.
-    stripped = text.strip()
-    if not stripped:
+def _estimate_llm_tokens_from_text(text: str, runtime: PolicyRuntime | None = None) -> int:
+    """Tokens in `text` with the gateway's `llm_tokenizer`; cl100k_base, as Azure counts, by default."""
+    config = runtime.gateway_config if runtime is not None else None
+    return count_tokens(text, config.llm_tokenizer if config is not None else "cl100k_base")
+
+
+# One token each in the tokeniser a live gateway estimates with.
+_ONE_TOKEN_ROLES = frozenset({"system", "user", "assistant", "tool", "function", "developer"})
+
+
+def _estimate_prompt_tokens(body: bytes, runtime: PolicyRuntime | None = None) -> int:
+    """The prompt estimate, laid out as a live gateway counted it (2026-12-11).
+
+    3, plus for each chat message 3 and the tokens of its role and its content,
+    plus 1 and the tokens of a `name`. Content given as parts counts their text
+    joined. A body that is not JSON or has no `messages` array estimates 0:
+    `prompt`, `input` and `tools` were not counted. Text is counted with the
+    gateway's `llm_tokenizer`.
+    """
+    try:
+        payload = json.loads(body.decode("utf-8")) if body else None
+    except (UnicodeDecodeError, json.JSONDecodeError):
         return 0
-    return max(1, math.ceil(len(stripped) / 4))
+    messages = payload.get("messages") if isinstance(payload, dict) else None
+    if not isinstance(messages, list):
+        return 0
+    return 3 + sum(_estimate_message_tokens(message, runtime) for message in messages if isinstance(message, dict))
+
+
+def _estimate_message_tokens(message: dict[str, Any], runtime: PolicyRuntime | None = None) -> int:
+    """One chat message: 3, its role, its content and, when it has one, 1 and its name."""
+    total = 3
+    role = message.get("role")
+    if isinstance(role, str):
+        total += 1 if role in _ONE_TOKEN_ROLES else _estimate_llm_tokens_from_text(role, runtime)
+    content = message.get("content")
+    if isinstance(content, list):
+        content = "".join(_llm_message_part_text(part) for part in content)
+    if isinstance(content, str):
+        total += _estimate_llm_tokens_from_text(content, runtime)
+    name = message.get("name")
+    if isinstance(name, str):
+        total += 1 + _estimate_llm_tokens_from_text(name, runtime)
+    return total
 
 
 def _llm_message_part_text(part: Any) -> str:
@@ -212,7 +249,9 @@ def _looks_like_sse(req: PolicyRequest) -> bool:
     return req.response_body.lstrip()[:5] == b"data:"
 
 
-def _llm_observed_usage(req: PolicyRequest, *, estimated_prompt_tokens: int) -> dict[str, int]:
+def _llm_observed_usage(
+    req: PolicyRequest, *, estimated_prompt_tokens: int, runtime: PolicyRuntime | None = None
+) -> dict[str, int]:
     usage = _llm_usage_from_response(req.response_body)
     if usage is not None:
         return usage
@@ -220,7 +259,8 @@ def _llm_observed_usage(req: PolicyRequest, *, estimated_prompt_tokens: int) -> 
         sse_usage, delta_text = _llm_usage_from_sse(req.response_body)
         if sse_usage is not None:
             return sse_usage
-        completion = _estimate_llm_tokens_from_text(delta_text)
+        # A live gateway counted the streamed text without its trailing space (2026-12-11).
+        completion = _estimate_llm_tokens_from_text(delta_text.strip(), runtime)
         total = estimated_prompt_tokens + completion
         return {"prompt": estimated_prompt_tokens, "completion": completion, "total": total}
     status = req.response_status_code
@@ -231,8 +271,15 @@ def _llm_observed_usage(req: PolicyRequest, *, estimated_prompt_tokens: int) -> 
     return {"prompt": estimated_prompt_tokens, "completion": 0, "total": estimated_prompt_tokens}
 
 
-def _llm_consumed_tokens(req: PolicyRequest, *, estimated_prompt_tokens: int) -> int:
-    return _llm_observed_usage(req, estimated_prompt_tokens=estimated_prompt_tokens)["total"]
+def _llm_consumed_tokens(
+    req: PolicyRequest, *, estimated_prompt_tokens: int, runtime: PolicyRuntime | None = None
+) -> int:
+    """Tokens to charge. For a reply, not streamed, that reports no usage, a live gateway charged
+    the prompt estimate when it estimates and nothing otherwise (2026-12-11)."""
+    if not _looks_like_sse(req) and _llm_usage_from_response(req.response_body) is None:
+        status = req.response_status_code
+        return 0 if status is not None and status >= 400 else estimated_prompt_tokens
+    return _llm_observed_usage(req, estimated_prompt_tokens=estimated_prompt_tokens, runtime=runtime)["total"]
 
 
 def _llm_rate_bucket(store: dict[str, Any], key: str) -> list[list[float]]:
@@ -258,6 +305,21 @@ def _llm_rate_retry_after(bucket: list[list[float]], now: float) -> int:
         return LLM_RATE_WINDOW_SECONDS
     oldest = bucket[0][0]
     return max(1, math.ceil(oldest + LLM_RATE_WINDOW_SECONDS - now))
+
+
+def _wait_text(seconds: int) -> str:
+    """How a live gateway writes the wait for a token quota: `5 hours, 42 minutes, and 46 seconds`."""
+    minutes, second = divmod(seconds, 60)
+    hours, minute = divmod(minutes, 60)
+    day, hour = divmod(hours, 24)
+    parts = [
+        f"{amount} {unit}{'' if amount == 1 else 's'}"
+        for amount, unit in ((day, "day"), (hour, "hour"), (minute, "minute"), (second, "second"))
+        if amount
+    ]
+    if len(parts) < 3:
+        return " and ".join(parts)
+    return f"{', '.join(parts[:-1])}, and {parts[-1]}"
 
 
 def _llm_quota_window(now: float, period: str) -> tuple[float, float]:
@@ -291,6 +353,15 @@ def _llm_quota_entry(store: dict[str, Any], key: str, *, now: float, period: str
 
 
 @dataclass(frozen=True)
+class _TokenCharge:
+    """What one call reports: its own tokens, and what is left of each budget that is set."""
+
+    consumed: int
+    remaining_rate: int | None
+    remaining_quota: int | None
+
+
+@dataclass(frozen=True)
 class LlmTokenLimitDeferred(DeferredPolicyAction):
     counter_key: str
     tokens_per_minute: int
@@ -303,6 +374,7 @@ class LlmTokenLimitDeferred(DeferredPolicyAction):
     remaining_quota_tokens_variable_name: str | None
     tokens_consumed_header_name: str | None
     tokens_consumed_variable_name: str | None
+    charged: list[_TokenCharge] = field(default_factory=list, compare=False)
 
     def _rate_remaining(self, req: PolicyRequest, *, consumed: int, now: float) -> int | None:
         """Charge the per-minute token bucket and report what is left of it."""
@@ -330,60 +402,101 @@ class LlmTokenLimitDeferred(DeferredPolicyAction):
             entry["tokens"] = int(entry.get("tokens") or 0) + consumed
         return max(0, self.token_quota - int(entry.get("tokens") or 0))
 
-    def _publish(
-        self,
-        req: PolicyRequest,
-        runtime: PolicyRuntime | None,
-        headers: MutableMapping[str, str],
-        *,
-        value: int | None,
-        header_name: str | None,
-        variable_name: str | None,
-    ) -> None:
-        """Expose one counter as a response header, a policy variable, or both."""
-        if value is None:
-            return
-        if header_name:
-            headers[header_name.lower()] = str(value)
-        if variable_name:
-            req.variables[variable_name] = value
-            _record_variable_write(runtime, variable_name, value, "llm-token-limit")
+    def _charge(
+        self, req: PolicyRequest, runtime: PolicyRuntime | None = None, *, backend_answered: bool = True
+    ) -> _TokenCharge:
+        """Charge the token budgets once, as soon as the response is known.
+
+        A call the backend never answered, such as one a return-response ended, is
+        charged nothing and reports 0 consumed (a live gateway, 2026-12-11).
+        """
+        if self.charged:
+            return self.charged[0]
+        consumed = (
+            _llm_consumed_tokens(req, estimated_prompt_tokens=self.estimated_prompt_tokens, runtime=runtime)
+            if backend_answered
+            else 0
+        )
+        now = time.time()
+        charge = _TokenCharge(
+            consumed,
+            self._rate_remaining(req, consumed=0, now=now),
+            self._quota_remaining(req, consumed=0, now=now),
+        )
+        remaining = _TokenCharge(
+            consumed,
+            self._rate_remaining(req, consumed=consumed, now=now),
+            self._quota_remaining(req, consumed=consumed, now=now),
+        )
+        if _looks_like_sse(req) or _llm_usage_from_response(req.response_body) is None:
+            # Without usage in the reply, as for a stream whose headers leave before it is known,
+            # a live gateway reported what was left before this call.
+            remaining = replace(charge, consumed=self.estimated_prompt_tokens if _looks_like_sse(req) else consumed)
+        self.charged.append(remaining)
+        return remaining
+
+    def on_backend_response(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
+        """Set the variables, which outbound policies can read on a live gateway (2026-12-11).
+
+        The remaining-quota header and variable are accepted, but a live gateway set
+        neither, in either element form, with or without tokens-per-minute.
+        """
+        charge = self._charge(req, runtime, backend_answered=not req.variables.get(ANSWERED_BY_POLICY))
+        for value, name in (
+            (charge.consumed, self.tokens_consumed_variable_name),
+            (charge.remaining_rate, self.remaining_tokens_variable_name),
+        ):
+            if name and value is not None:
+                req.variables[name] = value
+                _record_variable_write(runtime, name, value, "llm-token-limit")
 
     def finalize(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
-        """Charge the token budgets once the response is known, and report them.
-
-        Deferred because the consumed-token count is only available after the
-        upstream has answered.
-        """
-        consumed = _llm_consumed_tokens(req, estimated_prompt_tokens=self.estimated_prompt_tokens)
-        now = time.time()
+        """Report the counts in the response headers, charging first if outbound never ran."""
+        if req.variables.get(REFUSED_AT_FORWARD):
+            return
+        if not self.charged:
+            self.on_backend_response(req, runtime)
+        charge = self._charge(req, runtime)
         headers = _response_header_target(req)
-
-        remaining_rate = self._rate_remaining(req, consumed=consumed, now=now)
-        remaining_quota = self._quota_remaining(req, consumed=consumed, now=now)
-
-        for value, header_name, variable_name in (
-            (consumed, self.tokens_consumed_header_name, self.tokens_consumed_variable_name),
-            (remaining_rate, self.remaining_tokens_header_name, self.remaining_tokens_variable_name),
-            (
-                remaining_quota,
-                self.remaining_quota_tokens_header_name,
-                self.remaining_quota_tokens_variable_name,
-            ),
+        for value, name in (
+            (charge.consumed, self.tokens_consumed_header_name),
+            (charge.remaining_rate, self.remaining_tokens_header_name),
         ):
-            self._publish(req, runtime, headers, value=value, header_name=header_name, variable_name=variable_name)
-
+            if name and value is not None:
+                headers[name.lower()] = str(value)
         _record_step(
             runtime,
             "llm-token-limit",
             {
                 "counter_key": self.counter_key,
                 "deferred": True,
-                "tokens_consumed": consumed,
-                "remaining_tokens": remaining_rate,
-                "remaining_quota_tokens": remaining_quota,
+                "tokens_consumed": charge.consumed,
+                "remaining_tokens": charge.remaining_rate,
+                "remaining_quota_tokens": charge.remaining_quota,
             },
         )
+
+
+_AFTER_PROMPT = "TokenLimitExceededAfterPrompt"
+PENDING_BACKEND_REFUSAL = "_pending_backend_refusal"
+REFUSED_AT_FORWARD = "_llm_refused_at_forward"
+# Set when a policy answered before any backend did, as a return-response does.
+ANSWERED_BY_POLICY = "_answered_by_policy"
+_ERROR_VARIABLES = ("_policy_error_reason", "_policy_error_detail", "_policy_error_source", "_policy_error_section")
+
+
+@dataclass
+class _TokenUse:
+    """What a counter key has used when a call arrives. A limit or quota of 0 is not set."""
+
+    counter_key: str
+    limit: int
+    quota: int
+    estimate: int | None  # None unless estimate-prompt-tokens is on
+    rate_used: int = 0
+    rate_retry_after: int = LLM_RATE_WINDOW_SECONDS
+    quota_used: int = 0
+    quota_retry_after: int = 1
 
 
 @dataclass(frozen=True)
@@ -402,71 +515,62 @@ class LlmTokenLimit(PolicyNode):
     tokens_consumed_header_name: str | None = None
     tokens_consumed_variable_name: str | None = None
 
-    def _quota_block(
-        self,
-        req: PolicyRequest,
-        runtime: PolicyRuntime | None,
-        *,
-        quota_store: Any,
-        counter_key: str,
-        token_quota: int,
-        token_quota_period: str,
-        estimate: bool,
-        estimated_prompt_tokens: int,
-        now: float,
-    ) -> tuple[int, ResponseSpec | None]:
-        """Check the longer-period quota. Returns (tokens used, refusal or None).
+    def _refusal(self, req: PolicyRequest, runtime: PolicyRuntime | None, use: _TokenUse) -> ResponseSpec | None:
+        """The refusal a live gateway gives for these counts, or None (2026-12-11).
 
-        Estimating counts the prompt before the call and refuses when it would
-        push past the quota; not estimating only refuses once already at it.
+        A quota refuses once it is reached; the per-minute limit only once it
+        is passed, so a call at exactly the limit still goes through. With an
+        estimate, a prompt that would take either past its limit is refused too.
         """
-        if token_quota <= 0 or not isinstance(quota_store, dict):
-            return 0, None
-        entry = _llm_quota_entry(quota_store, f"llm-token-quota:{counter_key}", now=now, period=token_quota_period)
-        used = int(entry.get("tokens") or 0)
-        blocked = (used + estimated_prompt_tokens > token_quota) if estimate else (used >= token_quota)
-        if not blocked:
-            return used, None
-        retry_after = max(1, math.ceil(float(entry.get("window_end") or now) - now))
-        return used, self._limit_response(
-            req,
-            runtime,
-            status_code=403,
-            retry_after=retry_after,
-            body=f"Token quota is exceeded. Try again in {retry_after} seconds.",
-            counter_key=counter_key,
-        )
-
-    def _rate_block(
-        self,
-        req: PolicyRequest,
-        runtime: PolicyRuntime | None,
-        *,
-        rate_store: Any,
-        counter_key: str,
-        tokens_per_minute: int,
-        estimate: bool,
-        estimated_prompt_tokens: int,
-        now: float,
-    ) -> tuple[int, ResponseSpec | None]:
-        """Check the per-minute budget. Returns (tokens used, refusal or None)."""
-        if tokens_per_minute <= 0 or not isinstance(rate_store, dict):
-            return 0, None
-        bucket = _llm_rate_bucket(rate_store, f"llm-token-limit:{counter_key}")
-        _prune_llm_rate_bucket(bucket, now)
-        used = _llm_rate_tokens_used(bucket)
-        blocked = (used + estimated_prompt_tokens > tokens_per_minute) if estimate else (used >= tokens_per_minute)
-        if not blocked:
-            return used, None
-        retry_after = _llm_rate_retry_after(bucket, now)
-        return used, self._limit_response(
-            req,
-            runtime,
-            status_code=429,
-            retry_after=retry_after,
-            body=f"Token limit is exceeded. Try again in {retry_after} seconds.",
-            counter_key=counter_key,
-        )
+        quota_wait = f"Try again in {_wait_text(use.quota_retry_after)}."
+        rate_wait = f"Try again in {use.rate_retry_after} seconds."
+        if use.quota and use.quota_used >= use.quota:
+            return self._limit_response(
+                req,
+                runtime,
+                use,
+                status_code=403,
+                retry_after=use.quota_retry_after,
+                body=f"Token quota is exceeded. {quota_wait}",
+                reason="OpenAITokenQuotaExceeded",
+                detail="OpenAI token quota is already exceeded",
+            )
+        if use.limit and use.rate_used > use.limit:
+            return self._limit_response(
+                req,
+                runtime,
+                use,
+                status_code=429,
+                retry_after=use.rate_retry_after,
+                body=f"Token limit is exceeded. {rate_wait}",
+                reason="OpenAITokenLimitExceeded",
+                detail="OpenAI token limit is already exceeded",
+            )
+        if use.estimate is None:
+            return None
+        if use.quota and use.quota_used + use.estimate > use.quota:
+            return self._limit_response(
+                req,
+                runtime,
+                use,
+                status_code=403,
+                retry_after=use.quota_retry_after,
+                body=f"Token quota will exceed based on estimated request tokens. {quota_wait}",
+                reason=_AFTER_PROMPT,
+                detail="Token quota will exceed",
+            )
+        if use.limit and use.rate_used + use.estimate > use.limit:
+            return self._limit_response(
+                req,
+                runtime,
+                use,
+                status_code=429,
+                retry_after=use.rate_retry_after,
+                body=f"Token limit will exceed based on estimated request tokens. {rate_wait}",
+                reason=_AFTER_PROMPT,
+                detail="Token limit will exceed",
+            )
+        return None
 
     def _defer(
         self,
@@ -521,33 +625,33 @@ class LlmTokenLimit(PolicyNode):
             raise HTTPException(status_code=500, detail="llm-token-limit token-quota-period is invalid")
 
         estimate_prompt = estimate or _llm_request_is_streaming(req.body)
-        estimated_prompt_tokens = _estimate_llm_tokens_from_text(_llm_prompt_text(req.body)) if estimate_prompt else 0
+        estimated_prompt_tokens = _estimate_prompt_tokens(req.body, runtime) if estimate_prompt else 0
         now = time.time()
 
-        used_quota, refusal = self._quota_block(
-            req,
-            runtime,
-            quota_store=quota_store,
+        use = _TokenUse(
             counter_key=counter_key,
-            token_quota=token_quota,
-            token_quota_period=token_quota_period,
-            estimate=estimate,
-            estimated_prompt_tokens=estimated_prompt_tokens,
-            now=now,
+            limit=tokens_per_minute if isinstance(rate_store, dict) else 0,
+            quota=token_quota if isinstance(quota_store, dict) else 0,
+            estimate=estimated_prompt_tokens if estimate else None,
         )
-        if refusal is not None:
-            return refusal
-
-        used_rate, refusal = self._rate_block(
-            req,
-            runtime,
-            rate_store=rate_store,
-            counter_key=counter_key,
-            tokens_per_minute=tokens_per_minute,
-            estimate=estimate,
-            estimated_prompt_tokens=estimated_prompt_tokens,
-            now=now,
-        )
+        if isinstance(rate_store, dict) and use.limit:
+            bucket = _llm_rate_bucket(rate_store, f"llm-token-limit:{counter_key}")
+            _prune_llm_rate_bucket(bucket, now)
+            use.rate_used = _llm_rate_tokens_used(bucket)
+            use.rate_retry_after = _llm_rate_retry_after(bucket, now)
+        if isinstance(quota_store, dict) and use.quota:
+            entry = _llm_quota_entry(quota_store, f"llm-token-quota:{counter_key}", now=now, period=token_quota_period)
+            use.quota_used = int(entry.get("tokens") or 0)
+            use.quota_retry_after = max(1, math.ceil(float(entry.get("window_end") or now) - now))
+        refusal = self._refusal(req, runtime, use)
+        if refusal is not None and req.variables.get("_policy_error_reason") == _AFTER_PROMPT:
+            # A live gateway makes the estimate check when the call goes to the backend: later inbound
+            # policies run first, and a return-response before then answers instead (2026-12-11).
+            req.variables[PENDING_BACKEND_REFUSAL] = (
+                refusal,
+                {name: req.variables.pop(name, None) for name in _ERROR_VARIABLES},
+            )
+            refusal = None
         if refusal is not None:
             return refusal
 
@@ -568,8 +672,8 @@ class LlmTokenLimit(PolicyNode):
                 "counter_key": counter_key,
                 "estimate_prompt_tokens": estimate,
                 "estimated_prompt_tokens": estimated_prompt_tokens,
-                "tokens_used_minute": used_rate,
-                "tokens_used_quota": used_quota,
+                "tokens_used_minute": use.rate_used,
+                "tokens_used_quota": use.quota_used,
             },
         )
         return None
@@ -578,28 +682,38 @@ class LlmTokenLimit(PolicyNode):
         self,
         req: PolicyRequest,
         runtime: PolicyRuntime | None,
+        use: _TokenUse,
         *,
         status_code: int,
         retry_after: int,
         body: str,
-        counter_key: str,
+        reason: str,
+        detail: str,
     ) -> ResponseSpec:
-        header_name = self.retry_after_header_name or "Retry-After"
+        headers = {
+            "content-type": "application/json",
+            (self.retry_after_header_name or "Retry-After").lower(): str(retry_after),
+        }
         if self.retry_after_variable_name:
             req.variables[self.retry_after_variable_name] = retry_after
             _record_variable_write(runtime, self.retry_after_variable_name, retry_after, "llm-token-limit")
+        if use.limit and self.remaining_tokens_header_name:
+            headers[self.remaining_tokens_header_name.lower()] = str(max(0, use.limit - use.rate_used))
+        req.variables["_policy_error_reason"] = reason
+        req.variables["_policy_error_detail"] = detail
+        req.variables.pop("_policy_error_source", None)
+        req.variables.pop("_policy_error_section", None)
+        if reason == _AFTER_PROMPT:
+            # A live gateway makes this check in its backend stage, and reports it from there.
+            req.variables["_policy_error_source"] = "token-limit-process-request-handler"
+            req.variables["_policy_error_section"] = "backend"
+            if self.tokens_consumed_header_name:
+                headers[self.tokens_consumed_header_name.lower()] = str(use.estimate)
         _record_step(
             runtime,
             "llm-token-limit",
-            {"counter_key": counter_key, "blocked": True, "status_code": status_code, "retry_after": retry_after},
+            {"counter_key": use.counter_key, "blocked": True, "status_code": status_code, "retry_after": retry_after},
         )
-        # The LLM policy pages specify the status and retry header, but not
-        # the human-readable refusal text. Reuse the APIM JSON envelope and
-        # the simulator's existing rate/quota wording.
-        headers = {
-            "content-type": "application/json",
-            header_name.lower(): str(retry_after),
-        }
         return ResponseSpec(status_code=status_code, headers=headers, body=_json_throttle_body(status_code, body))
 
 
@@ -634,7 +748,7 @@ class LlmEmitTokenMetricDeferred(DeferredPolicyAction):
     estimated_prompt_tokens: int
 
     def finalize(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
-        usage = _llm_observed_usage(req, estimated_prompt_tokens=self.estimated_prompt_tokens)
+        usage = _llm_observed_usage(req, estimated_prompt_tokens=self.estimated_prompt_tokens, runtime=runtime)
         emitter = runtime.llm_metric_emitter if runtime is not None else None
         if emitter is not None:
             attributes = {
@@ -670,7 +784,7 @@ class LlmEmitTokenMetric(PolicyNode):
                 resolved.append((name, _default_llm_dimension_value(req, name)))
             else:
                 resolved.append((name, render_policy_value(value, req, runtime)))
-        estimated_prompt_tokens = _estimate_llm_tokens_from_text(_llm_prompt_text(req.body))
+        estimated_prompt_tokens = _estimate_llm_tokens_from_text(_llm_prompt_text(req.body), runtime)
         req.variables["_policy_response_buffering_required"] = True
         if runtime is not None:
             runtime.deferred_actions.append(
@@ -726,15 +840,25 @@ def _parse_llm_token_limit(el: Element) -> LlmTokenLimit:
         raise HTTPException(status_code=500, detail="llm-token-limit missing counter-key")
     estimate_prompt_tokens = el.attrib.get("estimate-prompt-tokens")
     if estimate_prompt_tokens is None:
-        raise HTTPException(status_code=500, detail="llm-token-limit missing estimate-prompt-tokens")
+        raise HTTPException(status_code=500, detail="The required attribute 'estimate-prompt-tokens' is missing.")
     tokens_per_minute = el.attrib.get("tokens-per-minute")
     token_quota = el.attrib.get("token-quota")
     token_quota_period = el.attrib.get("token-quota-period")
     if not tokens_per_minute and not token_quota:
         raise HTTPException(
             status_code=500,
-            detail="llm-token-limit requires tokens-per-minute or token-quota",
+            detail="Either tokens-per-minute or token-quota must be set.",
         )
+    # A live gateway refused these saves (2026-12-11).
+    for prefix, needs, attribute in (
+        ("remaining-tokens", tokens_per_minute, "tokens-per-minute"),
+        ("remaining-quota-tokens", token_quota, "token-quota"),
+    ):
+        named = next(
+            (f"{prefix}-{kind}-name" for kind in ("header", "variable") if el.attrib.get(f"{prefix}-{kind}-name")), None
+        )
+        if named and not needs:
+            raise HTTPException(status_code=500, detail=f"{named} can only be set when {attribute} is set.")
     if token_quota and not token_quota_period:
         raise HTTPException(status_code=500, detail="llm-token-limit token-quota requires token-quota-period")
     return LlmTokenLimit(

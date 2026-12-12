@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import http.cookiejar
 import socket
 import ssl
 import time
@@ -13,6 +14,22 @@ import httpx
 from jwt import InvalidTokenError, PyJWKClient
 
 from app.network_security import peer_in_cidrs
+
+
+class _StoreNoCookies(http.cookiejar.DefaultCookiePolicy):
+    def set_ok(self, cookie: http.cookiejar.Cookie, request: Any) -> bool:
+        return False
+
+
+def without_cookie_jar(client: httpx.AsyncClient) -> httpx.AsyncClient:
+    """Stop a gateway client keeping cookies a backend sets.
+
+    httpx stores Set-Cookie and sends it on later requests, which would hand one
+    caller's backend cookies to every other caller. A live gateway forwarded no
+    Cookie header it had not received (2026-12-11).
+    """
+    client.cookies = http.cookiejar.CookieJar(policy=_StoreNoCookies())
+    return client
 
 
 def _destination(request, config):

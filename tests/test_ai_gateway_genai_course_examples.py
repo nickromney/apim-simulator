@@ -64,12 +64,13 @@ def test_ptu_pool_spills_to_paygo_on_429_and_stays_there() -> None:
         responses = [client.post(path, headers=HEADERS, json=body) for _ in range(5)]
 
     assert [response.status_code for response in responses] == [200] * 5
-    assert [response.headers["x-apim-backend-id"] for response in responses] == [
-        "llm-backend-ptu",
-        "llm-backend-ptu",
-        "llm-backend-b",
-        "llm-backend-b",
-        "llm-backend-b",
+    # The gateway names no member in its reply (2026-12-11); the deployment's answer does.
+    assert [response.json()["choices"][0]["message"]["content"] for response in responses] == [
+        "ptu",
+        "ptu",
+        "paygo",
+        "paygo",
+        "paygo",
     ]
     # The third call reached PTU once, got 429, and was retried on pay-as-you-go;
     # later calls skip PTU while its breaker honours Retry-After.

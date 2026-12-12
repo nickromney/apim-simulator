@@ -25,7 +25,8 @@ def redact_collection(collection: dict[str, Any], config: GatewayConfig) -> dict
     for backend in config.backends.values():
         secrets.update((backend.basic_password, backend.authorization_parameter))
         secrets.update(backend.header_credentials.values())
-        secrets.update(backend.query_credentials.values())
+        for value in backend.query_credentials.values():
+            secrets.update(value if isinstance(value, list) else [value])
     secrets.update(secret_named_value_map(config).values())
     patterns = [
         re.compile((r"(?<!\w)" + re.escape(value) + r"(?!\w)") if len(value) < 8 else re.escape(value))

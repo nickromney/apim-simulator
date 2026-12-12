@@ -113,8 +113,7 @@ on it, so a rerun starts from empty counters on both gateways.
 
 These cases do not cover:
 
-- Quota exhaustion, the 403, and the `x-token-quota-remaining` and
-  `x-tokens-consumed` headers. `llm-token-limit` counts the tokens a model
+- Quota exhaustion, the 403, and the `x-tokens-consumed` header. `llm-token-limit` counts the tokens a model
   response reports, and this lab has no backend, so there is no usage to count
   and no way to seed a counter. The simulator tests cover them; no Azure run
   has covered them.

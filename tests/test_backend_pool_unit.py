@@ -79,13 +79,40 @@ def test_health_entry_is_replaced_when_the_stored_value_is_not_a_dict() -> None:
     assert backend_health_entry(health, "a") == {"failures": [], "open_until": 0.0}
 
 
-def test_a_success_clears_accumulated_failures() -> None:
-    breaker = BackendCircuitBreakerConfig(failure_count=3)
+def test_a_success_does_not_reset_a_count_rule() -> None:
+    """Fail, ok, fail, ok, fail opened a count-3 breaker on a live gateway (2026-12-11)."""
+    breaker = BackendCircuitBreakerConfig(failure_count=3, trip_duration_seconds=10.0)
     health: dict = {}
-    record_backend_result(health, breaker, "a", now=100.0, failed=True)
-    record_backend_result(health, breaker, "a", now=101.0, failed=False)
+    for offset, failed in enumerate([True, False, True, False, True]):
+        record_backend_result(health, breaker, "a", now=100.0 + offset, failed=failed)
 
-    assert health["a"]["failures"] == []
+    assert health["a"]["open_until"] == pytest.approx(114.0)
+
+
+@pytest.mark.parametrize(
+    ("percentage", "results", "opens_at"),
+    [
+        (50, [True], 0),
+        (50, [False, True], 1),
+        (50, [False, False, False, True, True, True], 5),
+        (34, [False, False, True, True], 3),
+        (100, [True], 0),
+        (0, [True, True, True], None),
+    ],
+)
+def test_a_percentage_rule_opens_on_its_share_with_no_minimum_sample(
+    percentage: float, results: list[bool], opens_at: int | None
+) -> None:
+    """As a live gateway opened percentage rules (2026-12-11)."""
+    breaker = BackendCircuitBreakerConfig(failure_percentage=percentage, trip_duration_seconds=10.0)
+    health: dict = {}
+    opened = None
+    for index, failed in enumerate(results):
+        record_backend_result(health, breaker, "a", now=100.0 + index, failed=failed)
+        if opened is None and health["a"]["open_until"]:
+            opened = index
+
+    assert opened == opens_at
 
 
 def test_the_breaker_stays_closed_below_the_failure_count() -> None:
@@ -146,11 +173,12 @@ def test_the_pool_breaker_applies_when_the_member_declares_none() -> None:
     assert pool_member_breaker(pool, member) is pool_breaker
 
 
-def test_a_default_breaker_applies_when_neither_declares_one() -> None:
+def test_no_breaker_applies_when_neither_declares_one() -> None:
+    """A live gateway kept sending a pool's breakerless members every 503 (2026-12-11)."""
     member = BackendConfig(url="https://a.invalid")
     pool = BackendConfig(url="https://pool.invalid", type="pool", pool=[_member("a")])
 
-    assert pool_member_breaker(pool, member).failure_count == 3
+    assert pool_member_breaker(pool, member) is None
 
 
 def test_circuit_breaker_supports_documented_failure_condition_shape() -> None:
@@ -402,13 +430,24 @@ def test_an_authorization_scheme_without_a_parameter_sets_nothing() -> None:
     assert "authorization" not in req.headers
 
 
-def test_an_explicit_authorization_never_overwrites_the_caller_s_own() -> None:
+def test_an_authorization_credential_replaces_the_caller_s_own() -> None:
+    """A live gateway sent the credential, not the caller's Authorization (2026-12-11)."""
     req = _policy_request(authorization="Bearer caller-token")
     apply_backend_credentials(
         _backend(authorization_scheme="Bearer", authorization_parameter="backend-token"), req, _config()
     )
 
-    assert req.headers["authorization"] == "Bearer caller-token"
+    assert req.headers["authorization"] == "Bearer backend-token"
+
+
+def test_an_authorization_credential_wins_over_a_header_credential_of_that_name() -> None:
+    req = _policy_request()
+    backend = _backend(
+        header_credentials={"Authorization": "Hdr hv"}, authorization_scheme="Bearer", authorization_parameter="tok"
+    )
+    apply_backend_credentials(backend, req, _config())
+
+    assert req.headers["authorization"] == "Bearer tok"
 
 
 def test_header_credentials_are_added_lowercased() -> None:

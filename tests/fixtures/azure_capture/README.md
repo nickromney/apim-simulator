@@ -59,3 +59,34 @@ with deployment identifiers replaced in the same way:
   `tests/test_live_apim_gateway.py`.
 - `azure_openapi_import.json`: the operations stored for imported documents,
   replayed by `tests/test_live_apim_import.py`.
+
+`azure_batch1_2026-12-11.json` was recorded on 2026-12-11 and is replayed by
+`tests/test_live_apim_batch1.py`: `llm-token-limit` calls with their reply
+headers and `Date`, bearer subscription keys (the keys are `<key>` and
+`<wrong-key>`), value-cache steps within a request, `retry` around a backend
+that cannot be reached, `json-to-xml` options and dates, `quota-by-key`
+period ends, and the request size at which each bandwidth quota refused the
+next call. A caller address of 9 characters is part of what bandwidth counts.
+
+`azure_batch2_2026-12-11.json` was recorded on the same day and is replayed by
+`tests/test_live_apim_batch2.py`. It holds three areas, each with its API and
+operation policies and every call in order: what the caller sent, what it got,
+and the request line, headers and body the backend received. `limits` covers
+`rate-limit`, `rate-limit-by-key` and `quota-by-key` refusals, shared counters
+and increment conditions; `idx` covers the `Source` named for a policy that
+appears more than once in a section; `fwd` covers request and reply headers,
+query strings, bodies, `set-method`, `set-status`, `return-response`,
+`mock-response` with operation examples and `fail-on-error-status-code`. Echo
+bodies from the mock backend are stored as `{"echo": true}`, because the
+backend request is compared instead. The calls that still differ are listed in
+the test's `KNOWN`, each with its reason.
+
+Three more recordings from that day each have their own replay test:
+`azure_cache_2026-12-11.json` (`tests/test_live_apim_cache.py`: response-cache
+keys, reply headers, conditional requests and save refusals, replayed with the
+clock at each call's `Date`), `azure_backends_2026-12-11.json`
+(`tests/test_live_apim_backends.py`: pools, circuit breakers, credentials and
+backend save refusals; resource IDs are cut to `/backends/<name>`) and
+`azure_expressions_2026-12-11.json` (`tests/test_live_apim_expressions.py`:
+policy expression values, .NET formatting and error messages, and expressions
+refused at save).

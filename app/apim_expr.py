@@ -12,20 +12,24 @@ Three modules, one job each:
 
 from __future__ import annotations
 
+import datetime
 import json
+import time
 
 # Tests and the golden generator patch app.apim_expr.uuid.uuid4, so the name stays importable here.
 import uuid as uuid
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import unquote, urlsplit
 
+from app.apim_expr_dotnet import NULL_REFERENCE, DateTime, DotNetError, TimeSpan, enumerate_items
 from app.apim_expr_runtime import (
     ALLOWED_FUNCTIONS,
     ExpressionMap,
     JwtValue,
     Long,
+    MissingKey,
     _BoundProperty,
     _JObjectView,
     build_environment,
@@ -78,13 +82,18 @@ __all__ = [
 
 
 class CalloutBody:
-    def __init__(self, content: bytes, consume: Any = None):
+    def __init__(self, content: bytes, consume: Any = None, *, gone_after_read: bool = False):
         self._content = content
         self._consume = consume
         self._consumed = False
+        self._gone_after_read = gone_after_read
 
     def _read(self, preserve_content: bool) -> bytes:
         if self._consumed:
+            if self._gone_after_read:
+                # The request body, read without preserveContent, is gone: reading it again is a
+                # NullReferenceException (a live gateway, 2026-12-11).
+                raise DotNetError(NULL_REFERENCE)
             return b""
         if not preserve_content:
             if self._consume is not None:
@@ -105,6 +114,9 @@ class CalloutBody:
 
     def AsString(self, preserve_content: bool = False) -> str:
         return self._read(preserve_content).decode("utf-8", errors="replace")
+
+    def AsBytes(self, preserve_content: bool = False) -> bytes:
+        return self._read(preserve_content)
 
 
 class CalloutResponse:
@@ -133,6 +145,35 @@ class _ExpressionMetadata:
 
 
 @dataclass(frozen=True)
+class _ExpressionApi:
+    """IApi as a live gateway reported it (2026-12-11): Path has a leading slash, no version is null."""
+
+    Id: str = ""
+    Name: str = ""
+    Path: str = ""
+    Version: str | None = None
+    Revision: str = "1"
+    IsCurrentRevision: bool = True
+    Protocols: tuple[str, ...] = ("https",)
+    ServiceUrl: Any = None
+
+    @classmethod
+    def of(cls, values: dict[str, Any], service_url: str) -> _ExpressionApi:
+        path = str(values.get("Path") or "")
+        url = None
+        if service_url:
+            url = _ExpressionUrl.parse(service_url.rstrip("/") + "/", fallback_path="/", fallback_host="")
+        return cls(
+            Id=str(values.get("Id") or ""),
+            Name=str(values.get("Name") or ""),
+            Path="/" + path.strip("/") if path else "",
+            Version=str(values["Version"]) if values.get("Version") else None,
+            Revision=str(values.get("Revision") or "1"),
+            ServiceUrl=url,
+        )
+
+
+@dataclass(frozen=True)
 class _ExpressionGateway:
     Id: str = "local"
     InstanceId: str = "local"
@@ -146,6 +187,10 @@ class _ExpressionDeployment:
     ServiceId: str = "apim-simulator"
     ServiceName: str = "apim-simulator"
     Gateway: _ExpressionGateway = _ExpressionGateway()
+
+    @property
+    def Certificates(self) -> dict[str, Any]:
+        return {}
 
 
 @dataclass(frozen=True)
@@ -161,34 +206,55 @@ class _ExpressionGraphQL:
 
 
 @lru_cache(maxsize=1024)
-def _split_url(url: str) -> tuple[str, str, int | None, str, str, tuple[tuple[str, tuple[str, ...]], ...]]:
-    """Scheme, host name, explicit port, path, query string and query values of a URL.
+def _split_url(url: str) -> tuple[str, str, int | None, str, str]:
+    """Scheme, host name, explicit port, path and raw query string of a URL.
 
     A context is built for every expression, so one request parses the same
-    original URL many times. The result is immutable; the cap bounds entry
-    count, not bytes.
+    URL many times. The result is immutable; the cap bounds entry count, not bytes.
     """
     if not url:
-        return "", "", None, "", "", ()
+        return "", "", None, "", ""
     parts = urlsplit(url)
     try:
         explicit_port = parts.port
     except ValueError:
         explicit_port = None
-    query = parse_qs(parts.query, keep_blank_values=True)
-    return (
-        parts.scheme,
-        parts.hostname or "",
-        explicit_port,
-        parts.path,
-        parts.query,
-        tuple((name, tuple(values)) for name, values in query.items()),
-    )
+    return parts.scheme, parts.hostname or "", explicit_port, parts.path, parts.query
+
+
+def _raw_query(query_string: str) -> dict[str, list[str]]:
+    """Query values as sent, still percent-encoded, keys in first-seen order (a live gateway, 2026-12-11)."""
+    values: dict[str, list[str]] = {}
+    for pair in query_string.split("&") if query_string else ():
+        if not pair:
+            continue
+        name, _, value = pair.partition("=")
+        values.setdefault(name, []).append(value)
+    return values
+
+
+def _query_view(query_string: str, current: Any) -> dict[str, list[str]]:
+    """The raw values, unless a policy has since changed the query; changed names show the policy's values."""
+    raw = _raw_query(query_string)
+    decoded = _as_value_lists(current) if current is not None else None
+    if decoded is None:
+        return raw
+    view: dict[str, list[str]] = {}
+    for name, values in decoded.items():
+        sent = next((raw[key] for key in raw if unquote(key.replace("+", " ")) == name), None)
+        same = sent is not None and [unquote(item.replace("+", " ")) for item in sent] == list(values)
+        raw_name = next((key for key in raw if unquote(key.replace("+", " ")) == name), name)
+        view[raw_name if same else name] = list(sent) if same and sent is not None else [str(item) for item in values]
+    return view
+
+
+def _query_text(query: dict[str, list[str]]) -> str:
+    return "&".join(f"{name}={value}" for name, values in query.items() for value in values)
 
 
 @dataclass(frozen=True)
 class _ExpressionUrl:
-    """IUrl: the URL as the caller sent it, before any rewrite-uri."""
+    """IUrl. context.Request.Url is the backend URL as it stands; OriginalUrl is what the caller sent."""
 
     Scheme: str
     Host: str
@@ -199,17 +265,31 @@ class _ExpressionUrl:
 
     @classmethod
     def parse(cls, url: str, *, fallback_path: str, fallback_host: str) -> _ExpressionUrl:
-        url_scheme, hostname, explicit_port, path, query_string, query = _split_url(url)
-        scheme = url_scheme or "https"
+        url_scheme, hostname, explicit_port, path, query_string = _split_url(url)
+        return cls.build(
+            scheme=url_scheme or "https",
+            host=fallback_host or hostname,
+            port=explicit_port,
+            path=path or fallback_path,
+            query=_raw_query(query_string),
+        )
+
+    @classmethod
+    def build(
+        cls, *, scheme: str, host: str, port: int | None, path: str, query: dict[str, list[str]]
+    ) -> _ExpressionUrl:
+        text = _query_text(query)
         return cls(
             Scheme=scheme,
-            Host=fallback_host or hostname,
-            Port=explicit_port or (80 if scheme == "http" else 443),
-            Path=path or fallback_path,
-            QueryString=f"?{query_string}" if query_string else "",
-            # A fresh map and fresh lists every time: only the parse is shared.
-            Query=ExpressionMap({name: list(values) for name, values in query}),
+            Host=host,
+            Port=port or (80 if scheme == "http" else 443),
+            Path=path,
+            QueryString=f"?{text}" if text else "",
+            Query=ExpressionMap(query, dictionary="Query"),
         )
+
+    def ToString(self) -> str:
+        return str(self)
 
     def __str__(self) -> str:
         default_port = 80 if self.Scheme == "http" else 443
@@ -228,21 +308,52 @@ class _ExpressionRequest:
     ip_address: str
     body: CalloutBody | None = None
     original_url: _ExpressionUrl | None = None
+    url: _ExpressionUrl | None = None
 
-    def headers_get(self, key: str, default: Any = "") -> Any:
+    @property
+    def Headers(self) -> ExpressionMap:
+        return self.headers
+
+    @property
+    def Method(self) -> str:
+        return self.method
+
+    @property
+    def Url(self) -> _ExpressionUrl | None:
+        return self.url
+
+    @property
+    def OriginalUrl(self) -> _ExpressionUrl | None:
+        return self.original_url
+
+    @property
+    def Body(self) -> CalloutBody | None:
+        return self.body
+
+    @property
+    def IpAddress(self) -> str:
+        return self.ip_address
+
+    @property
+    def MatchedParameters(self) -> ExpressionMap:
+        return self.matched_parameters
+
+    def headers_get(self, key: str, default: Any = None) -> Any:
         return self.headers.GetValueOrDefault(key, default)
 
-    def query_get(self, key: str, default: Any = "") -> Any:
+    def query_get(self, key: str, default: Any = None) -> Any:
         return self.query.GetValueOrDefault(key, default)
 
-    def matched_parameters_get(self, key: str, default: Any = "") -> Any:
+    def matched_parameters_get(self, key: str, default: Any = None) -> Any:
         return self.matched_parameters.get(key, default)
 
     def ToHttpMessage(self, limit: int = 1024) -> str:
         from app.http_message import request_http_message
 
         body = self.body.AsString(True).encode("utf-8") if self.body is not None else b""
-        return request_http_message(self.method, self.path, self.headers, body, limit, query=self.query)
+        # The request as the caller sent it.
+        path = self.original_url.Path if self.original_url is not None else self.path
+        return request_http_message(self.method, path, self.headers, body, limit, query=self.query)
 
 
 @dataclass(frozen=True)
@@ -251,7 +362,7 @@ class _ExpressionResponse:
     headers: ExpressionMap
     body: CalloutBody | None = None
 
-    def headers_get(self, key: str, default: Any = "") -> Any:
+    def headers_get(self, key: str, default: Any = None) -> Any:
         return self.headers.GetValueOrDefault(key, default)
 
     def ToHttpMessage(self, limit: int = 1024) -> str:
@@ -284,21 +395,117 @@ class _ExpressionLastError:
 _NO_DEFAULT: Any = object()
 
 
+class _ExpressionVariables(ExpressionMap):
+    """context.Variables: every variable can be read, but the gateway's own working entries are not listed."""
+
+    def _listed(self) -> list[str]:
+        return [key for key in self.keys() if not key.startswith("_") and key not in _PIPELINE_VARIABLES]
+
+    @property
+    def Keys(self) -> list[str]:
+        return self._listed()
+
+    @property
+    def Values(self) -> list[Any]:
+        return [dict.__getitem__(self, key) for key in self._listed()]
+
+    @property
+    def Count(self) -> int:
+        return len(self._listed())
+
+    def __len__(self) -> int:
+        return len(self._listed())
+
+    def __iter__(self):
+        # Lists only the policy-visible names.
+        return iter(self._listed())
+
+    def items(self):
+        # Lists only the policy-visible entries.
+        return [(key, dict.__getitem__(self, key)) for key in self._listed()]
+
+
+# Entries the gateway itself keeps in the request's variables; a policy never set them.
+_PIPELINE_VARIABLES = frozenset(
+    {
+        "route",
+        "api_id",
+        "api_name",
+        "operation_id",
+        "operation_name",
+        "subscription_id",
+        "products",
+        "product_id",
+        "user_id",
+        "location",
+        "gateway_id",
+        "gateway_is_managed",
+        "service_id",
+        "service_name",
+        "request_id",
+        "backend_id",
+        "client_ip",
+        "correlation_id",
+        "incoming_host",
+        "forwarded_host",
+        "forwarded_proto",
+        "forwarded_for",
+        "subscription_owner",
+        "subscription_groups",
+        "rate_limit_store",
+        "quota_store",
+        "original_request_url",
+        "selected_backend_url",
+    }
+)
+
+
+@dataclass(frozen=True)
+class _RequestClock:
+    """The request's start, kept in its variables: the first read of Timestamp or Elapsed starts it."""
+
+    variables: dict[str, Any]
+
+    def started(self) -> tuple[float, float]:
+        started = self.variables.get("_expression_started")
+        if not isinstance(started, tuple):
+            started = (time.time(), time.perf_counter())
+            self.variables["_expression_started"] = started
+        return started
+
+
 @dataclass(frozen=True)
 class ExpressionContext:
     request: _ExpressionRequest
     response: _ExpressionResponse
     subscription: _ExpressionSubscription
     variables: ExpressionMap
-    LastError: _ExpressionLastError
+    last_error: _ExpressionLastError | None
     User: _ExpressionMetadata | None = None
     Deployment: _ExpressionDeployment = _ExpressionDeployment()
-    Api: _ExpressionMetadata = _ExpressionMetadata()
+    Api: _ExpressionApi | _ExpressionMetadata = _ExpressionApi()
     Operation: _ExpressionMetadata = _ExpressionMetadata()
     Product: _ExpressionMetadata | None = None
     GraphQL: _ExpressionGraphQL | None = None
     RequestId: str = ""
     Workspace: _ExpressionWorkspace | None = None
+    clock: _RequestClock | None = None
+
+    @property
+    def LastError(self) -> _ExpressionLastError | None:
+        """Null until something has failed (a live gateway, 2026-12-11)."""
+        return self.last_error
+
+    @property
+    def Timestamp(self) -> DateTime:
+        """When the gateway received the request, in UTC."""
+        started = self.clock.started() if self.clock is not None else (time.time(), 0.0)
+        return DateTime.of(datetime.datetime.fromtimestamp(started[0], datetime.UTC))
+
+    @property
+    def Elapsed(self) -> TimeSpan:
+        started = self.clock.started() if self.clock is not None else (0.0, time.perf_counter())
+        return TimeSpan(seconds=max(time.perf_counter() - started[1], 0.0))
 
     @property
     def Request(self) -> _ExpressionRequest:
@@ -385,20 +592,176 @@ def _normalize_request(req: PolicyRequest) -> _ExpressionRequest:
     matched_parameters = req.variables.get("_matched_parameters")
     if not isinstance(matched_parameters, dict):
         matched_parameters = {}
-    path = str(req.variables.get("_request_path") or req.path)
+    original = str(req.variables.get("original_request_url") or "")
+    original_path = str(req.variables.get("_request_path") or req.path)
+    original_url = _ExpressionUrl.parse(original, fallback_path=original_path, fallback_host=host)
+    query = _query_view(_split_url(original)[4], request_query)
+    path = _backend_path(req)
     return _ExpressionRequest(
         method=req.method,
         path=path,
-        headers=ExpressionMap(_as_value_lists(request_headers)),
-        query=ExpressionMap(_as_value_lists(request_query)),
-        matched_parameters=ExpressionMap(matched_parameters),
+        headers=ExpressionMap(_header_view(req, request_headers)),
+        query=ExpressionMap(query, dictionary="Query"),
+        # A wildcard operation's unnamed remainder is not a matched parameter.
+        matched_parameters=ExpressionMap({k: v for k, v in matched_parameters.items() if not str(k).startswith("*")}),
         original_host=host,
         ip_address=str(req.variables.get("client_ip") or ""),
-        body=CalloutBody(req.body, lambda: setattr(req, "body", b"")) if req.body else None,
-        original_url=_ExpressionUrl.parse(
-            str(req.variables.get("original_request_url") or ""), fallback_path=path, fallback_host=host
-        ),
+        body=CalloutBody(req.body, lambda: setattr(req, "body", b""), gone_after_read=True) if req.body else None,
+        original_url=original_url,
+        url=_backend_url(req, original_url, path, query),
     )
+
+
+def _backend_path(req: PolicyRequest) -> str:
+    """Url.Path: the operation path and the rest, without the API's own path (a live gateway, 2026-12-11)."""
+    path = req.path if req.path.startswith("/") else f"/{req.path}"
+    if req.variables.get("_rewrite_uri_applied"):
+        return path
+    api = req.variables.get("_expression_api")
+    prefix = "/" + str(api.get("Path") or "").strip("/") if isinstance(api, dict) and api.get("Path") else ""
+    if prefix and (path == prefix or path.startswith(prefix + "/")):
+        return path[len(prefix) :] or "/"
+    return path
+
+
+def _backend_url(
+    req: PolicyRequest, original: _ExpressionUrl, path: str, query: dict[str, list[str]]
+) -> _ExpressionUrl:
+    """The backend URL as it stands. Without a known service URL the caller's scheme and host stand in."""
+    base = str(req.variables.get("selected_backend_url") or _service_url(req))
+    scheme, host, port, base_path, _ = _split_url(base)
+    if not host:
+        return _ExpressionUrl.build(
+            scheme=original.Scheme, host=original.Host, port=original.Port, path=path, query=query
+        )
+    return _ExpressionUrl.build(
+        scheme=scheme or "http", host=host, port=port, path=base_path.rstrip("/") + path, query=query
+    )
+
+
+def _service_url(req: PolicyRequest) -> str:
+    """The API's service URL: from the API's expression values, else as the trace recorded it."""
+    api = req.variables.get("_expression_api")
+    named = api.get("ServiceUrl") if isinstance(api, dict) else None
+    return str(named or req.variables.get("_api_service_url") or "")
+
+
+# Kestrel lists the headers it knows in this order, then the rest as they arrived,
+# which is the order a live gateway's context.Request.Headers had (2026-12-11).
+_KNOWN_REQUEST_HEADERS = (
+    "Accept",
+    "Connection",
+    "Host",
+    "User-Agent",
+    "Accept-Charset",
+    "Accept-Encoding",
+    "Accept-Language",
+    "Access-Control-Request-Headers",
+    "Access-Control-Request-Method",
+    "Alt-Used",
+    "Authorization",
+    "baggage",
+    "Cache-Control",
+    "Content-Type",
+    "Cookie",
+    "Correlation-Context",
+    "Date",
+    "Expect",
+    "From",
+    "Grpc-Accept-Encoding",
+    "Grpc-Encoding",
+    "Grpc-Timeout",
+    "If-Match",
+    "If-Modified-Since",
+    "If-None-Match",
+    "If-Range",
+    "If-Unmodified-Since",
+    "Keep-Alive",
+    "Max-Forwards",
+    "Origin",
+    "Pragma",
+    "Proxy-Authorization",
+    "Range",
+    "Referer",
+    "Request-Id",
+    "TE",
+    "traceparent",
+    "tracestate",
+    "Transfer-Encoding",
+    "Translate",
+    "Upgrade",
+    "Upgrade-Insecure-Requests",
+    "Via",
+    "Warning",
+    "Content-Length",
+)
+_KNOWN_ORDER = {name.lower(): (index, name) for index, name in enumerate(_KNOWN_REQUEST_HEADERS)}
+# Headers whose values may hold commas that do not separate values.
+_UNSPLIT_HEADERS = frozenset(
+    {
+        "authorization",
+        "proxy-authorization",
+        "cookie",
+        "date",
+        "expires",
+        "if-modified-since",
+        "if-unmodified-since",
+        "if-range",
+        "last-modified",
+        "retry-after",
+        "user-agent",
+        "host",
+        "referer",
+    }
+)
+
+
+_CONNECTION_OPTIONS = frozenset({"close", "keep-alive", "upgrade"})
+
+
+def _header_values(name: str, values: list[str]) -> list[str]:
+    """A header sent as `a, b` is the values a and b.
+
+    Connection keeps only the options the gateway acts on: a live gateway showed
+    `close` for `Connection: close, X-Hop` (2026-12-11).
+    """
+    if name.lower() == "connection":
+        parts = [part.strip() for value in values for part in str(value).split(",")]
+        options = [part for part in parts if part.lower() in _CONNECTION_OPTIONS]
+        return options or parts
+    if name.lower() in _UNSPLIT_HEADERS:
+        return list(values)
+    return [part.strip() for value in values for part in str(value).split(",")]
+
+
+def _header_view(req: PolicyRequest, headers: Any) -> dict[str, list[str]]:
+    """context.Request.Headers: known headers first in Kestrel's order and spelling, then the rest.
+
+    A header the gateway does not know keeps the caller's first spelling of it, as
+    a live gateway showed it (2026-12-11), when the server recorded spellings
+    (app/http_protocol.py); otherwise it is shown in its usual capitalisation.
+    The gateway's own X-Forwarded-For is not one the caller sent.
+    """
+    values = _as_value_lists(headers)
+    spellings = req.variables.get("_caller_header_spellings")
+    spellings = spellings if isinstance(spellings, dict) else {}
+    caller_sent = req.variables.get("forwarded_for") or req.variables.get("_caller_forwarded_for")
+    hidden = set() if caller_sent else {"x-forwarded-for"}
+    known: list[tuple[int, str, list[str]]] = []
+    rest: dict[str, list[str]] = {}
+    for name, items in values.items():
+        lowered = name.lower()
+        if lowered in hidden:
+            continue
+        entry = _KNOWN_ORDER.get(lowered)
+        if entry is not None:
+            known.append((entry[0], entry[1], _header_values(name, items)))
+        else:
+            spelled = spellings.get(lowered) or (
+                name if name != lowered else "-".join(part.capitalize() for part in name.split("-"))
+            )
+            rest[spelled] = _header_values(name, items)
+    return {name: items for _, name, items in sorted(known, key=lambda item: item[0])} | rest
 
 
 def _as_value_lists(values: Any) -> dict[str, Any]:
@@ -406,7 +769,7 @@ def _as_value_lists(values: Any) -> dict[str, Any]:
         return values.as_dict_lists()
     if not isinstance(values, dict):
         return {}
-    return {str(key): value for key, value in values.items()}
+    return {str(key): [value] if isinstance(value, str) else value for key, value in values.items()}
 
 
 def build_expression_context(req: PolicyRequest) -> ExpressionContext:
@@ -426,11 +789,12 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
             ),
         ),
         subscription=_ExpressionSubscription(id=str(req.variables.get("subscription_id") or "")),
-        variables=ExpressionMap(req.variables, dictionary="Variables"),
+        variables=_ExpressionVariables(req.variables, dictionary="Variables"),
+        clock=_RequestClock(req.variables),
         User=_ExpressionMetadata(**req.variables["_expression_user"])
         if req.variables.get("_expression_user")
         else None,
-        Api=_ExpressionMetadata(**req.variables.get("_expression_api", {})),
+        Api=_ExpressionApi.of(req.variables.get("_expression_api") or {}, _service_url(req)),
         Operation=_ExpressionMetadata(**req.variables.get("_expression_operation", {})),
         Product=_ExpressionMetadata(**req.variables["_expression_product"])
         if req.variables.get("_expression_product")
@@ -453,7 +817,7 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
         if "_graphql_arguments" in req.variables
         else None,
         RequestId=str(req.variables.get("request_id") or ""),
-        LastError=_ExpressionLastError(
+        last_error=_ExpressionLastError(
             Source=str(error_values.get("Source") or ""),
             Reason=_error_text(error_values, "Reason"),
             Message=str(error_values.get("Message") or ""),
@@ -461,7 +825,9 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
             Section=str(error_values.get("Section") or ""),
             Path=_error_text(error_values, "Path"),
             PolicyId=_error_text(error_values, "PolicyId"),
-        ),
+        )
+        if isinstance(error, dict)
+        else None,
     )
 
 
@@ -551,8 +917,8 @@ def _run_foreach(statement: Foreach, context: ExpressionContext, locals_: dict[s
         raise ValueError("Loop variables cannot start with an underscore")
     items = _evaluate_expression(statement.iterable, context, locals_)
     if items is None:
-        raise ValueError("Cannot iterate over null.")
-    for index, item in enumerate(list(items)):
+        raise DotNetError(NULL_REFERENCE)
+    for index, item in enumerate(list(enumerate_items(items))):
         if index >= _MAX_LOOP_ITERATIONS:
             raise ValueError("Loop exceeded the iteration limit.")
         locals_[statement.variable] = item
@@ -613,8 +979,37 @@ def run_program(program: Program, context: ExpressionContext) -> Any:
     return result.value
 
 
+# The first frames of the stack trace a live gateway appends to a missing-key message.
+_DICTIONARY_TRACES = {
+    "": "\r\n   at System.Collections.Generic.Dictionary`2.get_Item(TKey key)",
+    "Variables": "\r\n   at Microsoft.WindowsAzure.ApiManagement.Proxy.Gateway.Context.ReadOnlyDictionaryWithKeyDiagnostics`2"
+    ".get_Item(TKey key) in C:\\__w\\1\\s\\Proxy\\Gateway.Contracts\\Context\\ReadOnlyDictionaryWithKeyDiagnostics.cs:line 41",
+}
+_DICTIONARY_TRACES["Query"] = _DICTIONARY_TRACES["Variables"]
+
+
+def _dotnet_failure(exc: Exception) -> DotNetError | None:
+    """The .NET exception a Python failure stands for, when the message differs."""
+    if isinstance(exc, MissingKey):
+        dictionary = exc.dictionary
+        named = f"{dictionary} " if dictionary else ""
+        trace = _DICTIONARY_TRACES.get(dictionary, "")
+        return DotNetError(f"The given key '{exc.args[0]}' was not present in the {named}dictionary.{trace}")
+    if isinstance(exc, IndexError):
+        return DotNetError("Index was outside the bounds of the array.")
+    if isinstance(exc, ZeroDivisionError):
+        return DotNetError("Attempted to divide by zero.")
+    return None
+
+
 def evaluate_apim_expression(expression: str, context: ExpressionContext) -> Any:
-    return run_program(translate(expression), context)
+    try:
+        return run_program(translate(expression), context)
+    except (MissingKey, IndexError, ZeroDivisionError) as exc:
+        failure = _dotnet_failure(exc)
+        if failure is None:
+            raise
+        raise failure from exc
 
 
 def evaluate_apim_condition(expression: str, context: ExpressionContext) -> bool:

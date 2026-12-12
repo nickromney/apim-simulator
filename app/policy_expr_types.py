@@ -109,10 +109,219 @@ def element_type_error(el: Element) -> str | None:
         if problem:
             return f"Error in element '{candidate.tag}': {problem}"
     for value in _own_values(el):
-        problem = object_member_error(value) or unknown_name_error(value)
+        problem = _value_error(value)
         if problem:
             return f"Error in element '{el.tag}': {problem}"
+    for body in el.iter("set-body") if el.tag == "return-response" else ():
+        problem = _value_error(body.text or "") or set_body_type_error((body.text or "").strip())
+        if problem:
+            return f"Error in element 'set-body': {problem}"
     return None
+
+
+def _value_error(value: str) -> str | None:
+    return object_member_error(value) or unknown_name_error(value) or unsupported_usage_error(value)
+
+
+# What a set-body expression may not return (a live gateway, 2026-12-11).
+
+
+# Values whose type the text settles; the names are the gateway's.
+_BODY_VALUES = (
+    (re.compile(r"-?\d+"), "System.Int32"),
+    (re.compile(r"true|false"), "System.Boolean"),
+    (re.compile(r"DateTime\.(?:UtcNow|Now|Today)"), "System.DateTime"),
+    (re.compile(r"new\s+JObject\s*(?P<args>\(.*\))", re.DOTALL), "Newtonsoft.Json.Linq.JObject"),
+    (re.compile(r"new\s+XElement\s*(?P<args>\(.*\))", re.DOTALL), "System.Xml.Linq.XElement, System.Xml.Linq"),
+    (re.compile(r"context\.Request\.Headers\s*\[[^\]]*\]"), "System.String[]"),
+)
+
+
+def _one_group(text: str) -> bool:
+    """True when the opening parenthesis closes only at the end: `(a)(b)` and `(a).B()` are not one group."""
+    depth = 0
+    for index, char in enumerate(_blank_strings(text)):
+        depth += (char == "(") - (char == ")")
+        if depth == 0:
+            return index == len(text) - 1
+    return False
+
+
+def set_body_type_error(expression: str) -> str | None:
+    """set-body takes a string or byte[]; a returned value whose type the text settles is refused, naming it."""
+    returned = re.fullmatch(r"@\{\s*return\s+(.*?)\s*;\s*\}", expression, re.DOTALL)
+    if returned is None:
+        return None
+    value = returned.group(1)
+    for pattern, name in _BODY_VALUES:
+        match = pattern.fullmatch(value)
+        if match and ("args" not in pattern.groupindex or _one_group(match.group("args"))):
+            return f"Expression return type '{name}' is not allowed"
+    return None
+
+
+_NOT_SUPPORTED = "Usage of {0} is not supported within expressions"
+# The first of these in the text decides the message, as the compiler reports the first error.
+# Each was refused at save by a live gateway on 2026-12-11.
+_UNSUPPORTED_USAGE: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(?:System\.IO\.)File\s*\."), _NOT_SUPPORTED.format("type 'System.IO.File'")),
+    (re.compile(r"\bSystem\.IO\.Path\s*\."), _NOT_SUPPORTED.format("type 'System.IO.Path'")),
+    (re.compile(r"\b(?:System\.)?Environment\s*\."), _NOT_SUPPORTED.format("type 'System.Environment'")),
+    (
+        re.compile(r"\b(?:System\.Diagnostics\.)?Process\s*\."),
+        _NOT_SUPPORTED.format("type 'System.Diagnostics.Process'"),
+    ),
+    (
+        re.compile(r"\b(?:System\.Diagnostics\.)?Stopwatch\b"),
+        _NOT_SUPPORTED.format("type 'System.Diagnostics.Stopwatch'"),
+    ),
+    (re.compile(r"\b(?:System\.Threading\.)?Thread\s*\."), _NOT_SUPPORTED.format("type 'System.Threading.Thread'")),
+    (
+        re.compile(r"\b(?:System\.Threading\.Tasks\.)?Task\s*\."),
+        _NOT_SUPPORTED.format("type 'System.Threading.Tasks.Task'"),
+    ),
+    (
+        re.compile(r"\b(?:System\.Globalization\.)?CultureInfo\b"),
+        _NOT_SUPPORTED.format("type 'System.Globalization.CultureInfo'"),
+    ),
+    (re.compile(r"\b(?:System\.)?UriBuilder\b"), _NOT_SUPPORTED.format("type 'System.UriBuilder'")),
+    (re.compile(r"\bFunc\s*<"), _NOT_SUPPORTED.format("type 'System.Func'")),
+    (re.compile(r"\bBase64FormattingOptions\b"), _NOT_SUPPORTED.format("type 'System.Base64FormattingOptions'")),
+    (
+        re.compile(r"\bRegex\.Matches\s*\("),
+        _NOT_SUPPORTED.format("type 'System.Text.RegularExpressions.MatchCollection'"),
+    ),
+    (
+        re.compile(r"\bRegex\.Escape\s*\("),
+        _NOT_SUPPORTED.format("member 'Escape(System.String)' of type 'System.Text.RegularExpressions.Regex'"),
+    ),
+    (
+        re.compile(r"(?:\bDateTime\.(?:UtcNow|Now|Today)|\bcontext\.Timestamp|\bDateTime\.Parse\([^()]*\))\.Kind\b"),
+        _NOT_SUPPORTED.format("member 'Kind' of type 'System.DateTime'"),
+    ),
+    (
+        re.compile(r"\btypeof\s*\([^()]*\)\s*\.\s*Assembly\b"),
+        _NOT_SUPPORTED.format("type 'System.Reflection.Assembly'"),
+    ),
+    (
+        re.compile(r"\.GetType\(\)\s*\.\s*Name\b|\btypeof\s*\(|\bType\.GetType\s*\("),
+        _NOT_SUPPORTED.format("type 'System.Reflection.MemberInfo'"),
+    ),
+    (re.compile(r"\.GetType\(\)"), _NOT_SUPPORTED.format("type 'System.Type'")),
+    (
+        re.compile(r"\bSystem\.Net\.Http\b"),
+        "The type or namespace name 'Http' does not exist in the namespace 'System.Net' (are you missing an assembly reference?)",
+    ),
+    (
+        re.compile(r"\bSystem\.Web\.HttpUtility\b"),
+        "The type or namespace name 'HttpUtility' does not exist in the namespace 'System.Web' "
+        "(are you missing an assembly reference?)",
+    ),
+    (re.compile(r"\bConvert\.ToHexString\b"), "'Convert' does not contain a definition for 'ToHexString'"),
+    (re.compile(r"\bBasicAuth\s*\."), "The name 'BasicAuth' does not exist in the current context"),
+    (
+        re.compile(r"\.TryParseJwt\(\s*\)"),
+        "There is no argument given that corresponds to the required formal parameter 'token' of "
+        "'ExpressionSyntaxExtensions.TryParseJwt(string, out Jwt)'",
+    ),
+    (
+        re.compile(r"\bcontext\.Trace\s*[=!]=\s*null\b"),
+        "Operator '==' cannot be applied to operands of type 'method group' and '<null>'",
+    ),
+    (
+        re.compile(r"\bcontext\.Variables\s*\[[^\]]*\]\s*=(?!=)"),
+        "Property or indexer 'IReadOnlyDictionary<string, object>.this[string]' cannot be assigned to -- it is read only",
+    ),
+    (
+        re.compile(r"\bcontext\.Request\.Method\s*=(?!=)"),
+        "Property or indexer 'IRequest.Method' cannot be assigned to -- it is read only",
+    ),
+)
+_NO_DEFINITION = (
+    "'{0}' does not contain a definition for '{1}' and no extension method '{1}' accepting a first argument "
+    "of type '{0}' could be found (are you missing a using directive or an assembly reference?)"
+)
+# Members of the context objects; anything else read off them does not compile.
+_CONTEXT_MEMBERS = {
+    "context": (
+        "IProxyRequestContext",
+        {
+            "Api",
+            "Deployment",
+            "Elapsed",
+            "GraphQL",
+            "LastError",
+            "Operation",
+            "Product",
+            "Request",
+            "RequestId",
+            "Response",
+            "Subscription",
+            "Timestamp",
+            "Trace",
+            "Tracing",
+            "User",
+            "Variables",
+            "Workspace",
+            "Equals",
+            "GetHashCode",
+            "GetType",
+            "ToString",
+        },
+    ),
+    "context.Api": (
+        "IApi",
+        {
+            "Id",
+            "Name",
+            "Path",
+            "Protocols",
+            "ServiceUrl",
+            "SubscriptionKeyParameterNames",
+            "Version",
+            "Revision",
+            "IsCurrentRevision",
+            "Equals",
+            "GetHashCode",
+            "ToString",
+        },
+    ),
+    "context.Deployment.Gateway": ("IGateway", {"Id", "InstanceId", "IsManaged", "Equals", "GetHashCode", "ToString"}),
+}
+
+
+def unsupported_usage_error(value: str) -> str | None:
+    """The gateway's objection to a type or member expressions may not use, or None."""
+    text = value.strip()
+    if not _is_expression(text):
+        return None
+    blanked = _blank_strings(text)
+    if text.startswith("@(") and _code_block_in_parentheses(blanked[2:-1]):
+        return "Code block expression must be enclosed in curly brackets."
+    found = [(match.start(), message) for pattern, message in _UNSUPPORTED_USAGE if (match := pattern.search(blanked))]
+    found += _unknown_context_members(blanked)
+    return min(found)[1] if found else None
+
+
+def _code_block_in_parentheses(body: str) -> bool:
+    stripped = body.strip()
+    if stripped.startswith("{") or re.match(r"return\b", stripped):
+        return True
+    depth = 0
+    for char in stripped:
+        depth += (char in "([{") - (char in ")]}")
+        if char == ";" and depth == 0:
+            return True
+    return False
+
+
+def _unknown_context_members(blanked: str) -> list[tuple[int, str]]:
+    found = []
+    for owner, (interface, members) in _CONTEXT_MEMBERS.items():
+        for match in re.finditer(rf"\b{re.escape(owner)}\s*\??\.\s*([A-Za-z_]\w*)", blanked):
+            if match.group(1) not in members:
+                found.append((match.start(), _NO_DEFINITION.format(interface, match.group(1))))
+    return found
 
 
 def _own_values(el: Element) -> list[str]:
@@ -124,9 +333,9 @@ def _own_values(el: Element) -> list[str]:
     return values
 
 
-# A context variable read by index or by GetValueOrDefault with no type argument, then a member.
+# A context variable read by index, or by GetValueOrDefault as an object, then a member.
 _OBJECT_MEMBER = re.compile(
-    r"""context\.Variables(?:\[\s*"[^"]*"\s*\]|\.GetValueOrDefault\(\s*"[^"]*"\s*\))\s*\??\.\s*(\w+)"""
+    r"""context\.Variables(?:\[\s*"[^"]*"\s*\]|\.GetValueOrDefault(?:\(\s*"[^"]*"\s*\)|<object>\(\s*"[^"]*"\s*(?:,\s*"[^"]*"\s*)?\)))\s*\??\.\s*(\w+)"""
 )
 # System.Object's own members compile, and are then refused by the gateway's allow-list.
 _OBJECT_OWN_MEMBERS = {"ToString", "Equals"}

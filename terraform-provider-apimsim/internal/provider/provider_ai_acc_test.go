@@ -263,6 +263,13 @@ func TestAccBackendPool(t *testing.T) {
 resource "apimsim_backend" "a" {
   backend_id = "pool-a-%[1]s"
   url        = "http://a.example"
+  # Azure refuses a circuit breaker on a pool; it belongs on a member.
+  circuit_breaker = {
+    failure_count         = 2
+    interval_seconds      = 30
+    trip_duration_seconds = 10
+    error_statuses        = [429, 503]
+  }
 }
 
 resource "apimsim_backend" "b" {
@@ -277,12 +284,6 @@ resource "apimsim_backend" "pool" {
     { backend_id = apimsim_backend.a.backend_id, priority = 1, weight = 3 },
     { backend_id = apimsim_backend.b.backend_id, priority = 2, weight = %[3]d },
   ]
-  circuit_breaker = {
-    failure_count         = 2
-    interval_seconds      = 30
-    trip_duration_seconds = 10
-    error_statuses        = [429, 503]
-  }
 }
 `, suffix, id, weightB)
 	}
@@ -295,7 +296,7 @@ resource "apimsim_backend" "pool" {
 				Config: cfg(1),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("apimsim_backend.pool", "pool.#", "2"),
-					resource.TestCheckResourceAttr("apimsim_backend.pool", "circuit_breaker.failure_count", "2"),
+					resource.TestCheckResourceAttr("apimsim_backend.a", "circuit_breaker.failure_count", "2"),
 					checkStored("backends/"+id, func(s client.Object) error {
 						members, _ := s["pool"].([]any)
 						if len(members) != 2 {

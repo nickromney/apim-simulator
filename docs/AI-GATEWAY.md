@@ -60,8 +60,8 @@ returns `429` with `Retry-After`. Each subscription gets its own counter, so
 
 The Azure OpenAI-shaped API sits behind a **backend pool** (`llm-pool`) that
 round-robins across two mock deployments with an adapted circuit breaker —
-watch the `x-apim-backend-id` response header alternate between `llm-backend`
-and `llm-backend-b`, and see [ADR 0003](adr/0003-gap-closure-round.md) for
+watch the `x-served-by` header, which each mock deployment adds to its reply,
+alternate between `llm-backend` and `llm-backend-b`, and see [ADR 0003](adr/0003-gap-closure-round.md) for
 the pool semantics.
 
 ## llm-token-limit
@@ -78,11 +78,22 @@ Adapted implementation of the Azure policy (alias:
 
 Behaviour follows the documented Azure semantics:
 
-- `tokens-per-minute` uses a sliding 60-second window; exceeding it returns
-  `429` with `Retry-After`. `token-quota` uses fixed windows truncated to the
-  UTC period start; exceeding it returns `403`.
+- `tokens-per-minute` uses a sliding 60-second window. A call is refused once
+  more than the limit has been used, so a call at exactly the limit still goes
+  through: `429` with `Retry-After` and
+  `{ "statusCode": 429, "message": "Token limit is exceeded. Try again in 57 seconds." }`.
+- `token-quota` uses fixed windows starting at the UTC hour, day, Monday, month
+  or year. A call is refused once the quota is reached: `403` with
+  `Token quota is exceeded. Try again in 5 hours, 42 minutes, and 46 seconds.`
+- A refusal also carries the remaining-tokens header when `tokens-per-minute`
+  is set. `context.LastError` gives the source `llm-token-limit` and the reason
+  `OpenAITokenLimitExceeded` or `OpenAITokenQuotaExceeded`.
 - `estimate-prompt-tokens="true"` estimates the prompt cost before the
-  backend call and can block up front. `="false"` counts actual usage from
+  backend call and refuses a call whose prompt would pass the limit or quota:
+  `Token limit will exceed based on estimated request tokens. Try again in 60 seconds.`
+  The consumed-tokens header then holds the estimate, and `context.LastError`
+  reports the source `token-limit-process-request-handler`, the reason
+  `TokenLimitExceededAfterPrompt` and the section `backend`. `="false"` counts actual usage from
   the model response, so the first overshooting request reaches the backend
   and subsequent requests are blocked — the same trade-off Azure documents.
 - Consumption comes from the response `usage` block (OpenAI
@@ -92,17 +103,34 @@ Behaviour follows the documented Azure semantics:
   are parsed too: a final usage chunk (`stream_options.include_usage`,
   Anthropic `message_delta`, or Vertex `usageMetadata`) is authoritative,
   otherwise completion tokens are estimated from the content deltas on top of
-  the prompt estimate. Error responses (4xx/5xx without usage) are not
-  counted.
+  the prompt estimate. A streamed reply's headers leave before its usage is
+  known, so they carry the prompt estimate and what was left before the call;
+  the full usage is charged afterwards. A reply with no usage block costs the
+  prompt estimate; an error response, or a call answered by a policy before the
+  backend, costs nothing. Outbound policies can read the variables.
+- A prompt is estimated as a chat request is laid out: 3 tokens, plus 3 for
+  each message, 1 for its role, the tokens of its content and, when it has a
+  `name`, 1 plus the name's tokens. A body that is not a chat request counts 0.
+- An estimate refusal is answered when the call would be forwarded, so
+  policies placed after `llm-token-limit` in inbound still run first.
+- The remaining-quota header and variable are accepted and never set.
+- A policy saved with `remaining-tokens-*` but no `tokens-per-minute`, with
+  `remaining-quota-tokens-*` but no `token-quota`, with neither limit, or
+  without `estimate-prompt-tokens` is refused with Azure's message.
+
+- Text is counted with the `cl100k_base` tokeniser, as the live service
+  counted it. The vocabulary ships with the simulator, so counting needs no
+  network. To use the older approximation of about four characters a token,
+  set `"llm_tokenizer": "estimate"` in the gateway config.
+
+These match a live service, recorded on 2026-12-11
+(`tests/test_live_apim_batch1.py`).
 
 Adapted, not parity:
 
-- Token estimation is a ~4-characters-per-token heuristic, not a model
-  tokenizer. Use it to exercise limit behaviour, not to predict billing.
-- `remaining-quota-tokens-header-name` and
-  `remaining-quota-tokens-variable-name` are exact local counter values. Azure
-  documents those values as estimates; the simulator has no provider-specific
-  token estimator, so this is an intentional local adaptation.
+- Microsoft documents `remaining-quota-tokens-header-name` and
+  `-variable-name` as the quota left; a live Developer-tier service accepted
+  both on 2026-12-11 and set neither, so the simulator sets neither.
 - Counters live in gateway memory (like the other `rate-limit*` policies):
   restart resets them, and there is no cross-instance aggregation.
 - Image-input token counting is not modelled.
@@ -242,10 +270,10 @@ for i in $(seq 8); do
   curl -s -o /dev/null -w '%{http_code} ' -D - \
     "http://localhost:8000/ptu/openai/deployments/gpt-demo/chat/completions?api-version=2024-10-21" \
     -H "api-key: ai-team-beta-key" -H "content-type: application/json" \
-    -d '{"messages":[{"role":"user","content":"hello"}]}' | grep -i x-apim-backend-id
+    -d '{"messages":[{"role":"user","content":"hello"}]}' | grep -i x-served-by
 done
-# x-apim-backend-id: llm-backend-ptu   (a few times, then)
-# x-apim-backend-id: llm-backend-b     (for the rest of the Retry-After window)
+# x-served-by: llm-backend-ptu   (a few times, then)
+# x-served-by: llm-backend-b     (for the rest of the Retry-After window)
 ```
 
 Azure needs a `retry` policy around `forward-request` to resend the tripping

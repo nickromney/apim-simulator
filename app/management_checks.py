@@ -57,6 +57,76 @@ def check_backend_url(url: str) -> None:
         )
 
 
+def _breaker_rule_problem(breaker: Any) -> str | None:
+    """Azure's refusal of an ARM circuit-breaker rule (2026-12-11), or None.
+
+    Only a rule given in the ARM `rules` shape is checked; the simulator's own
+    shape keeps its defaults.
+    """
+    if breaker is None or breaker.rule_count is None:
+        return None
+    count_given = "failure_count" in breaker.model_fields_set
+    percentage = breaker.failure_percentage
+    ranges = breaker.status_code_ranges
+    checks = [
+        (breaker.rule_count > 1, "Currently, only one rule can be configured for the circuit breaker."),
+        (count_given and percentage is not None, _BOTH_LIMITS),
+        (not count_given and percentage is None, "Either Failure Count or Failure Percentage should be identified."),
+        (percentage is not None and not 0 <= percentage <= 100, "The string must be between 0 and 100. "),
+        (not ranges and not breaker.error_reasons, _NO_CONDITION),
+        (any(item.min > item.max for item in ranges), _RANGE_ORDER),
+        (any(not 200 <= item.min <= 599 for item in ranges), _RANGE_MIN),
+        (
+            "trip_duration_seconds" not in breaker.model_fields_set,
+            "Trip Duration must be specified for CircuitBreaker. ",
+        ),
+    ]
+    return next((message for failed, message in checks if failed), None)
+
+
+_BOTH_LIMITS = "Only Failure Count or only Failure Percentage should be identified and not both."
+_NO_CONDITION = 'Either "Failure Error Reasons" or "Failure Status Codes" must be specified.'
+_RANGE_ORDER = "The left bound of the range should be equal or smaller than the right bound. "
+_RANGE_MIN = (
+    "The string Min Status Code must be a positive integer value. "
+    "Status code value should be between 200 and 599 inclusively. "
+)
+
+
+def _pool_problem(cfg: GatewayConfig, body: Any) -> str | None:
+    """Azure's refusal of a backend pool (2026-12-11), or None."""
+    if body.url:
+        return "Url is not supported for backend pool."
+    if body.circuit_breaker is not None:
+        return "CircuitBreaker is not supported for backend pool."
+    if not 1 <= len(body.pool) <= 30:
+        return "At least 1 service and at most 30 services should be identified for the backend pool. "
+    for member in body.pool:
+        if not 0 <= member.weight <= 100:
+            return "The value must be between 0 and 100. "
+        other = cfg.backends.get(member.backend_id)
+        if other is None:
+            return f"Backend Entity '{member.backend_id}' not found."
+        if (other.type or "single").casefold() == "pool":
+            return (
+                f"Backend Entity '{member.backend_id}' is of type \"pool\". "
+                "Backend pools cannot be referenced in other backend pools."
+            )
+    return None
+
+
+def check_backend(cfg: GatewayConfig, body: Any) -> None:
+    """Refuse a backend, pool or circuit-breaker rule as Azure does (tests/test_live_apim_backends.py)."""
+    if (body.type or "single").casefold() == "pool":
+        problem = _pool_problem(cfg, body)
+    elif not body.url:
+        problem = "'url' should not be empty."
+    else:
+        problem = _breaker_rule_problem(body.circuit_breaker)
+    if problem is not None:
+        raise refuse(problem)
+
+
 def check_named_value(display_name: str, value: str | None) -> None:
     if not re.fullmatch(r"[A-Za-z0-9._-]+", display_name):
         raise refuse("NamedValue (display name) may contain only letters, digits, periods, dashes and underscores.")

@@ -118,7 +118,7 @@ def test_no_hop_by_hop_header_survives_response_filtering(data: st.DataObject) -
 
 @_HTTP
 @given(st.data())
-def test_a_header_named_by_connection_crosses_the_gateway_in_neither_direction(
+def test_a_header_named_by_connection_reaches_the_backend_but_not_the_caller(
     forwarding: tuple[_Backend, TestClient], data: st.DataObject
 ) -> None:
     backend, client = forwarding
@@ -147,7 +147,8 @@ def test_a_header_named_by_connection_crosses_the_gateway_in_neither_direction(
 
     assert response.status_code == 200
     sent = backend.seen[0].headers
-    assert not [name for name in from_client if name in sent]
+    # A live gateway forwarded a header the caller named in Connection (2026-12-11).
+    assert all(name in sent for name in from_client)
     assert not [name for name in from_backend if name in response.headers]
     assert sent["x-visible"] == visible
     assert response.headers["x-visible"] == visible

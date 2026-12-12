@@ -4,6 +4,7 @@ import asyncio
 import base64
 import contextlib
 import json
+import re
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -4539,15 +4540,19 @@ def test_rate_limit_by_key_supports_response_condition_and_custom_headers() -> N
     with TestClient(app) as client:
         first = client.get("/api/items", headers={"x-key": "demo", "x-apim-trace": "true"})
         first_trace = client.get(f"/apim/trace/{first.headers['x-apim-trace-id']}")
+        # Counted after the response, so a live gateway let one call more than `calls` in (2026-12-11).
+        extra = client.get("/api/items", headers={"x-key": "demo"})
         second = client.get("/api/items", headers={"x-key": "demo", "x-apim-trace": "true"})
         second_trace = client.get(f"/apim/trace/{second.headers['x-apim-trace-id']}")
 
     assert first.status_code == 200
-    assert first.headers["x-remaining"] == "0"
+    # What remained before the call, as a live gateway reported it.
+    assert first.headers["x-remaining"] == "1"
     assert first.headers["x-total"] == "1"
+    assert (extra.status_code, extra.headers["x-remaining"]) == (200, "0")
     assert second.status_code == 429
     assert second.headers["x-retry"]
-    assert seen_urls == [_http_url("upstream/items")]
+    assert seen_urls == [_http_url("upstream/items")] * 2
     assert first_trace.json()["policy_variable_writes"][-1]["name"] == "remaining_calls"
     blocked_writes = {write["name"]: write["value"] for write in second_trace.json()["policy_variable_writes"]}
     assert blocked_writes["retry_after"]
@@ -4720,7 +4725,8 @@ def test_cache_lookup_and_store_hit_and_vary_by_query_parameter() -> None:
     assert second.json() == {"call": 1}
     assert third.json() == {"call": 2}
     assert call_count["value"] == 2
-    assert second.headers["cache-control"] == "public, must-revalidate"
+    # A live gateway counted max-age down from the duration (2026-12-11).
+    assert re.fullmatch(r"public, must-revalidate, max-age=(59|60)", second.headers["cache-control"])
 
 
 def test_cache_lookup_varies_by_developer_subscription() -> None:
@@ -4788,7 +4794,8 @@ def test_cache_lookup_varies_by_developer_subscription() -> None:
     assert second.json() == {"call": 1}
     assert third.json() == {"call": 2}
     assert call_count["value"] == 2
-    assert second.headers["cache-control"] == "private, must-revalidate"
+    # A live gateway counted max-age down from the duration (2026-12-11).
+    assert re.fullmatch(r"must-revalidate, max-age=(59|60), private", second.headers["cache-control"])
 
 
 def test_cache_lookup_same_developer_shares_subscriptions() -> None:
@@ -5545,3 +5552,26 @@ def test_the_stderr_log_handler_survives_a_closed_original_stream() -> None:
         stdlib_sys.stderr = original
 
     assert live.getvalue().strip() == "after close"
+
+
+def test_a_backend_cookie_is_not_sent_on_a_later_call() -> None:
+    """A live gateway forwarded no Cookie it had not received (2026-12-11); httpx would keep and replay it."""
+    seen: list[str | None] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req.headers.get("cookie"))
+        return httpx.Response(200, headers={"set-cookie": "session=one-callers"}, json={})
+
+    app = create_app(
+        config=GatewayConfig(
+            allow_anonymous=True,
+            routes=[RouteConfig(name="r1", path_prefix="/api", upstream_base_url=_http_url("upstream"))],
+        ),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    with TestClient(app) as client:
+        client.get("/api/first")
+        client.cookies.clear()
+        client.get("/api/second")
+
+    assert seen == [None, None]

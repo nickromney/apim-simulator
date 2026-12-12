@@ -85,7 +85,10 @@ class ReturnResponse(PolicyNode):
             elif isinstance(action, SetHeader):
                 action.apply(temp_req, runtime)
             else:
+                # A failing expression here is reported with the source set-body (a live gateway, 2026-12-11).
+                req.variables["_policy_step"] = req.variables["_policy_source"] = "set-body"
                 temp_req.response_body = render_policy_value(action.value, temp_req, runtime).encode("utf-8")
+                req.variables["_policy_step"] = req.variables["_policy_source"] = "return-response"
                 _record_entry(runtime, req, "set-body", trace_entries.BODY_SET)
 
         _record_step(runtime, "return-response", {"status_code": temp_req.response_status_code or 200})
@@ -99,6 +102,11 @@ class ReturnResponse(PolicyNode):
         )
 
 
+def _indented_json(value: Any) -> bytes:
+    """JSON as a live gateway returned a mock example: two-space indent, CRLF lines (2026-12-11)."""
+    return json.dumps(value, indent=2, ensure_ascii=False).replace("\n", "\r\n").encode("utf-8")
+
+
 def _encode_mock_response_example(value: Any, *, content_type: str | None) -> bytes:
     if value is None:
         return b""
@@ -110,10 +118,10 @@ def _encode_mock_response_example(value: Any, *, content_type: str | None) -> by
                 parsed = json.loads(value)
             except json.JSONDecodeError:
                 return value.encode("utf-8")
-            return json.dumps(parsed).encode("utf-8")
+            return _indented_json(parsed)
         return value.encode("utf-8")
     if content_type and "json" in content_type.lower():
-        return json.dumps(value).encode("utf-8")
+        return _indented_json(value)
     return str(value).encode("utf-8")
 
 
@@ -182,19 +190,20 @@ def _mock_response_sample(
     content_type: str | None,
 ) -> tuple[bytes, str | None]:
     """The body a `mock-response` should return, from the API catalogue."""
+    # With no example to return, a live gateway answered with no body and no Content-Type (2026-12-11).
     operation = _mock_operation(req, runtime)
     if operation is None:
-        return b"", content_type
+        return b"", None
 
     representation = _mock_representation(operation, status_code=status_code, content_type=content_type)
     if representation is None:
-        return b"", content_type
+        return b"", None
 
     resolved_content_type = content_type or representation.content_type
     for example in representation.examples:
         if example.value is not None:
             return (
-                json.dumps(example.value).encode("utf-8")
+                _indented_json(example.value)
                 if example.value_format == "json"
                 else _encode_mock_response_example(example.value, content_type=resolved_content_type),
                 resolved_content_type,

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 from xml.etree.ElementTree import Element, tostring
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -47,6 +48,39 @@ class FindAndReplace(PolicyNode):
             _record_entry(
                 runtime, req, "find-and-replace", replaced(source.decode("utf-8"), replacement.decode("utf-8"))
             )
+
+
+@dataclass(frozen=True)
+class RedirectContentUrls(PolicyNode):
+    """Swap gateway and backend links in a body.
+
+    https://learn.microsoft.com/en-us/azure/api-management/redirect-content-urls-policy
+    As a live gateway did it (2026-12-11): the gateway URL is the caller's
+    scheme and host plus the API path, and the backend URL is the API's service
+    URL. Inbound, the gateway URL in the request body becomes the backend URL;
+    outbound, the backend URL in the response body becomes the gateway URL.
+    Other hosts, other schemes or ports, the JSON-escaped form `http:\\/\\/...`
+    and headers such as Location were left alone.
+    """
+
+    def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
+        api = req.variables.get("_expression_api")
+        api = api if isinstance(api, dict) else {}
+        backend = str(api.get("ServiceUrl") or "").rstrip("/").encode("utf-8")
+        original = urlsplit(str(req.variables.get("original_request_url") or ""))
+        api_path = str(api.get("Path") or "").strip("/")
+        gateway = (f"{original.scheme}://{original.netloc}" + (f"/{api_path}" if api_path else "")).encode("utf-8")
+        if not backend or not original.netloc:
+            return
+        response = req.section in {"outbound", "on-error"}
+        source, target = (backend, gateway) if response else (gateway, backend)
+        body = req.response_body if response else req.body
+        replacements = body.count(source)
+        if replacements and response:
+            req.response_body = body.replace(source, target)
+        elif replacements:
+            req.body = body.replace(source, target)
+        _record_step(runtime, "redirect-content-urls", {"replacements": replacements})
 
 
 @dataclass(frozen=True)
@@ -121,6 +155,12 @@ def _parse_set_method(element: Element) -> PolicyNode:
     return SetMethod(value)
 
 
+def _parse_xsl_transform(element: Element) -> PolicyNode:
+    from app.policy_xslt import parse_xsl_transform
+
+    return parse_xsl_transform(element)
+
+
 def parse_transform_policy(element: Element) -> PolicyNode | None:
     """Return a transform node, or None for another policy family.
 
@@ -132,6 +172,8 @@ def parse_transform_policy(element: Element) -> PolicyNode | None:
         "cross-domain": _parse_cross_domain,
         "set-status": _parse_set_status,
         "set-method": _parse_set_method,
+        "redirect-content-urls": lambda _element: RedirectContentUrls(),
+        "xsl-transform": _parse_xsl_transform,
     }.get(element.tag)
     return parser(element) if parser else None
 

@@ -19,7 +19,7 @@ teach the wrong thing.
 | 2 | Azure OpenAI and Azure AI Model Inference API backends | Covered | Foundry simulator serves `/openai/deployments/...` and `/models/chat/completions`; the mock LLM backend speaks the OpenAI shapes |
 | 3 | Managed identity from APIM to the model | Covered | `make up-ai-foundry-keyless` ([MANAGED-IDENTITY-TO-FOUNDRY-PLAN.md](MANAGED-IDENTITY-TO-FOUNDRY-PLAN.md)) |
 | 4 | Portal onboarding that creates token policies | Out of scope | Portal wizard. The policies it writes are in the example configs |
-| 5 | Token limit per subscription, IP or expression; estimate prompt tokens; retry and remaining headers | Adapted | `llm-token-limit` ([AI-GATEWAY.md](AI-GATEWAY.md#llm-token-limit)). Token counts use a heuristic, not a tokenizer |
+| 5 | Token limit per subscription, IP or expression; estimate prompt tokens; retry and remaining headers | Adapted | `llm-token-limit` ([AI-GATEWAY.md](AI-GATEWAY.md#llm-token-limit)). Token counts use Azure's `cl100k_base` tokeniser; `llm_tokenizer: estimate` switches to a length heuristic |
 | 6 | Emit token metrics with default and custom dimensions | Adapted | `llm-emit-token-metric` feeds the OTEL counter `apim.llm.tokens` instead of Application Insights |
 | 7 | Load-balanced pool: round robin, weighted, priority | Covered | `type: pool` backends |
 | 7 | PTU first, circuit breaker on 429 honouring `Retry-After`, spill to pay-as-you-go | Covered | `/ptu/openai` in [examples/ai-gateway/apim.json](../examples/ai-gateway/apim.json) with a capacity-limited mock deployment; `make smoke-ai` checks it ([AI-GATEWAY.md](AI-GATEWAY.md#ptu-first-pay-as-you-go-spillover)) |

@@ -18,8 +18,9 @@
     or "false" (currently {{core-token-limit-estimate-prompt-tokens}}).
 
     Over the quota the gateway answers 403 with Retry-After. Allowed calls carry
-    x-token-quota-remaining and x-tokens-consumed. With several includes on one
-    API, each writes the same two headers.
+    x-tokens-consumed. With several includes on one API, each writes that header.
+    Azure accepts a remaining-quota header name but never sets it, so this
+    fragment does not ask for one.
   -->
   <choose>
     <when condition="@(Convert.ToBoolean(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-token-limit-enabled&quot;, &quot;{{core-token-limit-enabled}}&quot;)))">
@@ -28,7 +29,6 @@
         token-quota="@(Convert.ToInt64(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-token-limit-quota&quot;, &quot;{{core-token-limit-default-quota}}&quot;)))"
         token-quota-period="@(Convert.ToString(context.Variables.GetValueOrDefault&lt;object&gt;(&quot;core-token-limit-period&quot;, &quot;{{core-token-limit-default-period}}&quot;)))"
         estimate-prompt-tokens="{{core-token-limit-estimate-prompt-tokens}}"
-        remaining-quota-tokens-header-name="x-token-quota-remaining"
         tokens-consumed-header-name="x-tokens-consumed" />
     </when>
   </choose>

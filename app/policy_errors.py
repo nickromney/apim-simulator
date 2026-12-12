@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+import ssl
 from typing import Any
 
 import httpx
@@ -70,6 +71,7 @@ _REASONS_BY_SOURCE: dict[str, list[tuple[str, str]]] = {
     "rate-limit": [("", "RateLimitExceeded")],
     "rate-limit-by-key": [("", "RateLimitExceeded")],
     "quota": [("", "QuotaExceeded")],
+    "limit-concurrency": [("", "ConcurrencyLimitTimedOut")],
     "quota-by-key": [("", "QuotaExceeded")],
     "ip-filter": [("parse", "FailedToParseCallerIP"), ("block", "CallerIpBlocked"), ("", "CallerIpNotAllowed")],
     "check-header": [("not found", "HeaderNotFound"), ("", "HeaderValueNotAllowed")],
@@ -119,12 +121,32 @@ class ForwardBodyError(Exception):
     """The request body could not be produced for the backend, such as json-to-xml given invalid JSON."""
 
 
+def _certificate_rejected(exc: BaseException | None) -> bool:
+    """True when certificate validation failed anywhere in the exception's cause chain."""
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        if isinstance(exc, ssl.SSLCertVerificationError):
+            return True
+        seen.add(id(exc))
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
 def _connection_failure(exc: Exception | None) -> tuple[str | None, str]:
     """Reason and Message a live gateway gave for a request it could not send."""
     if isinstance(exc, ForwardBodyError):
         return None, str(exc)
     if isinstance(exc, httpx.TimeoutException):
         return "Timeout", "Request to the backend service timed out"
+    if isinstance(exc, (httpx.RemoteProtocolError, httpx.ReadError)):
+        # The backend closed the connection without answering.
+        return "BackendConnectionFailure", "Underlying transport connection was unexpectedly closed."
+    if _certificate_rejected(exc):
+        # As a live gateway reported a backend certificate it would not accept (2026-12-11).
+        return (
+            "BackendConnectionFailure",
+            "The remote certificate was rejected by the provided RemoteCertificateValidationCallback.",
+        )
     text = str(exc).lower()
     if any(marker in text for marker in _NAME_NOT_RESOLVED):
         return "BackendConnectionFailure", "No such host is known."

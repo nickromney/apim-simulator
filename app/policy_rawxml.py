@@ -31,22 +31,47 @@ def _parse_strict(xml: str, keep_comments: bool) -> Any:
     return parser.close()
 
 
+# Set on each <xsl-transform> of a tree parsed to build policy nodes: its stylesheet as
+# written. ElementTree drops namespace declarations that XPath in the stylesheet needs.
+RAW_STYLESHEET = "{urn:apim-simulator}raw-stylesheet"
+_XSL_TRANSFORM = re.compile(r"<xsl-transform\b[^>]*>(.*?)</xsl-transform\s*>", re.S)
+_XSL_PARAMETER = re.compile(r"<parameter\b[^>]*?(?:/>|>.*?</parameter\s*>)", re.S)
+_COMMENT = re.compile(r"<!--.*?-->", re.S)
+
+
+def _keep_stylesheet_sources(root: Any, xml: str) -> None:
+    elements = list(root.iter("xsl-transform"))
+    if not elements:
+        return
+    sources = [
+        _XSL_PARAMETER.sub("", match.group(1)).strip() for match in _XSL_TRANSFORM.finditer(_COMMENT.sub("", xml))
+    ]
+    if len(sources) != len(elements):
+        return
+    for element, source in zip(elements, sources, strict=True):
+        element.set(RAW_STYLESHEET, source)
+
+
 def parse_policy_xml(xml: str, *, keep_comments: bool = False) -> Any:
     """ElementTree.fromstring, retrying once with raw expressions escaped.
 
     `keep_comments` keeps comment nodes, for a caller that edits the tree and
-    writes it back.
+    writes it back. Without it, each xsl-transform carries its stylesheet source.
     """
     try:
-        return _parse_strict(xml, keep_comments)
+        root = _parse_strict(xml, keep_comments)
     except ElementTree.ParseError as strict_error:
         escaped = escape_raw_expressions(xml)
         if escaped == xml:
             raise
         try:
-            return _parse_strict(escaped, keep_comments)
+            root = _parse_strict(escaped, keep_comments)
         except ElementTree.ParseError:
             raise strict_error from None
+        xml = escaped
+    if not keep_comments:
+        _keep_stylesheet_sources(root, xml)
+    return root
 
 
 def _skip_quoted(text: str, position: int) -> int:

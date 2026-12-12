@@ -212,6 +212,12 @@ def test_rate_limit_by_key_evaluates_response_condition_during_finalize() -> Non
     finalize_deferred_actions(second, runtime)
     assert store["rate-limit-by-key:client"] == [1_000.0]
 
+    # Counted after the response, so a live gateway let one call more than `calls` in (2026-12-11).
+    third = _request(variables=variables)
+    assert apply_inbound([policy], third, runtime) is None
+    third.response_status_code = 200
+    finalize_deferred_actions(third, runtime)
+
     blocked = apply_inbound([policy], _request(variables=variables), runtime)
     assert blocked is not None
     assert blocked.status_code == 429

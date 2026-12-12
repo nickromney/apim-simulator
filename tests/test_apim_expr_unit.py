@@ -76,7 +76,9 @@ def test_compiled_expression_repeats_runtime_effects() -> None:
     context = build_expression_context(request)
     assert evaluate_apim_expression(expression, context) == "first"
     assert request.body == b""
-    assert evaluate_apim_expression(expression, context) == ""
+    # A live gateway (2026-12-11): a body read without preserveContent cannot be read again.
+    with pytest.raises(ValueError, match="Object reference not set to an instance of an object."):
+        evaluate_apim_expression(expression, context)
     request.body = b"second"
     assert evaluate_apim_expression(expression, build_expression_context(request)) == "second"
 
@@ -117,7 +119,8 @@ def test_expression_map_get_falls_back_to_the_default() -> None:
     headers = ExpressionMap({"a": 1})
     assert headers.get("missing") is None
     assert headers.get("missing", "fallback") == "fallback"
-    assert headers.GetValueOrDefault("missing") == ""
+    # One argument: a missing header is null, as a live gateway returned it (2026-12-11).
+    assert headers.GetValueOrDefault("missing") is None
     assert headers.GetValueOrDefault("missing", "fallback") == "fallback"
     assert headers.GetValueOrDefault("A") == 1
 
@@ -294,9 +297,9 @@ def test_response_body_has_the_same_preserve_content_semantics() -> None:
 
 def test_missing_header_and_query_keys_read_as_the_default() -> None:
     context = _context()
-    assert context.request.headers_get("absent") == ""
+    assert context.request.headers_get("absent") is None
     assert context.request.headers_get("absent", "fallback") == "fallback"
-    assert context.request.query_get("absent") == ""
+    assert context.request.query_get("absent") is None
     assert context.request.query_get("absent", "fallback") == "fallback"
 
 
@@ -314,7 +317,7 @@ def test_request_url_path_includes_a_segment_version_from_the_public_url() -> No
     https://learn.microsoft.com/en-us/azure/api-management/api-management-versions
     """
     context = _context(variables={"_request_path": "/products/v2/items"})
-    assert context.request.path == "/products/v2/items"
+    assert context.request.OriginalUrl.Path == "/products/v2/items"
 
 
 def test_an_absent_ip_or_subscription_reads_as_an_empty_string() -> None:
@@ -326,7 +329,7 @@ def test_an_absent_ip_or_subscription_reads_as_an_empty_string() -> None:
 def test_response_status_defaults_to_zero_and_headers_default_to_empty() -> None:
     context = _context()
     assert context.response.status_code == 0
-    assert context.response.headers_get("any") == ""
+    assert context.response.headers_get("any") is None
 
 
 def test_response_headers_come_from_the_variable_when_the_request_has_none() -> None:
@@ -1028,9 +1031,12 @@ def test_expression_map_get_matches_keys_case_insensitively_and_by_text() -> Non
         ),
         ('@(context.Variables["o"]["k"].Type == JTokenType.String)', {"o": {"k": "v"}}, True),
         ('@(context.Variables["o"]["k"].Type)', {"o": {"k": [1]}}, "Array"),
-        ('@(context.Request.Headers.Keys.Any(k => k == "x-key"))', {}, True),
+        # The ASGI server lower-cases names; an unknown header is listed as X-Key.
+        ('@(context.Request.Headers.Keys.Any(k => k == "X-Key"))', {}, True),
         ("@(context.Request.Headers.Keys.All(k => k.Length > 5))", {}, False),
         ("@(context.Request.Headers.Keys.Any())", {}, True),
+        ('@(string.Join(",", context.Request.Headers.Keys.Where(k => k.Length > 1)))', {}, "X-Key"),
+        ('@(string.Join(",", context.Request.Headers.Keys.Select(k => k.Length)))', {}, "5"),
         ("@{ context.Request.Method }", {}, "GET"),
         ("@{ return 5 }", {}, 5),
         ("@{ return(1 + 2); }", {}, 3),
@@ -1080,9 +1086,6 @@ def test_expression_values_are_pinned(expression: str, variables: dict[str, obje
         ("@{ if true return 1; return 2; }", SyntaxError, "if statement requires a condition"),
         ("@{ { return 1; }", SyntaxError, "Unclosed '}' in multi-statement expression"),
         ("@(1 ? 2)", SyntaxError, "Conditional operator is missing ':'"),
-        ("@(context.Request.Headers.Keys.Where(k => k.Length > 1))", AttributeError, "Where"),
-        ("@(context.Request.Headers.Keys.Select(k => k.Length))", AttributeError, "Select"),
-        ("@((a, b) => a)", SyntaxError, "invalid syntax"),
         ("@(__import__)", ValueError, "Unsupported expression name: __import__"),
         ("@(_csharp_try_parse)", ValueError, "Unsupported expression name: _csharp_try_parse"),
     ],

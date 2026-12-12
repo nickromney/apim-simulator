@@ -69,6 +69,9 @@ def sanitize_forwarding(scope: Scope, config: Any) -> None:
     cert_headers = _certificate_headers(config)
     accept_certificate = trusted or config.client_certificate.allow_simulated_headers
     headers = []
+    # A live gateway forwards a caller's X-Forwarded-* and Forwarded to the backend while deciding from the
+    # real peer (2026-12-11); keep what arrived for forwarding, and filter only what the gateway decides on.
+    scope["apim.received_headers"] = list(scope.get("headers", []))
     for name, value in scope.get("headers", []):
         lower = name.lower()
         if lower in cert_headers and not accept_certificate:

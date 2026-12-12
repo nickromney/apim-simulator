@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, m
 from app.certificate_security import TLSCertificateConfig
 from app.control_plane import ControlPlaneConfig, LocalClientConfig, PortalIdentityConfig
 from app.graphql_resolvers import GraphQLApiConfig
+from app.llm_tokens import LlmTokenizer
 from app.local_api_center import ApiCenterState
 from app.local_monitoring import MonitoringConfig
 from app.messaging_config import LocalMessagingConfig
@@ -571,6 +572,9 @@ class BackendCircuitBreakerConfig(BaseModel):
     # failure_count errors inside interval_seconds, stay open for
     # trip_duration_seconds.
     failure_count: int = 3
+    # ARM failureCondition.percentage: trips at failures/calls >= this share in
+    # the interval, with no minimum sample; 0 never trips (2026-12-11).
+    failure_percentage: float | None = None
     interval_seconds: float = 60.0
     trip_duration_seconds: float = 30.0
     status_code_ranges: list[BackendCodeRange] = Field(default_factory=list)
@@ -578,6 +582,8 @@ class BackendCircuitBreakerConfig(BaseModel):
     accept_retry_after: bool = False
     # Legacy exact statuses remain supported and are used when no ranges exist.
     error_statuses: list[int] = Field(default_factory=lambda: [500, 502, 503, 504])
+    # How many ARM rules the source gave, for the management save checks; None for the native shape.
+    rule_count: int | None = Field(default=None, exclude=True, repr=False)
 
     @model_validator(mode="before")
     @classmethod
@@ -586,11 +592,14 @@ class BackendCircuitBreakerConfig(BaseModel):
             return value
         rules = value.get("rules")
         mapped = dict(rules[0]) if isinstance(rules, list) and rules and isinstance(rules[0], dict) else dict(value)
+        if isinstance(rules, list):
+            mapped["rule_count"] = len(rules)
         failure = mapped.get("failureCondition") or mapped.get("failure_condition")
         if isinstance(failure, dict):
             mapped = {**failure, **mapped}
         aliases = {
             "count": "failure_count",
+            "percentage": "failure_percentage",
             "trip_threshold": "failure_count",
             "interval": "interval_seconds",
             "trip_duration": "trip_duration_seconds",
@@ -623,7 +632,8 @@ class BackendConfig(BaseModel):
     authorization_scheme: str | None = None
     authorization_parameter: str | None = None
     header_credentials: dict[str, str] = Field(default_factory=dict)
-    query_credentials: dict[str, str] = Field(default_factory=dict)
+    # A name may carry several values, sent as repeated parameters (as Azure's credentials.query does).
+    query_credentials: dict[str, str | list[str]] = Field(default_factory=dict)
     client_certificate_thumbprints: list[str] = Field(default_factory=list)
     ca_file: str | None = None
     crl_file: str | None = None
@@ -1046,6 +1056,9 @@ class GatewayConfig(BaseModel):
     proxy_max_attempts: int = 1
     proxy_retry_statuses: list[int] = Field(default_factory=lambda: [502, 503, 504])
     proxy_streaming: bool = True
+    # How llm-* policies count prompt and completion text: cl100k_base as Azure does, or the
+    # length-based `estimate` (about four characters per token). See app/llm_tokens.py.
+    llm_tokenizer: LlmTokenizer = "cl100k_base"
     # These headers describe the simulator, not Azure API Management. They are
     # compatibility switches for demos that explicitly depend on them.
     inject_simulator_identity_headers: bool = False

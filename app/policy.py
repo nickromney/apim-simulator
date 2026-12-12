@@ -90,7 +90,6 @@ from app.policy_cache import (
     ResponseCacheEntry,
     ResponseCachePolicyContext,
     ValueCacheEntry,
-    _apply_downstream_cache_headers,
     _build_response_cache_key,
     _cleanup_value_cache,
     _normalize_cache_caching_type,
@@ -119,7 +118,9 @@ from app.policy_expr_types import element_type_error
 from app.policy_flow import (
     _RETRY_MAX_COUNT,
     Choose,
+    LimitConcurrency,
     Retry,
+    Wait,
     _apply_steps_async,
     _iter_policy_nodes,
     _retry_seconds,
@@ -313,7 +314,6 @@ from app.policy_throttling import (
     _publish_rate_counts,
     _queue_quota_finalization,
     _quota_bandwidth_exceeded,
-    _quota_bandwidth_kilobytes,
     _quota_limit_exceeded,
     _quota_nested_rules,
     _quota_response,
@@ -472,7 +472,7 @@ def _reads_response_body(step: PolicyNode) -> bool:
     if isinstance(step, Choose):
         nested = [item for _cond, steps in step.branches for item in steps] + list(step.otherwise)
         return any(_reads_response_body(item) for item in nested)
-    if isinstance(step, Retry):
+    if isinstance(step, Retry | LimitConcurrency | Wait):
         return any(_reads_response_body(item) for item in step.steps)
     from app.policy_content_safety import LlmContentSafety
     from app.policy_messaging import LogToEventHub, SendOneWayRequest, SendServiceBusMessage
@@ -538,6 +538,9 @@ async def apply_outbound_async(
     https://learn.microsoft.com/en-us/azure/api-management/return-response-policy
     """
     req.section = "outbound"
+    if runtime is not None:
+        for action in runtime.deferred_actions:
+            action.on_backend_response(req, runtime)
     return await _apply_section_async(docs, "outbound", req, runtime)
 
 
