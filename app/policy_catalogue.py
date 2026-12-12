@@ -45,7 +45,7 @@ CATALOGUE: tuple[PolicyElement, ...] = (
     PolicyElement("choose"),
     PolicyElement("retry"),
     PolicyElement("limit-concurrency", refusal_is_error=True),
-    PolicyElement("wait", sections=("inbound", "backend", "outbound")),
+    PolicyElement("wait", sections=("inbound", "backend", "outbound", "on-error")),
     PolicyElement("include-fragment"),
     # Request and response shaping
     PolicyElement("set-header"),

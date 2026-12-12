@@ -1,6 +1,7 @@
-"""The wait policy, as Microsoft documents it; it has not been compared with a live service.
+"""The wait policy runs its children at the same time.
 
-https://learn.microsoft.com/en-us/azure/api-management/wait-policy
+Recorded behaviour, including where a live gateway differs from Microsoft's page,
+is in tests/test_live_apim_wait.py and docs/WAIT-POLICY.md.
 """
 
 from __future__ import annotations
@@ -89,13 +90,20 @@ def test_wait_for_any_goes_on_when_the_first_child_finishes() -> None:
     assert took < PATIENCE
 
 
-def test_wait_holds_only_the_documented_children() -> None:
-    xml = '<policies><inbound><wait><set-header name="X" exists-action="override"><value>1</value></set-header></wait></inbound></policies>'
+def test_wait_holds_only_the_children_a_live_gateway_accepts() -> None:
+    xml = '<policies><inbound><wait for="all"><set-header name="X" exists-action="override"><value>1</value></set-header></wait></inbound></policies>'
     with pytest.raises(HTTPException) as refused:
         parse_policies_xml(xml)
-    assert "set-header" in str(refused.value.detail)
+    assert "invalid child element 'set-header'" in str(refused.value.detail)
 
 
 def test_wait_for_must_be_all_or_any() -> None:
-    with pytest.raises(HTTPException):
+    with pytest.raises(HTTPException) as refused:
         parse_policies_xml(f'<policies><inbound><wait for="some">{_send("fast")}</wait></inbound></policies>')
+    assert "'some' is not within allowed values range" in str(refused.value.detail)
+
+
+def test_wait_for_is_required_though_the_docs_give_it_a_default() -> None:
+    with pytest.raises(HTTPException) as refused:
+        parse_policies_xml(f"<policies><inbound><wait>{_send('fast')}</wait></inbound></policies>")
+    assert str(refused.value.detail) == "Error in element 'wait': The required attribute 'for' is missing."

@@ -43,8 +43,9 @@ Differences from APIM:
   the retry wraps `forward-request`.
 - `return-response` inside a retry that wraps `forward-request` is rejected
   when the policy is loaded, as is a second nested retry around the forward.
-- A retry that contains `wait`, which the docs forbid, is rejected when the
-  policy is loaded.
+- A retry that contains `wait` is saved, as a live gateway saved it, and each
+  request that reaches the `wait` fails with Reason `GatewayFailure`. Microsoft's
+  page says a retry may not contain one; see [WAIT-POLICY.md](WAIT-POLICY.md).
 
 The request trace records a `retry` step for each retry, with its delay.
 

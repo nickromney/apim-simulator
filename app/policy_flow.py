@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException
 
-from app.policy_errors import element_name
+from app.policy_errors import GatewayFailure, element_name
 from app.policy_model import (
     Condition,
     DeferredPolicyAction,
@@ -103,6 +103,13 @@ class Retry(PolicyNode):
         return await _apply_steps_async(self.steps, req, runtime)
 
     async def apply_async(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        token = IN_RETRY.set(True)
+        try:
+            return await self._attempts(req, runtime)
+        finally:
+            IN_RETRY.reset(token)
+
+    async def _attempts(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
         if self.wraps_forward:
             req.variables["_retry_forward"] = self
             _record_step(runtime, "retry", {"attempt": 0, "wraps_forward": True})
@@ -225,8 +232,19 @@ class LimitConcurrency(PolicyNode):
         return out
 
 
-# The children a wait may hold (https://learn.microsoft.com/en-us/azure/api-management/wait-policy).
-WAIT_CHILDREN = frozenset({"send-request", "cache-lookup-value", "choose"})
+# The children a live gateway accepts in a wait, in the order its refusal lists them
+# (2026-12-12). Microsoft's page names only send-request, cache-lookup-value and choose.
+WAIT_CHILDREN = (
+    "choose",
+    "forward-request",
+    "send-request",
+    "cache-lookup-value",
+    "cache-store-value",
+    "authentication-managed-identity",
+    "authentication-token",
+)
+# Set while a retry runs its children: a live gateway saves a wait inside a retry, then fails it.
+IN_RETRY: ContextVar[bool] = ContextVar("apim_in_retry", default=False)
 
 
 @dataclass(frozen=True)
@@ -234,8 +252,10 @@ class Wait(PolicyNode):
     """Run the child policies at the same time, then go on.
 
     https://learn.microsoft.com/en-us/azure/api-management/wait-policy
-    for="all" (the default) waits for every child; for="any" goes on when the
-    first finishes and stops the rest. Not compared with a live service.
+    Matched to a live gateway on 2026-12-12 (docs/WAIT-POLICY.md): for="all"
+    waits for every child and then raises the first failure; for="any" goes on
+    when the first child finishes, failing if it failed, and abandons the rest,
+    whose variables are never set. A return-response inside a child is ignored.
     """
 
     steps: list[PolicyNode]
@@ -245,23 +265,30 @@ class Wait(PolicyNode):
         raise RuntimeError("Wait must be executed through apply_async")
 
     async def apply_async(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
-        wait_for = render_policy_value(self.wait_for, req, runtime).strip().lower() or "all"
+        if IN_RETRY.get():
+            raise GatewayFailure("The method or operation is not implemented.")
+        wait_for = render_policy_value(self.wait_for, req, runtime).strip()
         if wait_for not in {"all", "any"}:
-            raise HTTPException(status_code=500, detail=f"wait for must be all or any: {wait_for}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"The 'for' attribute is invalid - The value '{wait_for}' is not within allowed values range.",
+            )
+        finished: list[asyncio.Future[ResponseSpec | None]] = []
         tasks = [asyncio.ensure_future(_apply_steps_async([step], req, runtime)) for step in self.steps]
-        if not tasks:
-            return None
-        if wait_for == "all":
-            results = await asyncio.gather(*tasks)
-            _record_step(runtime, "wait", {"for": "all", "children": len(tasks)})
-            return next((result for result in results if result is not None), None)
-        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
-        _record_step(runtime, "wait", {"for": "any", "children": len(tasks), "finished": len(done)})
-        first = min(done, key=tasks.index)
-        return first.result()
+        for task in tasks:
+            task.add_done_callback(finished.append)
+        await asyncio.wait(tasks, return_when=asyncio.ALL_COMPLETED if wait_for == "all" else asyncio.FIRST_COMPLETED)
+        settled = list(finished)
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        _record_step(runtime, "wait", {"for": wait_for, "children": len(tasks), "finished": len(settled)})
+        failures = [failure for task in settled if not task.cancelled() and (failure := task.exception()) is not None]
+        if failures:
+            raise failures[0]
+        # A return-response in a child does not end the request on a live gateway.
+        return None
 
 
 def _iter_policy_nodes(nodes: list[PolicyNode]) -> Iterator[PolicyNode]:

@@ -192,6 +192,13 @@ def connection_last_error(exc: Exception | None, *, policy: str, section: str) -
     )
 
 
+class GatewayFailure(HTTPException):
+    """A policy failure a live gateway reports with Reason GatewayFailure."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(status_code=500, detail=message)
+
+
 class PolicyConnectionError(HTTPException):
     """A policy could not send its request; carries the LastError to report."""
 
@@ -276,6 +283,16 @@ def exception_last_error(
     """
     if isinstance(exc, PolicyConnectionError):
         return 500, connection_last_error(exc.cause, policy=exc.policy, section=section)
+    if isinstance(exc, GatewayFailure):
+        return 500, build_last_error(
+            source=source,
+            reason="GatewayFailure",
+            message=str(exc.detail),
+            scope=scope,
+            section=section,
+            path=path,
+            policy_id=policy_id,
+        )
     if isinstance(exc, HTTPException):
         timed_out = isinstance(exc.__cause__, httpx.TimeoutException)
         return exc.status_code, build_last_error(
