@@ -480,18 +480,22 @@ _VALUES_AS_SENT = _NOT_COMMA_LISTS | {
 _SEPARATE_REPLY_LINES = frozenset({"set-cookie", "content-type"})
 
 
-def _live_reply_pairs(pairs: list[tuple[str, str]], *, no_content: bool) -> list[tuple[str, str]]:
+def _live_reply_pairs(
+    pairs: list[tuple[str, str]], *, no_content: bool, keep_content_type: bool = False
+) -> list[tuple[str, str]]:
     """Reply headers laid out as a live gateway sent them (2026-12-11).
 
     An empty value was left out; on a 204 or 304, so were Content-Type and
-    Content-Encoding; repeated headers became one comma-separated line except
+    Content-Encoding, except that a backend's 204 to a HEAD kept its
+    Content-Type; repeated headers became one comma-separated line except
     Set-Cookie and Content-Type.
     """
+    dropped = {"content-encoding"} if keep_content_type else {"content-type", "content-encoding"}
     joined: dict[str, int] = {}
     out: list[tuple[str, str]] = []
     for name, value in pairs:
         lower = name.lower()
-        if not value.strip() or (no_content and lower in {"content-type", "content-encoding"}):
+        if not value.strip() or (no_content and lower in dropped):
             continue
         if lower in joined and lower not in _SEPARATE_REPLY_LINES:
             index = joined[lower]
@@ -503,13 +507,16 @@ def _live_reply_pairs(pairs: list[tuple[str, str]], *, no_content: bool) -> list
 
 
 def _response_with_headers(
-    *, content: bytes, status_code: int, headers: Mapping[str, str], media_type: str | None
+    *, content: bytes, status_code: int, headers: Mapping[str, str], media_type: str | None, head_reply: bool = False
 ) -> Response:
     if status_code in {204, 304}:
         content = b""  # a live gateway sent no body with these, even one a policy set
     response = Response(content=content, status_code=status_code, media_type=media_type)
     pairs = headers.as_header_pairs() if isinstance(headers, MultiValueMap) else list(headers.items())
-    pairs = _live_reply_pairs(pairs, no_content=status_code in {204, 304})
+    # Only the recorded case keeps it: a 304 to a HEAD and a policy's own 204 were not recorded.
+    pairs = _live_reply_pairs(
+        pairs, no_content=status_code in {204, 304}, keep_content_type=head_reply and status_code == 204
+    )
     if (
         not any(name.lower() == "content-length" for name, _ in pairs)
         and status_code not in {204, 304}
@@ -2058,7 +2065,11 @@ def _uncached_response(
         response.raw_headers = [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in pairs]
         return response
     return _response_with_headers(
-        content=content, status_code=status_code, headers=response_headers, media_type=media_type
+        content=content,
+        status_code=status_code,
+        headers=response_headers,
+        media_type=media_type,
+        head_reply=request.method == "HEAD",
     )
 
 

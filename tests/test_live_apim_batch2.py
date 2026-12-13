@@ -65,10 +65,6 @@ KNOWN: dict[str, tuple[str, tuple[str, ...]]] = {
         "recording artefact: the live backend sent no Content-Type for an empty body",
         ("reply headers [] != [['content-type', 'text/plain']]",),
     ),
-    "fwd: oh / HEAD op 204": (
-        "a live gateway kept Content-Type on a 204 to HEAD; the simulator drops it on every 204",
-        ("reply headers [['content-type', 'application/json']] != []",),
-    ),
     "fwd: o / gzip body CE gzip, AE gzip": (
         "recording artefact: the live backend could not decode this b64 body and sent nothing",
         ("reply headers [] != [['content-encoding', 'gzip'], ['content-type', 'text/plain']]",),
