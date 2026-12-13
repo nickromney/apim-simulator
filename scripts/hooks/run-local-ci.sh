@@ -19,8 +19,10 @@ Runs the repo local CI gate (make local-ci) used by the pre-push hook.
 APIM_SIMULATOR_PUSHED_REFS holds the lines git gives a pre-push hook
 ("<local ref> <local sha> <remote ref> <remote sha>"). Each pushed commit is
 checked: in place when it is the checked-out HEAD and the working tree is
-clean, otherwise in a temporary worktree at that commit. Without pushed refs
-the gate checks the working tree as it is.
+clean, otherwise in a temporary worktree at that commit. A commit whose files
+make local-ci passed on within the last day is not checked again; see
+scripts/hooks/local-ci-stamp.sh. Without pushed refs the gate checks the
+working tree as it is.
 
 $(shell_cli_standard_options)
 EOF
@@ -46,6 +48,8 @@ APIM Simulator pre-push local CI gate
 
 Running:
   make local-ci
+
+A commit whose files passed this gate within a day is not checked again.
 
 Skip only when you have a reason:
   LEFTHOOK=0 git push
@@ -120,6 +124,10 @@ if [[ -z "${commits}" ]]; then
 fi
 
 for sha in ${commits}; do
+  if local_ci_already_passed "${sha}"; then
+    hook_ok "pre-push gate: make local-ci already passed on the files in ${sha} (APIM_SIMULATOR_LOCAL_CI_FRESH=1 checks again)"
+    continue
+  fi
   if working_tree_is_head "${sha}"; then
     echo "Checking pushed commit ${sha} in the working tree"
     run_gate_here

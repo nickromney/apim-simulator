@@ -449,6 +449,7 @@ install-hooks:
 
 local-ci:
 	@command -v gitleaks >/dev/null 2>&1 || { echo "gitleaks is required for local CI"; exit 1; }
+	@./scripts/hooks/local-ci-stamp.sh --execute begin
 	gitleaks detect --source . --config .gitleaks.toml --redact
 	@$(MAKE) --no-print-directory lint
 	@$(MAKE) --no-print-directory test-python
@@ -458,6 +459,7 @@ local-ci:
 	@$(MAKE) --no-print-directory frontend-check
 	@$(MAKE) --no-print-directory test-terraform-provider
 	@$(MAKE) --no-print-directory compose-config-ci
+	@./scripts/hooks/local-ci-stamp.sh --execute passed
 
 compose-config-ci:
 	./scripts/gen_dev_certs.sh --execute

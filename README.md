@@ -100,6 +100,8 @@ make local-ci
 
 The gate adds a secret scan, the compatibility harness, frontend checks, the Terraform provider's unit and acceptance tests, and Compose validation. As well as the tools above, it needs Docker, [gitleaks](https://github.com/gitleaks/gitleaks), [Go](https://go.dev/), [mkcert](https://github.com/FiloSottile/mkcert) and [Terraform](https://developer.hashicorp.com/terraform).
 
+A gate that passes on a checkout with no uncommitted changes is remembered for a day, so pushing those same files does not run it again. Set `APIM_SIMULATOR_LOCAL_CI_FRESH=1` on the push to check again anyway.
+
 If a hook fails, fix the cause rather than skipping it. There is no GitHub CI workflow; the local gate is the check of record.
 
 ### Test suites
