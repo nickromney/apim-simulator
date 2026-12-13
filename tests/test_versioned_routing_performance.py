@@ -141,3 +141,32 @@ def test_version_selection_cache_does_not_retain_previous_request_or_config_orde
     second = proxy.resolve_route(cfg, _request())
     assert second is not None and second.route.name == "second"
     assert proxy.resolve_route(cfg, _request(version="missing")) is None
+
+
+def test_route_index_skips_operations_with_a_different_first_segment(monkeypatch):
+    # Shaped like the versioned-routes benchmark: one operation per resource.
+    routes = [
+        _route(f"{v}-{index}", v).model_copy(update={"url_template": f"/resource-{index}/{{id}}"})
+        for v in ("v1", "v2")
+        for index in range(20)
+    ]
+    cfg = _config(ApiVersioningScheme.Header, routes)
+    matches, host_checks = [], []
+    original_match, original_host = RouteConfig.match, proxy._route_matches_host
+
+    def tracked_match(route, **kwargs):
+        matches.append(route.name)
+        return original_match(route, **kwargs)
+
+    def tracked_host(route, request_hosts):
+        host_checks.append(route.name)
+        return original_host(route, request_hosts)
+
+    monkeypatch.setattr(RouteConfig, "match", tracked_match)
+    monkeypatch.setattr(proxy, "_route_matches_host", tracked_host)
+    result = proxy.resolve_route(cfg, _request("/catalog/resource-19/42"))
+    assert result is not None and result.route.name == "v2-19"
+    # The selection scan, then the final rematch of the selected route.
+    assert matches == ["v2-19", "v2-19"]
+    # One eligibility check for the version group, one for the selected candidate.
+    assert host_checks == ["v1-0", "v2-19"]

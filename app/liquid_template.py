@@ -264,6 +264,11 @@ def _member(current: Any, part: str) -> Any:
         return _special(current, part)
     if isinstance(current, str):
         return len(current) if part == "size" else None
+    # An object gives up its public members only: `__dict__` and `__class__` lead
+    # out of the message into Python itself. A body's own keys (the dict branch
+    # above) may start with an underscore.
+    if part.startswith("_"):
+        return None
     value = getattr(current, part, None)
     return None if callable(value) else value
 

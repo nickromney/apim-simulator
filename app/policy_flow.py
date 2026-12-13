@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import random
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 
@@ -16,12 +17,15 @@ from fastapi import HTTPException
 
 from app.policy_errors import GatewayFailure, element_name
 from app.policy_model import (
+    WAIT_CHILD_OF,
     Condition,
     DeferredPolicyAction,
     PolicyNode,
     PolicyRequest,
     PolicyRuntime,
     ResponseSpec,
+    WaitClaim,
+    WaitVariables,
 )
 from app.policy_values import _json_throttle_body, _policy_bool, _record_step, render_policy_value
 
@@ -273,22 +277,76 @@ class Wait(PolicyNode):
                 status_code=500,
                 detail=f"The 'for' attribute is invalid - The value '{wait_for}' is not within allowed values range.",
             )
-        finished: list[asyncio.Future[ResponseSpec | None]] = []
-        tasks = [asyncio.ensure_future(_apply_steps_async([step], req, runtime)) for step in self.steps]
-        for task in tasks:
-            task.add_done_callback(finished.append)
-        await asyncio.wait(tasks, return_when=asyncio.ALL_COMPLETED if wait_for == "all" else asyncio.FIRST_COMPLETED)
-        settled = list(finished)
-        for task in tasks:
-            if not task.done():
-                task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        claim = WaitClaim() if wait_for == "any" else None
+        with _guarded_variables(req):
+            tasks, settled = await _run_wait_children(self.steps, wait_for, claim, req, runtime)
         _record_step(runtime, "wait", {"for": wait_for, "children": len(tasks), "finished": len(settled)})
-        failures = [failure for task in settled if not task.cancelled() and (failure := task.exception()) is not None]
+        # For "any" only the first child to finish counts, even when a sibling finished before this
+        # task woke. It is the child that claimed the wait; a same-turn tie goes to the first to end.
+        judged = [tasks[claim.winner]] if claim is not None and claim.winner is not None else settled
+        failures = [failure for task in judged if not task.cancelled() and (failure := task.exception()) is not None]
         if failures:
             raise failures[0]
         # A return-response in a child does not end the request on a live gateway.
         return None
+
+
+@contextmanager
+def _guarded_variables(req: PolicyRequest) -> Generator[None]:
+    """Guard `req.variables` for the outermost wait, until every child of it and of any wait in it has ended.
+
+    Then the request gets its own dict back, with the changes made, because callers share it.
+    """
+    variables = req.variables
+    if isinstance(variables, WaitVariables):
+        yield
+        return
+    guarded = WaitVariables(variables)
+    req.variables = guarded
+    try:
+        yield
+    finally:
+        variables.clear()
+        variables.update(guarded)
+        req.variables = variables
+
+
+async def _run_wait_children(
+    steps: list[PolicyNode], wait_for: str, claim: WaitClaim | None, req: PolicyRequest, runtime: PolicyRuntime | None
+) -> tuple[list[asyncio.Task[ResponseSpec | None]], list[asyncio.Future[ResponseSpec | None]]]:
+    """Start every child, wait for all or the first, and end the rest; returns the tasks and those settled in time."""
+    finished: list[asyncio.Future[ResponseSpec | None]] = []
+    tasks = [
+        asyncio.ensure_future(_run_wait_child(step, index, claim, req, runtime)) for index, step in enumerate(steps)
+    ]
+    for task in tasks:
+        task.add_done_callback(finished.append)
+    try:
+        await asyncio.wait(tasks, return_when=asyncio.ALL_COMPLETED if wait_for == "all" else asyncio.FIRST_COMPLETED)
+        return tasks, list(finished)
+    finally:
+        # asyncio.wait leaves its tasks running when this task is cancelled, so clean up regardless.
+        # gather retrieves each child's exception (no unretrieved-exception warning), and a cancelled
+        # gather still waits for every child to end, so a second cancellation cannot leave one running.
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def _run_wait_child(
+    step: PolicyNode, index: int, claim: WaitClaim | None, req: PolicyRequest, runtime: PolicyRuntime | None
+) -> ResponseSpec | None:
+    """Run one child of a wait in its own task; the first child of an "any" wait to end claims it."""
+    if claim is not None:
+        # This task runs in a copy of the parent's context, so the entry ends with the task.
+        WAIT_CHILD_OF.set((*WAIT_CHILD_OF.get(), (claim, index)))
+    try:
+        return await _apply_steps_async([step], req, runtime)
+    finally:
+        # Claimed in the same step that ends the task, before any sibling runs again.
+        if claim is not None and claim.winner is None:
+            claim.winner = index
 
 
 def _iter_policy_nodes(nodes: list[PolicyNode]) -> Iterator[PolicyNode]:

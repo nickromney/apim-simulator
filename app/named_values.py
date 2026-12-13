@@ -3,9 +3,11 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -192,6 +194,34 @@ def named_values_are_dynamic(config: GatewayConfig) -> bool:
         entry.value_from_key_vault is not None or named_value_env_var(identifier) in os.environ
         for identifier, entry in config.named_values.items()
     )
+
+
+@lru_cache(maxsize=2048)
+def _reference_names(text: str) -> tuple[str, ...]:
+    """Every `{{name}}` in the text, liquid regions included.
+
+    The tree resolver substitutes inside liquid set-body too (it only leaves a
+    reference alone when it names no value), so the dependency scan must not use
+    `named_value_references`, which skips those regions for validation.
+    """
+    return tuple(match.group(1).strip() for match in NAMED_VALUE_PATTERN.finditer(text))
+
+
+def texts_use_dynamic_named_value(texts: Iterable[str], config: GatewayConfig) -> bool:
+    """Whether parsing these texts could resolve a value that changes between requests.
+
+    A value is dynamic when it is Key Vault-backed or its env override is set
+    now. The environment is read on every call so setting or unsetting it takes
+    effect on the next request.
+    """
+    for text in texts:
+        for name in _reference_names(text):
+            identifier, entry = _find_named_value(config, name)
+            if entry is not None and (
+                entry.value_from_key_vault is not None or named_value_env_var(identifier) in os.environ
+            ):
+                return True
+    return False
 
 
 def resolve_named_values_in_text(text: str, config: GatewayConfig) -> str:

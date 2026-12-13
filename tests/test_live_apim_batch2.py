@@ -35,32 +35,135 @@ WORDS = "one two three four five"
 NOT_COMPARED = {"date", "content-length", "connection", "transfer-encoding"}
 _ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
-# Calls whose replay still differs, and why. A call that starts to match must be taken off this list.
-KNOWN: dict[str, str] = {
-    "fwd: q / trailing ?": "the ASGI scope cannot tell `/x?` from `/x`",
-    "fwd: hc / hc Transfer-Encoding chunked in": "the test client cannot send a chunked request",
-    "fwd: hcg / hcg GET with Content-Length 0": "the test client sends no Content-Length: 0 on a GET",
-    "fwd: rr6 / rr6": "recording artefact: the live send-request carried no X-Mark, so its backend request was not matched to the call",
-    "fwd: o / size0 with ct": "recording artefact: the live backend sent no Content-Type for an empty body",
-    "fwd: oh / HEAD op 204": "a live gateway kept Content-Type on a 204 to HEAD; the simulator drops it on every 204",
-    "fwd: o / gzip body CE gzip, AE gzip": "recording artefact: the live backend could not decode this b64 body and sent nothing",
-    "fwd: o / gzip body no CE, AE gzip": "recording artefact: the live backend could not decode this b64 body and sent nothing",
-    "fwd: o / gzip body CE gzip, AE gzip,deflate,br": "recording artefact: the live backend could not decode this b64 body and sent nothing",
-    "fwd: o / gzip body no CE, AE gzip,deflate,br": "recording artefact: the live backend could not decode this b64 body and sent nothing",
-    "fwd: o / gzip body CE gzip, AE identity": "recording artefact: the live backend could not decode this b64 body and sent nothing",
-    "fwd: o / gzip body no CE, AE identity": "recording artefact: the live backend could not decode this b64 body and sent nothing",
-    "fwd: o / gzip body CE gzip, no AE": "recording artefact: the live backend could not decode this b64 body and sent nothing",
-    "fwd: o / gzip body no CE, no AE": "recording artefact: the live backend could not decode this b64 body and sent nothing",
-    "fwd: o / gzip body CE gzip, AE br": "recording artefact: the live backend could not decode this b64 body and sent nothing",
-    "fwd: o / gzip body no CE, AE br": "recording artefact: the live backend could not decode this b64 body and sent nothing",
-    "fwd: o / Content-Length lie": "a backend Content-Length longer than its body cannot be sent through the test transport",
-    "fwd: octx / octx multi": "the mock backend's echo is a few bytes shorter than the live backend's, so Content-Length differs",
-    "fwd: octx / octx none present": "the mock backend's echo is a few bytes shorter than the live backend's, so Content-Length differs",
-    "fwd: octxh / octxh HEAD": "the mock backend sends no Content-Length on a HEAD reply",
-    "fwd: o / RAW plain body CE gzip claimed, AE gzip": "the test transport unpacks a body that claims gzip and fails before the gateway sees it",
-    "fwd: o / RAW TE chunked from backend (with CL)": "the live call failed at the socket; the test transport cannot send that framing",
-    "fwd: o / PATH unicode raw": "the test client escapes a raw non-ASCII path; test_forwarding_fidelity.py sends one through ASGI and gets the live 400",
-    "fwd: o / PATH unicode raw utf8 bytes": "the test client escapes a raw non-ASCII path; test_forwarding_fidelity.py sends one through ASGI and gets the live 400",
+# Calls whose replay still differs. Each entry is the reason it cannot or does not yet match, then
+# exactly how it differs today: any other difference on the call, or a changed one, fails the test.
+# A call that starts to match must be taken off this list. A GUID in a difference is shown as <id>.
+KNOWN: dict[str, tuple[str, tuple[str, ...]]] = {
+    "fwd: q / trailing ?": (
+        "the ASGI scope cannot tell `/x?` from `/x`",
+        (
+            "backend request ('GET /q/echo?', [['host', '192.0.2.10:8080'], ['x-forwarded-for', '192.0.2.10'], ['x-mark', '<mark>']], '') != ('GET /q/echo', [['host', '192.0.2.10:8080'], ['x-forwarded-for', '192.0.2.10'], ['x-mark', '<mark>']], '')",
+        ),
+    ),
+    "fwd: hc / hc Transfer-Encoding chunked in": (
+        "the test client cannot send a chunked request",
+        (
+            "backend request ('POST /hc/echo', [['host', '192.0.2.10:8080'], ['x-ctx', 'Connection=1:close | Host=1:apim-example.azure-api.net | Transfer-Encoding=1:chunked | X-Mark=1:<mark>'], ['x-ctxip', '192.0.2.10 http://192.0.2.10:8080/hc/echo https://apim-example.azure-api.net/sim-fwd/hc/echo'], ['x-forwarded-for', '192.0.2.10'], ['x-mark', '<mark>']], 'abcde') != ('POST /hc/echo', [['host', '192.0.2.10:8080'], ['x-ctx', 'Connection=1:close | Host=1:apim-example.azure-api.net | Content-Length=1:5 | X-Mark=1:<mark>'], ['x-ctxip', '192.0.2.10 http://192.0.2.10:8080/hc/echo https://apim-example.azure-api.net/sim-fwd/hc/echo'], ['x-forwarded-for', '192.0.2.10'], ['x-mark', '<mark>']], 'abcde')",
+        ),
+    ),
+    "fwd: hcg / hcg GET with Content-Length 0": (
+        "the test client sends no Content-Length: 0 on a GET",
+        (
+            "backend request ('GET /hcg/echo', [['host', '192.0.2.10:8080'], ['x-ctx', 'Connection=1:close | Host=1:apim-example.azure-api.net | Content-Length=1:0 | X-Mark=1:<mark>'], ['x-ctxip', '192.0.2.10 http://192.0.2.10:8080/hcg/echo https://apim-example.azure-api.net/sim-fwd/hcg/echo'], ['x-forwarded-for', '192.0.2.10'], ['x-mark', '<mark>']], '') != ('GET /hcg/echo', [['host', '192.0.2.10:8080'], ['x-ctx', 'Connection=1:close | Host=1:apim-example.azure-api.net | X-Mark=1:<mark>'], ['x-ctxip', '192.0.2.10 http://192.0.2.10:8080/hcg/echo https://apim-example.azure-api.net/sim-fwd/hcg/echo'], ['x-forwarded-for', '192.0.2.10'], ['x-mark', '<mark>']], '')",
+        ),
+    ),
+    "fwd: rr6 / rr6": (
+        "recording artefact: the live send-request carried no X-Mark, so its backend request was not matched to the call",
+        ("backend requests 0 != 1",),
+    ),
+    "fwd: o / size0 with ct": (
+        "recording artefact: the live backend sent no Content-Type for an empty body",
+        ("reply headers [] != [['content-type', 'text/plain']]",),
+    ),
+    "fwd: o / gzip body CE gzip, AE gzip": (
+        "recording artefact: the live backend could not decode this b64 body and sent nothing",
+        ("reply headers [] != [['content-encoding', 'gzip'], ['content-type', 'text/plain']]",),
+    ),
+    "fwd: o / gzip body no CE, AE gzip": (
+        "recording artefact: the live backend could not decode this b64 body and sent nothing",
+        ("reply headers [] != [['content-type', 'text/plain']]",),
+    ),
+    "fwd: o / gzip body CE gzip, AE gzip,deflate,br": (
+        "recording artefact: the live backend could not decode this b64 body and sent nothing",
+        ("reply headers [] != [['content-encoding', 'gzip'], ['content-type', 'text/plain']]",),
+    ),
+    "fwd: o / gzip body no CE, AE gzip,deflate,br": (
+        "recording artefact: the live backend could not decode this b64 body and sent nothing",
+        ("reply headers [] != [['content-type', 'text/plain']]",),
+    ),
+    "fwd: o / gzip body CE gzip, AE identity": (
+        "recording artefact: the live backend could not decode this b64 body and sent nothing",
+        ("reply headers [] != [['content-encoding', 'gzip'], ['content-type', 'text/plain']]",),
+    ),
+    "fwd: o / gzip body no CE, AE identity": (
+        "recording artefact: the live backend could not decode this b64 body and sent nothing",
+        ("reply headers [] != [['content-type', 'text/plain']]",),
+    ),
+    "fwd: o / gzip body CE gzip, no AE": (
+        "recording artefact: the live backend could not decode this b64 body and sent nothing",
+        ("reply headers [] != [['content-encoding', 'gzip'], ['content-type', 'text/plain']]",),
+    ),
+    "fwd: o / gzip body no CE, no AE": (
+        "recording artefact: the live backend could not decode this b64 body and sent nothing",
+        ("reply headers [] != [['content-type', 'text/plain']]",),
+    ),
+    "fwd: o / gzip body CE gzip, AE br": (
+        "recording artefact: the live backend could not decode this b64 body and sent nothing",
+        ("reply headers [] != [['content-encoding', 'gzip'], ['content-type', 'text/plain']]",),
+    ),
+    "fwd: o / gzip body no CE, AE br": (
+        "recording artefact: the live backend could not decode this b64 body and sent nothing",
+        ("reply headers [] != [['content-type', 'text/plain']]",),
+    ),
+    "fwd: o / Content-Length lie": (
+        "a backend Content-Length longer than its body cannot be sent through the test transport",
+        (
+            "status 500 != 200",
+            'reply body \'{ "statusCode": 500, "message": "Internal server error", "activityId": "<id>" }\' != \'{"method": "GET", "target": "/o/echo?rh=Content-Length:%2010", "headers": {"host": "192.0.2.10:8080", "x-mark": "<mark>", "x-forwarded-for": "192.0.2.10"}, "body": ""}\'',
+        ),
+    ),
+    "fwd: octx / octx multi": (
+        "the mock backend's echo is a few bytes shorter than the live backend's, so Content-Length differs",
+        (
+            "reply headers [['x-seen', 'Content-Type=2:application/json~text/x-orig | X-D=2:one~two | Set-Cookie=2:a=1~b=2 | Server=1:nginx | X-New=1:old | Content-Length=1:287']] != [['x-seen', 'Content-Type=2:application/json~text/x-orig | X-D=2:one~two | Set-Cookie=2:a=1~b=2 | Server=1:nginx | X-New=1:old | Content-Length=1:283']]",
+        ),
+    ),
+    "fwd: octx / octx none present": (
+        "the mock backend's echo is a few bytes shorter than the live backend's, so Content-Length differs",
+        (
+            "reply headers [['x-seen', 'Content-Type=1:application/json | Content-Length=1:150']] != [['x-seen', 'Content-Type=1:application/json | Content-Length=1:146']]",
+        ),
+    ),
+    "fwd: octxh / octxh HEAD": (
+        "the mock backend sends no Content-Length on a HEAD reply",
+        (
+            "reply headers [['x-seen', 'Content-Type=1:application/json | Content-Length=1:152']] != [['x-seen', 'Content-Type=1:application/json']]",
+        ),
+    ),
+    "fwd: o / RAW plain body CE gzip claimed, AE gzip": (
+        "the test transport unpacks a body that claims gzip and fails before the gateway sees it",
+        (
+            "status 200 != 500",
+            "reply headers [['content-encoding', 'gzip'], ['content-type', 'text/plain']] != [['content-type', 'application/json']]",
+            'reply body \'xxxxxxxxxxxxxxxxxxxx\' != \'{ "statusCode": 500, "message": "Internal server error", "activityId": "<id>" }\'',
+        ),
+    ),
+    "fwd: o / RAW TE chunked from backend (with CL)": (
+        "the live call failed at the socket; the test transport cannot send that framing",
+        (
+            "status 0 != 200",
+            "reply headers [] != [['content-type', 'application/json']]",
+            'reply body \'\' != \'{"method": "GET", "target": "/o/echo?rh=Transfer-Encoding:%20chunked", "headers": {"host": "192.0.2.10:8080", "x-mark": "<mark>", "x-forwarded-for": "192.0.2.10"}, "body": ""}\'',
+        ),
+    ),
+    "fwd: o / PATH unicode raw": (
+        "the test client escapes a raw non-ASCII path; test_forwarding_fidelity.py sends one through ASGI and gets the live 400",
+        (
+            "status 400 != 200",
+            "reply headers [] != [['content-type', 'application/json']]",
+            'reply body \'\' != \'{"method": "GET", "target": "/o/echo/%C3%A9", "headers": {"host": "192.0.2.10:8080", "x-mark": "<mark>", "x-forwarded-for": "192.0.2.10"}, "body": ""}\'',
+            "backend requests 0 != 1",
+        ),
+    ),
+    "fwd: o / PATH unicode raw utf8 bytes": (
+        "the test client escapes a raw non-ASCII path; test_forwarding_fidelity.py sends one through ASGI and gets the live 400",
+        (
+            "status 400 != 200",
+            "reply headers [] != [['content-type', 'application/json']]",
+            'reply body \'\' != \'{"method": "GET", "target": "/o/echo/%C3%83%A9?q=%C3%83%C2%A9", "headers": {"host": "192.0.2.10:8080", "x-mark": "<mark>", "x-forwarded-for": "192.0.2.10"}, "body": ""}\'',
+            "backend requests 0 != 1",
+        ),
+    ),
 }
 
 # The header names of the call being replayed, as its request spelt them.
@@ -281,6 +384,11 @@ def _differences(row: dict[str, Any], got: httpx.Response, seen: list[httpx.Requ
     return found
 
 
+def _stable(found: list[str]) -> list[str]:
+    """Differences with the GUIDs a gateway makes up for each reply (an activityId) set to <id>."""
+    return [_ID.sub("<id>", text) for text in found]
+
+
 def _replay(area: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
     """Every call of an area in order; the differences of each call that does not match, by label."""
     seen: list[httpx.Request] = []
@@ -318,5 +426,11 @@ def test_each_call_answers_as_a_live_apim_did(name: str, monkeypatch: pytest.Mon
     known = {label for label in KNOWN if label.startswith(f"{name}: ")}
     unexpected = {label: found for label, found in differing.items() if f"{name}: {label}" not in known}
     assert not unexpected, json.dumps(unexpected, indent=1)
+    changed = {
+        label: {"expected": list(KNOWN[f"{name}: {label}"][1]), "actual": _stable(found)}
+        for label, found in differing.items()
+        if _stable(found) != list(KNOWN[f"{name}: {label}"][1])
+    }
+    assert not changed, "a known call now differs in a different way:\n" + json.dumps(changed, indent=1)
     now_matching = sorted(label for label in known if label.removeprefix(f"{name}: ") not in differing)
     assert not now_matching, f"these now match; take them off KNOWN: {now_matching}"

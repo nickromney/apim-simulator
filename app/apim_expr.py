@@ -18,9 +18,10 @@ import time
 
 # Tests and the golden generator patch app.apim_expr.uuid.uuid4, so the name stays importable here.
 import uuid as uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, overload
 from urllib.parse import unquote, urlsplit
 
 from app.apim_expr_dotnet import NULL_REFERENCE, DateTime, DotNetError, TimeSpan, enumerate_items
@@ -297,18 +298,192 @@ class _ExpressionUrl:
         return f"{self.Scheme}://{self.Host}{port}{self.Path}{self.QueryString}"
 
 
-@dataclass(frozen=True)
-class _ExpressionRequest:
-    method: str
-    path: str
-    headers: ExpressionMap
-    query: ExpressionMap
-    matched_parameters: ExpressionMap
-    original_host: str
-    ip_address: str
-    body: CalloutBody | None = None
-    original_url: _ExpressionUrl | None = None
-    url: _ExpressionUrl | None = None
+class _OnFirstRead[T]:
+    """A part of a message view, built from the request on first read and kept in the view's `_<name>` slot.
+
+    Most expressions read one or two parts, and a view is built for every
+    evaluation, so building them all up front was a third of the expressions benchmark.
+    """
+
+    def __init__(self, build: Callable[[Any, PolicyRequest], T]):
+        self._build = build
+        self._slot = ""
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        self._slot = f"_{name}"
+
+    @overload
+    def __get__(self, view: None, owner: type | None = None) -> _OnFirstRead[T]: ...
+
+    @overload
+    def __get__(self, view: _MessageView, owner: type | None = None) -> T: ...
+
+    def __get__(self, view: _MessageView | None, owner: type | None = None) -> T | _OnFirstRead[T]:
+        if view is None:
+            return self
+        try:
+            return getattr(view, self._slot)
+        except AttributeError:
+            pass
+        value = self._build(view, view._source())
+        setattr(view, self._slot, value)
+        return value
+
+
+class _MessageView:
+    """Shared by the request and response views: dataclass-style text and equality over the named fields.
+
+    The request is held only behind `_source`, a function: the expression
+    validator refuses `_` members, and the liquid renderer, which does walk
+    them, stops at anything callable. `__slots__` leaves no `__dict__` to walk.
+    """
+
+    __slots__ = ("_source",)
+    _source: Callable[[], PolicyRequest]
+    _FIELDS: tuple[str, ...] = ()
+    # The parts are dicts, so a view is unhashable, as the frozen dataclasses were.
+    __hash__ = None
+
+    def _values(self) -> tuple[Any, ...]:
+        return tuple(getattr(self, name) for name in self._FIELDS)
+
+    def __eq__(self, other: object) -> bool:
+        if other.__class__ is not self.__class__:
+            return NotImplemented
+        return self._values() == other._values()
+
+    def __repr__(self) -> str:
+        shown = ", ".join(f"{name}={value!r}" for name, value in zip(self._FIELDS, self._values(), strict=True))
+        return f"{self.__class__.__name__}({shown})"
+
+
+def _header_source(req: PolicyRequest) -> Any:
+    request_headers = req.variables.get("_request_headers")
+    if request_headers is None or (
+        not isinstance(request_headers, dict) and not hasattr(request_headers, "as_dict_lists")
+    ):
+        return req.headers
+    return request_headers
+
+
+def _query_source(req: PolicyRequest) -> Any:
+    request_query = req.variables.get("_request_query")
+    if request_query is None or (not isinstance(request_query, dict) and not hasattr(request_query, "as_dict_lists")):
+        return req.query
+    return request_query
+
+
+def _views_cannot_fail(values: Any) -> bool:
+    """Whether a header or query view of these values is certain to build, so it can wait for first read.
+
+    The gateway's own maps hold only strings. A policy can set the working
+    variables to anything, and a value with no items fails the view; that view is
+    built at once, so the failure comes from build_expression_context as before.
+    """
+    from app.policy_model import MultiValueMap
+
+    if isinstance(values, MultiValueMap):
+        return True
+    if hasattr(values, "as_dict_lists"):
+        return False
+    if not isinstance(values, dict):
+        return True
+    return all(
+        isinstance(value, str) or (isinstance(value, (list, tuple)) and all(isinstance(item, str) for item in value))
+        for value in values.values()
+    )
+
+
+def _original_url_text(req: PolicyRequest) -> str:
+    return str(req.variables.get("original_request_url") or "")
+
+
+def _backend_base(req: PolicyRequest) -> str:
+    return str(req.variables.get("selected_backend_url") or _service_url(req))
+
+
+class _ExpressionRequest(_MessageView):
+    """context.Request for one evaluation. Parts other than the cheap scalars are built on first read."""
+
+    __slots__ = (
+        "method",
+        "path",
+        "original_host",
+        "ip_address",
+        "_headers",
+        "_query",
+        "_matched_parameters",
+        "_body",
+        "_original_url",
+        "_url",
+    )
+    _FIELDS = (
+        "method",
+        "path",
+        "headers",
+        "query",
+        "matched_parameters",
+        "original_host",
+        "ip_address",
+        "body",
+        "original_url",
+        "url",
+    )
+
+    def __init__(self, req: PolicyRequest):
+        self._source = lambda: req
+        self.method = req.method
+        incoming_host = str(req.variables.get("forwarded_host") or req.variables.get("incoming_host") or "")
+        host = incoming_host.split(",", 1)[0].strip()
+        if ":" in host and not host.startswith("["):
+            host = host.rsplit(":", 1)[0]
+        self.original_host = host
+        self.ip_address = str(req.variables.get("client_ip") or "")
+        # What can fail is checked here, in the order the eager build met it, so a
+        # failure still comes from build_expression_context, before evaluation.
+        # urlsplit refuses a malformed bracketed host; _split_url is cached, so the
+        # later read pays nothing for this.
+        _split_url(_original_url_text(req))
+        if not _views_cannot_fail(_query_source(req)):
+            self.query  # noqa: B018 # builds now, to fail now
+        self.path = _backend_path(req)
+        if not _views_cannot_fail(_header_source(req)):
+            self.headers  # noqa: B018 # builds now, to fail now
+        _split_url(_backend_base(req))
+
+    @_OnFirstRead
+    def headers(self, req: PolicyRequest) -> ExpressionMap:
+        return ExpressionMap(_header_view(req, _header_source(req)))
+
+    @_OnFirstRead
+    def query(self, req: PolicyRequest) -> ExpressionMap:
+        return ExpressionMap(
+            _query_view(_split_url(_original_url_text(req))[4], _query_source(req)), dictionary="Query"
+        )
+
+    @_OnFirstRead
+    def matched_parameters(self, req: PolicyRequest) -> ExpressionMap:
+        matched_parameters = req.variables.get("_matched_parameters")
+        if not isinstance(matched_parameters, dict):
+            matched_parameters = {}
+        # A wildcard operation's unnamed remainder is not a matched parameter.
+        return ExpressionMap({k: v for k, v in matched_parameters.items() if not str(k).startswith("*")})
+
+    @_OnFirstRead
+    def body(self, req: PolicyRequest) -> CalloutBody | None:
+        # One body per view: a read without preserveContent must leave the next read of it empty.
+        return CalloutBody(req.body, lambda: setattr(req, "body", b""), gone_after_read=True) if req.body else None
+
+    @_OnFirstRead
+    def original_url(self, req: PolicyRequest) -> _ExpressionUrl:
+        original_path = str(req.variables.get("_request_path") or req.path)
+        return _ExpressionUrl.parse(
+            _original_url_text(req), fallback_path=original_path, fallback_host=self.original_host
+        )
+
+    @_OnFirstRead
+    def url(self, req: PolicyRequest) -> _ExpressionUrl:
+        return _backend_url(req, self.original_url, self.path, self.query)
 
     @property
     def Headers(self) -> ExpressionMap:
@@ -356,11 +531,23 @@ class _ExpressionRequest:
         return request_http_message(self.method, path, self.headers, body, limit, query=self.query)
 
 
-@dataclass(frozen=True)
-class _ExpressionResponse:
-    status_code: int
-    headers: ExpressionMap
-    body: CalloutBody | None = None
+class _ExpressionResponse(_MessageView):
+    """context.Response for one evaluation; headers and body are built on first read."""
+
+    __slots__ = ("status_code", "_headers", "_body")
+    _FIELDS = ("status_code", "headers", "body")
+
+    def __init__(self, req: PolicyRequest):
+        self._source = lambda: req
+        self.status_code = req.response_status_code or 0
+
+    @_OnFirstRead
+    def headers(self, req: PolicyRequest) -> ExpressionMap:
+        return ExpressionMap(_as_value_lists(req.response_headers or req.variables.get("_response_headers") or {}))
+
+    @_OnFirstRead
+    def body(self, req: PolicyRequest) -> CalloutBody | None:
+        return CalloutBody(req.response_body, lambda: setattr(req, "response_body", b"")) if req.response_body else None
 
     def headers_get(self, key: str, default: Any = None) -> Any:
         return self.headers.GetValueOrDefault(key, default)
@@ -576,42 +763,6 @@ class InvalidCastError(Exception):
     """A context variable holds a value of a different type than the lookup asked for."""
 
 
-def _normalize_request(req: PolicyRequest) -> _ExpressionRequest:
-    incoming_host = str(req.variables.get("forwarded_host") or req.variables.get("incoming_host") or "")
-    host = incoming_host.split(",", 1)[0].strip()
-    if ":" in host and not host.startswith("["):
-        host = host.rsplit(":", 1)[0]
-    request_headers = req.variables.get("_request_headers")
-    if request_headers is None or (
-        not isinstance(request_headers, dict) and not hasattr(request_headers, "as_dict_lists")
-    ):
-        request_headers = req.headers
-    request_query = req.variables.get("_request_query")
-    if request_query is None or (not isinstance(request_query, dict) and not hasattr(request_query, "as_dict_lists")):
-        request_query = req.query
-    matched_parameters = req.variables.get("_matched_parameters")
-    if not isinstance(matched_parameters, dict):
-        matched_parameters = {}
-    original = str(req.variables.get("original_request_url") or "")
-    original_path = str(req.variables.get("_request_path") or req.path)
-    original_url = _ExpressionUrl.parse(original, fallback_path=original_path, fallback_host=host)
-    query = _query_view(_split_url(original)[4], request_query)
-    path = _backend_path(req)
-    return _ExpressionRequest(
-        method=req.method,
-        path=path,
-        headers=ExpressionMap(_header_view(req, request_headers)),
-        query=ExpressionMap(query, dictionary="Query"),
-        # A wildcard operation's unnamed remainder is not a matched parameter.
-        matched_parameters=ExpressionMap({k: v for k, v in matched_parameters.items() if not str(k).startswith("*")}),
-        original_host=host,
-        ip_address=str(req.variables.get("client_ip") or ""),
-        body=CalloutBody(req.body, lambda: setattr(req, "body", b""), gone_after_read=True) if req.body else None,
-        original_url=original_url,
-        url=_backend_url(req, original_url, path, query),
-    )
-
-
 def _backend_path(req: PolicyRequest) -> str:
     """Url.Path: the operation path and the rest, without the API's own path (a live gateway, 2026-12-11)."""
     path = req.path if req.path.startswith("/") else f"/{req.path}"
@@ -776,18 +927,8 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
     error = req.variables.get("_last_error")
     error_values = error if isinstance(error, dict) else {}
     return ExpressionContext(
-        request=_normalize_request(req),
-        response=_ExpressionResponse(
-            status_code=req.response_status_code or 0,
-            headers=ExpressionMap(
-                _as_value_lists(req.response_headers or req.variables.get("_response_headers") or {})
-            ),
-            body=(
-                CalloutBody(req.response_body, lambda: setattr(req, "response_body", b""))
-                if req.response_body
-                else None
-            ),
-        ),
+        request=_ExpressionRequest(req),
+        response=_ExpressionResponse(req),
         subscription=_ExpressionSubscription(id=str(req.variables.get("subscription_id") or "")),
         variables=_ExpressionVariables(req.variables, dictionary="Variables"),
         clock=_RequestClock(req.variables),

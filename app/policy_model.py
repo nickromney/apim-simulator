@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Awaitable, Callable, Iterator, MutableMapping
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, overload
 
@@ -176,6 +177,73 @@ class PolicyRequest:
     @property
     def in_outbound(self) -> bool:
         return self.section in {"outbound", "on-error"}
+
+
+class WaitClaim:
+    """One wait for="any": the index of its first child to finish, once one has."""
+
+    __slots__ = ("winner",)
+
+    def __init__(self) -> None:
+        self.winner: int | None = None
+
+
+# The for="any" waits the running task is a child of, outermost first, each with this task's
+# child index. Each child task runs in a copied context, so nested waits and other requests
+# never see each other's entries.
+WAIT_CHILD_OF: ContextVar[tuple[tuple[WaitClaim, int], ...]] = ContextVar("apim_wait_child_of", default=())
+
+
+def abandoned_by_wait() -> bool:
+    """Whether a wait for="any" that this task runs under has already gone with another child."""
+    return any(claim.winner is not None and claim.winner != index for claim, index in WAIT_CHILD_OF.get())
+
+
+class WaitVariables(dict[str, Any]):
+    """`req.variables` while a wait runs: changes from an abandoned child are dropped.
+
+    A live gateway never set an abandoned child's variable (2026-12-12), but the simulator wakes
+    the wait a loop turn or more after the first child finishes. Guarding the dict itself covers
+    every policy a `choose` inside a wait may hold, without each one calling a helper. Outside a
+    wait `req.variables` is a plain dict, so this costs nothing there.
+    """
+
+    __slots__ = ()
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        if not abandoned_by_wait():
+            super().__setitem__(key, value)
+
+    def __delitem__(self, key: str) -> None:
+        if not abandoned_by_wait():
+            super().__delitem__(key)
+
+    def pop(self, key: str, *default: Any) -> Any:  # ty: ignore[incompatible-method-override] - dict.pop's overloads, one body
+        if abandoned_by_wait():
+            return self[key] if key in self or not default else default[0]
+        return super().pop(key, *default)
+
+    def popitem(self) -> tuple[str, Any]:
+        if abandoned_by_wait():
+            return next(reversed(self.items()))
+        return super().popitem()
+
+    def setdefault(self, key: str, default: Any = None) -> Any:
+        if abandoned_by_wait():
+            return self.get(key, default)
+        return super().setdefault(key, default)
+
+    def update(self, *args: Any, **kwargs: Any) -> None:
+        if not abandoned_by_wait():
+            super().update(*args, **kwargs)
+
+    def clear(self) -> None:
+        if not abandoned_by_wait():
+            super().clear()
+
+    def __ior__(self, other: Any) -> WaitVariables:
+        self.update(other)
+        return self
 
 
 @dataclass

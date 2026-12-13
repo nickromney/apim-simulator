@@ -109,6 +109,7 @@ check `response.status_code` to determine the gateway request outcome.
 | --- | --- | --- |
 | Policy/auth behaviour | Relevant fidelity contract, owner tests, containing policy helper | Focused owner/regression tests; effective policy plus positive/negative request |
 | Routing, expression cache, benchmark | [Optimization notes](GATEWAY-OPTIMIZATION-LEARNINGS.md) | Focused equivalence tests; benchmark only for a performance claim |
+| Gateway fidelity and performance backlog | [December 12 review and handoff](performance/2026-12-12-gateway-review/README.md) | Reproduce the selected finding and run its owner tests |
 | Management/import | `management_service.py`, corresponding projection/import module | Round-trip and failure-preservation tests |
 | Console/portal | [Console](OPERATOR-CONSOLE.md), [portal adoption](PORTAL-ADOPTION.md), nearest package manifest | Package check and relevant interaction test |
 | Stack/lifecycle | Example README/Makefile, [lifecycle](LOCAL-LIFECYCLE.md) | Compose config; smoke through published host ports |

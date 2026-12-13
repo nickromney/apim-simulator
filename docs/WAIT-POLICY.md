@@ -60,6 +60,25 @@ Anywhere:
   than a `send-request` was not recorded.
 - Whether `for` accepts other capitalisations, such as `All`, was not recorded;
   the simulator accepts only `all` and `any`.
+- With `for="any"`, a first child that succeeds while a sibling fails before
+  the gateway goes on was not recorded. The simulator judges the wait by the
+  first child to finish only, so the request carries on.
+- Which child counts as first when two finish at the same moment was not
+  recorded. In the simulator, two children that finish in the same event-loop
+  turn are ordered as they finished in that turn, which is usually their
+  order in the policy; the first one decides the wait.
+- With `for="any"`, the first child to finish decides the variables as well as
+  the result: once it has finished, no other child sets or removes a variable,
+  even one that finishes in the same event-loop turn or before the simulator
+  goes on. This holds when the first child failed, so a failed wait leaves no
+  abandoned child's variable set. A variable a child set before the first child
+  finished, such as a `set-variable` early in a `choose`, stays set. A `wait`
+  inside a `choose` follows its own `for`, and also sets nothing once an outer
+  `for="any"` wait has gone on without it. Headers, bodies and cache entries
+  that an abandoned child changes in that window are not held back.
+- If the request is cancelled while a `wait` runs, for example because the
+  client disconnects, the simulator cancels every child and waits for them to
+  end before the request ends. None of their variables is set afterwards.
 
 The recordings are replayed by `tests/test_live_apim_wait.py` from
 `tests/fixtures/azure_wait_2026-12-12.json`.

@@ -149,12 +149,12 @@ and default responses.
 
 ## Policy expressions and policy scopes — verified subset
 
-**Contract.** Policy XML is evaluated in the scope order global → product → API
-→ operation. At each section, a child `<base />` inserts the parent section at
+**Contract.** Policy XML is evaluated in the scope order global → workspace →
+product → API → operation; the workspace scope applies to workspace APIs only
+([WORKSPACES.md](WORKSPACES.md)). At each section, a child `<base />` inserts the parent section at
 that position. An explicit section without `<base />` suppresses the parent
 section; an omitted section inherits the parent in the simulator's documented
-subset. Workspace scope is unsupported, and product selection follows local
-subscription context. The effective-policy inspection endpoint expands
+subset. Product selection follows local subscription context. The effective-policy inspection endpoint expands
 fragments and applies the same inheritance rules. Product context is explicit;
 omitting it represents an API/all-APIs/service subscription. Other named-value
 placeholders remain authored in the inspection view.
@@ -174,8 +174,10 @@ query collections preserve repeated values in the local context.
 
 **Errors and exclusions.** Unsupported C# 7 syntax, .NET types/methods, and
 context members are rejected or reported as unsupported. Exact exception text
-is only promised where Microsoft documents it. Workspace policies, complete
-C# 7/.NET compatibility, and unmodeled APIM gateway context are unsupported.
+is only promised where Microsoft documents it. Complete C# 7/.NET
+compatibility and unmodeled APIM gateway context are unsupported. Workspace
+policy placement has no live recording: the capture tier had no workspaces
+(`tests/fixtures/azure_capture/README.md`).
 
 **Evidence.** [Policy expressions](https://learn.microsoft.com/en-us/azure/api-management/api-management-policy-expressions),
 [policy scopes](https://learn.microsoft.com/en-us/azure/api-management/api-management-howto-policies),
@@ -306,8 +308,9 @@ yourself. Azure's distributed breaker timing and member selection are not claime
 **AI policies.** `llm-token-limit` and `llm-emit-token-metric` are local adapted
 policies. They parse supported OpenAI/Anthropic/Vertex usage shapes, count local
 streaming responses, and emit OTEL counters. Semantic cache and content safety
-remain unsupported in this repository and are delegated to the sibling AI
-Foundry simulator integration. Tokenization and metric backend behaviour do
+are adapted too: the gateway runs the policies as a client of the sibling AI
+Foundry simulator, which does the embedding and moderation
+([AI-GATEWAY.md](AI-GATEWAY.md)). Tokenization and metric backend behaviour do
 not claim Azure identity; the remaining-quota header and variable are never
 set, as on a live service. Refusal wording, the
 `Retry-After` wait, the `>`/`>=` edges, `context.LastError` and the counting of
