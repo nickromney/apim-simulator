@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>APIM simulator console</title>
+  <link rel="stylesheet" href="console.css">
+  <script type="module" src="console.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <span>APIM simulator</span>
+      <span class="badge" title="A local simulator, not the Azure service">Simulator</span>
+    </div>
+    <nav class="apps" aria-label="Applications">
+      <a href="./" aria-current="page">Console</a>
+      <a href="../portal">Developer portal</a>
+      <a href="../portal/editor">Edit portal</a>
+    </nav>
+    <div class="topbar-actions">
+      <span id="connection" class="conn" data-state="unknown" role="status">Connecting…</span>
+      <button type="button" id="refresh-now">Refresh</button>
+      <button type="button" id="sign-out" hidden>Sign out</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <nav class="sidenav" id="menu" aria-label="Console"></nav>
+
+    <main id="main" tabindex="-1">
+      <p class="state loading">Loading the console…</p>
+      <noscript><p class="state error">The console needs JavaScript.</p></noscript>
+    </main>
+  </div>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>

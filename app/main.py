@@ -19,6 +19,7 @@ from fastapi.responses import HTMLResponse
 from starlette._utils import get_route_path
 from starlette.datastructures import MutableHeaders
 from starlette.routing import BaseRoute, Match
+from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.config import GatewayConfig, load_config, validate_policy_config
@@ -776,6 +777,21 @@ def _require_manager(manager: ManagementService | None) -> ManagementService:
     return manager
 
 
+CONSOLE_DIR = Path(__file__).resolve().parent / "console"
+
+
+class _ConsoleFiles(StaticFiles):
+    """The console's files, rechecked on every load so an upgraded simulator is not shown with an old page.
+
+    Without Cache-Control a browser guesses how long to keep them; the ETag makes the recheck a 304.
+    """
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def create_app(
     *,
     config: GatewayConfig | None = None,
@@ -869,6 +885,9 @@ def create_app(
     from app.self_hosted_gateway import build_self_hosted_router
 
     app.include_router(build_self_hosted_router())
+    # The operator console: static files, no build step, same origin as the management API it
+    # calls. It is mounted before the catch-all so the gateway does not take its paths for routes.
+    app.mount("/apim/console", _ConsoleFiles(directory=CONSOLE_DIR, html=True), name="console")
     app.include_router(_build_catch_all_router())
     _skip_routers_that_cannot_match(app)
 
