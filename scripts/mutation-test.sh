@@ -179,7 +179,7 @@ main() {
     # mutmut matches with fnmatch, and a mutant is <module>.x_<fn>__mutmut_<n>.
     # A bare module name matches nothing at all.
     run_with_timeout "${BUDGET_SECONDS}" \
-      uv run --project "${ROOT_DIR}" --extra dev mutmut run --max-children "${MAX_CHILDREN}" \
+      uv run --project "${ROOT_DIR}" --extra dev --extra mutation mutmut run --max-children "${MAX_CHILDREN}" \
       "${module}.*" >"${report}" 2>&1 || status=$?
 
     if [[ "${status}" -eq 124 ]]; then
@@ -190,7 +190,7 @@ main() {
     # Score from `results --all`, not from the run's own output. A cached mutant
     # is not re-printed by the run, so parsing the run makes a second invocation
     # report "no mutants scored" for a module that is fully measured.
-    scores="$(uv run --project "${ROOT_DIR}" --extra dev mutmut results --all true 2>/dev/null \
+    scores="$(uv run --project "${ROOT_DIR}" --extra dev --extra mutation mutmut results --all true 2>/dev/null \
       | grep -F "${module}." | sed -E 's/.*: //' | sort | uniq -c)"
     killed="$(_count "${scores}" killed)"
     survived="$(_count "${scores}" survived)"

@@ -11,7 +11,9 @@ A mutant that makes the suite fail is *killed*. A mutant the suite still passes
 ## Running it
 
 The runner is [mutmut](https://github.com/boxed/mutmut), configured under
-`[tool.mutmut]` in `pyproject.toml`. Name the module:
+`[tool.mutmut]` in `pyproject.toml`. It is installed by the `mutation` extra, not `dev`, so the
+everyday lint and test environment does not carry it; the `make mutation*` targets add the
+extra for you. Name the module:
 
 ```bash
 make mutation MODULE=app.backend_pool

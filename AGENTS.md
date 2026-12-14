@@ -28,6 +28,7 @@ Use this file for durable, concise guidance for coding agents in this repository
 - Keep example XML in Microsoft's documented element order; the local parser can accept orders Azure rejects.
 - Keep the `uv` and `deps` stages of every uv-based example Dockerfile identical to the root `Dockerfile`, so all Python images share one venv layer; `tests/test_container_hardening.py` enforces it. Copy runtime files without `--chown` and compile bytecode serially with hash invalidation.
 - Pin every external image as `tag@sha256:<digest>`, one digest per tag across the repo, and only adopt releases at least 7 days old; `tests/test_version_pins.py` enforces the pins.
+- `make scan` builds the gateway image and fails on a fixable HIGH or CRITICAL finding from Trivy. It is not part of `local-ci`: run it after changing `Dockerfile`, `pyproject.toml` or `uv.lock`. A new runtime dependency needs a reason.
 - Verify Docker smoke through published localhost ports; in-container checks can miss inaccessible host ports.
 - To prove gateway, policy or management behaviour on a running stack, use `skills/verify-apim-simulator/SKILL.md` (slot-7 compose project, recorded requests, `--execute` interface; `make verify` runs the full proven cycle).
 - Public examples, reports, and docs must use placeholders or environment inputs for real deployment identifiers, including storage accounts, subscriptions, resource names, endpoints, and private IPs.

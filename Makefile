@@ -186,7 +186,7 @@ RELEASE_TAG_SCRIPT ?= scripts/release_tag.sh
 
 .PHONY: examples
 
-.PHONY: help ensure-certs hooks install-hooks local-ci fmt lint lint-check lint-yaml lint-markdown lint-bash32 lint-shell frontend-check check-version runtime-artifact release release-dry-run release-preview release-tag release-tag-dry-run test test-python test-shell test-terraform-provider compat compat-report import-tofu verify verify-dry-run verify-test verify-azure verify-otel verify-hello-otel verify-todo-otel check-host-ports check-private-port-clear smoke-mcp smoke-edge smoke-tls smoke-private smoke-ai-foundry-keyless smoke-management-gateway smoke-tutorials-live test-todo-e2e test-todo-bruno test-todo-postman export-todo-har complexity complexity-report lint-shellcheck typecheck mutation mutation-baseline mutation-clean mutation-gate mutation-results mutation-show
+.PHONY: help ensure-certs hooks install-hooks local-ci fmt lint lint-check lint-yaml lint-markdown lint-bash32 lint-shell scan frontend-check check-version runtime-artifact release release-dry-run release-preview release-tag release-tag-dry-run test test-python test-shell test-terraform-provider compat compat-report import-tofu verify verify-dry-run verify-test verify-azure verify-otel verify-hello-otel verify-todo-otel check-host-ports check-private-port-clear smoke-mcp smoke-edge smoke-tls smoke-private smoke-ai-foundry-keyless smoke-management-gateway smoke-tutorials-live test-todo-e2e test-todo-bruno test-todo-postman export-todo-har complexity complexity-report lint-shellcheck typecheck mutation mutation-baseline mutation-clean mutation-gate mutation-results mutation-show
 
 help:
 	@echo "Local APIM Simulator"
@@ -260,6 +260,7 @@ help-dev:
 	@printf $(HELP_FMT) "lint-shell" "Audit executable shell script interfaces and hygiene"
 	@printf $(HELP_FMT) "lint-shellcheck" "Run shellcheck over tracked shell scripts"
 	@printf $(HELP_FMT) "lint-yaml" "Lint tracked YAML files"
+	@printf $(HELP_FMT) "scan" "Build the gateway image and scan it with Trivy; fails on a fixable HIGH or CRITICAL finding"
 	@printf $(HELP_FMT) "local-ci" "Run the full pre-push gate"
 	@printf $(HELP_FMT) "mutation" "Mutation-test one module (requires MODULE=...)"
 	@printf $(HELP_FMT) "mutation-baseline" "Score the curated modules without failing"
@@ -494,12 +495,19 @@ lint:
 	@$(MAKE) --no-print-directory lint-shellcheck
 
 lint-check:
+	uv lock --check
 	uv run --extra dev ruff format --check .
 	uv run --extra dev ruff check .
 
 # Part of `make lint`, so `make local-ci` fails on any ty diagnostic in app/.
 typecheck:
 	uv run --extra dev ty check app
+
+# Not part of local-ci: it builds the image. Run it after changing Dockerfile,
+# pyproject.toml or uv.lock.
+scan:
+	docker build --tag apim-simulator:scan .
+	./scripts/scan-image.sh --execute apim-simulator:scan
 
 lint-yaml:
 	@"$(LINT_YAML_SCRIPT)" --execute
@@ -573,7 +581,7 @@ complexity-report:
 # nothing, so the glob is appended here rather than left as a trap.
 mutation:
 	@[ -n "$(MODULE)" ] || { echo "MODULE is required, e.g. make mutation MODULE=app.backend_pool"; exit 1; }
-	$(UV_RUN) --extra dev mutmut run "$(MODULE)$(if $(findstring *,$(MODULE)),,.*)"
+	$(UV_RUN) --extra dev --extra mutation mutmut run "$(MODULE)$(if $(findstring *,$(MODULE)),,.*)"
 
 # Score the curated module list in one bounded pass. Each module gets its own
 # budget through scripts/lib/timeout.sh, which works without GNU coreutils.
@@ -584,11 +592,11 @@ mutation-gate:
 	@./scripts/mutation-test.sh --execute
 
 mutation-results:
-	$(UV_RUN) --extra dev mutmut results
+	$(UV_RUN) --extra dev --extra mutation mutmut results
 
 mutation-show:
 	@[ -n "$(MUTANT)" ] || { echo "MUTANT is required, e.g. make mutation-show MUTANT=app.backend_pool.x_f__mutmut_1"; exit 1; }
-	$(UV_RUN) --extra dev mutmut show $(MUTANT)
+	$(UV_RUN) --extra dev --extra mutation mutmut show $(MUTANT)
 
 mutation-clean:
 	rm -rf mutants .mutmut-cache

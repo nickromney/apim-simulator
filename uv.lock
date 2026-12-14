@@ -76,7 +76,6 @@ dev = [
     { name = "diff-cover" },
     { name = "hypothesis" },
     { name = "lxml-stubs" },
-    { name = "mutmut" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
@@ -84,6 +83,9 @@ dev = [
 ]
 mcp = [
     { name = "mcp" },
+]
+mutation = [
+    { name = "mutmut" },
 ]
 
 [package.metadata]
@@ -100,7 +102,7 @@ requires-dist = [
     { name = "lxml", specifier = ">=5.3.0" },
     { name = "lxml-stubs", marker = "extra == 'dev'", specifier = ">=0.5.1" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = "==1.30.0" },
-    { name = "mutmut", marker = "extra == 'dev'", specifier = ">=3.2.0" },
+    { name = "mutmut", marker = "extra == 'mutation'", specifier = ">=3.2.0" },
     { name = "opentelemetry-api", specifier = ">=1.40.0" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.40.0" },
     { name = "opentelemetry-instrumentation-fastapi", specifier = ">=0.61b0" },
@@ -118,7 +120,7 @@ requires-dist = [
     { name = "uvicorn", specifier = ">=0.54.0" },
     { name = "uvloop", marker = "sys_platform != 'win32'", specifier = ">=0.23.0" },
 ]
-provides-extras = ["dev", "mcp"]
+provides-extras = ["dev", "mutation", "mcp"]
 
 [[package]]
 name = "asgiref"
