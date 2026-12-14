@@ -9,6 +9,7 @@ import { areaFromHash, isResourceArea, menu, menuItems, resources } from './area
 import { isLocalHost, localDemoClient, Session, TokenError } from './auth.js';
 import { field, h, stateMsg, toast } from './dom.js';
 import { resourcePage } from './resource-page.js';
+import { tracesPage } from './traces-page.js';
 
 const main = document.getElementById('main');
 const connection = document.getElementById('connection');
@@ -78,10 +79,16 @@ async function request(path, { method = 'GET', body } = {}) {
 // ===== Sign-in (shown when there is no client, or the gateway refuses it) =====
 
 let signInShown = false;
+function leavePage() {
+  if (leave) leave();
+  leave = null;
+}
+
 function showSignIn(note) {
   if (signInShown) return;
   signInShown = true;
   refresh = null;
+  leavePage();
   session.signOut();
   signOut.hidden = true;
   const clientId = h('input', { name: 'client_id', autocomplete: 'off', required: true });
@@ -151,6 +158,7 @@ function pageNotPorted(root, item) {
 // ===== Routing =====
 
 let refresh = null; // reads the visible page's data again
+let leave = null; // stops what the visible page left running, such as a poll
 let dirty = false;
 let shownHash = window.location.hash;
 
@@ -173,6 +181,7 @@ function route() {
   dirty = false;
   shownHash = window.location.hash;
   signInShown = false;
+  leavePage();
   const area = areaFromHash(window.location.hash);
   const item = menuItems.find((entry) => entry.area === area);
   drawMenu(area);
@@ -183,9 +192,10 @@ function route() {
   signOut.hidden = false;
   const body = h('div', { class: 'page-body' });
   main.replaceChildren(h('h1', null, item.label), h('p', { class: 'summary' }, item.summary), body);
-  const ctx = { request, setDirty: (value) => { dirty = value; } };
+  const ctx = { request, setDirty: (value) => { dirty = value; }, onLeave: (stop) => { leave = stop; } };
   if (area === 'overview') refresh = pageOverview(body);
   else if (isResourceArea(area)) refresh = resourcePage(body, resources[area], ctx);
+  else if (area === 'traces') refresh = tracesPage(body, ctx);
   else refresh = pageNotPorted(body, item);
   runRefresh();
 }
