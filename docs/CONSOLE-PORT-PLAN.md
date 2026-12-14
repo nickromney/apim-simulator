@@ -1,9 +1,9 @@
 # Plan: port the operator console to static files
 
-Status: proposal, 2026-12-14. A prototype of Phase 2 and steps 1 and 3 of Phase 3 is on
+Status: proposal, 2026-12-14. A prototype of Phase 2 and steps 1 to 3 of Phase 3 is on
 the `prototype/static-console` branch: `app/console/`, served at `/apim/console/`, with
-sign-in, the overview, the eight table-and-form areas and request traces. The React
-console is untouched.
+sign-in, the overview, the eight table-and-form areas, products, subscriptions and
+request traces. The React console is untouched.
 
 ## Why
 
@@ -131,7 +131,10 @@ Ordered by how many cross-references each has in the current code.
 
 1. The eight table-and-form areas. One table and one form builder driven by `areas.js`
    covers all of them.
-2. Subscriptions, products, workspaces intro.
+2. Subscriptions, products, workspaces intro. In the prototype. Products use the same
+   table and form as step 1, with a list of APIs to add or remove. Unlike the React
+   console, a product or a subscription can be deleted, and rotating a key takes two
+   clicks.
 3. Traces, live request polling, trace detail. In the prototype. `trace-view` and
    `request-filter` are ported with their tests. "Edit and resend" is "Send again" until
    the operation test form (step 6) exists: it replays the recorded call unedited and

@@ -3,9 +3,12 @@
  * Pure: no DOM and no fetch, so `node --test` can load it as it is.
  *
  * A resource is {singular, path, columns: [{name, label}], fields, readOnly?, next(id, values)}.
- * A field is {name, label, kind?: 'long'|'checkbox', options?, required?, initial?, hiddenWhen?}:
- * hiddenWhen names a checkbox that masks the field while it is ticked, and readOnly lists what a
- * GET returns that a PUT does not take.
+ * A field is {name, label, kind?: 'long'|'checkbox'|'number', rows?, options?, required?, initial?,
+ * hiddenWhen?, needs?}: an option is a value or {value, label}; hiddenWhen names a checkbox that
+ * masks the field while it is ticked; needs names a checkbox the field is off without. readOnly
+ * lists what a GET returns that a PUT does not take. A column may give text(value) for its cells.
+ * intro is {paragraphs, details: {summary, points}, links} shown above the list, and members is
+ * {label, singular, path, list} for the resources of another kind that one of these holds.
  */
 
 const displayName = { name: 'display_name', label: 'Display name', required: true };
@@ -22,6 +25,51 @@ export const resources = {
     ],
     fields: [displayName, description],
     next: () => 'Create an API in it through the management API.',
+    intro: {
+      paragraphs: [
+        'A workspace lets one team run its own part of a shared service. It owns APIs, products, subscriptions, named values, backends and policy fragments, and nothing outside it can use them. Most simulators do not need one: if you are on your own, leave this list empty.',
+        'Workspace gateways are simplified. On Azure, one is separate infrastructure with its own network and scaling. Here it is a host name on this simulator, such as orders-gw.gateway.localhost: it decides which APIs answer, but adds no capacity or network isolation.',
+      ],
+      details: {
+        summary: 'How workspaces work here, and how Azure differs',
+        points: [
+          'Policies: a workspace policy runs after the global policy and before product, API and operation policies.',
+          "Isolation: the gateway refuses a save that uses another workspace's resources. Users and groups stay shared.",
+          'Adding resources: this page creates the workspace. To put an API or product in it, include "workspace": "<workspace ID>" when you save it through the management API.',
+          'Deleting: a workspace that still owns resources is not deleted. The Azure portal deletes them with it.',
+        ],
+      },
+      links: [
+        { label: 'Try the two-team example', href: 'https://github.com/nickromney/apim-simulator/blob/main/docs/WORKSPACES.md' },
+        { label: 'Workspaces on Microsoft Learn', href: 'https://learn.microsoft.com/en-us/azure/api-management/workspaces-overview' },
+      ],
+    },
+  },
+  products: {
+    singular: 'product',
+    path: 'products',
+    columns: [
+      { name: 'name', label: 'Name' },
+      { name: 'state', label: 'Publication', text: (value) => (value === 'published' ? 'Published' : 'Unpublished') },
+      { name: 'require_subscription', label: 'Requires subscription' },
+      { name: 'subscription_count', label: 'Subscriptions' },
+    ],
+    fields: [
+      { name: 'name', label: 'Name', required: true },
+      { name: 'description', label: 'Description', kind: 'long', rows: 3 },
+      {
+        name: 'state',
+        label: 'Publication',
+        options: [{ value: 'not_published', label: 'Unpublished' }, { value: 'published', label: 'Published' }],
+        initial: 'not_published',
+      },
+      { name: 'require_subscription', label: 'Require subscription', kind: 'checkbox', initial: true },
+      { name: 'approval_required', label: 'Require approval', kind: 'checkbox', needs: 'require_subscription' },
+      { name: 'subscriptions_limit', label: 'Subscription limit', kind: 'number' },
+      { name: 'terms', label: 'Terms', kind: 'long', rows: 4 },
+    ],
+    members: { label: 'APIs in this product', singular: 'API', path: 'apis', list: 'products' },
+    next: () => 'Select it in the list to choose its APIs.',
   },
   'named-values': {
     singular: 'named value',
@@ -212,9 +260,28 @@ export function saveBody(resource, draft, item) {
   for (const field of resource.fields) {
     const value = draft[field.name];
     // Left blank, a field that held nothing still holds nothing.
-    body[field.name] = value === '' ? (item && item[field.name] === '' ? '' : null) : value;
+    if (field.needs && !draft[field.needs]) body[field.name] = false;
+    else if (field.kind === 'number') body[field.name] = value === '' ? null : Number(value);
+    else body[field.name] = value === '' ? (item && item[field.name] === '' ? '' : null) : value;
   }
   return body;
+}
+
+/** Why the form cannot be saved as it stands, or '' when it can. */
+export function draftProblem(resource, draft) {
+  for (const field of resource.fields) {
+    const value = draft[field.name];
+    if (field.kind === 'number' && value !== '' && !(/^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))))
+      return `${field.label} must be a positive whole number.`;
+  }
+  return '';
+}
+
+/** A field's choices as {value, label}, with the stored value added when it is not among them. */
+export function optionsFor(field, value) {
+  const options = field.options.map((option) => (typeof option === 'string' ? { value: option, label: option } : option));
+  if (!options.some((option) => option.value === value)) options.push({ value, label: value });
+  return options;
 }
 
 export function cellText(value) {
