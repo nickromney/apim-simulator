@@ -186,6 +186,8 @@ def _given_or_kept(body: Any, field: str, existing: Any) -> Any:
 
 def _policy_entity(cfg: GatewayConfig, source: str) -> str:
     """The Azure resource path of the policy a reference came from; other sources keep their own label."""
+    if source.startswith("policy fragment "):
+        return f"/policyfragments/{source.removeprefix('policy fragment ')}"
     if not source.startswith("policy at "):
         return source
     kind, _, name = source.removeprefix("policy at ").partition(" ")
@@ -417,13 +419,21 @@ class ManagementService:
         return staged
 
     def _refuse_while_referenced(self, cfg: GatewayConfig, kind: str, target: str, label: str) -> None:
-        """400 listing each place that still uses the resource, policies by their resource path, as Azure does."""
+        """400 listing each place that still uses the resource."""
+        entities = self._entities_using(cfg, kind, target)
+        if entities:
+            raise refuse(f"{label} '{target}' is used by the following entities:\r\n{entities}")
+
+    def _entities_using(self, cfg: GatewayConfig, kind: str, target: str) -> str:
+        """A line for each user of a resource, policies by their resource path, in Azure's order."""
         from app.config_references import referrers
 
-        in_use_by = referrers(cfg, kind, target)
-        if in_use_by:
-            entities = "".join(_policy_entity(cfg, source) + "\r\n" for source in in_use_by)
-            raise refuse(f"{label} '{target}' is used by the following entities:\r\n{entities}")
+        # Every API's own policy comes before any operation's; fragments are already last.
+        in_use_by = sorted(
+            referrers(cfg, kind, target),
+            key=lambda source: source.startswith(("policy at operation ", "policy fragment ")),
+        )
+        return "".join(_policy_entity(cfg, source) + "\r\n" for source in in_use_by)
 
     def upsert_product(self, cfg: GatewayConfig, product_id: str, body: Any) -> GatewayConfig:
         existing = cfg.products.get(product_id)
@@ -1374,6 +1384,9 @@ class ManagementService:
     def delete_global_schema(self, cfg: GatewayConfig, schema_id: str) -> GatewayConfig:
         if schema_id not in cfg.global_schemas:
             raise ResourceNotFound("Global schema not found")
+        entities = self._entities_using(cfg, "global_schema", schema_id)
+        if entities:
+            raise refuse(f"The schema is being used by one or more policies.\r\n{entities}")
         del cfg.global_schemas[schema_id]
         return self.persist_or_apply_config(cfg)
 

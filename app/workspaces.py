@@ -154,11 +154,12 @@ _POLICY_REFERENCE_LABELS = {"named_value": "named value", "policy_fragment": "po
 
 
 def _policy_references(cfg: GatewayConfig, xml: str) -> Iterator[tuple[str, str]]:
-    """(resource type, ID) pairs a policy document names literally."""
+    """(resource type, ID) pairs a policy document names literally, for the types a workspace can own."""
     from app.config_references import policy_references
 
     for kind, identifier in policy_references(xml, cfg):
-        yield _POLICY_REFERENCE_LABELS[kind], identifier
+        if kind in _POLICY_REFERENCE_LABELS:
+            yield _POLICY_REFERENCE_LABELS[kind], identifier
 
 
 def _resource_owner(cfg: GatewayConfig, kind: str, identifier: str, fragments: dict[str, str]) -> tuple[bool, Any]:

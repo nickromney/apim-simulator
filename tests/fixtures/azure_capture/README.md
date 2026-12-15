@@ -101,6 +101,14 @@ network, because a tunnel adds about a second to a close. The twelve calls of
 `azure_batch2_2026-12-11.json` marked `"rerecorded": "2026-12-15"` replace ones
 the first recording's backend had spoiled.
 
+`azure_schema_delete_2026-12-15.json` was recorded through the management API
+and is replayed by `tests/test_live_schema_delete.py`: deletes of a schema,
+backend or named value that a policy or fragment still uses, the order its
+users are listed in, and an expression as a `schema-id`. The same service
+refused `schema-id` on a `header` of `validate-headers` and on a `parameter` of
+`validate-parameters` ("The 'schema-id' attribute is not declared."), as the
+simulator does in words of its own.
+
 ## To record next
 
 Take each one off this list as it is recorded: replace the matching "not

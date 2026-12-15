@@ -34,8 +34,9 @@ from app.policy_catalogue import backend_attribute
 from app.policy_rawxml import parse_policy_xml
 
 # Kinds whose missing target stops a config from loading. The others (product,
-# tag, group, user, api, api_version_set) are tolerated at load, as before, and
-# kept consistent by the management deletes.
+# tag, group, user, api, api_version_set, global_schema) are tolerated at load, as
+# before, and kept consistent by the management deletes. A schema-id that names no
+# service-level schema may be one of the API's own.
 ENFORCED_KINDS = ("policy_fragment", "backend", "named_value")
 
 
@@ -48,8 +49,8 @@ class Reference:
     target: str
 
 
-def _literal_backend_id(value: str, cfg: GatewayConfig) -> str | None:
-    """The backend ID a value names, or None when it is only known at run time."""
+def _literal_id(value: str, cfg: GatewayConfig) -> str | None:
+    """The resource ID a value names, or None when it is only known at run time."""
     value = value.strip()
     if not value or value.startswith(("@(", "@{")):
         return None
@@ -81,10 +82,13 @@ def policy_references(xml: str, cfg: GatewayConfig, *, fragment: bool = False) -
         if element.tag == "include-fragment":
             found.append(("policy_fragment", resolve_named_values_in_text(element.get("fragment-id", ""), cfg)))
             continue
+        schema_id = _literal_id(element.attrib.get("schema-id", ""), cfg)
+        if schema_id:
+            found.append(("global_schema", schema_id))
         attribute = backend_attribute(element.tag)
         if attribute is None:
             continue
-        backend_id = _literal_backend_id(element.attrib.get(attribute, ""), cfg)
+        backend_id = _literal_id(element.attrib.get(attribute, ""), cfg)
         if backend_id:
             found.append(("backend", backend_id))
     return found
@@ -191,6 +195,7 @@ def _collection(cfg: GatewayConfig, kind: str) -> Any:
         "group": cfg.groups,
         "user": cfg.users,
         "api": cfg.apis,
+        "global_schema": cfg.global_schemas,
     }[kind]
 
 
