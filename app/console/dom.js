@@ -65,25 +65,31 @@ export function toast(message, kind = 'info') {
   setTimeout(() => el.remove(), 6000);
 }
 
-/** A destructive button: the first click arms it, a second click within 5 s runs the action. */
-export function confirmButton(label, action, confirmLabel = `Confirm: ${label.toLowerCase()}`) {
-  let timer = 0;
+/**
+ * A destructive button. A click asks question in a dialog that names what will change;
+ * the action runs only from the dialog's own button, which carries the same label.
+ */
+export function confirmButton(label, action, question) {
   const button = h('button', { type: 'button', class: 'danger' }, label);
-  const disarm = () => {
-    clearTimeout(timer);
-    timer = 0;
-    button.textContent = label;
-    button.classList.remove('armed');
-  };
   button.addEventListener('click', () => {
-    if (!timer) {
-      button.textContent = confirmLabel;
-      button.classList.add('armed');
-      timer = setTimeout(disarm, 5000);
-      return;
-    }
-    disarm();
-    action();
+    const cancel = h('button', { type: 'button' }, 'Cancel');
+    const go = h('button', { type: 'button', class: 'danger confirm' }, label);
+    const dialog = h('dialog', { class: 'confirm-dialog', role: 'alertdialog', 'aria-describedby': 'confirm-question' },
+      h('p', { id: 'confirm-question' }, question),
+      h('div', { class: 'form-actions' }, go, cancel));
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      if (button.isConnected) button.focus();
+    });
+    cancel.addEventListener('click', () => dialog.close());
+    go.addEventListener('click', () => {
+      dialog.close();
+      action();
+    });
+    dialog.showModal();
+    // Enter must not delete: start on Cancel.
+    cancel.focus();
   });
   return button;
 }

@@ -31,6 +31,8 @@ export function installShortcuts(button) {
   });
 
   window.addEventListener('keydown', (event) => {
+    // A question is waiting for an answer: no key acts on the page behind it.
+    if (document.querySelector('dialog[open]:not(.shortcuts-dialog)')) return;
     const target = event.target instanceof Element ? event.target : null;
     const action = shortcutFor(
       { key: event.key, command: event.metaKey || event.ctrlKey, alt: event.altKey, shift: event.shiftKey, composing: event.isComposing },

@@ -173,3 +173,10 @@ export function versionSetText(set) {
   return `Scheme: ${set.versioning_scheme === 'Segment' ? 'Path' : set.versioning_scheme}${
     set.version_header_name ? ` (${set.version_header_name})` : ''}${set.version_query_name ? ` (${set.version_query_name})` : ''}`;
 }
+
+/** What the reader is asked before an API goes, naming what goes with it. */
+export function deleteApiQuestion(api) {
+  const count = api.operations?.length ?? 0;
+  if (!count) return `Delete API ${api.id}?`;
+  return `Delete API ${api.id} and its ${count === 1 ? 'operation' : `${count} operations`}?`;
+}

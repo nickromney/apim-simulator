@@ -49,7 +49,7 @@ export function subscriptionsPage(root, ctx) {
       confirmButton('Rotate',
         () => change(() => ctx.request(path, { method: 'POST' }),
           `Rotated the ${which} key of ${subscription.id}. Callers that send the old key are now refused.`),
-        `Confirm: rotate ${which} key of ${subscription.id}`));
+        `Rotate the ${which} key of subscription ${subscription.id}? Callers that send the old key are refused straight away.`));
   }
 
   function draw(items) {
@@ -77,7 +77,7 @@ export function subscriptionsPage(root, ctx) {
           value: (item) => confirmButton('Delete',
             () => change(() => ctx.request(`${url}/${encodeURIComponent(item.id)}`, { method: 'DELETE' }),
               `Deleted subscription ${item.id}. Its keys are now refused.`),
-            `Confirm: delete ${item.id}`),
+            `Delete subscription ${item.id}? Its keys are refused straight away.`),
         },
       ],
       items,

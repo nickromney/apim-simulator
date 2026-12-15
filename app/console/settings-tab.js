@@ -1,7 +1,7 @@
 /* The Settings tab: create an API, change it and its operations, import a specification, and mock a response. */
 
 import {
-  apiBody, apiDraft, formatMockBody, IMPORT_FORMATS, importBody, importFormatFor, importSummary, METHODS, mockChoices,
+  apiBody, apiDraft, deleteApiQuestion, formatMockBody, IMPORT_FORMATS, importBody, importFormatFor, importSummary, METHODS, mockChoices,
   mockRequest, newApiDraft, newOperationDraft, operationBody, operationDraft, sameRepresentation,
 } from './authoring-view.js';
 import { confirmButton, field, h } from './dom.js';
@@ -195,7 +195,7 @@ export function settingsTab(slot, sel, ctx) {
           ctx.setDirty(false);
           await ctx.reload('', '');
           ctx.say(`Deleted API ${api.id}.`, 'ok');
-        }), `Confirm: delete ${api.id} and its operations`),
+        }), deleteApiQuestion(api)),
         submit),
       text(draft, 'id', 'Name (resource ID)', changed, { disabled: true }),
       text(draft, 'name', 'Display name', changed),
@@ -281,7 +281,7 @@ export function settingsTab(slot, sel, ctx) {
           mark('operation', false);
           await ctx.reload(api.id, '');
           ctx.say(`Deleted operation ${existing.id}.`, 'ok');
-        }), `Confirm: delete ${existing.id}`),
+        }), `Delete operation ${existing.id} from API ${api.id}?`),
         submit),
       text(draft, 'id', 'Operation ID', changed, { disabled: Boolean(existing), required: true }),
       text(draft, 'name', 'Display name', changed),

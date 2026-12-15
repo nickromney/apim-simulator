@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  apiBody, apiDraft, importBody, importFormatFor, importSummary, formatMockBody, mockChoices, mockRequest,
+  apiBody, apiDraft, deleteApiQuestion, importBody, importFormatFor, importSummary, formatMockBody, mockChoices, mockRequest,
   operationBody, operationDraft, versionRequest, versionSetText,
 } from "../../app/console/authoring-view.js";
 
@@ -107,4 +107,10 @@ test("an existing version set says how it finds the version", () => {
   assert.equal(versionSetText({ versioning_scheme: "Segment" }), "Scheme: Path");
   assert.equal(versionSetText({ versioning_scheme: "Header", version_header_name: "Api-Version" }), "Scheme: Header (Api-Version)");
   assert.equal(versionSetText({ versioning_scheme: "Query", version_query_name: "v" }), "Scheme: Query (v)");
+});
+
+test("the delete question names the API and counts its operations", () => {
+  assert.equal(deleteApiQuestion({ id: "orders", operations: [] }), "Delete API orders?");
+  assert.equal(deleteApiQuestion({ id: "orders", operations: [{}] }), "Delete API orders and its operation?");
+  assert.equal(deleteApiQuestion({ id: "orders", operations: [{}, {}, {}] }), "Delete API orders and its 3 operations?");
 });

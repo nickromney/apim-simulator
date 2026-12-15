@@ -159,7 +159,7 @@ export function resourcePage(root, resource, ctx) {
         existing && confirmButton('Delete', () => change(async () => {
           await ctx.request(`${url}/${encodeURIComponent(existing.id)}`, { method: 'DELETE' });
           return `Deleted ${resource.singular} ${existing.id}.`;
-        }))));
+        }), `Delete ${resource.singular} ${existing.id}?`)));
     const follow = () => {
       for (const spec of resource.fields) {
         const el = controls.get(spec.name);

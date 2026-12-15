@@ -145,7 +145,7 @@ Ordered by how many cross-references each has in the current code.
    What the form sends is built by `operation-test.js`, which now has tests.
 7. API and operation authoring, mock response editor, API versions. In the prototype.
    The ID of a saved API or operation cannot be changed, where the React console saved
-   a copy under the new ID; deleting takes two clicks.
+   a copy under the new ID; deleting asks first, in a dialog that names what will go.
 8. Policy editor and effective policy. In the prototype.
 9. Revisions, releases and changelog. In the prototype.
 10. Keyboard shortcuts and the unsaved-work guard, which touch every area. In the prototype.
