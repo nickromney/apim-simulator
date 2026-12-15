@@ -208,7 +208,8 @@ def test_backend_connection_failure_returns_gateway_envelope() -> None:
 
 
 @pytest.mark.contract("GW-ROOT-HINT")
-def test_root_hint_lists_builtin_entrypoints() -> None:
+def test_root_hint_lists_builtin_entrypoints(monkeypatch) -> None:
+    monkeypatch.delenv("OPERATOR_CONSOLE_URL", raising=False)
     app = create_app(
         config=GatewayConfig(
             allow_anonymous=True,
