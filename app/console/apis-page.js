@@ -4,6 +4,7 @@ import { h, stateMsg } from './dom.js';
 import { handoff } from './handoff.js';
 import { apiMatches, firstCall, operationMatches } from './operation-test.js';
 import { policyTab } from './policy-tab.js';
+import { changelogTab, revisionsTab } from './revisions-tab.js';
 import { settingsTab } from './settings-tab.js';
 import { testMemory, testTab } from './test-tab.js';
 import { versionsTab } from './versions-tab.js';
@@ -79,6 +80,8 @@ export function apisPage(root, ctx) {
     details: (slot, sel) => settingsTab(slot, sel, tabCtx()),
     test: (slot, sel) => testTab(slot, sel, tabCtx(), memory),
     versions: (slot, sel) => versionsTab(slot, sel, tabCtx()),
+    revisions: (slot, sel) => revisionsTab(slot, sel, tabCtx(), memory),
+    changelog: (slot, sel) => changelogTab(slot, sel, tabCtx()),
   };
 
   function choose(nextApi, nextOperation, nextTab = tab) {
