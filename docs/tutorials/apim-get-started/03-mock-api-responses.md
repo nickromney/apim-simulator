@@ -6,7 +6,7 @@ Create a mock response and call the API without a running backend.
 
 ## Use the operator console
 
-Start the stack with `make up`, then open `http://localhost:3007`. It connects by itself.
+Start the stack with `make up`, then open `http://localhost:8000/apim/console/`. It connects by itself.
 
 1. Select **APIs** in the menu, then **Add API**, then **HTTP**. Create an API with ID `mock-only`, path `mock-only`, and upstream URL `http://example.invalid`.
 2. Select the API and create a `GET` operation with ID `test-call` and URL template `/test`.

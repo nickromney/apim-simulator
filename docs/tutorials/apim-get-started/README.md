@@ -11,7 +11,7 @@ Run this command from the repository root.
 make up
 ```
 
-Open the operator console at <http://localhost:3007>. It connects by itself. Use the developer portal at
+Open the operator console at <http://localhost:8000/apim/console/>. It connects by itself. Use the developer portal at
 <http://localhost:8000/apim/portal> to discover published APIs and try them with
 a subscription key. See the [Microsoft Learn quickstart](https://learn.microsoft.com/en-us/azure/api-management/get-started-create-service-instance).
 

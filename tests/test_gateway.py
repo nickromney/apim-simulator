@@ -237,8 +237,8 @@ def test_root_hint_lists_builtin_entrypoints() -> None:
             "token_path": None,
         },
         "operator_console": {
-            "url": _http_url("localhost:3007"),
-            "note": "Run make up-ui to start the operator console.",
+            "url": "/apim/console/",
+            "note": "Open it in a browser. The gateway serves it.",
         },
     }
 

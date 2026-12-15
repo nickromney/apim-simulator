@@ -107,7 +107,7 @@ core.files := compose.yml compose.public.yml compose.ui.yml
 core.logs := apim-simulator mock-backend
 core.about = Start the gateway, developer portal and operator console
 core.wait := yes
-core.ready = Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal, console http://localhost:$(OPERATOR_CONSOLE_PORT)
+core.ready = Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal, console http://localhost:$(APIM_GATEWAY_PORT)/apim/console/ (the old React console, until it is removed: http://localhost:$(OPERATOR_CONSOLE_PORT))
 otel.files := compose.yml compose.public.yml compose.otel.yml
 otel.project := core-otel
 otel.needs := ensure-certs
@@ -398,7 +398,7 @@ $(foreach s,$(STACKS),$(eval $(call stack_rules,$(s))))
 
 up-gateway:
 	$(call compose_stack,core) -f compose.yml -f compose.public.yml up --build -d --wait $(explain_up_failure)
-	@echo "Ready: Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal"
+	@echo "Ready: Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal, console http://localhost:$(APIM_GATEWAY_PORT)/apim/console/"
 
 up-ui: up
 

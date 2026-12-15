@@ -7,14 +7,14 @@ Create a product, add an API, and request a subscription to call it.
 ## Use the operator console
 
 Start the stack with `make up` and [import `tutorial-api`](01-import-your-first-api.md).
-Open [the operator console](http://localhost:3007). It connects by itself.
+Open [the operator console](http://localhost:8000/apim/console/). It connects by itself.
 
-1. Open **Products**, select **New product**, and enter `tutorial-product` as
+1. Open **Products**, select **Add product**, and enter `tutorial-product` as
    the product ID and `Tutorial Product` as its name.
 2. Leave **Require subscription** selected. Optionally enter a description,
    terms, a subscription limit, or require approval. Select **Published** and
    save the product.
-3. Under **API association**, select `tutorial-api` and choose **Add API**.
+3. Choose the product in the list. Under **APIs in this product**, find `tutorial-api` and choose **Add**.
 4. Open [the developer portal](http://localhost:8000/apim/portal) to discover
    the published product and request a subscription. If approval is required,
    approve the request in the operator console before using its key.

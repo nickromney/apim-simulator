@@ -51,6 +51,7 @@ from app.request_pipeline import (
 )
 from app.runtime_reset import build_reset_router, install_runtime_stores
 from app.security import OIDCVerifier, authenticate_request, require_management_access
+from app.site_chrome import operator_console_url
 from app.telemetry import (
     ObservabilityRuntime,
     configure_observability,
@@ -362,7 +363,6 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
             return HTMLResponse(page, headers={"Vary": "Accept", "Cache-Control": "no-cache"})
         response.headers["Vary"] = "Accept"
         route_prefixes = sorted({route.path_prefix or "/" for route in cfg.routes})
-        operator_console_url = os.getenv("OPERATOR_CONSOLE_URL", "http://localhost:3007")
         return {
             "service": cfg.service.display_name,
             "message": (
@@ -377,8 +377,8 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
                 "token_path": TOKEN_PATH if cfg.control_plane.enabled and cfg.control_plane.local_clients else None,
             },
             "operator_console": {
-                "url": operator_console_url,
-                "note": "Run make up-ui to start the operator console.",
+                "url": operator_console_url(),
+                "note": "Open it in a browser. The gateway serves it.",
             },
         }
 

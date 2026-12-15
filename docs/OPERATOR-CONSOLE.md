@@ -6,18 +6,13 @@ The menu on the left groups pages as the Azure portal does. The **APIs** page ha
 
 ## Connect
 
-Start the simulator with `make up`, then open the UI. It connects to the local demo by itself. If the gateway is not up yet, it keeps trying until it is. It uses the gateway of its own stack: the console on port 3007 uses 8000, and on 3107 uses 8100.
+Start the simulator with `make up`, then open <http://localhost:8000/apim/console/>. The gateway serves the console, so the two always match: a gateway on port 8100 has its console at `http://localhost:8100/apim/console/`. On `localhost` it signs in by itself with the local demo client, and the top bar says **Connected**.
 
-To sign in another way, choose **Manage** or **Configure**. Enter the gateway base URL, choose **Local client** and enter a Client ID and Client secret from `control_plane.local_clients`, or choose **Signed operator token** and paste a token you already hold, then choose **Connect**. A local client's credentials are exchanged for a token at `/apim/oauth2/v2.0/token`. The console sends `Authorization: Bearer ...`; the gateway verifies the signature, expiry and permissions. **Load Local Demo** returns to the local demo.
+To use another client, choose **Sign out** and enter a Client ID and Client secret from `control_plane.local_clients`. The console exchanges them for a token at `/apim/oauth2/v2.0/token` and sends it as `Authorization: Bearer ...`; the gateway checks the signature, expiry and permissions.
 
-Credential fields are masked and kept in memory. Only the gateway URL, and whether you signed in as the local demo, are saved; saving settings also removes any previously saved credentials. After you sign in as yourself, reloading asks for your credentials again. The console never signs in by itself to a gateway address you typed that is not on this machine, unless you last used the local demo there. A 401 clears the active credential and opens the connection panel so you can sign in again (a token lasts an hour by default, and stops working if the gateway restarts without `APIM_CONTROL_PLANE_SIGNING_KEY`) and reconnect.
+The secret and the token are kept in memory only and nothing is saved in the browser, so a reload signs in again. If the gateway refuses the client, the console asks you to sign in.
 
-Reader and operator tokens can connect without access to subscription secrets:
-when the full summary is forbidden, the console loads permitted API, service,
-product and version metadata instead. Forbidden trace collections are left empty.
-For an API-scoped token, enter its known **API ID for scoped access**; the console
-loads that API directly without requesting global collections. Editing, policy
-content, replay and trace actions still require their gateway permissions.
+The old React console stays on <http://localhost:3007> until it is removed. Use it if you need to paste a signed operator token, or to connect with a token limited to one API: the new console does neither.
 
 ### Start with sample data
 
@@ -43,13 +38,13 @@ To return to the plain stack, run `make up` without the setting. Switching eithe
 
 ## Find your way around
 
-The console opens on **Overview**, which lists four things to try first: connect, make a call, see what happened, and change a policy. Each has a button that takes you there. The call it picks needs no subscription key if the gateway has one like that.
+The console opens on **Overview**, which lists what to try first and counts what is on the gateway. Choose a count to open its page. **Menu** hides the list of pages on the left. On **APIs** and **Request traces**, **Stack panels** puts the panels under one another at full width; they also stack by themselves where there is no room for columns. Both choices last until you reload.
 
 | Group | Pages |
 | --- | --- |
 | | **Overview** |
 | **APIs** | **Workspaces**, **APIs**, **Products**, **Subscriptions**, **Named values**, **Backends**, **Policy fragments**, **API tags**, **Schemas** |
-| **Developer portal** | **Portal overview** and **Edit portal** (both leave the console), **Users**, **Groups** |
+| **Developer portal** | **Users**, **Groups** |
 | **Monitoring** | **Analytics**, **Metrics**, **Logs**, **Request traces** |
 
 The address names the page, so a reload or a bookmark returns to it.
@@ -60,7 +55,7 @@ The API Explorer searches API IDs, names, paths, and operation IDs, display name
 
 ## API and operation authoring
 
-Choose **New API**, then **HTTP** or **OpenAPI**. HTTP opens the API settings form; OpenAPI creates and imports in one flow from a local JSON/YAML file or a supported document URL. An import failure leaves the created API available for correction and retry.
+Choose **Add API**, then **HTTP** or **OpenAPI**. HTTP opens the API settings form; OpenAPI creates and imports in one flow from a local JSON/YAML file or a supported document URL. An import failure leaves the created API available for correction and retry.
 
 In **Settings**, create an API or edit its display name, path, upstream URL and prefix, and required-query translation behaviour. Save API applies only these edits while preserving the API's other configured fields and policy. Existing API settings can be edited without replacing its product links, protocols, version settings, tags, or policies.
 

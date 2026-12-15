@@ -49,7 +49,6 @@ services:
       APIM_ALLOWED_ORIGIN_VITE: ${APIM_ALLOWED_ORIGIN_VITE:-http://localhost:5173}
       APIM_ALLOWED_ORIGIN_GATEWAY: ${APIM_ALLOWED_ORIGIN_GATEWAY:-http://localhost:8000}
       OIDC_ISSUER_EXTERNAL: ${OIDC_ISSUER_EXTERNAL:-http://localhost:8180/realms/subnet-calculator}
-      OPERATOR_CONSOLE_URL: ${OPERATOR_CONSOLE_URL:-http://localhost:3007}
       OTEL_SERVICE_NAME: apim-simulator
       APIM_LOG_FORMAT: ${APIM_LOG_FORMAT:-}
     depends_on:

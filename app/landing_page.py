@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import os
 from html import escape
 
 from app.config import GatewayConfig, RouteConfig
 from app.security import route_has_open_product, route_subscription_required
+from app.site_chrome import operator_console_url
 from app.urls import AZURE_HEALTH_PATH
 
 _STYLE = """
@@ -70,8 +70,7 @@ def _link(href: str, label: str, note: str) -> str:
 def render_landing_page(cfg: GatewayConfig, *, origin: str) -> str:
     links = []
     if cfg.control_plane.enabled:
-        console = os.getenv("OPERATOR_CONSOLE_URL", "http://localhost:3007")
-        links.append(_link(console, "Operator console", "Edit policies, send requests and read traces"))
+        links.append(_link(operator_console_url(), "Operator console", "Edit policies, send requests and read traces"))
     if cfg.portal.enabled:
         links.append(_link("/apim/portal", "Developer portal", "Browse APIs and get a subscription key"))
     links.append(_link(AZURE_HEALTH_PATH, "Health check", "An empty reply with status 200, as on Azure"))

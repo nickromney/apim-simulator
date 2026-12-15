@@ -16,7 +16,8 @@ PORTAL_SUMMARY = "Browse published products, request a subscription, and try API
 
 
 def operator_console_url() -> str:
-    return os.getenv("OPERATOR_CONSOLE_URL", "http://localhost:3007")
+    """The console this gateway serves, unless the variable names another."""
+    return os.getenv("OPERATOR_CONSOLE_URL", "/apim/console/")
 
 
 def site_header(current: Literal["portal", "editor"]) -> str:
