@@ -1,8 +1,8 @@
 /* The Settings tab: create an API, change it and its operations, import a specification, and mock a response. */
 
 import {
-  apiBody, apiDraft, deleteApiQuestion, formatMockBody, IMPORT_FORMATS, importBody, importFormatFor, importSummary, METHODS, mockChoices,
-  mockRequest, newApiDraft, newOperationDraft, operationBody, operationDraft, sameRepresentation,
+  apiBody, apiDraft, asSentence, deleteApiQuestion, formatMockBody, IMPORT_FORMATS, importBody, importFormatFor, importSummary, METHODS, mockChoices,
+  mockRequest, newApiDraft, newOperationDraft, operationBody, operationDraft, sameRepresentation, takenProblem,
 } from './authoring-view.js';
 import { confirmButton, field, h } from './dom.js';
 
@@ -85,6 +85,11 @@ export function settingsTab(slot, sel, ctx) {
     const body = h('div');
     const cancel = () => h('button', { type: 'button', onclick: () => ctx.stopCreating() }, 'Cancel');
     const back = () => h('button', { type: 'button', onclick: () => show('choose') }, 'Back');
+    const freeId = () => {
+      const problem = takenProblem('an API', draft.id, sel.summary.apis);
+      if (problem) throw new Error(problem);
+      return draft.id.trim();
+    };
     const fields = (changed) => [
       text(draft, 'name', 'Display name', changed),
       text(draft, 'id', 'Name (resource ID)', changed, { required: true }),
@@ -118,7 +123,7 @@ export function settingsTab(slot, sel, ctx) {
         form.addEventListener('submit', (event) => {
           event.preventDefault();
           run(submit, 'api', async () => {
-            const id = draft.id.trim();
+            const id = freeId();
             await ctx.request(`/apim/management/apis/${enc(id)}`, { method: 'PUT', body: apiBody(draft) });
             mark('api', false);
             await ctx.reload(id, '');
@@ -154,7 +159,7 @@ export function settingsTab(slot, sel, ctx) {
         form.addEventListener('submit', (event) => {
           event.preventDefault();
           run(submit, 'api', async () => {
-            const id = draft.id.trim();
+            const id = freeId();
             ctx.say(`Creating API ${id}…`);
             await ctx.request(`/apim/management/apis/${enc(id)}`, { method: 'PUT', body: apiBody(draft) });
             mark('api', false);
@@ -164,7 +169,7 @@ export function settingsTab(slot, sel, ctx) {
                 { method: 'POST', body: importBody(draft, { ...spec, upstream: draft.upstream_base_url }) });
               outcome = [`Created ${id} and imported ${importSummary(result)}`, 'ok'];
             } catch (error) {
-              outcome = [`API ${id} was created, but the OpenAPI import failed: ${reason(error)} Fix the specification and use Import document to retry.`, 'error'];
+              outcome = [`API ${id} was created, but the OpenAPI import failed: ${asSentence(reason(error))} Fix the specification, then import it again under OpenAPI import.`, 'error'];
             }
             await ctx.reload(id, '');
             ctx.say(...outcome);
@@ -218,7 +223,8 @@ export function settingsTab(slot, sel, ctx) {
   }
 
   function importForm() {
-    const spec = { format: 'openapi+json', value: '', upstream: '' };
+    // Filled in, because an import without it takes the document's https server, or none at all.
+    const spec = { format: 'openapi+json', value: '', upstream: api.upstream_base_url ?? '' };
     const submit = h('button', { type: 'submit', class: 'primary', disabled: true }, 'Import and update API');
     const changed = () => {
       mark('import');
@@ -236,10 +242,10 @@ export function settingsTab(slot, sel, ctx) {
     });
     const form = h('form', { class: 'form' },
       h('div', { class: 'form-row even' }, field('Document format', format),
-        text(spec, 'upstream', 'Upstream override', changed, { placeholder: 'Optional local backend URL' })),
+        text(spec, 'upstream', 'Web service URL after the import', changed, { placeholder: 'The https server in the document' })),
       field('Specification or URL', value),
       h('div', { class: 'form-actions' }, submit),
-      h('p', { class: 'muted' }, 'Import refreshes operations and schemas. Matching operation policies are retained.'));
+      h('p', { class: 'muted' }, 'Import refreshes operations and schemas. Matching operation policies are retained. Clear the web service URL to use the https server in the document.'));
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       run(submit, 'import', async () => {
