@@ -107,7 +107,12 @@ backend or named value that a policy or fragment still uses, the order its
 users are listed in, and an expression as a `schema-id`. The same service
 refused `schema-id` on a `header` of `validate-headers` and on a `parameter` of
 `validate-parameters` ("The 'schema-id' attribute is not declared."), as the
-simulator does in words of its own.
+simulator does.
+
+`azure_undeclared_attributes_2026-12-15.json` holds the refusal of an
+undeclared attribute on 38 elements, and of four arrangements of one, replayed
+by `tests/test_live_undeclared_attributes.py`. `quota` was refused for its scope
+first. The simulator leaves out the line and column. The test lists the policies whose attributes it does not check yet.
 
 ## To record next
 
