@@ -34,8 +34,8 @@ new draft changes and uploaded images remain private until publication.
 
 ## Customize and publish in the browser
 
-1. In [the operator console](http://localhost:3007), select **Edit developer
-   portal** in the top **Applications** navigation, next to **Developer portal**.
+1. In [the operator console](http://localhost:8000/apim/console/), select **Edit
+   portal** at the top, next to **Developer portal**.
    You can also open [the portal editor directly](http://localhost:8000/apim/portal/editor).
    Enter the Client ID `local-dev-client` and Client secret `local-dev-client-secret`, or paste a token, and select **Open saved draft**.
 2. In **Media library**, upload a PNG, JPEG, or WebP image. Each image can be up
@@ -69,7 +69,7 @@ as the acting user.
 
 Find **Portal Premium** in the catalog and request a subscription. Its approval
 setting creates a `submitted` subscription. In [the operator
-console](http://localhost:3007), approve the subscription; refresh the consumer
+console](http://localhost:8000/apim/console/), approve the subscription; refresh the consumer
 portal and use its key in **Try it** to call `GET /portal-hello/health`.
 
 For versioned APIs, choose the logical **API**, then **Version** and

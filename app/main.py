@@ -19,6 +19,7 @@ from fastapi.responses import HTMLResponse
 from starlette._utils import get_route_path
 from starlette.datastructures import MutableHeaders
 from starlette.routing import BaseRoute, Match
+from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.config import GatewayConfig, load_config, validate_policy_config
@@ -50,6 +51,7 @@ from app.request_pipeline import (
 )
 from app.runtime_reset import build_reset_router, install_runtime_stores
 from app.security import OIDCVerifier, authenticate_request, require_management_access
+from app.site_chrome import operator_console_url
 from app.telemetry import (
     ObservabilityRuntime,
     configure_observability,
@@ -361,7 +363,6 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
             return HTMLResponse(page, headers={"Vary": "Accept", "Cache-Control": "no-cache"})
         response.headers["Vary"] = "Accept"
         route_prefixes = sorted({route.path_prefix or "/" for route in cfg.routes})
-        operator_console_url = os.getenv("OPERATOR_CONSOLE_URL", "http://localhost:3007")
         return {
             "service": cfg.service.display_name,
             "message": (
@@ -376,8 +377,8 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
                 "token_path": TOKEN_PATH if cfg.control_plane.enabled and cfg.control_plane.local_clients else None,
             },
             "operator_console": {
-                "url": operator_console_url,
-                "note": "Run make up-ui to start the operator console.",
+                "url": operator_console_url(),
+                "note": "Open it in a browser. The gateway serves it.",
             },
         }
 
@@ -776,6 +777,21 @@ def _require_manager(manager: ManagementService | None) -> ManagementService:
     return manager
 
 
+CONSOLE_DIR = Path(__file__).resolve().parent / "console"
+
+
+class _ConsoleFiles(StaticFiles):
+    """The console's files, rechecked on every load so an upgraded simulator is not shown with an old page.
+
+    Without Cache-Control a browser guesses how long to keep them; the ETag makes the recheck a 304.
+    """
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def create_app(
     *,
     config: GatewayConfig | None = None,
@@ -869,6 +885,9 @@ def create_app(
     from app.self_hosted_gateway import build_self_hosted_router
 
     app.include_router(build_self_hosted_router())
+    # The operator console: static files, no build step, same origin as the management API it
+    # calls. It is mounted before the catch-all so the gateway does not take its paths for routes.
+    app.mount("/apim/console", _ConsoleFiles(directory=CONSOLE_DIR, html=True), name="console")
     app.include_router(_build_catch_all_router())
     _skip_routers_that_cannot_match(app)
 

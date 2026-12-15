@@ -2,21 +2,24 @@
 
 The default browser workflow uses three URLs:
 
-- `http://localhost:3007` is the operator console, a static React app served
-  from the `ui` nginx container on host loopback port 3007.
 - `http://localhost:8000` is the gateway base URL and management API, served
   from the APIM simulator container on host loopback port 8000.
 - `http://localhost:8000/apim/portal` is the consumer developer portal, served
   by the gateway itself as a page and API routes.
+- `http://localhost:8000/apim/console/` is the operator console, also served by
+  the gateway. It manages the gateway that serves it.
+
+`make up` still starts the old React console on `http://localhost:3007`, until
+it is removed.
 
 The root Compose files bind published ports to `127.0.0.1` by default. The
-operator console makes browser requests to the gateway URL entered in its
+React console makes browser requests to the gateway URL entered in its
 connection field. It starts with the gateway of its own stack: the
 console on port 3007 uses `http://localhost:8000`, and on 3107 uses 8100.
 Those requests cross browser origins because port 3007 and port 8000 are
 different origins, so the simulator's management CORS allowlist includes the
-operator console origin. The consumer portal uses relative, same-origin routes
-under `/apim/portal`, so it does not need a second portal hostname.
+React console origin. The portal and the gateway's own console use relative,
+same-origin routes, so neither needs a second hostname.
 
 `localhost` is relative to the process making the request. In the user's
 browser, it means the user's machine. Inside a container, `localhost` means
@@ -38,6 +41,7 @@ else on other hosts. The simulator has one port, so it keeps those under
 | Health check | `/status-0123456789abcdef` on the gateway | The same path |
 | Management API | Azure Resource Manager | `/apim/management/` |
 | Developer portal | Its own host | `/apim/portal` |
+| Operator console, with no separate container to start | Azure portal | `/apim/console/` |
 | Tokens for local clients, traces, config reload, startup probe | - | `/apim/oauth2/`, `/apim/trace/`, `/apim/reload`, `/apim/startup` |
 | Reference for the simulator's own endpoints | - | `/apim/docs`, `/apim/redoc`, `/apim/openapi.json` |
 

@@ -24,11 +24,11 @@ The first build downloads dependencies and container images. The default [Docker
 
 | Address | Role | What you do here |
 | --- | --- | --- |
-| [http://localhost:3007](http://localhost:3007) | Operator console — **Manage APIs** | Define APIs and policies, inspect configuration, test and trace requests. It connects by itself. |
+| [http://localhost:8000/apim/console/](http://localhost:8000/apim/console/) | Operator console — **Manage APIs** | Define APIs and policies, inspect configuration, test and trace requests. It connects by itself. |
 | [http://localhost:8000](http://localhost:8000/api/echo) | Gateway and local API service | Applications, curl and Bruno call configured routes such as `/api/echo`. Local health, trace and management endpoints also live under `/apim/`. |
 | [http://localhost:8000/apim/portal](http://localhost:8000/apim/portal) | Consumer developer portal — **Explore APIs** | Discover products, request subscription keys and try APIs with the embedded Scalar client. |
 
-The gateway also serves the developer portal, so the portal is not another container or port. The console on port `3007` calls the gateway's management API with a token for a local client. API consumers call the gateway with whatever the API requires: a subscription key, a bearer token, both or neither.
+The gateway also serves the developer portal and the console, so neither needs its own container or port. The console calls the gateway's management API with a token for a local client. API consumers call the gateway with whatever the API requires: a subscription key, a bearer token, both or neither.
 
 In the portal, request a subscription to **API learning demo**, select its key and try `/demo/echo`. This protected route reaches the same mock backend as anonymous `/api/echo`; a call without a valid subscription key returns `401`.
 
@@ -222,8 +222,8 @@ profile and push the image.
 | AI gateway example | `make up-ai` | [http://localhost:8000](http://localhost:8000) | You want an LLM backend behind token-limit and token-metric policies |
 | AWS API Gateway comparison | `make up-aws` | [http://localhost:4566](http://localhost:4566) | You want an AWS-shaped gateway beside the simulator for comparison |
 | BFF pattern demo | `make -C examples/bff up` / `make -C examples/bff up-series` | [http://localhost:8000](http://localhost:8000) | You want web/mobile BFFs and an optional second APIM hop |
-| Default: gateway, developer portal and operator console | `make up` (or `make up-ui`) | [Developer portal](http://localhost:8000/apim/portal), [Manage APIs](http://localhost:3007) | You want to browse products, request keys, try APIs in Scalar and manage the simulator |
-| Default with sample data | `APIM_SAMPLE_DATA=true make up` | [Manage APIs](http://localhost:3007) | You want every console page filled in ([what you get](docs/OPERATOR-CONSOLE.md#start-with-sample-data)) |
+| Default: gateway, developer portal and operator console | `make up` | [Developer portal](http://localhost:8000/apim/portal), [Manage APIs](http://localhost:8000/apim/console/) | You want to browse products, request keys, try APIs in Scalar and manage the simulator |
+| Default with sample data | `APIM_SAMPLE_DATA=true make up` | [Manage APIs](http://localhost:8000/apim/console/) | You want every console page filled in ([what you get](docs/OPERATOR-CONSOLE.md#start-with-sample-data)) |
 | Direct public gateway with OTEL | `make up-otel` | [http://localhost:8000](http://localhost:8000), [https://lgtm.apim.127.0.0.1.sslip.io:8443](https://lgtm.apim.127.0.0.1.sslip.io:8443) | You want logs, metrics, and traces immediately |
 | Edge HTTP | `make up-edge` | [http://edge.apim.127.0.0.1.sslip.io:8088](http://edge.apim.127.0.0.1.sslip.io:8088) | You want forwarded-header and reverse-proxy behaviour |
 | Edge TLS | `make up-tls` | [https://edge.apim.127.0.0.1.sslip.io:9443](https://edge.apim.127.0.0.1.sslip.io:9443) | You want local TLS termination behaviour |
@@ -247,7 +247,7 @@ profile and push the image.
 
 Run `make up`, then follow one real request through the [getting-started journey](docs/GETTING-STARTED.md).
 
-It starts as an API consumer in the [developer portal](http://localhost:8000/apim/portal#getting-started) and finishes in the [operator console](http://localhost:3007), where the trace explains why the gateway allowed or rejected a call. After that, try the todo flow below.
+It starts as an API consumer in the [developer portal](http://localhost:8000/apim/portal#getting-started) and finishes in the [operator console](http://localhost:8000/apim/console/), where the trace explains why the gateway allowed or rejected a call. After that, try the todo flow below.
 
 ### Browser-Backed Teaching Flow
 
@@ -266,7 +266,7 @@ Then open:
 
 ### Smallest path
 
-To start only the gateway and mock backend, without the operator console:
+To start only the gateway and mock backend, without the old React console:
 
 ```bash
 make up-gateway
@@ -385,9 +385,8 @@ secret, service-wide `roles` (`reader`, `operator`, `contributor` or
 ```
 
 The operator console uses the same management API. After `make up`, open
-<http://localhost:3007>. It connects to the local demo by itself. To sign
-in as another client, choose **Manage**, then **Local client** (Client ID and Client secret) or **Signed
-operator token**.
+<http://localhost:8000/apim/console/>. It connects to the local demo by itself. To sign
+in as another client, choose **Sign out** and enter its Client ID and Client secret.
 The console supports API/operation authoring, bounded OpenAPI import, scoped
 policy editing and effective-policy inspection, and metadata-driven request
 testing with traces. See the [operator workflow](docs/OPERATOR-CONSOLE.md) and

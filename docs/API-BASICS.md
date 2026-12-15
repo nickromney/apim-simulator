@@ -43,7 +43,7 @@ sequenceDiagram
 
 The gateway decides how a request reaches a backend and which policies apply. The backend implements the application behaviour. A gateway can also return a cached or policy-generated response without contacting the backend. This basic fixture forwards the call.
 
-Open [Explore APIs](http://localhost:8000/apim/portal), request a subscription to **API learning demo**, then choose that key and try **Echo** on `/demo/echo`. It reaches the same backend as `/api/echo`, with a subscription check added at the gateway. Scalar is another HTTP client. Open [Manage APIs](http://localhost:3007) to configure the gateway. A portal is a user interface; loading its HTML page and calling a business API are separate HTTP requests.
+Open [Explore APIs](http://localhost:8000/apim/portal), request a subscription to **API learning demo**, then choose that key and try **Echo** on `/demo/echo`. It reaches the same backend as `/api/echo`, with a subscription check added at the gateway. Scalar is another HTTP client. Open [Manage APIs](http://localhost:8000/apim/console/) to configure the gateway. A portal is a user interface; loading its HTML page and calling a business API are separate HTTP requests.
 
 ## 3. A document describes an API; a server implements it
 

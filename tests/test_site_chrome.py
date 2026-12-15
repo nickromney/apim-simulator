@@ -55,6 +55,15 @@ def test_the_portal_links_all_three_addresses(client: TestClient, monkeypatch) -
         assert f'<a href="{url}">{url}</a>' in guide
 
 
+def test_the_console_link_is_the_one_this_gateway_serves(client: TestClient, monkeypatch) -> None:
+    monkeypatch.delenv("OPERATOR_CONSOLE_URL", raising=False)
+    page = client.get("/apim/portal").text
+    assert '<a href="/apim/console/"' in page
+    console = "http://gateway.test:8100/apim/console/"
+    assert f'<a href="{console}">{console}</a>' in page
+    assert client.get(console).status_code == 200
+
+
 def test_each_header_link_says_what_it_is_for_on_hover() -> None:
     source = (ROOT / "ui/src/SiteChrome.tsx").read_text()
     titles = re.findall(r'<a\b[^>]*?title="([^"]+)"', site_header("portal"))

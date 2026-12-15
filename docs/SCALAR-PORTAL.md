@@ -15,7 +15,7 @@ to inspect schemas, edit parameters and bodies, and send requests. **Reload API
 reference** fetches the current contract after a management edit. The existing
 quick operation tester is available in **Quick operation check** below it.
 
-`make up` also starts **Manage APIs** on <http://localhost:3007>, where APIs
+The gateway also serves **Manage APIs** at <http://localhost:8000/apim/console/>, where APIs
 are created and configured. Both surfaces link to each other and offer
 **Light**, **Dark**, and **System** appearance. Each origin saves only the
 appearance preference, and the links between them carry it; System follows operating-system changes. The portal says

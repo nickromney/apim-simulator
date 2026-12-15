@@ -47,6 +47,7 @@ APIM_LOOPBACK_BASE_URL ?= http://127.0.0.1:$(APIM_GATEWAY_PORT)
 GRAFANA_BASE_URL ?= https://$(GRAFANA_HOST)$(call url_port_suffix,$(GRAFANA_PORT))
 KEYCLOAK_BASE_URL ?= http://localhost:$(KEYCLOAK_PORT)
 OIDC_ISSUER_EXTERNAL ?= $(KEYCLOAK_BASE_URL)/realms/subnet-calculator
+# The old React console. Not exported: a gateway that inherits it links there instead of to its own console.
 OPERATOR_CONSOLE_URL ?= http://localhost:$(OPERATOR_CONSOLE_PORT)
 TODO_FRONTEND_BASE_URL ?= http://127.0.0.1:$(TODO_FRONTEND_PORT)
 TODO_FRONTEND_BROWSER_URL ?= http://localhost:$(TODO_FRONTEND_PORT)
@@ -83,7 +84,7 @@ export STACK_SLOT STACK_SLOT_WIDTH PORT_OFFSET
 export APIM_GATEWAY_PORT APIM_SERVING_GATEWAY_PORT GRAFANA_PORT OTEL_GRPC_PORT OTEL_HTTP_PORT KEYCLOAK_PORT OPERATOR_CONSOLE_PORT EDGE_HTTP_PORT EDGE_TLS_HTTP_PORT EDGE_TLS_PORT AWS_GATEWAY_PORT TODO_FRONTEND_PORT VITE_DEV_PORT
 export APIM_EDGE_ROOT_HOST APIM_EDGE_HOST APIM_EDGE_WILDCARD_HOST GRAFANA_HOST
 export APIM_EDGE_PROXY_NETWORK_PREFIX
-export APIM_BASE_URL APIM_LOOPBACK_BASE_URL GRAFANA_BASE_URL KEYCLOAK_BASE_URL OIDC_ISSUER_EXTERNAL OPERATOR_CONSOLE_URL
+export APIM_BASE_URL APIM_LOOPBACK_BASE_URL GRAFANA_BASE_URL KEYCLOAK_BASE_URL OIDC_ISSUER_EXTERNAL
 export TODO_FRONTEND_BASE_URL TODO_FRONTEND_BROWSER_URL TODO_FRONTEND_ORIGIN_LOCALHOST TODO_FRONTEND_ORIGIN_LOOPBACK TODO_APIM_BASE_URL TODO_APIM_PUBLIC_BASE_URL TODO_GRAFANA_BASE_URL TODO_OBSERVABILITY_DASHBOARD_URL
 export APIM_ALLOWED_ORIGIN_BROWSER_LOCALHOST APIM_ALLOWED_ORIGIN_OPERATOR_CONSOLE APIM_ALLOWED_ORIGIN_VITE APIM_ALLOWED_ORIGIN_GATEWAY
 export EDGE_HTTP_BASE_URL EDGE_TLS_BASE_URL
@@ -107,7 +108,7 @@ core.files := compose.yml compose.public.yml compose.ui.yml
 core.logs := apim-simulator mock-backend
 core.about = Start the gateway, developer portal and operator console
 core.wait := yes
-core.ready = Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal, console http://localhost:$(OPERATOR_CONSOLE_PORT)
+core.ready = Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal, console http://localhost:$(APIM_GATEWAY_PORT)/apim/console/ (the old React console, until it is removed: http://localhost:$(OPERATOR_CONSOLE_PORT))
 otel.files := compose.yml compose.public.yml compose.otel.yml
 otel.project := core-otel
 otel.needs := ensure-certs
@@ -398,7 +399,7 @@ $(foreach s,$(STACKS),$(eval $(call stack_rules,$(s))))
 
 up-gateway:
 	$(call compose_stack,core) -f compose.yml -f compose.public.yml up --build -d --wait $(explain_up_failure)
-	@echo "Ready: Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal"
+	@echo "Ready: Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal, console http://localhost:$(APIM_GATEWAY_PORT)/apim/console/"
 
 up-ui: up
 
