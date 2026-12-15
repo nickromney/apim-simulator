@@ -3,6 +3,8 @@
  * Every value reaches the page as a text node or an attribute; nothing is parsed as HTML.
  */
 
+import { statusClass, statusMark } from './trace-view.js';
+
 function flat(children) {
   return children
     .flat(Infinity)
@@ -39,10 +41,18 @@ export function table(columns, rows, { empty = 'Nothing to show.', caption } = {
       'table',
       null,
       caption && h('caption', null, caption),
-      h('thead', null, h('tr', null, columns.map((c) => h('th', { scope: 'col' }, c.label)))),
+      h('thead', null, h('tr', null, columns.map((c) => h('th', { scope: 'col', title: c.title }, c.label)))),
       h('tbody', null, rows.map((row) => h('tr', null, columns.map((c) => h('td', null, c.value(row)))))),
     ),
   );
+}
+
+/** An HTTP status with its symbol and meaning, so it reads without colour. */
+export function statusPill(status) {
+  const { symbol, meaning } = statusMark(status);
+  return h('span', { class: `status-pill ${statusClass(status)}`, title: `${status}: ${meaning}` },
+    h('span', { 'aria-hidden': 'true' }, symbol), ` ${status}`,
+    h('span', { class: 'visually-hidden' }, ` ${meaning}`));
 }
 
 export function field(label, control, hint) {

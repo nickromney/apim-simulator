@@ -4,14 +4,13 @@
  * filter box and the open trace are left alone, so typing and expanded steps survive it.
  */
 
-import { h, stateMsg, toast } from './dom.js';
+import { h, stateMsg, statusPill, toast } from './dom.js';
 import { filterRequests } from './request-filter.js';
 import {
   formatMs,
   reasonText,
   relativeTime,
   resendRequest,
-  statusClass,
   statusMark,
   timelineSections,
   timelineSpan,
@@ -27,14 +26,6 @@ function traceText(value) {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'string') return value;
   return typeof value === 'object' ? prettyJson(value) : String(value);
-}
-
-/** A status with its symbol and meaning, so it reads without colour. */
-function statusPill(status) {
-  const { symbol, meaning } = statusMark(status);
-  return h('span', { class: `status-pill ${statusClass(status)}`, title: `${status}: ${meaning}` },
-    h('span', { 'aria-hidden': 'true' }, symbol), ` ${status}`,
-    h('span', { class: 'visually-hidden' }, ` ${meaning}`));
 }
 
 function timeline(entries) {

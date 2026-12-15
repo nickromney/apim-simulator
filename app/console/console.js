@@ -8,6 +8,7 @@
 import { areaFromHash, isResourceArea, menu, menuItems, resources } from './areas.js';
 import { isLocalHost, localDemoClient, Session, TokenError } from './auth.js';
 import { field, h, stateMsg, toast } from './dom.js';
+import { analyticsPage, logsPage, metricsPage } from './monitoring-pages.js';
 import { resourcePage } from './resource-page.js';
 import { subscriptionsPage } from './subscriptions-page.js';
 import { tracesPage } from './traces-page.js';
@@ -198,6 +199,9 @@ function route() {
   else if (isResourceArea(area)) refresh = resourcePage(body, resources[area], ctx);
   else if (area === 'subscriptions') refresh = subscriptionsPage(body, ctx);
   else if (area === 'traces') refresh = tracesPage(body, ctx);
+  else if (area === 'analytics') refresh = analyticsPage(body, ctx);
+  else if (area === 'metrics') refresh = metricsPage(body, ctx);
+  else if (area === 'logs') refresh = logsPage(body, ctx);
   else refresh = pageNotPorted(body, item);
   runRefresh();
 }
