@@ -2034,6 +2034,12 @@ def test_rotate_subscription_key_updates_gateway_lookup() -> None:
         )
         assert rotated.status_code == 200
         new_key = rotated.json()["new_key"]
+        again = client.post("/apim/management/subscriptions/sub1/rotate?key=secondary", headers=OPERATOR)
+        old_key, new_key = new_key, again.json()["new_key"]
+        refused = client.get(
+            "/api/v1/health", headers={"Authorization": f"Bearer {token}", "Ocp-Apim-Subscription-Key": old_key}
+        )
+        assert refused.status_code == 401
 
         resp = client.get(
             "/api/v1/health",

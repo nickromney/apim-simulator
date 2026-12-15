@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import secrets
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -700,7 +701,7 @@ class ManagementService:
         if key not in {"primary", "secondary"}:
             raise HTTPException(status_code=400, detail="Invalid key")
 
-        new_key = f"rotated-{sub.id}-{key}"
+        new_key = secrets.token_hex(16)  # new each time, so the old key stops working
         if key == "primary":
             sub.keys.primary = new_key
         else:

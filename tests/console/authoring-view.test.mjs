@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  apiBody, apiDraft, deleteApiQuestion, importBody, importFormatFor, importSummary, formatMockBody, mockChoices, mockRequest,
+  apiBody, apiDraft, asSentence, deleteApiQuestion, importBody, importFormatFor, importSummary, formatMockBody, mockChoices, mockRequest, takenProblem,
   operationBody, operationDraft, versionRequest, versionSetText,
 } from "../../app/console/authoring-view.js";
 
@@ -38,7 +38,7 @@ test("a specification file is imported by its extension, and the import says wha
   assert.equal(body.upstream_base_url, undefined);
   assert.equal(body.translate_required_query_parameters, "query");
   assert.equal(importSummary({ import: { operation_count: 3, diagnostics: [] } }), "3 operations");
-  assert.equal(importSummary({ import: { operation_count: 1, diagnostics: ["Skipped x.", "Skipped y."] } }), "1 operations · Skipped x. Skipped y.");
+  assert.equal(importSummary({ import: { operation_count: 1, diagnostics: ["Skipped x.", "Skipped y."] } }), "1 operation · Skipped x. Skipped y.");
 });
 
 const operation = {
@@ -113,4 +113,21 @@ test("the delete question names the API and counts its operations", () => {
   assert.equal(deleteApiQuestion({ id: "orders", operations: [] }), "Delete API orders?");
   assert.equal(deleteApiQuestion({ id: "orders", operations: [{}] }), "Delete API orders and its operation?");
   assert.equal(deleteApiQuestion({ id: "orders", operations: [{}, {}, {}] }), "Delete API orders and its 3 operations?");
+});
+
+test("an import keeps the API's path prefix, which a document cannot hold", () => {
+  const api = { id: "pets", name: "Pets", path: "pets", upstream_path_prefix: "/pet" };
+  const body = importBody(api, { format: "openapi", value: "x", upstream: "http://pets.test" });
+  assert.equal(body.upstream_path_prefix, "/pet");
+  assert.equal(body.upstream_base_url, "http://pets.test");
+});
+
+test("a new resource cannot take an ID in use, whatever its case", () => {
+  assert.equal(takenProblem("an API", " PETS ", [{ id: "pets" }]), "There is already an API with the ID pets. Choose another ID.");
+  assert.equal(takenProblem("a release", "r2", [{ id: "r1" }]), "");
+});
+
+test("a reason from the gateway ends as a sentence", () => {
+  assert.equal(asSentence("requires JSON content"), "requires JSON content.");
+  assert.equal(asSentence("Not found. "), "Not found.");
 });

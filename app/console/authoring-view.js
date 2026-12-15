@@ -77,6 +77,7 @@ export function importBody(draft, { format, value, upstream }) {
     content_format: format,
     content_value: value.trim(),
     upstream_base_url: upstream.trim() || undefined,
+    upstream_path_prefix: draft.upstream_path_prefix || undefined,
     translate_required_query_parameters: draft.translate_required_query_parameters,
   };
 }
@@ -84,7 +85,8 @@ export function importBody(draft, { format, value, upstream }) {
 /** "3 operations", and anything the import had to say about the document. */
 export function importSummary(result) {
   const notes = result.import.diagnostics;
-  return `${result.import.operation_count} operations${notes.length ? ` · ${notes.join(' ')}` : ''}`;
+  const count = result.import.operation_count;
+  return `${count} ${count === 1 ? 'operation' : 'operations'}${notes.length ? ` · ${notes.join(' ')}` : ''}`;
 }
 
 // ---- Response examples and mocking ----
@@ -172,6 +174,17 @@ export function versionRequest(form, versionSets) {
 export function versionSetText(set) {
   return `Scheme: ${set.versioning_scheme === 'Segment' ? 'Path' : set.versioning_scheme}${
     set.version_header_name ? ` (${set.version_header_name})` : ''}${set.version_query_name ? ` (${set.version_query_name})` : ''}`;
+}
+
+/** Why an ID cannot be given to a new resource, or '' when it is free. A save to a taken ID would replace what is there. */
+export function takenProblem(kind, id, items) {
+  const held = items.find((item) => item.id.toLowerCase() === id.trim().toLowerCase());
+  return held ? `There is already ${kind} with the ID ${held.id}. Choose another ID.` : '';
+}
+
+/** A sentence from the gateway, ready for another to follow it. */
+export function asSentence(text) {
+  return /[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`;
 }
 
 /** What the reader is asked before an API goes, naming what goes with it. */

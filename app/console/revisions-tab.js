@@ -1,7 +1,7 @@
 /* The Revisions tab: snapshot the API as a revision, edit and test a revision, and make one current.
  * The Changelog tab: publish a revision as a release and read what was released. */
 
-import { METHODS } from './authoring-view.js';
+import { METHODS, takenProblem } from './authoring-view.js';
 import { field, h, stateMsg } from './dom.js';
 import { responsePanel } from './response-panel.js';
 import { sameRequest } from './response-view.js';
@@ -287,9 +287,10 @@ export function changelogTab(slot, sel, ctx) {
   async function load() {
     const [revisions, releases] = await Promise.all([ctx.request(`${base}/revisions`), ctx.request(`${base}/releases`)]);
     const chosen = revision.value || revisions.find((item) => item.is_current)?.id || '';
-    revision.replaceChildren(h('option', { value: '' }, 'Choose a revision'),
+    revision.replaceChildren(h('option', { value: '' }, revisions.length ? 'Choose a revision' : 'None yet: create one on the Revisions tab'),
       ...revisions.map((item) => h('option', { value: item.id }, `${item.id}${item.is_current ? ' · current' : ''}`)));
     revision.value = chosen;
+    submit.disabled = !revisions.length;
     list.replaceChildren(...(releases.length
       ? releases.map((release) => h('article', { class: 'release-entry' },
         h('div', { class: 'form-title' }, h('strong', null, release.name || release.id), h('span', { class: 'muted' }, `Revision ${release.revision}`)),
@@ -310,6 +311,8 @@ export function changelogTab(slot, sel, ctx) {
     if (!id || !revision.value) return;
     submit.disabled = true;
     try {
+      const problem = takenProblem('a release', id, await ctx.request(`${base}/releases`));
+      if (problem) throw new Error(problem);
       const from = revision.value;
       await ctx.request(`${base}/releases/${enc(id)}`, { method: 'PUT', body: { revision: from, notes: notes.value || null } });
       ctx.setDirty(false);
