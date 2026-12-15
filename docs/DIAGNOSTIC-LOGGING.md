@@ -77,7 +77,7 @@ The `trace` policy writes messages that the record carries in `traces`:
 | APIM | Here |
 | --- | --- |
 | Records go to Application Insights or a Log Analytics workspace | Records go to an in-memory store of the last 2,000, read through the management API |
-| Bodies are logged from the stream | A streamed body is recorded as `body_unavailable: streamed`. Set `proxy_streaming` to `false` to log bodies |
+| Bodies are logged from the stream | A diagnostic that logs reply bodies has each reply read whole before it is sent on. With `<forward-request buffer-response="false" />` it is streamed instead, and recorded as `body_unavailable: streamed` |
 | W3C correlation also sends `traceparent` to the backend | The backend request is not changed |
 | Diagnostic settings reject unknown loggers and out-of-range values | The same checks return `400` |
 | The portal's defaults switch on client IP and error logging | An unset setting is off, except sampling, which defaults to 100% |

@@ -7,6 +7,7 @@ from html import escape
 
 from app.config import GatewayConfig, RouteConfig
 from app.security import route_has_open_product, route_subscription_required
+from app.urls import AZURE_HEALTH_PATH
 
 _STYLE = """
 :root { color-scheme: light dark; --bg:#f3f2f1; --panel:#fff; --ink:#242424; --muted:#605e5c; --line:#d2d0ce; --accent:#0067b8; }
@@ -54,7 +55,7 @@ def _example_call(cfg: GatewayConfig, origin: str) -> tuple[str, bool]:
     candidates = [(route, path) for route in cfg.routes if (path := _example_path(route)) is not None]
     candidates.sort(key=lambda item: _needs_key(cfg, item[0]))
     if not candidates:
-        return f"curl '{origin}/apim/health'", False
+        return f"curl -i '{origin}{AZURE_HEALTH_PATH}'", False
     route, path = candidates[0]
     if not _needs_key(cfg, route):
         return f"curl '{origin}{path}'", False
@@ -73,7 +74,7 @@ def render_landing_page(cfg: GatewayConfig, *, origin: str) -> str:
         links.append(_link(console, "Operator console", "Edit policies, send requests and read traces"))
     if cfg.portal.enabled:
         links.append(_link("/apim/portal", "Developer portal", "Browse APIs and get a subscription key"))
-    links.append(_link("/apim/health", "Health check", "Is the gateway up?"))
+    links.append(_link(AZURE_HEALTH_PATH, "Health check", "An empty reply with status 200, as on Azure"))
 
     call, needs_key = _example_call(cfg, origin)
     key_note = "<p>Replace <code>YOUR-KEY</code> with a subscription key.</p>" if needs_key else ""
@@ -86,7 +87,7 @@ def render_landing_page(cfg: GatewayConfig, *, origin: str) -> str:
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<link rel="icon" href="data:,"><title>{name}</title>'
         f"<style>{_STYLE}</style></head><body><main>"
-        f"<h1>{name}</h1><p>The gateway is running. It answers API calls at this address.</p>"
+        f"<h1>{name}</h1>"
         f"<h2>Open</h2><ul>{''.join(links)}</ul>"
         f"<h2>Try a call</h2><pre>{escape(call)}</pre>{key_note}{paths}"
         "</main></body></html>"

@@ -325,9 +325,13 @@ Use the gateway URL that matches where your application is running:
 Use these first when checking reachability:
 
 ```bash
-curl http://localhost:8000/apim/health
+curl -i http://localhost:8000/status-0123456789abcdef
 curl http://localhost:8000/apim/startup
 ```
+
+The first is Azure's own health address and answers an empty `200`.
+`/apim/health` gives the same answer as JSON. See
+[what port 8000 serves](docs/LOCAL-ADDRESSES.md#what-port-8000-serves).
 
 ### Management API access
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import Counter, deque
 from types import SimpleNamespace
 
+import httpx
 from fastapi.testclient import TestClient
 from management_auth import OPERATOR
 from starlette.requests import Request
@@ -151,6 +152,30 @@ def test_recent_requests_lists_every_gateway_call_newest_first_with_its_reason_a
         assert items[2]["trace_id"] is None
         assert items[1]["route"] == items[2]["route"] and items[1]["route"]
         assert client.get(BASE + "/requests?limit=1", headers=TENANT).json()["items"] == items[:1]
+
+
+def test_a_forwarded_call_has_one_reason_whether_its_reply_is_streamed_or_read_first() -> None:
+    cfg = GatewayConfig(
+        allow_anonymous=True,
+        trace_enabled=True,
+        trace_allow_unauthenticated=True,
+        control_plane=ControlPlaneConfig(enabled=True),
+        apis={
+            "sample": ApiConfig(
+                subscription_required=False,
+                name="Sample",
+                path="sample",
+                upstream_base_url="http://backend",
+                operations={"get": OperationConfig(name="Get", method="GET", url_template="/")},
+            )
+        },
+    )
+    backend = httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, text="ok")))
+    with TestClient(create_app(config=cfg, http_client=backend)) as client:
+        client.get("/sample")
+        client.get("/sample", headers={"x-apim-trace": "true"})  # a traced reply is read whole first
+        items = client.get(BASE + "/requests", headers=TENANT).json()["items"]
+    assert [item["reason"] for item in items] == ["upstream_response", "upstream_response"]
 
 
 # --- alert evaluation is bounded by the rule's window -----------------------

@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import functools
 import hashlib
 import ipaddress
 import json
@@ -468,40 +469,70 @@ async def _apply_section_async(
     return None
 
 
-def _reads_response_body(step: PolicyNode) -> bool:
-    if isinstance(step, Choose):
-        nested = [item for _cond, steps in step.branches for item in steps] + list(step.otherwise)
-        return any(_reads_response_body(item) for item in nested)
-    if isinstance(step, Retry | LimitConcurrency | Wait):
-        return any(_reads_response_body(item) for item in step.steps)
-    from app.policy_content_safety import LlmContentSafety
-    from app.policy_messaging import LogToEventHub, SendOneWayRequest, SendServiceBusMessage
-    from app.policy_semantic_cache import LlmSemanticCacheStore
-    from app.policy_transforms import FindAndReplace
-    from app.policy_xml_json import JsonToXml, XmlToJson
+# Outbound steps that work on a reply still arriving, unless an expression in one reads the body.
+# A live gateway passed the reply on part by part around them (2026-12-15); any other step has the
+# body read first, so a new policy that changes it cannot be handed an empty one.
+@functools.cache
+def _body_free_steps() -> tuple[type[PolicyNode], ...]:
+    from app.diagnostic_logging import Trace
+    from app.policy_transforms import SetStatus
 
-    return isinstance(
-        step,
-        SetBody
-        | ValidateContent
-        | FindAndReplace
-        | XmlToJson
-        | JsonToXml
-        | LogToEventHub
-        | SendServiceBusMessage
-        | SendOneWayRequest
-        | LlmContentSafety
-        | LlmSemanticCacheStore,
+    return (
+        NoOp,
+        SetHeader,
+        SetStatus,
+        SetVariable,
+        Cors,
+        Trace,
+        EmitMetric,
+        CacheStoreValue,
+        CacheLookupValue,
+        CacheRemoveValue,
     )
 
 
-def outbound_reads_response_body(docs: list[PolicyDocument]) -> bool:
-    """Whether an outbound step needs the response body in memory.
+_REQUEST_BODY = re.compile(r"\bRequest\s*\.\s*Body\b")
+_ANY_BODY = re.compile(r"\.\s*Body\b|HttpMessage")
+
+
+def _expressions_read_response_body(value: object) -> bool:
+    """Whether any expression in a step may read a body other than the request's.
+
+    Judged on the text, so it can only err by reading a body that was not needed.
+    """
+    return _ANY_BODY.search(_REQUEST_BODY.sub("", repr(value))) is not None
+
+
+def _reads_response_body(step: PolicyNode) -> bool:
+    known = step.__dict__.get("_reads_response_body")
+    if known is None:
+        if isinstance(step, Choose):
+            nested = [item for _cond, steps in step.branches for item in steps] + list(step.otherwise)
+            known = any(_expressions_read_response_body(condition) for condition, _steps in step.branches)
+        else:
+            nested = list(step.steps) if isinstance(step, Retry | LimitConcurrency | Wait) else []
+            known = not (nested or isinstance(step, _body_free_steps())) or _expressions_read_response_body(step)
+        known = known or any(_reads_response_body(item) for item in nested)
+        object.__setattr__(step, "_reads_response_body", known)  # nodes are parsed once and shared by requests
+    return known
+
+
+def outbound_reads_response_body(docs: list[PolicyDocument], runtime: PolicyRuntime | None = None) -> bool:
+    """Whether anything still to run needs the response body in memory.
 
     Streaming leaves the body unread, so set-body and validate-content would see
     nothing unless the gateway buffers first.
     """
-    return any(_reads_response_body(step) for _scope, step in _effective_section_steps(docs, "outbound"))
+    return (
+        any(_reads_response_body(step) for _scope, step in _effective_section_steps(docs, "outbound"))
+        # on-error can follow a failing outbound policy; there only an expression can want the backend's body.
+        or any(_expressions_read_response_body(step) for _scope, step in _effective_section_steps(docs, "on_error"))
+        # After the reply a throttle evaluates its increment-condition, and a bandwidth quota counts the body.
+        or any(
+            getattr(action, "bandwidth", None) is not None or _expressions_read_response_body(action)
+            for action in (runtime.deferred_actions if runtime else ())
+        )
+    )
 
 
 async def apply_inbound_async(

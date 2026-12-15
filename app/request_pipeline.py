@@ -6,6 +6,7 @@ live here. ``create_app`` stays the composer; the HTTP catch-all is an adapter.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import dataclasses
 import hashlib
@@ -14,7 +15,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Iterator, Mapping, MutableMapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from email.utils import formatdate, parsedate_to_datetime
 from typing import Any
@@ -41,7 +42,7 @@ from app.config import (
     RouteConfig,
     SubscriptionScope,
 )
-from app.diagnostic_logging import capture_stage
+from app.diagnostic_logging import capture_stage, logs_response_body
 from app.effective_policy import stacked_policy_scopes
 from app.gateway_errors import (
     INVALID_SUBSCRIPTION_KEY_MESSAGE,
@@ -81,6 +82,7 @@ from app.policy_errors import (
     response_last_error,
 )
 from app.policy_flow import PENDING_SLOT_RELEASES
+from app.policy_model import abandoned_by_wait
 from app.policy_throttling import forget_forwarded_request, note_forwarded_request
 from app.proxy import (
     INTERNAL_UPSTREAM_HEADERS,
@@ -480,22 +482,20 @@ _VALUES_AS_SENT = _NOT_COMMA_LISTS | {
 _SEPARATE_REPLY_LINES = frozenset({"set-cookie", "content-type"})
 
 
-def _live_reply_pairs(
-    pairs: list[tuple[str, str]], *, no_content: bool, keep_content_type: bool = False
-) -> list[tuple[str, str]]:
+def _live_reply_pairs(pairs: list[tuple[str, str]], *, no_content: bool) -> list[tuple[str, str]]:
     """Reply headers laid out as a live gateway sent them (2026-12-11).
 
-    An empty value was left out; on a 204 or 304, so were Content-Type and
-    Content-Encoding, except that a backend's 204 to a HEAD kept its
-    Content-Type; repeated headers became one comma-separated line except
-    Set-Cookie and Content-Type.
+    An empty value was left out; with `no_content`, a 204 or 304 to anything
+    but a HEAD, so were Content-Type and Content-Encoding; repeated headers
+    became one comma-separated line except Set-Cookie and Content-Type.
     """
-    dropped = {"content-encoding"} if keep_content_type else {"content-type", "content-encoding"}
+    dropped = {"content-type", "content-encoding"}
     joined: dict[str, int] = {}
     out: list[tuple[str, str]] = []
-    for name, value in pairs:
-        lower = name.lower()
-        if not value.strip() or (no_content and lower in dropped):
+    for name, raw in pairs:
+        # A policy's value may end in a space, which is not part of a header's value on the wire.
+        lower, value = name.lower(), raw.strip()
+        if not value or (no_content and lower in dropped):
             continue
         if lower in joined and lower not in _SEPARATE_REPLY_LINES:
             index = joined[lower]
@@ -507,18 +507,23 @@ def _live_reply_pairs(
 
 
 def _response_with_headers(
-    *, content: bytes, status_code: int, headers: Mapping[str, str], media_type: str | None, head_reply: bool = False
+    *,
+    content: bytes,
+    status_code: int,
+    headers: Mapping[str, str],
+    media_type: str | None,
+    head_reply: bool = False,
+    relayed: bool = False,
 ) -> Response:
     if status_code in {204, 304}:
         content = b""  # a live gateway sent no body with these, even one a policy set
     response = Response(content=content, status_code=status_code, media_type=media_type)
     pairs = headers.as_header_pairs() if isinstance(headers, MultiValueMap) else list(headers.items())
-    # Only the recorded case keeps it: a 304 to a HEAD and a policy's own 204 were not recorded.
-    pairs = _live_reply_pairs(
-        pairs, no_content=status_code in {204, 304}, keep_content_type=head_reply and status_code == 204
-    )
+    # A HEAD kept both headers, from the backend or a policy, on a 204 and a 304 alike (2026-12-15).
+    pairs = _live_reply_pairs(pairs, no_content=status_code in {204, 304} and not head_reply)
     if (
-        not any(name.lower() == "content-length" for name, _ in pairs)
+        not (head_reply and relayed)  # a backend's reply to a HEAD was not given a Content-Length (2026-12-15)
+        and not any(name.lower() == "content-length" for name, _ in pairs)
         and status_code not in {204, 304}
         and not 100 <= status_code < 200
     ):
@@ -669,7 +674,13 @@ def _policy_response(
         cfg=cfg,
         extra=extra,
     )
-    return _response_with_headers(content=body, status_code=status_code, headers=headers, media_type=media_type)
+    return _response_with_headers(
+        content=body,
+        status_code=status_code,
+        headers=headers,
+        media_type=media_type,
+        head_reply=policy_req.method == "HEAD",
+    )
 
 
 @dataclass
@@ -692,12 +703,16 @@ async def _read_upstream_response(
     cache_key: str | None,
     policy_req: PolicyRequest,
     policy_response_cache_active: bool,
+    records_body: bool,
 ) -> _UpstreamPayload:
     """Normalise the upstream response, buffering the body only when needed.
 
-    Streaming is the point of the proxy, so the body is read into memory only
+    A live gateway passed each part of a reply on as it came, whatever
+    `buffer-response` said (2026-12-15), so the body is read into memory only
     when something downstream must see all of it: the cache, a policy that
-    asked to buffer, or a non-streaming configuration.
+    works on the body, or a non-streaming configuration. `buffer-response`
+    decides only for a trace or a diagnostic that logs bodies, which on a live
+    gateway did not need the body held back.
     """
     headers = MultiValueMap()
     # A live gateway passed a backend's Proxy-Authenticate, TE, Trailer and Upgrade on (2026-12-11).
@@ -732,8 +747,10 @@ async def _read_upstream_response(
         cache_key is not None
         or policy_response_cache_active
         or bool(policy_req.variables.get("_policy_response_buffering_required"))
-        or bool(policy_req.variables.get("_forward_request_buffer_response"))
-        or bool(policy_req.variables.get("_forward_request_fail_on_error_status_code"))
+        or (records_body and bool(policy_req.variables.get("_forward_request_buffer_response")))
+        or (status_code >= 400 and bool(policy_req.variables.get("_forward_request_fail_on_error_status_code")))
+        or policy_req.method == "HEAD"
+        or status_code in {204, 304}
         or not cfg.proxy_streaming
     )
     content = b""
@@ -844,9 +861,9 @@ async def _handle_backend_error_status(
     )
 
 
-def _require_buffering_for_outbound(policy_docs: list[Any], policy_req: PolicyRequest) -> None:
-    """Have the upstream body read when an outbound policy must see or change it."""
-    if outbound_reads_response_body(policy_docs):
+def _require_buffering_for_outbound(policy_docs: list[Any], policy_req: PolicyRequest, runtime: PolicyRuntime) -> None:
+    """Have the upstream body read when a policy still to run must see or change it."""
+    if outbound_reads_response_body(policy_docs, runtime):
         policy_req.variables["_policy_response_buffering_required"] = True
 
 
@@ -2035,7 +2052,7 @@ def _uncached_response(
     """
     _record_final_reason(
         request,
-        reason="upstream_stream" if streaming else "upstream_response",
+        reason="upstream_response",
         attempts_used=attempts_used,
     )
     if trace.requested:
@@ -2055,13 +2072,23 @@ def _uncached_response(
         )
 
     request.state.apim_policy_variables.setdefault("_diagnostic_response_body", None if streaming else content)
+    head_reply = request.method == "HEAD"
+    if not head_reply and response_headers.get("content-length") == "0":
+        # A live gateway dropped the type of a backend's empty reply (2026-12-15).
+        response_headers.pop("content-type", None)
+        media_type = None
     if streaming:
-        response = UpstreamStreamingResponse(upstream_response, status_code=status_code, media_type=media_type)
+        # An outbound set-status may have made this a 204 or 304, which has no body.
+        no_content = status_code in {204, 304}
+        response = UpstreamStreamingResponse(
+            upstream_response, status_code=status_code, media_type=media_type, body=_no_body() if no_content else None
+        )
         pairs = (
             response_headers.as_header_pairs()
             if isinstance(response_headers, MultiValueMap)
             else list(response_headers.items())
         )
+        pairs = _live_reply_pairs(pairs, no_content=no_content)
         response.raw_headers = [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in pairs]
         return response
     return _response_with_headers(
@@ -2069,8 +2096,14 @@ def _uncached_response(
         status_code=status_code,
         headers=response_headers,
         media_type=media_type,
-        head_reply=request.method == "HEAD",
+        head_reply=head_reply,
+        relayed=True,
     )
+
+
+async def _no_body() -> AsyncIterator[bytes]:
+    return
+    yield b""  # makes this an async generator
 
 
 @dataclass(frozen=True)
@@ -3058,6 +3091,36 @@ async def _admit_or_answer(request: Request, cfg: GatewayConfig) -> _AdmittedReq
         return unmatched
 
 
+class _CallerWatch:
+    """Ends a request whose caller has hung up.
+
+    A live gateway closed its backend connections within milliseconds of the
+    caller going away, for a forward-request, a send-request and every child of
+    a wait (2026-12-15). Servers only report a disconnect to whoever is reading
+    the request, so once the body is in, this reads on until the reply is ready.
+    """
+
+    def __init__(self, request: Request) -> None:
+        self._request = request
+        self._task: asyncio.Task[None] | None = None
+        self.gone = False
+
+    def start(self) -> None:
+        serving = asyncio.current_task()
+        if serving is not None:
+            self._task = asyncio.create_task(self._watch(serving))
+
+    async def _watch(self, serving: asyncio.Task[Any]) -> None:
+        message = await self._request.receive()
+        if message["type"] == "http.disconnect":
+            self.gone = True
+            serving.cancel()
+
+    def stop(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+
+
 async def execute_gateway_request(request: Request) -> Response:
     cfg: GatewayConfig = request.app.state.gateway_config
     admitted = await _admit_or_answer(request, cfg)
@@ -3065,16 +3128,100 @@ async def execute_gateway_request(request: Request) -> Response:
         return admitted
     releases: list[Callable[[], None]] = []
     token = PENDING_SLOT_RELEASES.set(releases)
+    caller = _CallerWatch(request)
     try:
-        return await _serve_admitted(request, cfg, admitted)
+        return await _serve_admitted(request, cfg, admitted, caller)
+    except asyncio.CancelledError:
+        serving = asyncio.current_task()
+        if not caller.gone or serving is None:
+            raise
+        serving.uncancel()
+        request.state.apim_result_reason = "client_disconnected"
+        return Response(status_code=499)  # nobody is left to read it; the request log keeps it
     finally:
+        caller.stop()
         # A limit-concurrency slot is freed when the backend answers; this frees it on any other way out.
         for release in releases:
             release()
         PENDING_SLOT_RELEASES.reset(token)
 
 
-async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _AdmittedRequest) -> Response:
+@dataclass
+class _WaitForward:
+    """The backend call a forward-request makes from inside a wait, where its siblings run beside it."""
+
+    request: Request
+    cfg: GatewayConfig
+    route: Any
+    auth: AuthContext
+    policy_req: PolicyRequest
+    client: httpx.AsyncClient
+    started: bool = False
+    settled: bool = False
+    choice: _BackendChoice | None = None
+    attempt: _UpstreamAttempt | None = None
+
+    async def forward(self) -> None:
+        self.started = True
+        try:
+            choice = self._choose()
+        except HTTPException:
+            # _serve_admitted makes the same choice again, and answers the refusal as for any request.
+            self.settled = not abandoned_by_wait()
+            return
+        attempt = await _send_upstream_with_retries(
+            tls_client_pool=self.request.app.state.tls_client_pool,
+            faults=self.request.app.state.fault_store,
+            client=self.client,
+            cfg=self.cfg,
+            method=self.policy_req.method,
+            upstream_url=_build_policy_upstream_url(self.route, self.policy_req, choice.upstream_base_url),
+            policy_req=self.policy_req,
+            upstream_auth=choice.upstream_auth,
+            route=self.route,
+            pool=choice.pool,
+        )
+        self.choice, self.attempt = choice, attempt
+        if abandoned_by_wait():
+            await self.close()
+        else:
+            self.settled = True
+
+    def _choose(self) -> _BackendChoice:
+        _enforce_authz_with_policy_claims(
+            request=self.request, route=self.route, auth=self.auth, policy_req=self.policy_req, cfg=self.cfg
+        )
+        return _choose_backend(
+            cfg=self.cfg,
+            route=self.route,
+            policy_req=self.policy_req,
+            backend_health=self.request.app.state.backend_health,
+            request=self.request,
+        )
+
+    async def around(self, stages: Awaitable[Response | None]) -> Response | None:
+        """Run the stages before the backend's; an answer or a failure from them leaves no backend reply open."""
+        answered = True
+        try:
+            response = await stages
+            answered = response is not None
+        finally:
+            if answered:
+                await self.close()
+        if self.started and not self.settled:
+            # The wait went on with another child: a live gateway ran outbound on an empty 200 (2026-12-15).
+            self.policy_req.variables.pop("_forward_request_present", None)
+        return response
+
+    async def close(self) -> None:
+        attempt, self.choice, self.attempt = self.attempt, None, None
+        if attempt is not None and attempt.response is not None:
+            await attempt.response.aclose()
+
+
+async def _serve_admitted(
+    request: Request, cfg: GatewayConfig, admitted: _AdmittedRequest, caller: _CallerWatch
+) -> Response:
     from app.telemetry import set_current_span_attributes
 
     gateway_metrics = request.app.state.gateway_metrics
@@ -3089,6 +3236,7 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
     request.state.apim_api_id = route.api_id
 
     body = await _read_body_within_limit(request, cfg)
+    caller.start()
     capture_stage(request.state, cfg, "frontend_request", headers=list(request.headers.items()), body=body)
     request.state.apim_operation_id = route.operation_id
     correlation_id = getattr(request.state, "correlation_id", None) or request.headers.get("x-correlation-id")
@@ -3159,19 +3307,23 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
         "upstream_url": None,
     }
 
-    short_circuit = await _short_circuit_policy_stages(
-        policy_docs=policy_docs,
-        policy_req=policy_req,
-        policy_runtime=policy_runtime,
-        request=request,
-        route=route,
-        cfg=cfg,
-        gateway_metrics=gateway_metrics,
-        correlation_id=correlation_id,
-        trace_id=trace_id,
-        trace_store=trace_store,
-        trace_base=trace_base,
-        trace_collector=trace_collector,
+    waited = _WaitForward(request, cfg, route, auth, policy_req, client)
+    policy_runtime.forward = waited.forward
+    short_circuit = await waited.around(
+        _short_circuit_policy_stages(
+            policy_docs=policy_docs,
+            policy_req=policy_req,
+            policy_runtime=policy_runtime,
+            request=request,
+            route=route,
+            cfg=cfg,
+            gateway_metrics=gateway_metrics,
+            correlation_id=correlation_id,
+            trace_id=trace_id,
+            trace_store=trace_store,
+            trace_base=trace_base,
+            trace_collector=trace_collector,
+        )
     )
     if short_circuit is not None:
         return short_circuit
@@ -3198,7 +3350,7 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
             prepared_response=graphql_response,
         )
 
-    choice = _choose_backend(
+    choice = waited.choice or _choose_backend(
         cfg=cfg,
         route=route,
         policy_req=policy_req,
@@ -3246,9 +3398,10 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
         trace_id=trace_id,
     )
     if hit is not None:
+        await waited.close()
         return hit
 
-    attempt_result = await _send_upstream_with_retries(
+    attempt_result = waited.attempt or await _send_upstream_with_retries(
         tls_client_pool=request.app.state.tls_client_pool,
         faults=request.app.state.fault_store,
         client=client,
@@ -3308,7 +3461,7 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
         )
 
     request.state.apim_upstream_duration_seconds = elapsed_seconds
-    _require_buffering_for_outbound(policy_docs, policy_req)
+    _require_buffering_for_outbound(policy_docs, policy_req, policy_runtime)
     upstream = await _read_upstream_response(
         upstream_response=upstream_response,
         correlation_id=correlation_id,
@@ -3317,6 +3470,7 @@ async def _serve_admitted(request: Request, cfg: GatewayConfig, admitted: _Admit
         cache_key=cache_key,
         policy_req=policy_req,
         policy_response_cache_active=policy_response_cache_active,
+        records_body=trace_requested or logs_response_body(cfg, route.api_id),
     )
     capture_stage(
         request.state,

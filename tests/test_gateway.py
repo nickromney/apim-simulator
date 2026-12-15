@@ -227,8 +227,8 @@ def test_root_hint_lists_builtin_entrypoints() -> None:
     assert resp.status_code == 200
     assert resp.json() == {
         "service": "Local APIM Simulator",
-        "message": "This is an API gateway. Try /apim/health, /apim/startup, or one of the configured route prefixes.",
-        "gateway_endpoints": ["/apim/health", "/apim/startup"],
+        "message": "This is an API gateway. Try /status-0123456789abcdef, /apim/startup, or one of the configured route prefixes.",
+        "gateway_endpoints": ["/status-0123456789abcdef", "/apim/health", "/apim/startup"],
         "route_prefixes": ["/api"],
         "management": {
             "enabled": True,

@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from urllib.parse import urlunsplit
 
+# The health check every Azure gateway answers (the Consumption tier uses another path).
+# https://learn.microsoft.com/en-us/azure/api-management/api-management-gateways-overview
+AZURE_HEALTH_PATH = "/status-0123456789abcdef"
+
 
 def _split_target(target: str) -> tuple[str, str, str]:
     host, _, remainder = target.partition("/")

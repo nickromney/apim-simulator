@@ -91,30 +91,22 @@ backend save refusals; resource IDs are cut to `/backends/<name>`) and
 policy expression values, .NET formatting and error messages, and expressions
 refused at save).
 
+`azure_timing_2026-12-15.json` was recorded with
+`examples/apim-policies/capture_timing.py` against `capture_backend.py` and is
+replayed by `tests/test_live_apim_timing.py`: `wait` races and
+`forward-request` inside a `wait`, when each part of a slow reply arrived,
+hang-ups by the caller and by the backend, `Expect`, `http-version`, and
+replies without a body. Its hang-ups were made from inside the gateway's
+network, because a tunnel adds about a second to a close. The twelve calls of
+`azure_batch2_2026-12-11.json` marked `"rerecorded": "2026-12-15"` replace ones
+the first recording's backend had spoiled.
+
 ## To record next
 
-No live service was available on 2026-12-12. Record these when one is
-provisioned again, then replace the matching "not recorded" note with what
-the gateway did and add a replay test. Take each one off this list as it is
-recorded.
-
-The recorder keeps only the finished reply and what the backend received, so
-three of these need more than it does today:
-
-- chunk timing: a client that notes when each part of a reply arrives;
-- a slow backend: one that sends a reply in parts with a pause between them,
-  and can hold a reply until told to finish;
-- an HTTPS backend that accepts HTTP/2 and reports the protocol of each call.
+Take each one off this list as it is recorded: replace the matching "not
+recorded" note with what the gateway did and add a replay test.
 
 | What to send | What to record | Settles |
 |---|---|---|
-| `wait for="any"` around two `send-request` calls: the first answers 200 at once, the second fails a moment later (a `timeout` of 1 against a backend that holds its reply). Repeat with the two declared in the other order. | Whether the request carries on or fails, and which `response-variable-name` variables are set. | The first two `for="any"` notes in [the wait policy's "Not reproduced" list](../../../docs/WAIT-POLICY.md), and `tests/test_wait_cancellation.py`, which holds the simulator's rule that the first child to finish decides. |
-| `wait for="any"` around two `send-request` calls to backends that both answer at once, in both orders, several times each. | Which child's variable is set, whether the other is ever set, and whether the backend received both calls every time. | The same list: which child counts as first when two finish together. |
-| `wait for="any"` and `for="all"` around two calls to a backend that holds its reply; the caller disconnects after one second. | When the backend sees each connection close, and whether it closes at all before the reply is released. | The last note in that list: the simulator cancels every child when the request is cancelled. |
-| A `wait for="any"` whose `forward-request` is slower than its `send-request`, and `for="All"` and `for="ANY"`. | The reply and the variables; whether the policy saves. | The two older notes in that list. |
-| `forward-request` with `buffer-response` unset, `"true"` and `"false"`, to a slow backend sending 64 KB in 4 KB parts half a second apart; then the same with a `text/event-stream` reply. | When each part reaches the caller and how large it is, with the `Transfer-Encoding` and `Content-Length` of the reply. | The `forward-request` row of [the capability matrix](../../../docs/CAPABILITY-MATRIX.md): the simulator reads a buffered reply whole before sending any of it, where Learn describes 8 KB buffering. |
-| `forward-request http-version="2"` and `"2or1"` to the HTTPS backend, and `"1"` for comparison. | The protocol the backend saw. | The same row: the simulator validates `http-version` and does not apply it. |
-| `forward-request continue-timeout="2"` with a caller sending `Expect: 100-continue` and a body, to a backend that waits five seconds before answering the headers. | Whether the backend receives `Expect`, when it receives the body, and the reply. | The same row: `continue-timeout` is accepted and not applied. |
-| HEAD to a backend that answers 304 with `Content-Type`, and 204 with `Content-Encoding`; HEAD to an operation whose policy returns 204 with `Content-Type` through `return-response`. | The reply headers. | How far the recorded exception goes: a backend's 204 to a HEAD kept its `Content-Type`, and the simulator keeps it in that case only. |
-| The twelve `fwd` calls marked "recording artefact" in `KNOWN` in `tests/test_live_apim_batch2.py` (ten gzip bodies, `rr6` and `size0 with ct`), with a backend that decodes the base64 body and a `send-request` that carries `X-Mark`. | The same fields as the rest of that recording. | Twelve of the 23 calls that replay cannot compare today. |
-| Every placement in `placement.jsonl` again at product scope and at workspace scope. This needs a subscription that accepts product policies and a tier with workspaces. | The same fields as `placement.jsonl`. | The note above that product and workspace scopes are missing, and the workspace order in [the workspaces guide](../../../docs/WORKSPACES.md). |
+| GET, HEAD and POST `/status-0123456789abcdef`, then GET `/`, on a gateway with no API at the root. | Status, headers and body of each. | Microsoft documents the health path, not its reply: the simulator answers GET and HEAD with an empty 200 and no `Content-Type`. The start page at `/` is the simulator's own. |
+| Every placement in `placement.jsonl` again at product scope (`capture.py product-placement`) and at workspace scope. Product scope needs a subscription whose Azure Policy allows `Microsoft.ApiManagement/service/products/policies`: on 2026-12-15 an allowlist refused all of them with `RequestDisallowedByPolicy`. Workspace scope needs a tier with workspaces, which Developer is not. | The same fields as `placement.jsonl`. | The note above that product and workspace scopes are missing, and the workspace order in [the workspaces guide](../../../docs/WORKSPACES.md). |

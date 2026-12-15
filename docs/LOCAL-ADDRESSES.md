@@ -26,6 +26,30 @@ service name, such as `http://apim-simulator:8000`, instead. An
 machine performing DNS resolution; it does not create a route into a Docker
 container or change which host port Docker publishes.
 
+## What port 8000 serves
+
+Your APIs are at `/<api path>`, as on an Azure gateway. Azure puts everything
+else on other hosts. The simulator has one port, so it keeps those under
+`/apim/`, a prefix Azure does not have:
+
+| | Azure | Simulator |
+|---|---|---|
+| Your APIs | `https://<name>.azure-api.net/<api path>` | `http://localhost:8000/<api path>` |
+| Health check | `/status-0123456789abcdef` on the gateway | The same path |
+| Management API | Azure Resource Manager | `/apim/management/` |
+| Developer portal | Its own host | `/apim/portal` |
+| Tokens for local clients, traces, config reload, startup probe | - | `/apim/oauth2/`, `/apim/trace/`, `/apim/reload`, `/apim/startup` |
+| Reference for the simulator's own endpoints | - | `/apim/docs`, `/apim/redoc`, `/apim/openapi.json` |
+
+Three more addresses are outside `/apim/`:
+
+- `/` shows a start page, unless one of your APIs has a `GET` operation there.
+- `/crossdomain.xml` answers from a `cross-domain` policy.
+- `/.well-known/workload-identity/` serves the local identity provider.
+
+Avoid `apim` as the path of an API. Its operations work, except any at an
+address in the table, such as `/apim/health`, where the simulator answers.
+
 ## Existing sslip.io use
 
 The repository already uses these sslip.io names for workflows that benefit

@@ -193,10 +193,11 @@ def connection_last_error(exc: Exception | None, *, policy: str, section: str) -
 
 
 class GatewayFailure(HTTPException):
-    """A policy failure a live gateway reports with Reason GatewayFailure."""
+    """A policy failure a live gateway reports with a Reason of its own, GatewayFailure unless given."""
 
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, *, reason: str = "GatewayFailure") -> None:
         super().__init__(status_code=500, detail=message)
+        self.reason = reason
 
 
 class PolicyConnectionError(HTTPException):
@@ -286,7 +287,7 @@ def exception_last_error(
     if isinstance(exc, GatewayFailure):
         return 500, build_last_error(
             source=source,
-            reason="GatewayFailure",
+            reason=exc.reason,
             message=str(exc.detail),
             scope=scope,
             section=section,

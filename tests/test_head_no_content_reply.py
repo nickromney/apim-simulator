@@ -1,24 +1,28 @@
-"""A backend's 204 to a HEAD keeps its Content-Type, as a live gateway did (2026-12-11); nothing else changed."""
+"""A 204 or 304 to a HEAD keeps its entity headers, as a live gateway did (2026-12-15); to a GET it loses them.
+
+The calls are replayed in test_live_apim_timing.py; this pins the rule where the reply is built.
+"""
 
 import pytest
 
 from app.request_pipeline import _response_with_headers
 
-_HEADERS = {"content-type": "application/json", "content-encoding": "gzip", "x-a": "1"}
+_HEADERS = {"content-type": "application/json", "content-encoding": "gzip", "x-a": "1 "}
 
 
-def _names(status_code: int, *, head_reply: bool) -> set[str]:
+def _reply(status_code: int, *, head_reply: bool) -> dict[str, str]:
     response = _response_with_headers(
         content=b"", status_code=status_code, headers=dict(_HEADERS), media_type=None, head_reply=head_reply
     )
-    return {name.decode() for name, _ in response.raw_headers}
+    return {name.decode(): value.decode() for name, value in response.raw_headers}
 
 
-def test_a_204_to_a_head_keeps_content_type_and_still_drops_content_encoding() -> None:
-    assert _names(204, head_reply=True) == {"content-type", "x-a"}
+@pytest.mark.parametrize("status_code", [204, 304])
+def test_a_head_keeps_content_type_and_content_encoding(status_code: int) -> None:
+    kept = {"content-type": "application/json", "content-encoding": "gzip", "x-a": "1"}
+    assert _reply(status_code, head_reply=True) == kept
 
 
-@pytest.mark.parametrize(("status_code", "head_reply"), [(204, False), (304, False), (304, True)])
-def test_other_empty_replies_still_drop_content_type(status_code: int, head_reply: bool) -> None:
-    # A 304 to a HEAD was not recorded on a live gateway, so it keeps the rule recorded for other methods.
-    assert _names(status_code, head_reply=head_reply) == {"x-a"}
+@pytest.mark.parametrize("status_code", [204, 304])
+def test_any_other_method_loses_them(status_code: int) -> None:
+    assert _reply(status_code, head_reply=False) == {"x-a": "1"}

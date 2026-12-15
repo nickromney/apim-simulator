@@ -15,7 +15,7 @@ from app import trace_entries
 from app.apim_expr import CalloutResponse, is_apim_expression
 from app.policy_authentication import AuthenticationCertificate, issue_local_managed_identity_token
 from app.policy_errors import PolicyConnectionError
-from app.policy_model import MultiValueMap, PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec
+from app.policy_model import IN_WAIT, MultiValueMap, PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec
 from app.policy_rewrite import SetHeader, _parse_set_body, _parse_set_header
 from app.policy_values import (
     _policy_bool,
@@ -169,6 +169,13 @@ class ForwardRequest(PolicyNode):
             },
         )
         return None
+
+    async def apply_async(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
+        """Elsewhere the pipeline calls the backend after the section; in a wait it is called beside the siblings."""
+        out = self.apply(req, runtime)
+        if out is None and IN_WAIT.get() and runtime is not None and runtime.forward is not None:
+            await runtime.forward()
+        return out
 
 
 @dataclass(frozen=True)
