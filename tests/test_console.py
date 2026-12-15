@@ -55,6 +55,9 @@ def test_the_console_loads_nothing_from_elsewhere() -> None:
 
     assert re.findall(r"<script\b[^>]*>", html) == ['<script type="module" src="console.js">']
     assert re.findall(r'<link\b[^>]*rel="stylesheet"[^>]*>', html) == ['<link rel="stylesheet" href="console.css">']
+    # An empty icon, as on the landing page: without it the browser asks the gateway for
+    # /favicon.ico on every load, and the 404 shows in the operator's own logs and traces.
+    assert re.findall(r'<link\b[^>]*rel="icon"[^>]*>', html) == ['<link rel="icon" href="data:,">']
     assert "<style" not in html and not re.search(r"\sstyle=", html)
     assert not re.search(r"\son[a-z]+=", html), "inline event handlers"
     for name, text in (("index.html", html), ("console.css", css)):
