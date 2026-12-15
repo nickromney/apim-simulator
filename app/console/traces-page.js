@@ -4,14 +4,14 @@
  * filter box and the open trace are left alone, so typing and expanded steps survive it.
  */
 
-import { h, stateMsg, statusPill, toast } from './dom.js';
+import { h, stateMsg, statusPill } from './dom.js';
+import { handoff } from './handoff.js';
 import { filterRequests } from './request-filter.js';
 import {
   formatMs,
   reasonText,
   relativeTime,
   resendRequest,
-  statusMark,
   timelineSections,
   timelineSpan,
 } from './trace-view.js';
@@ -28,7 +28,7 @@ function traceText(value) {
   return typeof value === 'object' ? prettyJson(value) : String(value);
 }
 
-function timeline(entries) {
+export function timeline(entries) {
   const sections = timelineSections(entries);
   if (!sections.length) return null;
   const span = timelineSpan(sections);
@@ -80,7 +80,8 @@ export function tracesPage(root, { request, onLeave }) {
   let requests = [];
   let traces = [];
   let seenAt = Date.now();
-  let selectedId = '';
+  let selectedId = handoff.trace;
+  handoff.trace = '';
   let shownId = null; // the trace the detail pane is showing
 
   const filter = h('input', {
@@ -103,22 +104,11 @@ export function tracesPage(root, { request, onLeave }) {
     drawTraces();
   };
 
-  const sendAgain = async (item) => {
+  /** Fill in the manual request form from a listed call, for editing before it is sent again. */
+  const editAndResend = (item) => {
     const trace = traces.find((entry) => entry.trace_id === item.trace_id);
-    const { request: again, complete } = resendRequest(item, trace?.trace_entries ?? []);
-    try {
-      const reply = await request('/apim/management/replay', { method: 'POST', body: again });
-      const status = reply.response.status_code;
-      toast(
-        `${again.method} ${item.path} answered ${status} (${statusMark(status).meaning}) in ${formatMs(reply.elapsed_ms)}.`
-          + (complete ? '' : ' Its headers were not recorded, so it was sent without them.'),
-        status >= 400 ? 'error' : 'info',
-      );
-      if (reply.trace_id) selectedId = reply.trace_id;
-      await load();
-    } catch (error) {
-      toast(error.message, 'error');
-    }
+    handoff.manual = resendRequest(item, trace?.trace_entries ?? []);
+    window.location.hash = '#apis';
   };
 
   function drawRequests() {
@@ -147,16 +137,16 @@ export function tracesPage(root, { request, onLeave }) {
       ? h('button', { type: 'button', class: 'link', onclick: () => select(item.trace_id) }, 'Open trace')
       : h('span', {
         class: 'request-untraced',
-        title: 'Send a debug token in the Apim-Debug-Authorization header, or use Send again, to record a trace',
+        title: 'Send a debug token in the Apim-Debug-Authorization header, or send it from the Test tab, to record a trace',
       }, 'not traced'),
     h('button', {
       type: 'button',
       class: 'link',
       title: item.trace_id
-        ? 'Sends the same method, path, query and recorded headers, without a body. Traced when the path matches an API.'
-        : 'Only the method and path were recorded: sends those, without headers or a body. Traced when the path matches an API.',
-      onclick: () => sendAgain(item),
-    }, 'Send again')))));
+        ? 'Opens the Test tab with this call filled in, to change and send again'
+        : 'Only the method and path were recorded: opens the Test tab with those filled in',
+      onclick: () => editAndResend(item),
+    }, 'Edit and resend')))));
   }
 
   function drawTraces() {

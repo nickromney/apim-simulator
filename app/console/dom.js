@@ -48,10 +48,10 @@ export function table(columns, rows, { empty = 'Nothing to show.', caption } = {
 }
 
 /** An HTTP status with its symbol and meaning, so it reads without colour. */
-export function statusPill(status) {
+export function statusPill(status, label = String(status)) {
   const { symbol, meaning } = statusMark(status);
   return h('span', { class: `status-pill ${statusClass(status)}`, title: `${status}: ${meaning}` },
-    h('span', { 'aria-hidden': 'true' }, symbol), ` ${status}`,
+    h('span', { 'aria-hidden': 'true' }, symbol), ` ${label}`,
     h('span', { class: 'visually-hidden' }, ` ${meaning}`));
 }
 

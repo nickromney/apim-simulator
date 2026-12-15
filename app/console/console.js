@@ -5,6 +5,7 @@
  * reaches the DOM as text (the h() helper in dom.js); nothing is parsed as HTML.
  */
 
+import { apisPage } from './apis-page.js';
 import { areaFromHash, isResourceArea, menu, menuItems, resources } from './areas.js';
 import { isLocalHost, localDemoClient, Session, TokenError } from './auth.js';
 import { field, h, stateMsg, toast } from './dom.js';
@@ -199,6 +200,7 @@ function route() {
   else if (isResourceArea(area)) refresh = resourcePage(body, resources[area], ctx);
   else if (area === 'subscriptions') refresh = subscriptionsPage(body, ctx);
   else if (area === 'traces') refresh = tracesPage(body, ctx);
+  else if (area === 'apis') refresh = apisPage(body, ctx);
   else if (area === 'analytics') refresh = analyticsPage(body, ctx);
   else if (area === 'metrics') refresh = metricsPage(body, ctx);
   else if (area === 'logs') refresh = logsPage(body, ctx);
