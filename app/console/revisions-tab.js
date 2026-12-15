@@ -287,10 +287,9 @@ export function changelogTab(slot, sel, ctx) {
   async function load() {
     const [revisions, releases] = await Promise.all([ctx.request(`${base}/revisions`), ctx.request(`${base}/releases`)]);
     const chosen = revision.value || revisions.find((item) => item.is_current)?.id || '';
-    revision.replaceChildren(h('option', { value: '' }, revisions.length ? 'Choose a revision' : 'None yet: create one on the Revisions tab'),
+    revision.replaceChildren(h('option', { value: '' }, 'Choose a revision'),
       ...revisions.map((item) => h('option', { value: item.id }, `${item.id}${item.is_current ? ' · current' : ''}`)));
     revision.value = chosen;
-    submit.disabled = !revisions.length;
     list.replaceChildren(...(releases.length
       ? releases.map((release) => h('article', { class: 'release-entry' },
         h('div', { class: 'form-title' }, h('strong', null, release.name || release.id), h('span', { class: 'muted' }, `Revision ${release.revision}`)),

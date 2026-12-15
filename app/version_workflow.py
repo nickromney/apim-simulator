@@ -9,7 +9,6 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.config import ApiConfig, ApiVersionSetConfig, GatewayConfig
-from app.management_service import _ensure_initial_api_revision
 from app.resource_projection import project_api
 
 if TYPE_CHECKING:
@@ -90,12 +89,10 @@ def create_version(cfg: GatewayConfig, source_id: str, body: VersionRequest) -> 
         operation.api_version = None
         if body.products is not None:
             operation.products = None
-    _ensure_initial_api_revision(clone)
     if source.api_version_set is None:
         source.api_version_set = body.version_set_id
         source.api_version = None
         source.version_description = "Original"
-        _ensure_initial_api_revision(source)
     cfg.api_version_sets[body.version_set_id] = version_set
     cfg.apis[body.version_id] = clone
     return clone
