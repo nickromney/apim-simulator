@@ -43,7 +43,7 @@ export function responsePanel() {
       headerValue(response.headers, 'content-type'),
     ].filter(Boolean);
     const headers = Object.entries(response.headers);
-    el.replaceChildren(
+    el.replaceChildren(...[
       h('div', { class: 'response-strip' },
         statusPill(response.status_code, statusLine(response.status_code)),
         h('span', null, facts.join(' · ')),
@@ -76,7 +76,8 @@ export function responsePanel() {
           h('th', { scope: 'row' }, name), h('td', null, value)))))),
       result.trace
         ? timeline(result.trace.trace_entries ?? [])
-        : stateMsg('The gateway recorded no trace for this call.'));
+        : stateMsg('The gateway recorded no trace for this call.'),
+    ].filter(Boolean));
   }
 
   show(null, null);

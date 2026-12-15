@@ -3,7 +3,9 @@
 import { h, stateMsg } from './dom.js';
 import { handoff } from './handoff.js';
 import { apiMatches, firstCall, operationMatches } from './operation-test.js';
+import { settingsTab } from './settings-tab.js';
 import { testMemory, testTab } from './test-tab.js';
+import { versionsTab } from './versions-tab.js';
 
 const TABS = [
   ['policy', 'Design'],
@@ -23,6 +25,7 @@ export function apisPage(root, ctx) {
   let operationId = '';
   let tab = 'test';
   let dirty = false;
+  let creating = false; // the Settings tab is making a new API
   const memory = testMemory();
 
   const message = h('p', { class: 'state', role: 'status' });
@@ -54,12 +57,30 @@ export function apisPage(root, ctx) {
   };
 
   // Each tab draws itself into the slot from what is selected; tabs added later register here.
+  const tabCtx = () => ({
+    request: ctx.request,
+    say,
+    setDirty,
+    creating,
+    stopCreating: () => choose(apiId, operationId),
+    // After a change: read the gateway again and show this API and operation.
+    reload: async (nextApi, nextOperation) => {
+      creating = false;
+      setDirty(false);
+      apiId = nextApi;
+      operationId = nextOperation;
+      await load();
+    },
+  });
   const tabs = {
-    test: (slot, sel) => testTab(slot, sel, { ...ctx, say }, memory),
+    details: (slot, sel) => settingsTab(slot, sel, tabCtx()),
+    test: (slot, sel) => testTab(slot, sel, tabCtx(), memory),
+    versions: (slot, sel) => versionsTab(slot, sel, tabCtx()),
   };
 
   function choose(nextApi, nextOperation, nextTab = tab) {
     if (!discard()) return;
+    creating = false;
     apiId = nextApi;
     operationId = nextOperation;
     tab = nextTab;
@@ -94,10 +115,11 @@ export function apisPage(root, ctx) {
     const { api, operation } = sel;
     drawLists();
     heading.replaceChildren(
-      h('p', { class: 'eyebrow' }, operation ? `${operation.method} operation` : api ? 'API' : 'APIs'),
-      h('h2', null, operation?.name ?? api?.name ?? 'Select an API'),
+      h('p', { class: 'eyebrow' }, operation ? `${operation.method} operation` : api ? 'API' : 'Authoring'),
+      h('h2', null, operation?.name ?? api?.name ?? (creating ? 'Create API' : 'Select an API')),
       h('p', { class: 'muted' }, operation?.url_template
-        ?? (api ? `/${api.path} · ${api.upstream_base_url || 'No upstream URL'}` : 'Select an API to begin.')));
+        ?? (api ? `/${api.path} · ${api.upstream_base_url || 'No upstream URL'}`
+          : creating ? 'Choose a source and configure the API.' : 'Select an API or add one to begin.')));
     tabBar.replaceChildren(...TABS.map(([name, label]) => h('button', {
       type: 'button',
       'aria-pressed': String(tab === name),
@@ -114,7 +136,7 @@ export function apisPage(root, ctx) {
 
   async function load() {
     summary = await ctx.request('/apim/management/summary');
-    if (!summary.apis.some((item) => item.id === apiId)) {
+    if (!creating && !summary.apis.some((item) => item.id === apiId)) {
       // Start on the call most likely to work, unless a recorded call is waiting to be edited.
       const first = handoff.manual ? null : firstCall(summary.apis, summary.products);
       apiId = first?.api.id ?? '';
@@ -126,7 +148,19 @@ export function apisPage(root, ctx) {
 
   root.append(h('div', { class: 'apis-layout' },
     h('aside', { class: 'card explorer', 'aria-label': 'API explorer' },
-      h('h2', null, 'API explorer'),
+      h('div', { class: 'form-title' }, h('h2', null, 'API explorer'),
+        h('button', {
+          type: 'button',
+          onclick: () => {
+            if (!discard()) return;
+            creating = true;
+            apiId = '';
+            operationId = '';
+            tab = 'details';
+            say('');
+            draw();
+          },
+        }, 'Add API')),
       h('label', { class: 'field' }, h('span', null, 'Search APIs and operations'), search),
       apiList, foot),
     h('aside', { class: 'card', 'aria-label': 'Operations' }, h('h2', null, 'Operations'), operationList),

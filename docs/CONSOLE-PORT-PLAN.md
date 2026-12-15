@@ -1,9 +1,10 @@
 # Plan: port the operator console to static files
 
-Status: proposal, 2026-12-14. A prototype of Phase 2 and steps 1 to 6 of Phase 3 is on
+Status: proposal, 2026-12-14. A prototype of Phase 2 and steps 1 to 7 of Phase 3 is on
 the `prototype/static-console` branch: `app/console/`, served at `/apim/console/`, with
 sign-in, the overview, the eight table-and-form areas, products, subscriptions,
-request traces, analytics, metrics, logs, the API explorer and the Test tab. The React console is untouched.
+request traces, analytics, metrics, logs, the API explorer, and the Test, Settings and
+Versions tabs. The React console is untouched.
 
 ## Why
 
@@ -142,7 +143,9 @@ Ordered by how many cross-references each has in the current code.
 5. API explorer and operation browser. In the prototype.
 6. Operation test form and manual replay. In the prototype, with the response panel.
    What the form sends is built by `operation-test.js`, which now has tests.
-7. API and operation authoring, mock response editor, API versions.
+7. API and operation authoring, mock response editor, API versions. In the prototype.
+   The ID of a saved API or operation cannot be changed, where the React console saved
+   a copy under the new ID; deleting takes two clicks.
 8. Policy editor and effective policy.
 9. Revisions, releases and changelog.
 10. Keyboard shortcuts and the unsaved-work guard, which touch every area.
