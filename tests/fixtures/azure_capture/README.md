@@ -106,8 +106,8 @@ and is replayed by `tests/test_live_schema_delete.py`: deletes of a schema,
 backend or named value that a policy or fragment still uses, the order its
 users are listed in, and an expression as a `schema-id`. The same service
 refused `schema-id` on a `header` of `validate-headers` and on a `parameter` of
-`validate-parameters` ("The 'schema-id' attribute is not declared."). The
-simulator still accepts both.
+`validate-parameters` ("The 'schema-id' attribute is not declared."), as the
+simulator does in words of its own.
 
 ## To record next
 

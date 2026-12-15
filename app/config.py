@@ -355,8 +355,8 @@ class ApiSchemaConfig(BaseModel):
 class GlobalSchemaConfig(BaseModel):
     """A service-level schema (APIM's /schemas collection).
 
-    validate-content and validate-headers name these with schema-id; the whole
-    document is the schema, and schema-ref may select a node inside it.
+    validate-content names these with schema-id; the whole document is the schema,
+    and schema-ref may select a node inside it.
     """
 
     type: Literal["json", "xml"] = "json"

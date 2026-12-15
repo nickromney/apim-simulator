@@ -117,6 +117,23 @@ def test_an_expression_is_not_a_schema_id(client: TestClient) -> None:
     assert AZURE["expression_saved"] in saved.text
 
 
+@pytest.mark.parametrize("attribute", ["", ' schema-id="s"'])
+def test_only_validate_content_takes_a_schema_id(client: TestClient, attribute: str) -> None:
+    parameters = (
+        '<validate-parameters specified-parameter-action="prevent" unspecified-parameter-action="ignore">'
+        '<headers specified-parameter-action="ignore" unspecified-parameter-action="ignore">'
+        f'<parameter name="X-A" action="prevent"{attribute} /></headers></validate-parameters>'
+    )
+    headers = (
+        '<validate-headers specified-header-action="ignore" unspecified-header-action="ignore">'
+        f'<header name="X-A" action="prevent"{attribute} /></validate-headers>'
+    )
+    for policy in (_policy(parameters), _policy("", headers)):
+        saved = client.put(f"{ADMIN}/policies/api/calc", json=policy)
+        assert saved.status_code == (400 if attribute else 200), saved.text
+        assert ("schema-id" in saved.text) is bool(attribute)
+
+
 def test_a_schema_used_in_a_workspace_is_in_use() -> None:
     """Schemas have no workspace of their own, so isolation checks leave them alone."""
     config = GatewayConfig(
