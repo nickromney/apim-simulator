@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Mapping
+from typing import Any
 
 import httpx
 from starlette.responses import StreamingResponse
@@ -19,6 +20,26 @@ def raw_body_chunks(upstream: httpx.Response) -> AsyncIterator[bytes]:
     if upstream.is_stream_consumed and isinstance(stream, httpx.AsyncByteStream):
         return stream.__aiter__()
     return upstream.aiter_raw()
+
+
+async def send_to_backend(
+    client: httpx.AsyncClient, request: httpx.Request, *, streaming: bool, **options: Any
+) -> httpx.Response:
+    """Send a request; without `streaming`, read the whole reply, as sent, and release its connection.
+
+    HTTPX's own buffering keeps only the decompressed body, and reading the raw
+    one afterwards goes back to a closed connection, which never ends. Reading
+    it here lets the caller retry a backend that fails mid-body.
+    """
+    upstream = await client.send(request, stream=True, **options)
+    if streaming:
+        return upstream
+    try:
+        body = b"".join([chunk async for chunk in raw_body_chunks(upstream)])
+    finally:
+        await upstream.aclose()
+    upstream.stream = httpx.ByteStream(body)
+    return upstream
 
 
 class UpstreamStreamingResponse(StreamingResponse):

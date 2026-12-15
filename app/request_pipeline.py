@@ -98,7 +98,7 @@ from app.security import (
     subscription_bypassed,
     validate_client_certificate,
 )
-from app.upstream_stream import UpstreamStreamingResponse, raw_body_chunks
+from app.upstream_stream import UpstreamStreamingResponse, raw_body_chunks, send_to_backend
 from app.workspaces import route_workspace, subscription_workspace, workspaces_enabled
 
 APIM_ROUTE_NAME_ATTR = "apim.route.name"
@@ -1849,9 +1849,10 @@ async def _send_upstream_attempts(
                 injected_faults=injected_faults,
                 request=req,
                 timeout_seconds=timeout_seconds,
-                send=lambda client=outgoing_client, req=req: client.send(
+                send=lambda client=outgoing_client, req=req: send_to_backend(
+                    client,
                     req,
-                    stream=cfg.proxy_streaming,
+                    streaming=cfg.proxy_streaming,
                     auth=upstream_auth,
                     follow_redirects=follow_redirects,
                 ),
