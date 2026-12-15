@@ -191,8 +191,11 @@ operations, schemas, routing and policies. Ordinary requests use the current
 API; `;rev=N` after the API suffix selects a saved revision. Version sets and
 revisions remain distinct concepts.
 
-**Inputs and defaults.** Creating an API through management upsert or OpenAPI
-import creates online current revision 1. Creating another revision clones the
+**Inputs and defaults.** Every API has a current revision, as on Azure. An API
+that lists none, whether from a configuration file, an import or a management
+save, gets online revision 1, or the number in its `revision` field. When a
+configuration loads, the current revision's snapshot is taken from the API
+itself. Creating another revision clones the
 current definition and defaults to online and noncurrent. Revision PUT accepts
 an optional partial `definition` update. Release PUT selects a revision and
 optionally records notes.
