@@ -11,6 +11,7 @@ import { isLocalHost, localDemoClient, Session, TokenError } from './auth.js';
 import { field, h, stateMsg, toast } from './dom.js';
 import { analyticsPage, logsPage, metricsPage } from './monitoring-pages.js';
 import { resourcePage } from './resource-page.js';
+import { installShortcuts } from './shortcuts.js';
 import { subscriptionsPage } from './subscriptions-page.js';
 import { tracesPage } from './traces-page.js';
 
@@ -215,6 +216,7 @@ function runRefresh() {
   });
 }
 
+installShortcuts(document.getElementById('shortcuts'));
 window.addEventListener('hashchange', route);
 window.addEventListener('beforeunload', (event) => {
   if (dirty) event.preventDefault();
@@ -223,6 +225,7 @@ document.getElementById('refresh-now').addEventListener('click', () => {
   if (!dirty || window.confirm('Discard unsaved changes?')) route();
 });
 signOut.addEventListener('click', () => {
+  if (dirty && !window.confirm('Discard unsaved changes?')) return;
   dirty = false;
   showSignIn('');
 });

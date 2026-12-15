@@ -1,6 +1,6 @@
 # Plan: port the operator console to static files
 
-Status: proposal, 2026-12-14. A prototype of Phase 2 and steps 1 to 9 of Phase 3 is on
+Status: proposal, 2026-12-14. A prototype of Phase 2 and all ten steps of Phase 3 is on
 the `prototype/static-console` branch: `app/console/`, served at `/apim/console/`, with
 sign-in, the overview, the eight table-and-form areas, products, subscriptions,
 request traces, analytics, metrics, logs, the API explorer, and and all six tabs of an
@@ -148,7 +148,7 @@ Ordered by how many cross-references each has in the current code.
    a copy under the new ID; deleting takes two clicks.
 8. Policy editor and effective policy. In the prototype.
 9. Revisions, releases and changelog. In the prototype.
-10. Keyboard shortcuts and the unsaved-work guard, which touch every area.
+10. Keyboard shortcuts and the unsaved-work guard, which touch every area. In the prototype.
 
 Done when: the Phase 0 script passes against `/apim/console/` for each area as it lands.
 

@@ -362,3 +362,18 @@ textarea.mono { font: 12px / 18px ui-monospace, SFMono-Regular, Menlo, monospace
   .revision-layout { grid-template-columns: minmax(0, 1fr); }
 }
 .revision-list .tree-item { flex-direction: column; align-items: flex-start; gap: 2px; height: auto; }
+/* ===== Keyboard shortcuts ===== */
+.shortcuts-dialog { width: min(30rem, calc(100vw - 2rem)); padding: 1.25rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.shortcuts-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.shortcuts-dialog header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; }
+.shortcuts-dialog header button { width: 32px; height: 32px; padding: 0; border-color: transparent; background: transparent; }
+.shortcuts-dialog header button:hover { background: var(--accent-soft); }
+.shortcuts-dialog h2 { margin: 0; font-size: 1.1rem; }
+.shortcuts-dialog dl { margin: 0; }
+.shortcuts-dialog dl > div { display: grid; grid-template-columns: 10rem 1fr; gap: 0.75rem; padding: 0.35rem 0; }
+.shortcuts-dialog dt { font-weight: 600; }
+.shortcuts-dialog dd { margin: 0; }
+/* Nothing to press them with on a phone. */
+@media (max-width: 760px) {
+  .shortcuts-button { display: none; }
+}
