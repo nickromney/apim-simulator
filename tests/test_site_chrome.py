@@ -23,16 +23,12 @@ def client():
         yield test_client
 
 
-def test_the_console_and_portal_headers_use_the_same_css() -> None:
-    console = (ROOT / "ui/src/site-chrome.css").read_text()
-    assert (ROOT / "app/static/site-chrome.css").read_text() == console
-
-
 def test_the_console_and_portal_headers_list_the_same_items_in_the_same_order() -> None:
-    source = (ROOT / "ui/src/SiteChrome.tsx").read_text()
-    console = [label.strip() for label in re.findall(r"<a\b.*?>\s*([A-Z][a-z ]+?)\s*</a>", source, re.DOTALL)]
-    assert re.findall(r"<a\b[^>]*>([^<]+)</a>", site_header("portal")) == console
-    assert len(console) == 3
+    source = (ROOT / "app/console/index.html").read_text()
+    menu = source[source.index('<nav class="apps"') : source.index("</nav>")]
+    labels = re.findall(r"<a\b[^>]*>([^<]+)</a>", menu)
+    assert re.findall(r"<a\b[^>]*>([^<]+)</a>", site_header("portal")) == labels
+    assert len(labels) == 3
 
 
 @pytest.mark.parametrize(
@@ -65,10 +61,8 @@ def test_the_console_link_is_the_one_this_gateway_serves(client: TestClient, mon
 
 
 def test_each_header_link_says_what_it_is_for_on_hover() -> None:
-    source = (ROOT / "ui/src/SiteChrome.tsx").read_text()
     titles = re.findall(r'<a\b[^>]*?title="([^"]+)"', site_header("portal"))
     assert len(titles) == 3
-    assert re.findall(r'title="([^"]+)"', source) == titles
 
 
 def test_the_unedited_home_page_does_not_repeat_the_header() -> None:
@@ -91,6 +85,8 @@ def test_a_browser_asks_whether_each_page_has_changed(client: TestClient, path: 
     assert response.headers["cache-control"] == "no-cache"
 
 
-@pytest.mark.parametrize("config", ["ui/nginx.conf", "examples/todo-app/frontend-astro/nginx.conf"])
-def test_a_browser_asks_whether_each_site_has_changed(config: str) -> None:
-    assert '\n    add_header Cache-Control "no-cache";' in (ROOT / config).read_text()
+def test_a_browser_asks_whether_the_todo_demo_has_changed() -> None:
+    assert (
+        '\n    add_header Cache-Control "no-cache";'
+        in (ROOT / "examples/todo-app/frontend-astro/nginx.conf").read_text()
+    )

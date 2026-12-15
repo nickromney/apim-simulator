@@ -24,8 +24,6 @@ The console shows what the client or token allows:
 
 You do not need to name the APIs: the gateway lists the ones the sign-in covers. When it refuses something else, the page says so.
 
-The old React console stays on <http://localhost:3007> until it is removed.
-
 ### Start with sample data
 
 The default stack has two small APIs, so many pages start empty. To fill them, start it with sample data:

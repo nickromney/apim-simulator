@@ -15,7 +15,7 @@ setup() {
   export APIM_CLIENT_ID="local-dev-client"
   export APIM_CLIENT_SECRET="local-dev-client-secret"
   export GRAFANA_BASE="https://lgtm.apim.127.0.0.1.sslip.io:8443"
-  export OPERATOR_CONSOLE_BASE="http://localhost:3007"
+  export OPERATOR_CONSOLE_BASE="http://localhost:8000/apim/console/"
   export OPENAPI_SOURCE="$BATS_TEST_TMPDIR/mock-openapi.json"
   printf '{}\n' >"$OPENAPI_SOURCE"
 
@@ -195,7 +195,7 @@ case "$route" in
   "https://lgtm.apim.127.0.0.1.sslip.io:8443/api/health")
     response_body='{"database":"ok","version":"11.0.0"}'
     ;;
-  "http://localhost:3007"| "http://localhost:3007/")
+  "http://localhost:8000/apim/console/")
     response_body='<html><body>Operator console</body></html>'
     response_headers+=("content-type: text/html; charset=utf-8")
     ;;
@@ -563,13 +563,12 @@ EOF
   [[ "$output" == *"Compose files:"* ]]
   [[ "$output" == *"./compose.public.yml"* ]]
   [[ "$output" == *"./compose.otel.yml"* ]]
-  [[ "$output" == *"./compose.ui.yml"* ]]
   [[ "$output" == *"Running:"* ]]
   [[ "$output" == *"down --remove-orphans"* ]]
 
   run cat "$CALL_LOG"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"docker compose -f ${ROOT}/compose.yml -f ${ROOT}/compose.public.yml -f ${ROOT}/compose.otel.yml -f ${ROOT}/compose.ui.yml down --remove-orphans"* ]]
+  [[ "$output" == *"docker compose -f ${ROOT}/compose.yml -f ${ROOT}/compose.public.yml -f ${ROOT}/compose.otel.yml down --remove-orphans"* ]]
 }
 
 @test "tutorial02.sh --verify bootstraps product access" {

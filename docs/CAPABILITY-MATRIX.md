@@ -269,7 +269,7 @@ rows retain the older labels so the matrix remains easy to scan.
 
 | Feature | Simulator | Terraform Resource | Notes |
 |---------|-----------|-------------------|-------|
-| Operator console | Yes | N/A | [`ui/`](../ui/) Vite + React app |
+| Operator console | Yes | N/A | [`app/console/`](../app/console/), served at `/apim/console/` |
 | Policy editor | Yes | N/A | Uses management policy endpoints |
 | Trace viewer | Yes | N/A | Uses trace lookup and trace summary endpoints |
 | Replay console | Yes | N/A | Uses management replay endpoint |

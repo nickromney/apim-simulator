@@ -241,7 +241,7 @@ check_ports() {
 check_node() {
   local wanted version
 
-  wanted="$(sed -n 's/^ARG UI_BUILD_IMAGE=node:\([0-9]*\).*/\1/p' "${REPO_ROOT}/ui/Dockerfile" | head -n 1)"
+  wanted="$(sed -n 's/^ARG TODO_FRONTEND_BUILD_IMAGE=node:\([0-9]*\).*/\1/p' "${REPO_ROOT}/examples/todo-app/frontend-astro/Dockerfile" | head -n 1)"
   if ! works node; then
     warn "$(problem node); make test and make frontend-check need it" "install Node.js ${wanted}"
     return 0
@@ -251,7 +251,7 @@ check_node() {
   if [[ "${version%%.*}" == "${wanted}" ]]; then
     ok "node ${version}"
   else
-    warn "node ${version} found; the UI image builds with Node.js ${wanted}, so make frontend-check may differ from the image build" \
+    warn "node ${version} found; the todo demo image builds with Node.js ${wanted}, so make frontend-check may differ from the image build" \
       "install Node.js ${wanted}"
   fi
 }
@@ -301,7 +301,7 @@ printf 'Required for make up:\n'
 if check_docker; then
   check_image_source
 fi
-check_ports fail "make up" "${APIM_GATEWAY_PORT:-8000}" "${OPERATOR_CONSOLE_PORT:-3007}"
+check_ports fail "make up" "${APIM_GATEWAY_PORT:-8000}"
 printf '\nOptional, for some stacks and commands:\n'
 check_uv_and_python
 check_mkcert

@@ -17,15 +17,13 @@ Starting tutorial 09 stack with docker compose
 Compose files:
   - ./compose.yml
   - ./compose.public.yml
-  - ./compose.ui.yml
 Running:
   docker compose \
     -f ./compose.yml \
     -f ./compose.public.yml \
-    -f ./compose.ui.yml \
-    up -d
+    up --build -d
 Waiting for gateway health at http://localhost:8000/apim/health
-Waiting for operator console at http://localhost:3007
+Waiting for operator console at http://localhost:8000/apim/console/
 Creating approval-gated product 'portal-premium'
 {
   "approval_required": true,
@@ -87,7 +85,7 @@ The approved subscription can call the API
 
 Portal page is available at http://localhost:8000/apim/portal
 Portal editor is available at http://localhost:8000/apim/portal/editor
-Operator console is available at http://localhost:3007
+Operator console is available at http://localhost:8000/apim/console/
 
 Setup complete. Run ./docs/tutorials/apim-get-started/tutorial09.sh --verify to validate the portal loop.
 Verifying the customized and published developer portal

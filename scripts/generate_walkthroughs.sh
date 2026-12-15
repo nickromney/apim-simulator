@@ -142,7 +142,6 @@ after_down_wait() {
     "${GRAFANA_PORT:-8443}"
     "${OTEL_GRPC_PORT:-4317}"
     "${OTEL_HTTP_PORT:-4318}"
-    "${OPERATOR_CONSOLE_PORT:-3007}"
     "${EDGE_HTTP_PORT:-8088}"
     "${EDGE_TLS_HTTP_PORT:-8080}"
     "${EDGE_TLS_PORT:-9443}"
@@ -589,29 +588,29 @@ EOF
 
   sb_note "$DOC_CORE" <<'EOF'
 ## Operator Console
-`make up-ui` adds the local operator console on `localhost:3007` against a management-enabled APIM stack.
+`make up` starts the gateway, which serves the operator console at `http://localhost:8000/apim/console/`.
 EOF
 
   sb_exec "$DOC_CORE" <<'EOF'
 set -euo pipefail
 make down >/dev/null 2>&1 || true
 log="$(mktemp)"
-make up-ui >"$log" 2>&1 || { cat "$log"; exit 1; }
+make up >"$log" 2>&1 || { cat "$log"; exit 1; }
 ready=false
 for _ in $(seq 1 120); do
-  if curl -fsS http://localhost:8000/apim/health >/dev/null 2>&1 && curl -fsS http://localhost:3007 >/dev/null 2>&1; then
+  if curl -fsS http://localhost:8000/apim/health >/dev/null 2>&1 && curl -fsS http://localhost:8000/apim/console/ >/dev/null 2>&1; then
     ready=true
     break
   fi
   sleep 1
 done
 if [[ "$ready" != true ]]; then
-  echo "operator console did not become ready on http://localhost:3007 within 120 seconds" >&2
-  docker compose -f compose.yml -f compose.public.yml -f compose.ui.yml ps -a --format json | jq -sS .
-  docker compose -f compose.yml -f compose.public.yml -f compose.ui.yml logs --tail 200 ui || true
+  echo "operator console did not become ready on http://localhost:8000/apim/console/ within 120 seconds" >&2
+  docker compose -f compose.yml -f compose.public.yml ps -a --format json | jq -sS .
+  docker compose -f compose.yml -f compose.public.yml logs --tail 200 apim-simulator || true
   exit 1
 fi
-docker compose -f compose.yml -f compose.public.yml -f compose.ui.yml ps -a --format json | jq -sS .
+docker compose -f compose.yml -f compose.public.yml ps -a --format json | jq -sS .
 rm -f "$log"
 EOF
 
@@ -623,7 +622,7 @@ jq -n \
   --argjson status "$status" \
   '{
     operator_console: {
-      url: "http://localhost:3007",
+      url: "http://localhost:8000/apim/console/",
       gateway_target: "http://localhost:8000"
     },
     management: {
@@ -639,7 +638,7 @@ rodney stop >/dev/null 2>&1 || true
 rm -f "$HOME/.rodney/chrome-data/SingletonLock"
 rodney start >/tmp/rodney-start.log 2>&1 || true
 sleep 2
-rodney open http://localhost:3007 >/dev/null
+rodney open http://localhost:8000/apim/console/ >/dev/null
 rodney waitload >/dev/null
 rodney waitstable >/dev/null
 rodney sleep 2 >/dev/null

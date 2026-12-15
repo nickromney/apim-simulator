@@ -15,8 +15,6 @@ htmlcov/
 build/
 dist/
 examples/edge/certs/
-ui/node_modules/
-ui/dist/
 examples/todo-app/frontend-astro/node_modules/
 examples/todo-app/frontend-astro/dist/
 examples/todo-app/frontend-astro/playwright-report/

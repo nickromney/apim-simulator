@@ -2,7 +2,7 @@
 
 In this journey you will run the local simulator, call an anonymous API, request a subscription, call a protected API, and explain the result using a trace. Allow about 15 minutes after the first Docker build. No Azure account or cloud deployment is needed. This is an independent, unofficial project.
 
-Use the default `make up` fixture for this journey. Other examples have different routes, identities and access rules. Run terminal commands from the repository root. You need Docker running and the default host ports `8000` and `3007` available; the first build downloads images and dependencies. If Docker asks for access to `dhi.io`, see the README's [image setup and public-image alternatives](../README.md#container-hardening).
+Use the default `make up` fixture for this journey. Other examples have different routes, identities and access rules. Run terminal commands from the repository root. You need Docker running and host port `8000` available; the first build downloads images and dependencies. If Docker asks for access to `dhi.io`, see the README's [image setup and public-image alternatives](../README.md#container-hardening).
 
 ## 1. Start the local stack
 
@@ -127,7 +127,7 @@ The missing-key `401` from step 6 does not create a trace entry: the subscriptio
 The default runtime configuration and your new subscription are temporary. [Save anything you want to keep](LOCAL-LIFECYCLE.md) before stopping or restarting the gateway. To stop the default core stack only:
 
 ```bash
-docker compose -f compose.yml -f compose.public.yml -f compose.ui.yml down
+docker compose -f compose.yml -f compose.public.yml down
 ```
 
 Continue with [API basics](API-BASICS.md) for the request and access model, the [OIDC walkthrough](walkthrough-oidc-gateway.md) for bearer tokens and role checks, or the [starter recipe](APIM-STARTER-RECIPE.md) to put your own backend behind the gateway. Each builds on the request you can now explain.

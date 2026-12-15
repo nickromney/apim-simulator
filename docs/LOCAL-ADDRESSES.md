@@ -9,17 +9,9 @@ The default browser workflow uses three URLs:
 - `http://localhost:8000/apim/console/` is the operator console, also served by
   the gateway. It manages the gateway that serves it.
 
-`make up` still starts the old React console on `http://localhost:3007`, until
-it is removed.
-
 The root Compose files bind published ports to `127.0.0.1` by default. The
-React console makes browser requests to the gateway URL entered in its
-connection field. It starts with the gateway of its own stack: the
-console on port 3007 uses `http://localhost:8000`, and on 3107 uses 8100.
-Those requests cross browser origins because port 3007 and port 8000 are
-different origins, so the simulator's management CORS allowlist includes the
-React console origin. The portal and the gateway's own console use relative,
-same-origin routes, so neither needs a second hostname.
+portal and the console call the gateway with relative, same-origin addresses,
+so neither needs a second hostname or a CORS entry.
 
 `localhost` is relative to the process making the request. In the user's
 browser, it means the user's machine. Inside a container, `localhost` means
@@ -75,8 +67,8 @@ that same certificate for Grafana; `make up-otel`, `make up-hello-otel` and
 warns if `mkcert` or its local CA is missing, but does not generate the
 certificate. This is local development trust, not a publicly trusted
 certificate. These TLS routes are separate from the default operator console,
-direct gateway, and consumer portal URLs, which use plain HTTP on ports 3007
-and 8000.
+direct gateway, and consumer portal URLs, which use plain HTTP on port
+8000.
 
 The Make variables for edge hostnames feed the certificate generator and
 smoke scripts, while the mounted Nginx configs still contain the default
@@ -96,18 +88,10 @@ current service details.
 
 ## Should the console and gateway switch to named addresses?
 
-There is no clear default-workflow gain in changing these three URLs. The
-console and gateway already use distinct ports, and the consumer portal shares
-the gateway origin. A hostname alone does not add TLS; the existing TLS setup
-is attached to the edge and Grafana proxy listeners, not to ports 3007 or
-8000. Using names such as `console.apim.127.0.0.1.sslip.io` and
-`api.apim.127.0.0.1.sslip.io` would also create new browser origins. CORS
-matches the full scheme, hostname, and port, so the operator console origin
-would need to be allowed explicitly, and the console's saved gateway URL
-would need to use the intended gateway name. The `OPERATOR_CONSOLE_URL`,
-`APIM_BASE_URL`, and `APIM_ALLOWED_ORIGIN_OPERATOR_CONSOLE` Make variables
-can configure those values for stack commands; the UI's built-in demo
-connection remains `http://localhost:8000` until changed in the UI.
+There is no clear gain in changing these three URLs. The console and the
+consumer portal already share the gateway's origin, and a hostname alone does
+not add TLS: the existing TLS setup is attached to the edge and Grafana proxy
+listeners, not to port 8000.
 
 Named loopback hosts are useful when a workflow specifically needs host-based
 routing, distinct cookie or origin behaviour, OIDC callback URLs, or local TLS
@@ -119,10 +103,9 @@ when their host and TLS behaviour is the subject of the exercise.
 The sibling platform repository uses this pattern where several named sites
 share a local TLS reverse proxy, and where its browser workflow tool needs a
 stable HTTPS/HTTP2 origin. That setup gains virtual-host routing and origin
-behaviour from the names. Here, the console and gateway already have separate
-host ports, while the consumer portal shares the gateway origin, so copying
-that default would add DNS and CORS configuration without simplifying the
-current route layout.
+behaviour from the names. Here, the console and the portal share the gateway's origin,
+so copying that default would add DNS configuration without simplifying the
+routes.
 
 Treat a loopback sslip.io name as a browser-accessible alias to a local
 service. It does not make that service private from pages a user may visit:
