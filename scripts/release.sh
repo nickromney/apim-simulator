@@ -17,8 +17,6 @@ RELEASE_FILES=(
   app/main.py
   examples/hello-api/main.py
   examples/todo-app/api-fastapi-container-app/main.py
-  ui/package.json
-  ui/package-lock.json
   examples/todo-app/frontend-astro/package.json
   examples/todo-app/frontend-astro/package-lock.json
 )
@@ -219,7 +217,6 @@ if [[ "${VERSION_ALREADY_CURRENT}" == "1" ]]; then
 else
   run "${UV_BIN}" run --project "${ROOT_DIR}" python scripts/bump_version.py "${VERSION}"
   run uv lock
-  run_in_dir "${ROOT_DIR}/ui" npm version "${VERSION}" --no-git-tag-version
   run_in_dir "${ROOT_DIR}/examples/todo-app/frontend-astro" npm version "${VERSION}" --no-git-tag-version
 fi
 

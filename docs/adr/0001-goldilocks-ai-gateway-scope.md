@@ -116,7 +116,7 @@ aid, not a core stack.
 
 - The low-code/no-code portal ask is already substantially met by
   `/apim/portal` (consumer sign-up/try-it) and the operator console (`make
-  up-ui`). Building a CMS-style portal editor remains explicitly out of scope
+  up`). Building a CMS-style portal editor remains explicitly out of scope
   (see `docs/SCOPE.md`). No new work beyond documentation.
 - A small `apimsim` CLI (console script over the existing tenant-key
   management API) closes the "API/CLI for this new product" ask: `status`,

@@ -1,7 +1,6 @@
 /*
- * The header and footer shared by the console, the developer portal and the portal editor, so that
- * moving between them moves nothing on screen. This file and app/static/site-chrome.css are the same
- * file twice, because the two are built apart; tests/test_site_chrome.py fails when they differ.
+ * The header and footer shared by the developer portal and the portal editor, so that moving
+ * between them moves nothing on screen.
  * Sizes are in px so that a page's own font size cannot change them.
  */
 html {

@@ -1034,7 +1034,7 @@ class WorkspaceConfig(BaseModel):
 class GatewayConfig(BaseModel):
     schema_version: int = 1
     service: ServiceMetadataConfig = Field(default_factory=ServiceMetadataConfig)
-    allowed_origins: list[str] = Field(default_factory=lambda: [http_url("localhost:3007")])
+    allowed_origins: list[str] = Field(default_factory=lambda: [http_url("localhost:8000")])
     allow_anonymous: bool = False
     client_certificate: ClientCertificateConfig = Field(default_factory=ClientCertificateConfig)
     network_security: NetworkSecurityConfig = Field(default_factory=NetworkSecurityConfig)

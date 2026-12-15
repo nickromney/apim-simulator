@@ -38,7 +38,6 @@ updates:
 
   - package-ecosystem: "npm"
     directories:
-      - "/ui"
       - "/examples/portal"
       - "/examples/todo-app/frontend-astro"
     schedule:
@@ -79,7 +78,6 @@ updates:
   - package-ecosystem: "docker"
     directories:
       - "/"
-      - "/ui"
       - "/examples/*"
       - "/examples/todo-app/*"
     registries: ["dhi"]

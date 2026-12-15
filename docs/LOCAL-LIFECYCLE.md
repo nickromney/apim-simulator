@@ -1,6 +1,6 @@
 # The cheap local test loop and state lifecycle
 
-The default examples run on your Docker host without an Azure account or Azure resource charges. They still use local CPU, memory and disk. Start with `make up-gateway` for the gateway and mock backend, or `make up` to include the operator console. Add OIDC or telemetry when the test needs them.
+The default examples run on your Docker host without an Azure account or Azure resource charges. They still use local CPU, memory and disk. `make up` starts the gateway, which also serves the developer portal and operator console, and a mock backend. Add OIDC or telemetry when the test needs them.
 
 ## Reuse the running stack
 
@@ -12,7 +12,7 @@ curl -i http://localhost:8000/api/echo
 The `make up` targets request a build. Once images exist, starting the core stack without requesting another build uses:
 
 ```bash
-docker compose -f compose.yml -f compose.public.yml -f compose.ui.yml up -d
+docker compose -f compose.yml -f compose.public.yml up -d
 ```
 
 This command is for the default core stack. When using `STACK_SLOT`, alternate overlays or an example Makefile, keep the same project name, environment and Compose files used to start that stack. `make -n up` prints the corresponding command without running it.
@@ -38,7 +38,7 @@ For the default core stack, copy the runtime document out before a restart:
 ```bash
 umask 077
 mkdir -p .run
-docker compose -f compose.yml -f compose.public.yml -f compose.ui.yml \
+docker compose -f compose.yml -f compose.public.yml \
   cp apim-simulator:/tmp/apim-config.json .run/saved-apim-config.json
 ```
 
@@ -84,7 +84,7 @@ A reset is applied as one management write. If that write is refused, for exampl
 To reset the default core gateway's temporary config and process state by replacing the container, without removing named provider/telemetry volumes:
 
 ```bash
-docker compose -f compose.yml -f compose.public.yml -f compose.ui.yml \
+docker compose -f compose.yml -f compose.public.yml \
   up -d --force-recreate --no-deps apim-simulator
 ```
 
