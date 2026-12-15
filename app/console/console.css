@@ -310,3 +310,44 @@ fieldset.plain, div.plain { margin: 0; padding: 0; border: 0; min-width: 0; }
 @media (max-width: 1300px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); }
 }
+/* ===== Design tab: policy stages and the XML editor ===== */
+.policy-workspace { display: flex; flex-direction: column; gap: 12px; }
+.policy-form { max-width: none; }
+.stage-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.stage-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 10px; text-align: left; white-space: normal; border-top: 3px solid var(--line-strong); }
+.stage-card.stage-frontend { border-top-color: var(--accent); }
+.stage-card span { font-size: 12px; color: var(--muted); }
+.stage-card strong { font-size: 13px; overflow-wrap: anywhere; }
+.policy-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.code-editor {
+  --code-tag: #0451a5; --code-attribute: #8a3707; --code-string: #0b6b2b; --code-expression: #7a2aa8; --code-problem: #a4262c;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); border: 1px solid var(--line-strong); border-radius: 4px; background: var(--panel);
+}
+@media (prefers-color-scheme: dark) {
+  .code-editor { --code-tag: #7cb8ff; --code-attribute: #f2b482; --code-string: #8fd6a4; --code-expression: #d7a6f5; --code-problem: #ff9ea2; }
+}
+.code-editor:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.code-gutter, .code-surface { position: relative; overflow: hidden; }
+/* The gutter and the coloured copy are out of flow, so the textarea alone sets the editor's height. */
+.code-gutter { width: 3.2rem; border-right: 1px solid var(--line); color: var(--muted); text-align: right; user-select: none; }
+.code-editor .code-gutter pre, .code-editor .code-surface pre { position: absolute; inset: 0 auto auto 0; max-height: none; min-height: 0; overflow: visible; }
+.code-editor .code-gutter pre { right: 0; }
+.code-editor .code-gutter pre, .code-editor .code-surface pre, .code-editor textarea.code-input {
+  box-sizing: border-box; margin: 0; padding: 0.6rem; border: 0; border-radius: 0; background: transparent;
+  font: 13px / 20px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: normal; tab-size: 2; white-space: pre; overflow-wrap: normal;
+}
+.code-editor .code-surface pre { color: var(--ink); pointer-events: none; }
+.code-editor textarea.code-input { position: relative; display: block; width: 100%; min-height: 0; overflow: auto; outline: 0; color: transparent; caret-color: var(--ink); resize: vertical; }
+.code-editor .code-input::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.code-gutter .problem { color: var(--code-problem); font-weight: 700; }
+.tok-tag { color: var(--code-tag); }
+.tok-attribute { color: var(--code-attribute); }
+.tok-string { color: var(--code-string); }
+.tok-expression { color: var(--code-expression); }
+.tok-comment { color: var(--muted); font-style: italic; }
+.policy-problem { min-height: 1.4em; margin: 0.3rem 0 0; color: var(--bad); font-size: 0.85rem; }
+.policy-problem:not(:empty)::before { content: "⚠ "; }
+@media (max-width: 1100px) {
+  .stage-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .policy-toolbar { grid-template-columns: minmax(0, 1fr); }
+}

@@ -3,6 +3,7 @@
 import { h, stateMsg } from './dom.js';
 import { handoff } from './handoff.js';
 import { apiMatches, firstCall, operationMatches } from './operation-test.js';
+import { policyTab } from './policy-tab.js';
 import { settingsTab } from './settings-tab.js';
 import { testMemory, testTab } from './test-tab.js';
 import { versionsTab } from './versions-tab.js';
@@ -23,7 +24,7 @@ export function apisPage(root, ctx) {
   let summary = null;
   let apiId = '';
   let operationId = '';
-  let tab = 'test';
+  let tab = 'policy';
   let dirty = false;
   let creating = false; // the Settings tab is making a new API
   const memory = testMemory();
@@ -63,6 +64,7 @@ export function apisPage(root, ctx) {
     setDirty,
     creating,
     stopCreating: () => choose(apiId, operationId),
+    openTab: (id) => choose(apiId, operationId, id),
     // After a change: read the gateway again and show this API and operation.
     reload: async (nextApi, nextOperation) => {
       creating = false;
@@ -73,6 +75,7 @@ export function apisPage(root, ctx) {
     },
   });
   const tabs = {
+    policy: (slot, sel) => policyTab(slot, sel, tabCtx(), memory),
     details: (slot, sel) => settingsTab(slot, sel, tabCtx()),
     test: (slot, sel) => testTab(slot, sel, tabCtx(), memory),
     versions: (slot, sel) => versionsTab(slot, sel, tabCtx()),

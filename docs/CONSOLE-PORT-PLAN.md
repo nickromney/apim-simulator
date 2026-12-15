@@ -1,10 +1,10 @@
 # Plan: port the operator console to static files
 
-Status: proposal, 2026-12-14. A prototype of Phase 2 and steps 1 to 7 of Phase 3 is on
+Status: proposal, 2026-12-14. A prototype of Phase 2 and steps 1 to 8 of Phase 3 is on
 the `prototype/static-console` branch: `app/console/`, served at `/apim/console/`, with
 sign-in, the overview, the eight table-and-form areas, products, subscriptions,
-request traces, analytics, metrics, logs, the API explorer, and the Test, Settings and
-Versions tabs. The React console is untouched.
+request traces, analytics, metrics, logs, the API explorer, and the Design, Test, Settings
+and Versions tabs. The React console is untouched.
 
 ## Why
 
@@ -146,7 +146,7 @@ Ordered by how many cross-references each has in the current code.
 7. API and operation authoring, mock response editor, API versions. In the prototype.
    The ID of a saved API or operation cannot be changed, where the React console saved
    a copy under the new ID; deleting takes two clicks.
-8. Policy editor and effective policy.
+8. Policy editor and effective policy. In the prototype.
 9. Revisions, releases and changelog.
 10. Keyboard shortcuts and the unsaved-work guard, which touch every area.
 
