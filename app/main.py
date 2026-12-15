@@ -37,7 +37,7 @@ from app.messaging_management import build_logger_authoring_router
 from app.openapi_export import build_openapi_export_router
 from app.policy_transforms import build_cross_domain_router
 from app.portal_customization import build_portal_customization_router
-from app.proxy import build_user_payload
+from app.proxy import build_user_payload, resolve_route
 from app.request_pipeline import (
     APIM_BACKEND_ID_ATTR,
     APIM_CACHE_RESULT_ATTR,
@@ -59,6 +59,7 @@ from app.telemetry import (
     reset_correlation_id,
     set_correlation_id,
 )
+from app.urls import AZURE_HEALTH_PATH
 from app.version_workflow import build_version_workflow_router
 from app.workload_identity import build_workload_identity_router
 
@@ -350,8 +351,11 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
     router = APIRouter()
 
     @router.get("/", response_model=None)
-    async def root_hint(request: Request, response: Response) -> dict[str, Any] | HTMLResponse:
+    async def root_hint(request: Request, response: Response) -> dict[str, Any] | Response:
         cfg: GatewayConfig = request.app.state.gateway_config
+        # An API may be published with an empty path; its own GET / comes before this page.
+        if resolve_route(cfg, request) is not None:
+            return await _serve_api_call(request)
         if wants_html(request.headers.get("accept", "")):
             page = render_landing_page(cfg, origin=str(request.base_url).rstrip("/"))
             return HTMLResponse(page, headers={"Vary": "Accept", "Cache-Control": "no-cache"})
@@ -361,9 +365,9 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
         return {
             "service": cfg.service.display_name,
             "message": (
-                "This is an API gateway. Try /apim/health, /apim/startup, or one of the configured route prefixes."
+                f"This is an API gateway. Try {AZURE_HEALTH_PATH}, /apim/startup, or one of the configured route prefixes."
             ),
-            "gateway_endpoints": ["/apim/health", "/apim/startup"],
+            "gateway_endpoints": [AZURE_HEALTH_PATH, "/apim/health", "/apim/startup"],
             "route_prefixes": route_prefixes,
             "management": {
                 "enabled": cfg.control_plane.enabled,
@@ -376,6 +380,10 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
                 "note": "Run make up-ui to start the operator console.",
             },
         }
+
+    @router.api_route(AZURE_HEALTH_PATH, methods=["GET", "HEAD"], include_in_schema=False)
+    async def azure_health() -> Response:
+        return Response(status_code=200)
 
     @router.get("/apim/health")
     async def health() -> dict[str, str]:
@@ -430,6 +438,21 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
     return router
 
 
+async def _serve_api_call(request: Request) -> Response:
+    # A request line with raw non-ASCII bytes got an empty 400 from a live gateway (2026-12-11).
+    if any(byte > 0x7F for byte in request.scope.get("raw_path") or b""):
+        return Response(status_code=400)
+    preflight = await answer_preflight(request)
+    if preflight is not None:
+        return preflight
+    try:
+        return await execute_gateway_request(request)
+    except GatewayError:
+        raise
+    except HTTPException as exc:
+        raise GatewayError.from_http_exception(exc) from exc
+
+
 def _build_catch_all_router() -> APIRouter:  # noqa: C901 - one branch per route registered, not per decision; see docs/complexity.md
     """The gateway proxy itself.
 
@@ -440,18 +463,7 @@ def _build_catch_all_router() -> APIRouter:  # noqa: C901 - one branch per route
 
     @router.api_route("/{full_path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
     async def gateway_proxy(full_path: str, request: Request) -> Response:
-        # A request line with raw non-ASCII bytes got an empty 400 from a live gateway (2026-12-11).
-        if any(byte > 0x7F for byte in request.scope.get("raw_path") or b""):
-            return Response(status_code=400)
-        preflight = await answer_preflight(request)
-        if preflight is not None:
-            return preflight
-        try:
-            return await execute_gateway_request(request)
-        except GatewayError:
-            raise
-        except HTTPException as exc:
-            raise GatewayError.from_http_exception(exc) from exc
+        return await _serve_api_call(request)
 
     return router
 
@@ -791,6 +803,12 @@ def create_app(
     app = FastAPI(
         title="Local APIM Simulator",
         version=APIM_SERVICE_VERSION,
+        # FastAPI puts these at /docs, /redoc and /openapi.json, where they would hide an API
+        # published at that path. Everything the simulator adds of its own is under /apim/.
+        docs_url="/apim/docs",
+        redoc_url="/apim/redoc",
+        openapi_url="/apim/openapi.json",
+        swagger_ui_oauth2_redirect_url="/apim/docs/oauth2-redirect",
         lifespan=_build_lifespan(
             gateway_config=gateway_config,
             telemetry=telemetry,

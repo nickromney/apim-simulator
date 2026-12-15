@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from app import gateway_logs
+from app.urls import AZURE_HEALTH_PATH
 
 if TYPE_CHECKING:
     from app.management_service import ManagementService
@@ -127,7 +128,8 @@ class MonitoringStore:
             if path.startswith("/apim/management/") and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
                 self.activity_logs.append(event)
             return
-        if path in {"/", "/docs", "/redoc", "/openapi.json"}:
+        # The start page and the health address are the simulator's; an API published at / is not.
+        if path == AZURE_HEALTH_PATH or (path == "/" and event["api_id"] is None):
             return
         # What the console's request list shows beside the event: why the gateway answered as
         # it did, and the trace to open when the caller asked for one.

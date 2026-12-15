@@ -70,4 +70,4 @@ def test_links_follow_what_is_enabled_and_names_are_escaped() -> None:
     assert "<script>" not in page
     assert "Operator console" not in page
     assert "/apim/portal" not in page
-    assert "curl &#x27;http://testserver/apim/health&#x27;" in page
+    assert "curl -i &#x27;http://testserver/status-0123456789abcdef&#x27;" in page
