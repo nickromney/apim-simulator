@@ -17,6 +17,7 @@ from fastapi import HTTPException
 
 from app.policy_errors import GatewayFailure, element_name
 from app.policy_model import (
+    IN_WAIT,
     WAIT_CHILD_OF,
     Condition,
     DeferredPolicyAction,
@@ -273,9 +274,10 @@ class Wait(PolicyNode):
             raise GatewayFailure("The method or operation is not implemented.")
         wait_for = render_policy_value(self.wait_for, req, runtime).strip()
         if wait_for not in {"all", "any"}:
-            raise HTTPException(
-                status_code=500,
-                detail=f"The 'for' attribute is invalid - The value '{wait_for}' is not within allowed values range.",
+            # As a live gateway failed it (2026-12-15); a literal is refused at save instead.
+            raise GatewayFailure(
+                f"Expression value is invalid. `{wait_for}` is not a valid value for `for`.",
+                reason="ExpressionValueValidationFailure",
             )
         claim = WaitClaim() if wait_for == "any" else None
         with _guarded_variables(req):
@@ -338,6 +340,7 @@ async def _run_wait_child(
     step: PolicyNode, index: int, claim: WaitClaim | None, req: PolicyRequest, runtime: PolicyRuntime | None
 ) -> ResponseSpec | None:
     """Run one child of a wait in its own task; the first child of an "any" wait to end claims it."""
+    IN_WAIT.set(True)  # this task runs in a copy of the parent's context, so it ends with the task
     if claim is not None:
         # This task runs in a copy of the parent's context, so the entry ends with the task.
         WAIT_CHILD_OF.set((*WAIT_CHILD_OF.get(), (claim, index)))

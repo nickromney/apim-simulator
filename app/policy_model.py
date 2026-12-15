@@ -194,6 +194,10 @@ class WaitClaim:
 WAIT_CHILD_OF: ContextVar[tuple[tuple[WaitClaim, int], ...]] = ContextVar("apim_wait_child_of", default=())
 
 
+# Set in each child of a wait: a forward-request there calls the backend at once, beside its siblings.
+IN_WAIT: ContextVar[bool] = ContextVar("apim_in_wait", default=False)
+
+
 def abandoned_by_wait() -> bool:
     """Whether a wait for="any" that this task runs under has already gone with another child."""
     return any(claim.winner is not None and claim.winner != index for claim, index in WAIT_CHILD_OF.get())
@@ -280,6 +284,8 @@ class PolicyRuntime:
     tls_client_pool: Any = None
     clock: Callable[[], float] | None = None
     sleep: Callable[[float], Awaitable[None]] | None = None
+    # Calls the backend now, for a forward-request inside a wait; elsewhere the pipeline calls it after the section.
+    forward: Callable[[], Awaitable[None]] | None = None
 
 
 class DeferredPolicyAction:

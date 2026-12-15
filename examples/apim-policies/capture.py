@@ -3,6 +3,7 @@
     capture.py traces <out-dir>      # one operation per scenario: response and listTrace
     capture.py placement <out-dir>   # every element at each scope and section: accepted or the refusal
     capture.py backend-section <out-dir>  # only the backend column of that matrix, and paired cache policies
+    capture.py product-placement <out-dir>  # the whole matrix again at product scope
 
 Needs the environment `azure_target.py` describes. Output is JSON lines, raw:
 it names the service and its addresses, so scrub it before it goes anywhere
@@ -872,7 +873,56 @@ def placement(out_dir: Path) -> None:
             record(out, kind="cleanup", global_restored=restored, problems=client.cleanup())
 
 
+def product_placement(out_dir: Path) -> None:
+    """The placement matrix at product scope, on a product of its own with no APIs in it."""
+    client = LiveClient()
+    elements = {scenario["element"]: scenario for scenario in reversed(SCENARIOS)}
+    path = f"/products/{PLACEMENT_API}"
+
+    def attempt_at(out, element: str, xml: str, **labels) -> bool:
+        result = put_policy(client, path, xml)
+        if (result.get("refusal") or {}).get("code") == "RequestDisallowedByPolicy":
+            raise SystemExit(
+                "Azure Policy on the subscription does not allow service/products/policies; nothing to record"
+            )
+        record(out, element=element, scope="product", **labels, xml=xml, **result)
+        return "refusal" not in result
+
+    with (out_dir / "placement.jsonl").open("a") as out:
+        try:
+            properties = {"displayName": PLACEMENT_API, "state": "notPublished", "subscriptionRequired": True}
+            client.arm.put(path, {"properties": properties})
+            client.created.append(path)
+            create_support(client)
+            for element, scenario in sorted(elements.items()):
+                accepted = None
+                for section in ("inbound", "backend", "outbound", "on-error"):
+                    xml = document(scenario, section, scenario["xml"])
+                    if attempt_at(out, element, xml, section=section):
+                        accepted = accepted or section
+                alone = placed(scenario, "backend", scenario["xml"])
+                attempt_at(out, element, alone, section="backend", alone=True)
+                section = accepted or scenario["section"]
+                attempt_at(out, element, document(scenario, section, scenario["xml"] * 2), section=section, twice=True)
+            pairs = {
+                "paired": CACHE_PAIR.format(inbound="", outbound=STORE),
+                "store twice": CACHE_PAIR.format(inbound="", outbound=STORE * 2),
+                "lookup twice": CACHE_PAIR.format(inbound=LOOKUP, outbound=STORE),
+                "both twice": CACHE_PAIR.format(inbound=LOOKUP, outbound=STORE * 2),
+            }
+            for label, xml in pairs.items():
+                attempt_at(out, "cache-lookup+cache-store", xml, variant=label)
+        finally:
+            client.arm.call("DELETE", "/backends/capture-backend", ok=REFUSED)
+            record(out, kind="cleanup", problems=client.cleanup())
+
+
 if __name__ == "__main__":
     target = Path(sys.argv[2])
     target.mkdir(parents=True, exist_ok=True)
-    {"traces": traces, "placement": placement, "backend-section": backend_section}[sys.argv[1]](target)
+    {
+        "traces": traces,
+        "placement": placement,
+        "backend-section": backend_section,
+        "product-placement": product_placement,
+    }[sys.argv[1]](target)

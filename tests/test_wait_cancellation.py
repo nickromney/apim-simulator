@@ -1,8 +1,7 @@
 """The wait policy cleans up its children, and for="any" is judged by the first child to finish.
 
 What a live gateway did is in tests/test_live_apim_wait.py and docs/WAIT-POLICY.md.
-Ties (two children finishing in the same event-loop turn) were not recorded on a
-live gateway; tests named `simulator_rule` pin the simulator's own rule, that the
+Either child may win a tie on a live gateway (2026-12-15); tests named `simulator_rule` pin the simulator's own rule, that the
 first done callback wins.
 """
 

@@ -105,6 +105,17 @@ def effective_diagnostics(cfg: GatewayConfig, api_id: str | None) -> list[tuple[
 # --- capture ----------------------------------------------------------------
 
 
+def logs_response_body(cfg: GatewayConfig, api_id: str | None) -> bool:
+    """Whether a diagnostic for this API logs any of the reply's body, so that it has to be read first."""
+    if not diagnostics_active(cfg):
+        return False
+    return any(
+        message is not None and bool(message.body_bytes)
+        for _identifier, diagnostic in effective_diagnostics(cfg, api_id)
+        for message in (diagnostic.backend_response, diagnostic.frontend_response)
+    )
+
+
 def capture_stage(state: Any, cfg: GatewayConfig, stage: str, *, headers: Any, body: bytes | None) -> None:
     """Keep what one stage saw; nothing is kept when no diagnostic is configured."""
     if not diagnostics_active(cfg):

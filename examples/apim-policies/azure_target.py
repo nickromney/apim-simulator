@@ -65,9 +65,17 @@ class Arm:
         ok: tuple[int, ...] = (),
     ) -> httpx.Response:
         headers = {"If-Match": "*"} if method in {"DELETE", "PUT"} else {}
-        response = self.client.request(
-            method, self.base + path, params={"api-version": version, **(params or {})}, json=payload, headers=headers
-        )
+        for attempt in range(5):
+            response = self.client.request(
+                method,
+                self.base + path,
+                params={"api-version": version, **(params or {})},
+                json=payload,
+                headers=headers,
+            )
+            if response.status_code != 503 or method == "POST":
+                break
+            time.sleep(5 * (attempt + 1))  # a Developer tier service times out now and then
         if response.is_error and response.status_code not in ok:
             raise RuntimeError(f"ARM {method} {path} -> {response.status_code}: {response.text[:600]}")
         operation = response.headers.get("azure-asyncoperation") or (

@@ -57,54 +57,6 @@ KNOWN: dict[str, tuple[str, tuple[str, ...]]] = {
             "backend request ('GET /hcg/echo', [['host', '192.0.2.10:8080'], ['x-ctx', 'Connection=1:close | Host=1:apim-example.azure-api.net | Content-Length=1:0 | X-Mark=1:<mark>'], ['x-ctxip', '192.0.2.10 http://192.0.2.10:8080/hcg/echo https://apim-example.azure-api.net/sim-fwd/hcg/echo'], ['x-forwarded-for', '192.0.2.10'], ['x-mark', '<mark>']], '') != ('GET /hcg/echo', [['host', '192.0.2.10:8080'], ['x-ctx', 'Connection=1:close | Host=1:apim-example.azure-api.net | X-Mark=1:<mark>'], ['x-ctxip', '192.0.2.10 http://192.0.2.10:8080/hcg/echo https://apim-example.azure-api.net/sim-fwd/hcg/echo'], ['x-forwarded-for', '192.0.2.10'], ['x-mark', '<mark>']], '')",
         ),
     ),
-    "fwd: rr6 / rr6": (
-        "recording artefact: the live send-request carried no X-Mark, so its backend request was not matched to the call",
-        ("backend requests 0 != 1",),
-    ),
-    "fwd: o / size0 with ct": (
-        "recording artefact: the live backend sent no Content-Type for an empty body",
-        ("reply headers [] != [['content-type', 'text/plain']]",),
-    ),
-    "fwd: o / gzip body CE gzip, AE gzip": (
-        "recording artefact: the live backend could not decode this b64 body and sent nothing",
-        ("reply headers [] != [['content-encoding', 'gzip'], ['content-type', 'text/plain']]",),
-    ),
-    "fwd: o / gzip body no CE, AE gzip": (
-        "recording artefact: the live backend could not decode this b64 body and sent nothing",
-        ("reply headers [] != [['content-type', 'text/plain']]",),
-    ),
-    "fwd: o / gzip body CE gzip, AE gzip,deflate,br": (
-        "recording artefact: the live backend could not decode this b64 body and sent nothing",
-        ("reply headers [] != [['content-encoding', 'gzip'], ['content-type', 'text/plain']]",),
-    ),
-    "fwd: o / gzip body no CE, AE gzip,deflate,br": (
-        "recording artefact: the live backend could not decode this b64 body and sent nothing",
-        ("reply headers [] != [['content-type', 'text/plain']]",),
-    ),
-    "fwd: o / gzip body CE gzip, AE identity": (
-        "recording artefact: the live backend could not decode this b64 body and sent nothing",
-        ("reply headers [] != [['content-encoding', 'gzip'], ['content-type', 'text/plain']]",),
-    ),
-    "fwd: o / gzip body no CE, AE identity": (
-        "recording artefact: the live backend could not decode this b64 body and sent nothing",
-        ("reply headers [] != [['content-type', 'text/plain']]",),
-    ),
-    "fwd: o / gzip body CE gzip, no AE": (
-        "recording artefact: the live backend could not decode this b64 body and sent nothing",
-        ("reply headers [] != [['content-encoding', 'gzip'], ['content-type', 'text/plain']]",),
-    ),
-    "fwd: o / gzip body no CE, no AE": (
-        "recording artefact: the live backend could not decode this b64 body and sent nothing",
-        ("reply headers [] != [['content-type', 'text/plain']]",),
-    ),
-    "fwd: o / gzip body CE gzip, AE br": (
-        "recording artefact: the live backend could not decode this b64 body and sent nothing",
-        ("reply headers [] != [['content-encoding', 'gzip'], ['content-type', 'text/plain']]",),
-    ),
-    "fwd: o / gzip body no CE, AE br": (
-        "recording artefact: the live backend could not decode this b64 body and sent nothing",
-        ("reply headers [] != [['content-type', 'text/plain']]",),
-    ),
     "fwd: o / Content-Length lie": (
         "a backend Content-Length longer than its body cannot be sent through the test transport",
         (
@@ -200,13 +152,13 @@ def _completion(query: dict[str, str]) -> tuple[bytes, str]:
 
 def _body(request: httpx.Request, query: dict[str, str]) -> tuple[bytes, str]:
     path = request.url.path
+    if "b64" in query:
+        raw = query["b64"] + "=" * (-len(query["b64"]) % 4)
+        return base64.urlsafe_b64decode(raw), query.get("ct", "text/plain")
     if path.endswith("/size"):
         return b"x" * int(query.get("n", 0)), "text/plain"
     if path.endswith("/chat/completions"):
         return _completion(query)
-    if "b64" in query:
-        raw = query["b64"] + "=" * (-len(query["b64"]) % 4)
-        return base64.urlsafe_b64decode(raw), query.get("ct", "text/plain")
     if path.endswith("/counter"):
         return json.dumps({"served_at": time.time()}).encode(), "application/json"
     echo = {
@@ -241,6 +193,8 @@ def _backend(request: httpx.Request) -> httpx.Response:
     code = int(status.split()[0])
     empty = code in (204, 304) or request.method == "HEAD"
     headers = ([] if query.get("noct") else [("Content-Type", content_type)]) + extra
+    if not body and not empty:
+        headers.append(("Content-Length", "0"))  # httpx leaves it out for an empty body
     return httpx.Response(
         code,
         content=b"" if empty else body,

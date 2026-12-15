@@ -6192,7 +6192,7 @@
    "rr6": {
     "method": "GET",
     "template": "/rr6/*",
-    "policy": "<policies><inbound><base /><send-request mode=\"new\" response-variable-name=\"r\" timeout=\"10\"><set-url>http://192.0.2.10:8080/rr6/echo?status=203%20Nonauth&amp;rh=X-B:%20b</set-url><set-method>GET</set-method></send-request><return-response response-variable-name=\"r\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+    "policy": "<policies><inbound><base /><send-request mode=\"new\" response-variable-name=\"r\" timeout=\"10\"><set-url>http://192.0.2.10:8080/rr6/echo?status=203%20Nonauth&amp;rh=X-B:%20b</set-url><set-method>GET</set-method><set-header name=\"X-Mark\" exists-action=\"override\"><value>@(context.Request.Headers.GetValueOrDefault(\"X-Mark\",\"\"))</value></set-header></send-request><return-response response-variable-name=\"r\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
    },
    "mk1": {
     "method": "GET",
@@ -13842,7 +13842,7 @@
     "reply_headers": [
      [
       "content-length",
-      "157"
+      "176"
      ],
      [
       "content-type",
@@ -13850,7 +13850,7 @@
      ],
      [
       "date",
-      "Fri, 11 Dec 2026 19:03:00 GMT"
+      "Tue, 15 Dec 2026 11:53:05 GMT"
      ],
      [
       "x-b",
@@ -13858,7 +13858,13 @@
      ]
     ],
     "reply": "{\"echo\": true}",
-    "backend": []
+    "backend": [
+     {
+      "head": "GET /rr6/echo?status=203%20Nonauth&rh=X-B:%20b HTTP/1.1\r\nX-Mark: <mark>\r\nX-Forwarded-For: 192.0.2.10\r\nhost: 192.0.2.10:8080\r\n\r\n",
+      "body": ""
+     }
+    ],
+    "rerecorded": "2026-12-15"
    },
    {
     "operation": "mk1",
@@ -17325,7 +17331,7 @@
      ],
      [
       "date",
-      "Fri, 11 Dec 2026 19:11:18 GMT"
+      "Tue, 15 Dec 2026 11:53:07 GMT"
      ]
     ],
     "reply": "",
@@ -17334,7 +17340,8 @@
       "head": "GET /o/size?n=0 HTTP/1.1\r\nX-Mark: <mark>\r\nX-Forwarded-For: 192.0.2.10\r\nhost: 192.0.2.10:8080\r\n\r\n",
       "body": ""
      }
-    ]
+    ],
+    "rerecorded": "2026-12-15"
    },
    {
     "operation": "o",
@@ -18315,20 +18322,29 @@
     "reply_headers": [
      [
       "content-length",
-      "0"
+      "37"
+     ],
+     [
+      "content-type",
+      "text/plain"
      ],
      [
       "date",
-      "Fri, 11 Dec 2026 19:11:24 GMT"
+      "Tue, 15 Dec 2026 11:53:09 GMT"
+     ],
+     [
+      "content-encoding",
+      "gzip"
      ]
     ],
-    "reply": "",
+    "reply": "\u001f\b\u0000ÝJ\u001ck\u0002ÿËHÍÉÉWÈÀ Ó«2\u000b\u0014òS*\u0001\u0017ÛÉ!\u0000\u0000\u0000",
     "backend": [
      {
       "head": "GET /o/size?b64=H4sIAN1KHGsC_8tIzcnJV8jAINOrMgsUkvJTKgEX25HJIQAAAA&ct=text/plain&rh=Content-Encoding:%20gzip HTTP/1.1\r\nAccept-Encoding: gzip\r\nX-Mark: <mark>\r\nX-Forwarded-For: 192.0.2.10\r\nhost: 192.0.2.10:8080\r\n\r\n",
       "body": ""
      }
-    ]
+    ],
+    "rerecorded": "2026-12-15"
    },
    {
     "operation": "o",
@@ -18353,20 +18369,25 @@
     "reply_headers": [
      [
       "content-length",
-      "0"
+      "37"
+     ],
+     [
+      "content-type",
+      "text/plain"
      ],
      [
       "date",
-      "Fri, 11 Dec 2026 19:11:25 GMT"
+      "Tue, 15 Dec 2026 11:53:11 GMT"
      ]
     ],
-    "reply": "",
+    "reply": "\u001f\b\u0000ÝJ\u001ck\u0002ÿËHÍÉÉWÈÀ Ó«2\u000b\u0014òS*\u0001\u0017ÛÉ!\u0000\u0000\u0000",
     "backend": [
      {
       "head": "GET /o/size?b64=H4sIAN1KHGsC_8tIzcnJV8jAINOrMgsUkvJTKgEX25HJIQAAAA&ct=text/plain HTTP/1.1\r\nAccept-Encoding: gzip\r\nX-Mark: <mark>\r\nX-Forwarded-For: 192.0.2.10\r\nhost: 192.0.2.10:8080\r\n\r\n",
       "body": ""
      }
-    ]
+    ],
+    "rerecorded": "2026-12-15"
    },
    {
     "operation": "o",
@@ -18391,20 +18412,29 @@
     "reply_headers": [
      [
       "content-length",
-      "0"
+      "37"
+     ],
+     [
+      "content-type",
+      "text/plain"
      ],
      [
       "date",
-      "Fri, 11 Dec 2026 19:11:25 GMT"
+      "Tue, 15 Dec 2026 11:53:12 GMT"
+     ],
+     [
+      "content-encoding",
+      "gzip"
      ]
     ],
-    "reply": "",
+    "reply": "\u001f\b\u0000ÝJ\u001ck\u0002ÿËHÍÉÉWÈÀ Ó«2\u000b\u0014òS*\u0001\u0017ÛÉ!\u0000\u0000\u0000",
     "backend": [
      {
       "head": "GET /o/size?b64=H4sIAN1KHGsC_8tIzcnJV8jAINOrMgsUkvJTKgEX25HJIQAAAA&ct=text/plain&rh=Content-Encoding:%20gzip HTTP/1.1\r\nAccept-Encoding: gzip,deflate,br\r\nX-Mark: <mark>\r\nX-Forwarded-For: 192.0.2.10\r\nhost: 192.0.2.10:8080\r\n\r\n",
       "body": ""
      }
-    ]
+    ],
+    "rerecorded": "2026-12-15"
    },
    {
     "operation": "o",
@@ -18429,20 +18459,25 @@
     "reply_headers": [
      [
       "content-length",
-      "0"
+      "37"
+     ],
+     [
+      "content-type",
+      "text/plain"
      ],
      [
       "date",
-      "Fri, 11 Dec 2026 19:11:25 GMT"
+      "Tue, 15 Dec 2026 11:53:14 GMT"
      ]
     ],
-    "reply": "",
+    "reply": "\u001f\b\u0000ÝJ\u001ck\u0002ÿËHÍÉÉWÈÀ Ó«2\u000b\u0014òS*\u0001\u0017ÛÉ!\u0000\u0000\u0000",
     "backend": [
      {
       "head": "GET /o/size?b64=H4sIAN1KHGsC_8tIzcnJV8jAINOrMgsUkvJTKgEX25HJIQAAAA&ct=text/plain HTTP/1.1\r\nAccept-Encoding: gzip,deflate,br\r\nX-Mark: <mark>\r\nX-Forwarded-For: 192.0.2.10\r\nhost: 192.0.2.10:8080\r\n\r\n",
       "body": ""
      }
-    ]
+    ],
+    "rerecorded": "2026-12-15"
    },
    {
     "operation": "o",
@@ -18467,20 +18502,29 @@
     "reply_headers": [
      [
       "content-length",
-      "0"
+      "37"
+     ],
+     [
+      "content-type",
+      "text/plain"
      ],
      [
       "date",
-      "Fri, 11 Dec 2026 19:11:25 GMT"
+      "Tue, 15 Dec 2026 11:53:16 GMT"
+     ],
+     [
+      "content-encoding",
+      "gzip"
      ]
     ],
-    "reply": "",
+    "reply": "\u001f\b\u0000ÝJ\u001ck\u0002ÿËHÍÉÉWÈÀ Ó«2\u000b\u0014òS*\u0001\u0017ÛÉ!\u0000\u0000\u0000",
     "backend": [
      {
       "head": "GET /o/size?b64=H4sIAN1KHGsC_8tIzcnJV8jAINOrMgsUkvJTKgEX25HJIQAAAA&ct=text/plain&rh=Content-Encoding:%20gzip HTTP/1.1\r\nAccept-Encoding: identity\r\nX-Mark: <mark>\r\nX-Forwarded-For: 192.0.2.10\r\nhost: 192.0.2.10:8080\r\n\r\n",
       "body": ""
      }
-    ]
+    ],
+    "rerecorded": "2026-12-15"
    },
    {
     "operation": "o",
@@ -18505,20 +18549,25 @@
     "reply_headers": [
      [
       "content-length",
-      "0"
+      "37"
+     ],
+     [
+      "content-type",
+      "text/plain"
      ],
      [
       "date",
-      "Fri, 11 Dec 2026 19:11:26 GMT"
+      "Tue, 15 Dec 2026 11:53:18 GMT"
      ]
     ],
-    "reply": "",
+    "reply": "\u001f\b\u0000ÝJ\u001ck\u0002ÿËHÍÉÉWÈÀ Ó«2\u000b\u0014òS*\u0001\u0017ÛÉ!\u0000\u0000\u0000",
     "backend": [
      {
       "head": "GET /o/size?b64=H4sIAN1KHGsC_8tIzcnJV8jAINOrMgsUkvJTKgEX25HJIQAAAA&ct=text/plain HTTP/1.1\r\nAccept-Encoding: identity\r\nX-Mark: <mark>\r\nX-Forwarded-For: 192.0.2.10\r\nhost: 192.0.2.10:8080\r\n\r\n",
       "body": ""
      }
-    ]
+    ],
+    "rerecorded": "2026-12-15"
    },
    {
     "operation": "o",
@@ -18539,20 +18588,29 @@
     "reply_headers": [
      [
       "content-length",
-      "0"
+      "37"
+     ],
+     [
+      "content-type",
+      "text/plain"
      ],
      [
       "date",
-      "Fri, 11 Dec 2026 19:11:26 GMT"
+      "Tue, 15 Dec 2026 11:53:20 GMT"
+     ],
+     [
+      "content-encoding",
+      "gzip"
      ]
     ],
-    "reply": "",
+    "reply": "\u001f\b\u0000ÝJ\u001ck\u0002ÿËHÍÉÉWÈÀ Ó«2\u000b\u0014òS*\u0001\u0017ÛÉ!\u0000\u0000\u0000",
     "backend": [
      {
       "head": "GET /o/size?b64=H4sIAN1KHGsC_8tIzcnJV8jAINOrMgsUkvJTKgEX25HJIQAAAA&ct=text/plain&rh=Content-Encoding:%20gzip HTTP/1.1\r\nX-Mark: <mark>\r\nX-Forwarded-For: 192.0.2.10\r\nhost: 192.0.2.10:8080\r\n\r\n",
       "body": ""
      }
-    ]
+    ],
+    "rerecorded": "2026-12-15"
    },
    {
     "operation": "o",
@@ -18573,20 +18631,25 @@
     "reply_headers": [
      [
       "content-length",
-      "0"
+      "37"
+     ],
+     [
+      "content-type",
+      "text/plain"
      ],
      [
       "date",
-      "Fri, 11 Dec 2026 19:11:26 GMT"
+      "Tue, 15 Dec 2026 11:53:22 GMT"
      ]
     ],
-    "reply": "",
+    "reply": "\u001f\b\u0000ÝJ\u001ck\u0002ÿËHÍÉÉWÈÀ Ó«2\u000b\u0014òS*\u0001\u0017ÛÉ!\u0000\u0000\u0000",
     "backend": [
      {
       "head": "GET /o/size?b64=H4sIAN1KHGsC_8tIzcnJV8jAINOrMgsUkvJTKgEX25HJIQAAAA&ct=text/plain HTTP/1.1\r\nX-Mark: <mark>\r\nX-Forwarded-For: 192.0.2.10\r\nhost: 192.0.2.10:8080\r\n\r\n",
       "body": ""
      }
-    ]
+    ],
+    "rerecorded": "2026-12-15"
    },
    {
     "operation": "o",
@@ -18611,20 +18674,29 @@
     "reply_headers": [
      [
       "content-length",
-      "0"
+      "37"
+     ],
+     [
+      "content-type",
+      "text/plain"
      ],
      [
       "date",
-      "Fri, 11 Dec 2026 19:11:26 GMT"
+      "Tue, 15 Dec 2026 11:53:25 GMT"
+     ],
+     [
+      "content-encoding",
+      "gzip"
      ]
     ],
-    "reply": "",
+    "reply": "\u001f\b\u0000ÝJ\u001ck\u0002ÿËHÍÉÉWÈÀ Ó«2\u000b\u0014òS*\u0001\u0017ÛÉ!\u0000\u0000\u0000",
     "backend": [
      {
       "head": "GET /o/size?b64=H4sIAN1KHGsC_8tIzcnJV8jAINOrMgsUkvJTKgEX25HJIQAAAA&ct=text/plain&rh=Content-Encoding:%20gzip HTTP/1.1\r\nAccept-Encoding: br\r\nX-Mark: <mark>\r\nX-Forwarded-For: 192.0.2.10\r\nhost: 192.0.2.10:8080\r\n\r\n",
       "body": ""
      }
-    ]
+    ],
+    "rerecorded": "2026-12-15"
    },
    {
     "operation": "o",
@@ -18649,20 +18721,25 @@
     "reply_headers": [
      [
       "content-length",
-      "0"
+      "37"
+     ],
+     [
+      "content-type",
+      "text/plain"
      ],
      [
       "date",
-      "Fri, 11 Dec 2026 19:11:27 GMT"
+      "Tue, 15 Dec 2026 11:53:26 GMT"
      ]
     ],
-    "reply": "",
+    "reply": "\u001f\b\u0000ÝJ\u001ck\u0002ÿËHÍÉÉWÈÀ Ó«2\u000b\u0014òS*\u0001\u0017ÛÉ!\u0000\u0000\u0000",
     "backend": [
      {
       "head": "GET /o/size?b64=H4sIAN1KHGsC_8tIzcnJV8jAINOrMgsUkvJTKgEX25HJIQAAAA&ct=text/plain HTTP/1.1\r\nAccept-Encoding: br\r\nX-Mark: <mark>\r\nX-Forwarded-For: 192.0.2.10\r\nhost: 192.0.2.10:8080\r\n\r\n",
       "body": ""
      }
-    ]
+    ],
+    "rerecorded": "2026-12-15"
    },
    {
     "operation": "o",
