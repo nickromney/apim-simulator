@@ -382,9 +382,11 @@ def _build_gateway_router(*, require_management_plane: Callable[[], ManagementSe
             },
         }
 
-    @router.api_route(AZURE_HEALTH_PATH, methods=["GET", "HEAD"], include_in_schema=False)
+    # A live gateway answered GET alone; HEAD and POST got the 404 of a path with no API.
+    # The recording is tests/fixtures/azure_health_2026-12-15.json.
+    @router.get(AZURE_HEALTH_PATH, include_in_schema=False)
     async def azure_health() -> Response:
-        return Response(status_code=200)
+        return Response(status_code=200, media_type="application/json")
 
     @router.get("/apim/health")
     async def health() -> dict[str, str]:

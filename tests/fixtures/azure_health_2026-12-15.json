@@ -1,0 +1,15 @@
+{
+  "recorded": "2026-12-15",
+  "gateway": "A Developer-tier gateway with no API at the root. The status line of the 200 read 'Service Operational' and of each 404 'Resource Not Found'.",
+  "calls": [
+    {"method": "GET", "path": "/status-0123456789abcdef", "status": 200, "content_type": "application/json", "body": ""},
+    {"method": "HEAD", "path": "/status-0123456789abcdef", "status": 404, "content_type": "application/json", "body": ""},
+    {"method": "POST", "path": "/status-0123456789abcdef", "status": 404, "content_type": "application/json", "body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"},
+    {"method": "GET", "path": "/", "status": 404, "content_type": "application/json", "body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"},
+    {"method": "HEAD", "path": "/", "status": 404, "content_type": "application/json", "body": ""},
+    {"method": "POST", "path": "/", "status": 404, "content_type": "application/json", "body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"},
+    {"method": "GET", "path": "/no-such-path", "status": 404, "content_type": "application/json", "body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"},
+    {"method": "HEAD", "path": "/no-such-path", "status": 404, "content_type": "application/json", "body": ""},
+    {"method": "POST", "path": "/no-such-path", "status": 404, "content_type": "application/json", "body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"}
+  ]
+}
