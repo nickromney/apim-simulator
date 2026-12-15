@@ -41,7 +41,7 @@ export function versionsTab(slot, sel, ctx) {
     setSlot.replaceChildren(
       field('Version set ID', bound('newSetId')),
       field('Versioning scheme', scheme),
-      form.scheme !== 'Path' && field(form.scheme === 'Header' ? 'Version header name' : 'Version query parameter name', bound('selector')));
+      form.scheme === 'Path' ? '' : field(form.scheme === 'Header' ? 'Version header name' : 'Version query parameter name', bound('selector')));
   }
 
   const setChoice = h('select', { disabled: Boolean(api.api_version_set), value: form.setId },

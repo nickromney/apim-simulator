@@ -11,6 +11,7 @@ import { isLocalHost, localDemoClient, Session, TokenError } from './auth.js';
 import { field, h, stateMsg, toast } from './dom.js';
 import { analyticsPage, logsPage, metricsPage } from './monitoring-pages.js';
 import { resourcePage } from './resource-page.js';
+import { installLayout, stackToggle } from './layout.js';
 import { installShortcuts } from './shortcuts.js';
 import { subscriptionsPage } from './subscriptions-page.js';
 import { tracesPage } from './traces-page.js';
@@ -151,14 +152,6 @@ function pageOverview(root) {
   };
 }
 
-/** A page this prototype has not ported. Says so plainly, and where the full console is. */
-function pageNotPorted(root, item) {
-  root.append(h('div', { class: 'card' },
-    h('p', null, `${item.label} is not in this prototype yet.`),
-    h('p', { class: 'muted' }, 'The React console still has it: run make up-ui and open http://localhost:3007.')));
-  return null;
-}
-
 // ===== Routing =====
 
 let refresh = null; // reads the visible page's data again
@@ -195,7 +188,9 @@ function route() {
   }
   signOut.hidden = false;
   const body = h('div', { class: 'page-body' });
-  main.replaceChildren(h('h1', null, item.label), h('p', { class: 'summary' }, item.summary), body);
+  main.replaceChildren(
+    h('div', { class: 'page-title' }, h('h1', null, item.label), (area === 'apis' || area === 'traces') && stackToggle()),
+    h('p', { class: 'summary' }, item.summary), body);
   const ctx = { request, setDirty: (value) => { dirty = value; }, onLeave: (stop) => { leave = stop; } };
   if (area === 'overview') refresh = pageOverview(body);
   else if (isResourceArea(area)) refresh = resourcePage(body, resources[area], ctx);
@@ -204,8 +199,7 @@ function route() {
   else if (area === 'apis') refresh = apisPage(body, ctx);
   else if (area === 'analytics') refresh = analyticsPage(body, ctx);
   else if (area === 'metrics') refresh = metricsPage(body, ctx);
-  else if (area === 'logs') refresh = logsPage(body, ctx);
-  else refresh = pageNotPorted(body, item);
+  else refresh = logsPage(body, ctx);
   runRefresh();
 }
 
@@ -216,6 +210,7 @@ function runRefresh() {
   });
 }
 
+installLayout(document.getElementById('menu-toggle'));
 installShortcuts(document.getElementById('shortcuts'));
 window.addEventListener('hashchange', route);
 window.addEventListener('beforeunload', (event) => {

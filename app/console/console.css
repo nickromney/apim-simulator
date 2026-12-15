@@ -109,7 +109,18 @@ textarea { width: 100%; resize: vertical; font-family: ui-monospace, "Cascadia C
 .sidenav a { display: block; padding: 5px 8px; border-radius: var(--radius); color: var(--ink); border-left: 3px solid transparent; }
 .sidenav a:hover { background: var(--panel-alt); text-decoration: none; }
 .sidenav a[aria-current="page"] { background: var(--accent-soft); border-left-color: var(--accent); font-weight: 600; }
-main { padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; outline: none; }
+/* Panels are laid out by the width the page really has, with or without the menu, not by the window's. */
+main { padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; outline: none; container: page / inline-size; }
+.menu-hidden { --nav-width: 0px; }
+.menu-hidden .shell { grid-template-columns: minmax(0, 1fr); }
+.menu-hidden .sidenav { display: none; }
+.page-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.stack-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.stack-toggle[aria-pressed="true"]::before { content: "✓"; }
+/* The panels are stacked already, so there is nothing to choose. */
+@container page (max-width: 900px) {
+  .stack-toggle { display: none; }
+}
 .summary { color: var(--muted); max-width: 70ch; }
 .page-body { display: flex; flex-direction: column; gap: 12px; }
 
@@ -138,7 +149,8 @@ section > h3 { margin-bottom: 8px; }
 .toast.error { border-color: var(--bad); background: var(--bad-soft); }
 
 @media (max-width: 1000px) {
-  .shell { grid-template-columns: 1fr; }
+  .topbar { flex-wrap: wrap; gap: 8px 20px; padding-block: 8px; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
   .sidenav { border-right: 0; border-bottom: 1px solid var(--line); }
 }
 
@@ -189,7 +201,9 @@ section > h3 { margin-bottom: 8px; }
 .trace-layout.none { grid-template-columns: minmax(0, 1fr); }
 .trace-layout.none .trace-detail { display: none; }
 .trace-layout.none .trace-list { max-width: 80ch; }
-@media (max-width: 1100px) {
+.stacked .trace-layout { grid-template-columns: minmax(0, 1fr); }
+.stacked .trace-list { max-height: 200px; }
+@container page (max-width: 900px) {
   .trace-layout { grid-template-columns: minmax(0, 1fr); }
   .trace-list { max-height: 200px; }
 }
@@ -266,7 +280,7 @@ section > h3 { margin-bottom: 8px; }
 .tree-item[aria-pressed="true"] strong::before { content: "▸ "; }
 .method-pill { flex: none; min-width: 44px; padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: var(--radius); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; font-weight: 600; text-align: center; }
 .explorer-foot { margin: 0; font-size: 12px; }
-.work { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.work { display: flex; flex-direction: column; gap: 10px; min-width: 0; container: work / inline-size; }
 .eyebrow { margin: 0; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
 .work-heading h2 { font-size: 16px; }
 .work-heading p { margin: 0; overflow-wrap: anywhere; }
@@ -290,12 +304,15 @@ section > h3 { margin-bottom: 8px; }
 .response-changes ul { margin: 4px 0 0; padding-left: 18px; list-style: disc; overflow-wrap: anywhere; }
 .response-headers th { width: 35%; background: none; font-weight: 500; }
 .response-headers td { overflow-wrap: anywhere; }
-@media (max-width: 1300px) {
+@container work (max-width: 700px) {
   .test-workspace { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 1000px) {
+/* Stacked, a list runs across the page instead of down it, so the work panel stays near the top. */
+.stacked .apis-layout { grid-template-columns: minmax(0, 1fr); }
+.stacked .apis-layout .tree { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); max-height: 200px; }
+@container page (max-width: 900px) {
   .apis-layout { grid-template-columns: minmax(0, 1fr); }
-  .tree { max-height: 200px; }
+  .apis-layout .tree { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); max-height: 200px; }
 }
 /* ===== Settings and Versions tabs ===== */
 .settings-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
@@ -307,7 +324,7 @@ section > h3 { margin-bottom: 8px; }
 fieldset.plain, div.plain { margin: 0; padding: 0; border: 0; min-width: 0; }
 .create-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .create-option { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; height: auto; padding: 12px; text-align: left; white-space: normal; }
-@media (max-width: 1300px) {
+@container work (max-width: 700px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); }
 }
 /* ===== Design tab: policy stages and the XML editor ===== */
@@ -347,7 +364,7 @@ fieldset.plain, div.plain { margin: 0; padding: 0; border: 0; min-width: 0; }
 .tok-comment { color: var(--muted); font-style: italic; }
 .policy-problem { min-height: 1.4em; margin: 0.3rem 0 0; color: var(--bad); font-size: 0.85rem; }
 .policy-problem:not(:empty)::before { content: "⚠ "; }
-@media (max-width: 1100px) {
+@container work (max-width: 560px) {
   .stage-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .policy-toolbar { grid-template-columns: minmax(0, 1fr); }
 }
@@ -358,7 +375,7 @@ fieldset.plain, div.plain { margin: 0; padding: 0; border: 0; min-width: 0; }
 .release-entry { padding: 10px 0; border-top: 1px solid var(--line); }
 .release-entry p { margin: 4px 0 0; white-space: pre-wrap; }
 textarea.mono { font: 12px / 18px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
-@media (max-width: 1100px) {
+@container work (max-width: 620px) {
   .revision-layout { grid-template-columns: minmax(0, 1fr); }
 }
 .revision-list .tree-item { flex-direction: column; align-items: flex-start; gap: 2px; height: auto; }

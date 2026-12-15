@@ -1,10 +1,10 @@
 # Plan: port the operator console to static files
 
-Status: proposal, 2026-12-14. A prototype of Phase 2 and all ten steps of Phase 3 is on
-the `prototype/static-console` branch: `app/console/`, served at `/apim/console/`, with
-sign-in, the overview, the eight table-and-form areas, products, subscriptions,
-request traces, analytics, metrics, logs, the API explorer, and and all six tabs of an
-API: Design, Settings, Test, Versions, Revisions and Changelog. The React console is untouched.
+Status, 2026-12-15: the static console replaces the React one. Phases 2 and 3 are
+done: `app/console/`, served at `/apim/console/`, has every page and all six tabs of
+an API. Phase 4, removing `ui/`, is next; until then both run side by side. The
+browser check in Phase 0 and the appearance switch in Phase 2 are not done: the
+static console follows the system's light or dark setting.
 
 ## Why
 
@@ -132,23 +132,23 @@ Ordered by how many cross-references each has in the current code.
 
 1. The eight table-and-form areas. One table and one form builder driven by `areas.js`
    covers all of them.
-2. Subscriptions, products, workspaces intro. In the prototype. Products use the same
+2. Subscriptions, products, workspaces intro. Done. Products use the same
    table and form as step 1, with a list of APIs to add or remove. Unlike the React
    console, a product or a subscription can be deleted, and rotating a key takes two
    clicks.
-3. Traces, live request polling, trace detail. In the prototype. `trace-view` and
+3. Traces, live request polling, trace detail. Done. `trace-view` and
    `request-filter` are ported with their tests.
-4. Analytics, metrics and logs. In the prototype. `monitoring-view` is ported with its
+4. Analytics, metrics and logs. Done. `monitoring-view` is ported with its
    tests, and the chart is inline SVG drawn by `line-chart.js`.
-5. API explorer and operation browser. In the prototype.
-6. Operation test form and manual replay. In the prototype, with the response panel.
+5. API explorer and operation browser. Done.
+6. Operation test form and manual replay. Done, with the response panel.
    What the form sends is built by `operation-test.js`, which now has tests.
-7. API and operation authoring, mock response editor, API versions. In the prototype.
+7. API and operation authoring, mock response editor, API versions. Done.
    The ID of a saved API or operation cannot be changed, where the React console saved
    a copy under the new ID; deleting asks first, in a dialog that names what will go.
-8. Policy editor and effective policy. In the prototype.
-9. Revisions, releases and changelog. In the prototype.
-10. Keyboard shortcuts and the unsaved-work guard, which touch every area. In the prototype.
+8. Policy editor and effective policy. Done.
+9. Revisions, releases and changelog. Done.
+10. Keyboard shortcuts and the unsaved-work guard, which touch every area. Done.
 
 Done when: the Phase 0 script passes against `/apim/console/` for each area as it lands.
 

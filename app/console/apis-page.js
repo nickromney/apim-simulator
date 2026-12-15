@@ -132,12 +132,7 @@ export function apisPage(root, ctx) {
       disabled: NEEDS_API.has(name) && !api,
       onclick: () => choose(apiId, operationId, name),
     }, label)));
-    if (tabs[tab]) tabs[tab](tabBody, sel);
-    else {
-      tabBody.replaceChildren(h('div', { class: 'card' },
-        h('p', null, `${TABS.find(([name]) => name === tab)[1]} is not in this prototype yet.`),
-        h('p', { class: 'muted' }, 'The React console still has it: run make up-ui and open http://localhost:3007.')));
-    }
+    tabs[tab](tabBody, sel);
   }
 
   async function load() {

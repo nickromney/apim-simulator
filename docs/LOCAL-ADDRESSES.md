@@ -38,6 +38,7 @@ else on other hosts. The simulator has one port, so it keeps those under
 | Health check | `/status-0123456789abcdef` on the gateway | The same path |
 | Management API | Azure Resource Manager | `/apim/management/` |
 | Developer portal | Its own host | `/apim/portal` |
+| Operator console, with no separate container to start | Azure portal | `/apim/console/` |
 | Tokens for local clients, traces, config reload, startup probe | - | `/apim/oauth2/`, `/apim/trace/`, `/apim/reload`, `/apim/startup` |
 | Reference for the simulator's own endpoints | - | `/apim/docs`, `/apim/redoc`, `/apim/openapi.json` |
 
