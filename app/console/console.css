@@ -128,6 +128,7 @@ main { padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; out
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
 .form { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
 .signin { margin: 40px auto; width: 100%; max-width: 420px; }
+.signin + .signin { margin-top: 0; }
 .state { margin: 0; color: var(--muted); min-height: 1.45em; }
 .state.error { color: var(--bad); }
 .state.error:not(:empty)::before { content: "Error: "; font-weight: 600; }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { fetchToken, Session, TOKEN_PATH, TokenError } from "../../app/console/auth.js";
+import { fetchToken, pastedToken, Session, TOKEN_PATH, TokenError } from "../../app/console/auth.js";
 
 const client = { clientId: "client", clientSecret: "secret" };
 const answer = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
@@ -56,4 +56,16 @@ test("a refused token is replaced once, and signing out forgets it", async () =>
   assert.equal(await session.token("t1"), "t2");
   session.signOut();
   await assert.rejects(session.token(), /Sign in/);
+});
+
+test("a pasted token is used as it is, and never renewed", async () => {
+  const session = new Session(async () => assert.fail("a pasted token needs no token request"));
+  assert.equal(await session.signIn({ bearer: "a.b.c" }), "a.b.c");
+  assert.equal(await session.token(), "a.b.c");
+  await assert.rejects(session.token("a.b.c"), (error) => error.status === 401 && /refused this token/.test(error.message));
+});
+
+test("a token can be pasted with its scheme, and anything else is named as not a token", () => {
+  assert.equal(pastedToken(" Bearer ab-c.d_e.f\n"), "ab-c.d_e.f");
+  for (const text of ["", "secret", "a.b", "a.b.c d"]) assert.throws(() => pastedToken(text), /not a signed token/);
 });

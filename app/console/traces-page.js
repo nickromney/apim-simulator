@@ -184,15 +184,25 @@ export function tracesPage(root, { request, onLeave }) {
   }
 
   async function load() {
+    // A client may be allowed one list and not the other, so each says for itself that it was refused.
+    const allowed = (path) => request(path).catch((error) => {
+      if (error.status === 403) return null;
+      throw error;
+    });
     const [requestLog, traceLog] = await Promise.all([
-      request('/apim/management/monitoring/requests?limit=100'),
-      request('/apim/management/traces'),
+      allowed('/apim/management/monitoring/requests?limit=100'),
+      allowed('/apim/management/traces'),
     ]);
-    requests = requestLog.items ?? [];
-    traces = traceLog.items ?? [];
+    requests = requestLog?.items ?? [];
+    traces = traceLog?.items ?? [];
     seenAt = Date.now();
     drawRequests();
-    drawTraces();
+    if (!requestLog) requestList.replaceChildren(stateMsg('This sign-in may not read the gateway\'s requests.'));
+    if (traceLog) return drawTraces();
+    traceCount.textContent = '';
+    layout.classList.add('none');
+    traceList.replaceChildren(h('li', null, stateMsg('This sign-in may not read traces.')));
+    detail.replaceChildren();
   }
 
   root.append(

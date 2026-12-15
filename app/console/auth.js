@@ -14,6 +14,14 @@ export class TokenError extends Error {
   }
 }
 
+/** The token in what was pasted, with or without "Bearer " before it. */
+export function pastedToken(text) {
+  const token = text.trim().replace(/^bearer\s+/i, '');
+  if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token))
+    throw new TokenError(0, 'That is not a signed token. It has three parts separated by dots.');
+  return token;
+}
+
 export function isLocalHost(hostname) {
   return hostname === 'localhost' || hostname === '127.0.0.1';
 }
@@ -44,7 +52,10 @@ export async function fetchToken(client, doFetch = (input, init) => fetch(input,
   return body.access_token;
 }
 
-/** Holds the signed-in client and its token, and shares one token fetch between callers. */
+/**
+ * Holds the signed-in client and its token, and shares one token fetch between callers.
+ * A client is {clientId, clientSecret}, or {bearer} for a pasted token, which cannot be renewed.
+ */
 export class Session {
   constructor(doFetch) {
     this.doFetch = doFetch;
@@ -68,6 +79,10 @@ export class Session {
   /** The held token, fetching one when there is none. `refused` is a token the gateway just turned away. */
   token(refused) {
     if (!this.client) return Promise.reject(new TokenError(0, 'Sign in to use the management API.'));
+    if (this.client.bearer) {
+      if (this.client.bearer !== refused) return Promise.resolve(this.client.bearer);
+      return Promise.reject(new TokenError(401, 'The gateway refused this token. It may have expired, or another gateway may have signed it.'));
+    }
     if (this.held && this.held !== refused) return Promise.resolve(this.held);
     if (this.inflight) return this.inflight;
     const client = this.client;

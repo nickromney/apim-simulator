@@ -10,9 +10,21 @@ Start the simulator with `make up`, then open <http://localhost:8000/apim/consol
 
 To use another client, choose **Sign out** and enter a Client ID and Client secret from `control_plane.local_clients`. The console exchanges them for a token at `/apim/oauth2/v2.0/token` and sends it as `Authorization: Bearer ...`; the gateway checks the signature, expiry and permissions.
 
-The secret and the token are kept in memory only and nothing is saved in the browser, so a reload signs in again. If the gateway refuses the client, the console asks you to sign in.
+The secret and the token are kept in memory only and nothing is saved in the browser, so a reload starts again with the local demo client, or asks you to sign in. If the gateway refuses the client, the console asks you to sign in.
 
-The old React console stays on <http://localhost:3007> until it is removed. Use it if you need to paste a signed operator token, or to connect with a token limited to one API: the new console does neither.
+If you already have a signed operator token, choose **Sign out** and paste it under **Signed token**, with or without `Bearer`. The console cannot renew a pasted token, so it asks you to sign in again when the token expires.
+
+The console shows what the client or token allows:
+
+| Sign-in | What you see |
+| --- | --- |
+| `contributor` | Everything |
+| `reader` or `operator` | Everything except subscriptions and their keys. A `reader` also cannot send test calls or read traces. |
+| Limited to some APIs | Only those APIs, with their settings, policies and revisions. Changes need the `contributor` role on the API. New versions, test calls, traces and the other pages are refused. |
+
+You do not need to name the APIs: the gateway lists the ones the sign-in covers. When it refuses something else, the page says so.
+
+The old React console stays on <http://localhost:3007> until it is removed.
 
 ### Start with sample data
 
