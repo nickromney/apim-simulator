@@ -3007,6 +3007,58 @@ def test_api_revisions_route_isolated_snapshots_and_release_promotes_revision() 
     assert upstream_hosts == ["weather-v1", "weather-v2", "weather-v2", "weather-v3"]
 
 
+def _configured_api_app(**api: Any) -> Any:
+    hello = ApiConfig(
+        name="Hello",
+        path="hello",
+        upstream_base_url=_http_url("hello-backend"),
+        subscription_required=False,
+        operations={"get": OperationConfig(name="Get", method="GET", url_template="/")},
+        **api,
+    )
+    return create_app(
+        config=GatewayConfig(
+            allow_anonymous=True, control_plane=ControlPlaneConfig(enabled=True), apis={"hello": hello}
+        ),
+        http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda request: httpx.Response(200, text=request.url.host))
+        ),
+    )
+
+
+@pytest.mark.contract("MGMT-REVISION-SNAPSHOTS")
+def test_an_api_from_configuration_starts_with_current_revision_one() -> None:
+    with TestClient(_configured_api_app()) as client:
+        revisions = client.get("/apim/management/apis/hello/revisions", headers=OPERATOR).json()
+        assert [(item["id"], item["is_current"], item["is_online"]) for item in revisions] == [("1", True, True)]
+        assert client.get("/apim/management/apis/hello", headers=OPERATOR).json()["revision"] == "1"
+        assert client.get("/hello;rev=1").status_code == 200
+        assert client.get("/hello;rev=2").status_code == 404
+        released = client.put(
+            "/apim/management/apis/hello/releases/first", headers=OPERATOR, json={"revision": "1", "notes": "First"}
+        )
+        assert released.status_code == 200
+        assert client.get("/hello").status_code == 200
+
+
+@pytest.mark.contract("MGMT-REVISION-SNAPSHOTS")
+def test_a_configured_api_keeps_the_revision_number_and_status_it_names() -> None:
+    with TestClient(_configured_api_app(revision="4", is_online=False)) as client:
+        revisions = client.get("/apim/management/apis/hello/revisions", headers=OPERATOR).json()
+        assert [(item["id"], item["is_online"]) for item in revisions] == [("4", False)]
+
+
+@pytest.mark.contract("MGMT-REVISION-SNAPSHOTS")
+def test_loading_takes_the_current_revision_from_the_api_itself() -> None:
+    """A configuration edited by hand can hold a snapshot older than its API."""
+    old = {"name": "Hello", "path": "hello", "upstream_base_url": _http_url("old-backend"), "operations": {}}
+    app = _configured_api_app(
+        revision="1", revisions={"1": ApiRevisionConfig(revision="1", is_current=True, definition=old)}
+    )
+    with TestClient(app) as client:
+        assert client.get("/hello;rev=1").text == client.get("/hello").text == "hello-backend"
+
+
 @pytest.mark.contract("MGMT-REVISION-SNAPSHOTS")
 def test_creating_api_starts_with_current_revision_one() -> None:
     app = create_app(

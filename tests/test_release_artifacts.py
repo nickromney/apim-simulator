@@ -89,7 +89,6 @@ def test_runtime_artifact_contains_only_gitea_build_inputs(tmp_path: Path) -> No
         "observability/",
         "scripts/",
         "tests/",
-        "ui/",
     )
     assert not any(name.startswith(excluded_prefixes) for name in names)
     assert checksum_path.read_text(encoding="utf-8").endswith("  apim-simulator-runtime-test.zip\n")

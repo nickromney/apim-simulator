@@ -57,7 +57,6 @@ COMPOSE_FILES=(
   "$ROOT_DIR/compose.yml"
   "$ROOT_DIR/compose.public.yml"
   "$ROOT_DIR/compose.otel.yml"
-  "$ROOT_DIR/compose.ui.yml"
 )
 
 if [[ "$DRY_RUN" -eq 1 || "$EXECUTE" -ne 1 ]]; then
@@ -82,5 +81,4 @@ echo "    down --remove-orphans"
   -f "${COMPOSE_FILES[0]}" \
   -f "${COMPOSE_FILES[1]}" \
   -f "${COMPOSE_FILES[2]}" \
-  -f "${COMPOSE_FILES[3]}" \
   down --remove-orphans

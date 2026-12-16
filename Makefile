@@ -29,7 +29,6 @@ GRAFANA_PORT ?= $(call calc_port,8443)
 OTEL_GRPC_PORT ?= $(call calc_port,4317)
 OTEL_HTTP_PORT ?= $(call calc_port,4318)
 KEYCLOAK_PORT ?= $(call calc_port,8180)
-OPERATOR_CONSOLE_PORT ?= $(call calc_port,3007)
 EDGE_HTTP_PORT ?= $(call calc_port,8088)
 EDGE_TLS_HTTP_PORT ?= $(call calc_port,8080)
 EDGE_TLS_PORT ?= $(call calc_port,9443)
@@ -47,8 +46,6 @@ APIM_LOOPBACK_BASE_URL ?= http://127.0.0.1:$(APIM_GATEWAY_PORT)
 GRAFANA_BASE_URL ?= https://$(GRAFANA_HOST)$(call url_port_suffix,$(GRAFANA_PORT))
 KEYCLOAK_BASE_URL ?= http://localhost:$(KEYCLOAK_PORT)
 OIDC_ISSUER_EXTERNAL ?= $(KEYCLOAK_BASE_URL)/realms/subnet-calculator
-# The old React console. Not exported: a gateway that inherits it links there instead of to its own console.
-OPERATOR_CONSOLE_URL ?= http://localhost:$(OPERATOR_CONSOLE_PORT)
 TODO_FRONTEND_BASE_URL ?= http://127.0.0.1:$(TODO_FRONTEND_PORT)
 TODO_FRONTEND_BROWSER_URL ?= http://localhost:$(TODO_FRONTEND_PORT)
 TODO_FRONTEND_ORIGIN_LOCALHOST ?= http://localhost:$(TODO_FRONTEND_PORT)
@@ -58,12 +55,12 @@ TODO_APIM_PUBLIC_BASE_URL ?= $(APIM_BASE_URL)
 TODO_GRAFANA_BASE_URL ?= $(GRAFANA_BASE_URL)
 TODO_OBSERVABILITY_DASHBOARD_URL ?= $(GRAFANA_BASE_URL)/d/apim-simulator-overview/apim-simulator-overview
 APIM_ALLOWED_ORIGIN_BROWSER_LOCALHOST ?= $(TODO_FRONTEND_ORIGIN_LOCALHOST)
-APIM_ALLOWED_ORIGIN_OPERATOR_CONSOLE ?= $(OPERATOR_CONSOLE_URL)
 APIM_ALLOWED_ORIGIN_VITE ?= http://localhost:$(VITE_DEV_PORT)
 APIM_ALLOWED_ORIGIN_GATEWAY ?= $(APIM_BASE_URL)
 EDGE_HTTP_BASE_URL ?= http://$(APIM_EDGE_HOST):$(EDGE_HTTP_PORT)
 EDGE_TLS_BASE_URL ?= https://$(APIM_EDGE_HOST):$(EDGE_TLS_PORT)
 SMOKE_HELLO_BASE_URL ?= $(APIM_LOOPBACK_BASE_URL)
+SMOKE_SAMPLE_DATA_BASE_URL ?= $(APIM_LOOPBACK_BASE_URL)
 SMOKE_HELLO_KEYCLOAK_BASE_URL ?= $(KEYCLOAK_BASE_URL)
 SMOKE_OIDC_BASE_URL ?= $(APIM_LOOPBACK_BASE_URL)
 SMOKE_OIDC_KEYCLOAK_BASE_URL ?= $(KEYCLOAK_BASE_URL)
@@ -76,19 +73,19 @@ SMOKE_SHARED_KEYCLOAK_BASE_URL ?= $(KEYCLOAK_BASE_URL)
 SMOKE_AWS_BASE_URL ?= http://127.0.0.1:$(AWS_GATEWAY_PORT)
 SMOKE_MANAGEMENT_GATEWAY_BASE_URL ?= $(APIM_LOOPBACK_BASE_URL)
 SMOKE_SERVING_GATEWAY_BASE_URL ?= http://127.0.0.1:$(APIM_SERVING_GATEWAY_PORT)
-PORTS ?= $(TODO_FRONTEND_PORT) $(GRAFANA_PORT) $(OTEL_GRPC_PORT) $(OTEL_HTTP_PORT) $(APIM_GATEWAY_PORT) $(APIM_SERVING_GATEWAY_PORT) $(EDGE_HTTP_PORT) $(EDGE_TLS_HTTP_PORT) $(EDGE_TLS_PORT) $(OPERATOR_CONSOLE_PORT) $(KEYCLOAK_PORT)
+PORTS ?= $(TODO_FRONTEND_PORT) $(GRAFANA_PORT) $(OTEL_GRPC_PORT) $(OTEL_HTTP_PORT) $(APIM_GATEWAY_PORT) $(APIM_SERVING_GATEWAY_PORT) $(EDGE_HTTP_PORT) $(EDGE_TLS_HTTP_PORT) $(EDGE_TLS_PORT) $(KEYCLOAK_PORT)
 UP_ALL_SLOT_BASE ?= 0
 UP_ALL_STACKS := up up-otel up-oidc up-mcp up-edge up-tls up-private up-hello up-hello-subscription up-hello-otel up-hello-oidc up-hello-oidc-subscription up-ai up-shared up-todo up-todo-otel
 
 export STACK_SLOT STACK_SLOT_WIDTH PORT_OFFSET
-export APIM_GATEWAY_PORT APIM_SERVING_GATEWAY_PORT GRAFANA_PORT OTEL_GRPC_PORT OTEL_HTTP_PORT KEYCLOAK_PORT OPERATOR_CONSOLE_PORT EDGE_HTTP_PORT EDGE_TLS_HTTP_PORT EDGE_TLS_PORT AWS_GATEWAY_PORT TODO_FRONTEND_PORT VITE_DEV_PORT
+export APIM_GATEWAY_PORT APIM_SERVING_GATEWAY_PORT GRAFANA_PORT OTEL_GRPC_PORT OTEL_HTTP_PORT KEYCLOAK_PORT EDGE_HTTP_PORT EDGE_TLS_HTTP_PORT EDGE_TLS_PORT AWS_GATEWAY_PORT TODO_FRONTEND_PORT VITE_DEV_PORT
 export APIM_EDGE_ROOT_HOST APIM_EDGE_HOST APIM_EDGE_WILDCARD_HOST GRAFANA_HOST
 export APIM_EDGE_PROXY_NETWORK_PREFIX
 export APIM_BASE_URL APIM_LOOPBACK_BASE_URL GRAFANA_BASE_URL KEYCLOAK_BASE_URL OIDC_ISSUER_EXTERNAL
 export TODO_FRONTEND_BASE_URL TODO_FRONTEND_BROWSER_URL TODO_FRONTEND_ORIGIN_LOCALHOST TODO_FRONTEND_ORIGIN_LOOPBACK TODO_APIM_BASE_URL TODO_APIM_PUBLIC_BASE_URL TODO_GRAFANA_BASE_URL TODO_OBSERVABILITY_DASHBOARD_URL
-export APIM_ALLOWED_ORIGIN_BROWSER_LOCALHOST APIM_ALLOWED_ORIGIN_OPERATOR_CONSOLE APIM_ALLOWED_ORIGIN_VITE APIM_ALLOWED_ORIGIN_GATEWAY
+export APIM_ALLOWED_ORIGIN_BROWSER_LOCALHOST APIM_ALLOWED_ORIGIN_VITE APIM_ALLOWED_ORIGIN_GATEWAY
 export EDGE_HTTP_BASE_URL EDGE_TLS_BASE_URL
-export SMOKE_HELLO_BASE_URL SMOKE_HELLO_KEYCLOAK_BASE_URL SMOKE_OIDC_BASE_URL SMOKE_OIDC_KEYCLOAK_BASE_URL SMOKE_MCP_URL SMOKE_EDGE_BASE_URL SMOKE_AI_BASE_URL SMOKE_AI_FOUNDRY_BASE_URL SMOKE_SHARED_BASE_URL SMOKE_SHARED_KEYCLOAK_BASE_URL SMOKE_AWS_BASE_URL SMOKE_MANAGEMENT_GATEWAY_BASE_URL SMOKE_SERVING_GATEWAY_BASE_URL
+export SMOKE_HELLO_BASE_URL SMOKE_SAMPLE_DATA_BASE_URL SMOKE_HELLO_KEYCLOAK_BASE_URL SMOKE_OIDC_BASE_URL SMOKE_OIDC_KEYCLOAK_BASE_URL SMOKE_MCP_URL SMOKE_EDGE_BASE_URL SMOKE_AI_BASE_URL SMOKE_AI_FOUNDRY_BASE_URL SMOKE_SHARED_BASE_URL SMOKE_SHARED_KEYCLOAK_BASE_URL SMOKE_AWS_BASE_URL SMOKE_MANAGEMENT_GATEWAY_BASE_URL SMOKE_SERVING_GATEWAY_BASE_URL
 
 # Root compose stacks, one row each. Every stack gets up-<name>,
 # logs-<name> and compose-config-<name>; the core stack's are plain up, logs
@@ -104,11 +101,11 @@ export SMOKE_HELLO_BASE_URL SMOKE_HELLO_KEYCLOAK_BASE_URL SMOKE_OIDC_BASE_URL SM
 # STACKS is also the order `make down` stops them in.
 STACKS := core otel oidc mcp edge tls private hello hello-otel hello-oidc ai ai-foundry shared aws management-gateway todo todo-otel
 
-core.files := compose.yml compose.public.yml compose.ui.yml
+core.files := compose.yml compose.public.yml
 core.logs := apim-simulator mock-backend
 core.about = Start the gateway, developer portal and operator console
 core.wait := yes
-core.ready = Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal, console http://localhost:$(APIM_GATEWAY_PORT)/apim/console/ (the old React console, until it is removed: http://localhost:$(OPERATOR_CONSOLE_PORT))
+core.ready = Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal, console http://localhost:$(APIM_GATEWAY_PORT)/apim/console/
 otel.files := compose.yml compose.public.yml compose.otel.yml
 otel.project := core-otel
 otel.needs := ensure-certs
@@ -226,12 +223,11 @@ help-stacks:
 	  printf $(HELP_FMT) "up-gateway" "Start only the gateway and mock backend"; \
 	  printf $(HELP_FMT) "up-hello-oidc-subscription" "Start the subscription-plus-JWT hello API example with Keycloak"; \
 	  printf $(HELP_FMT) "up-hello-subscription" "Start the subscription-protected hello API example behind APIM"; \
-	  printf $(HELP_FMT) "up-ui" "Alias for up"; \
 	} | LC_ALL=C sort
 	@printf "\nSample Data:\n"
 	@printf $(HELP_FMT) "APIM_SAMPLE_DATA=true make up" "Start with sample APIs, users, keys and traffic in the console"
 	@printf "\nStack Isolation:\n"
-	@printf $(HELP_FMT) "PORT_OFFSET=100 make up-ui" "Shift published ports by a fixed offset without changing defaults"
+	@printf $(HELP_FMT) "PORT_OFFSET=100 make up" "Shift published ports by a fixed offset without changing defaults"
 	@printf $(HELP_FMT) "STACK_SLOT=1 make up-otel" "Shift published ports by a slot and isolate compose project names"
 	@printf "\nLogs:\n"
 	@{ \
@@ -292,6 +288,7 @@ help-verify:
 	@printf $(HELP_FMT) "smoke-mcp" "Run the end-to-end MCP smoke test against a running stack"
 	@printf $(HELP_FMT) "smoke-oidc" "Run the end-to-end OIDC smoke test against a running stack"
 	@printf $(HELP_FMT) "smoke-private" "Run the private-mode smoke test and internal probe"
+	@printf $(HELP_FMT) "smoke-sample-data" "Run the sample-data smoke test (key, 401, policy header, trace)"
 	@printf $(HELP_FMT) "smoke-shared" "Run the shared gateway workload RBAC smoke test"
 	@printf $(HELP_FMT) "smoke-tls" "Run the TLS edge smoke test using the generated local CA"
 	@printf $(HELP_FMT) "smoke-todo" "Run the APIM-backed todo demo smoke test"
@@ -321,7 +318,6 @@ help-config:
 	@{ \
 	  $(foreach s,$(STACKS),printf $(HELP_FMT) "$(call stack_target,compose-config,$(s))" "Render docker compose config for make $(call stack_target,up,$(s))";) \
 	  printf $(HELP_FMT) "compose-config-self-hosted-gateway" "Render docker compose config for the self-hosted gateway example"; \
-	  printf $(HELP_FMT) "compose-config-ui" "Render docker compose config for the console stack"; \
 	} | LC_ALL=C sort
 
 .PHONY: diagrams
@@ -395,15 +391,11 @@ endef
 $(foreach s,$(STACKS),$(eval $(call stack_rules,$(s))))
 
 # Variants of a stack: the same compose files with another gateway config, or a subset.
-.PHONY: up-gateway up-ui compose-config-ui up-hello-subscription up-hello-oidc-subscription up-ai-foundry-keyless check-aifoundry-network up-all down down-all
+.PHONY: up-gateway up-hello-subscription up-hello-oidc-subscription up-ai-foundry-keyless check-aifoundry-network up-all down down-all
 
 up-gateway:
 	$(call compose_stack,core) -f compose.yml -f compose.public.yml up --build -d --wait $(explain_up_failure)
 	@echo "Ready: Gateway http://localhost:$(APIM_GATEWAY_PORT)/api/echo, portal http://localhost:$(APIM_GATEWAY_PORT)/apim/portal, console http://localhost:$(APIM_GATEWAY_PORT)/apim/console/"
-
-up-ui: up
-
-compose-config-ui: compose-config
 
 up-hello-subscription:
 	HELLO_APIM_CONFIG_PATH=/app/examples/hello-api/apim.subscription.json $(call compose_for,hello) up --build -d
@@ -472,7 +464,6 @@ compose-config-ci:
 	@$(MAKE) --no-print-directory compose-config-edge
 	@$(MAKE) --no-print-directory compose-config-tls
 	@$(MAKE) --no-print-directory compose-config-private
-	@$(MAKE) --no-print-directory compose-config-ui
 	@$(MAKE) --no-print-directory compose-config-management-gateway
 	@$(MAKE) --no-print-directory compose-config-self-hosted-gateway
 	@$(MAKE) --no-print-directory -C examples/bff compose-config compose-config-series
@@ -527,8 +518,6 @@ lint-shellcheck:
 	@./scripts/lint-shellcheck.sh --execute
 
 frontend-check:
-	npm --prefix ui ci
-	npm --prefix ui run check
 	npm --prefix examples/todo-app/frontend-astro ci
 	npm --prefix examples/todo-app/frontend-astro run check
 	npm --prefix examples/portal ci
@@ -647,7 +636,7 @@ VERIFY_SKILL := skills/verify-apim-simulator
 include $(VERIFY_SKILL)/verify.mk
 
 # Smoke tests that are one script each: smoke-<name> runs scripts/smoke_<name>.py.
-SMOKE_SCRIPTS := oidc hello ai ai-foundry shared aws todo
+SMOKE_SCRIPTS := oidc hello ai ai-foundry shared aws todo sample-data
 .PHONY: $(addprefix smoke-,$(SMOKE_SCRIPTS))
 $(addprefix smoke-,$(SMOKE_SCRIPTS)): smoke-%:
 	$(UV_RUN) python scripts/smoke_$(subst -,_,$*).py
@@ -675,7 +664,7 @@ smoke-management-gateway:
 	SMOKE_MANAGEMENT_GATEWAY_BASE_URL="$(SMOKE_MANAGEMENT_GATEWAY_BASE_URL)" SMOKE_SERVING_GATEWAY_BASE_URL="$(SMOKE_SERVING_GATEWAY_BASE_URL)" $(UV_RUN) python scripts/smoke_management_gateway.py
 
 smoke-tutorials-live:
-	APIM_BASE="$(APIM_BASE_URL)" GRAFANA_BASE="$(GRAFANA_BASE_URL)" OPERATOR_CONSOLE_BASE="$(OPERATOR_CONSOLE_URL)" ./scripts/run_tutorial_smoke.sh --execute
+	APIM_BASE="$(APIM_BASE_URL)" GRAFANA_BASE="$(GRAFANA_BASE_URL)" ./scripts/run_tutorial_smoke.sh --execute
 
 test-todo-e2e:
 	npm --prefix examples/todo-app/frontend-astro ci

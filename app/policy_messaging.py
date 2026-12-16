@@ -192,8 +192,8 @@ def parse_messaging_policy(element: Element):
         copied.set("response-variable-name", "__one_way")
         return SendOneWayRequest(_parse_send_request(copied))
     if element.tag == "log-to-eventhub":
-        if set(element.attrib) - {"id", "logger-id", "partition-id", "partition-key"} or list(element):
-            raise ValueError("Unsupported log-to-eventhub attributes or children")
+        if list(element):
+            raise ValueError("log-to-eventhub takes no child elements")
         logger = element.get("logger-id")
         if not logger or (element.get("partition-id") and element.get("partition-key")):
             raise ValueError("log-to-eventhub needs logger-id and only one partition selector")

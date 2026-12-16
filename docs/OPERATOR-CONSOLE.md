@@ -10,9 +10,19 @@ Start the simulator with `make up`, then open <http://localhost:8000/apim/consol
 
 To use another client, choose **Sign out** and enter a Client ID and Client secret from `control_plane.local_clients`. The console exchanges them for a token at `/apim/oauth2/v2.0/token` and sends it as `Authorization: Bearer ...`; the gateway checks the signature, expiry and permissions.
 
-The secret and the token are kept in memory only and nothing is saved in the browser, so a reload signs in again. If the gateway refuses the client, the console asks you to sign in.
+The secret and the token are kept in memory only and nothing is saved in the browser, so a reload starts again with the local demo client, or asks you to sign in. If the gateway refuses the client, the console asks you to sign in.
 
-The old React console stays on <http://localhost:3007> until it is removed. Use it if you need to paste a signed operator token, or to connect with a token limited to one API: the new console does neither.
+If you already have a signed operator token, choose **Sign out** and paste it under **Signed token**, with or without `Bearer`. The console cannot renew a pasted token, so it asks you to sign in again when the token expires.
+
+The console shows what the client or token allows:
+
+| Sign-in | What you see |
+| --- | --- |
+| `contributor` | Everything |
+| `reader` or `operator` | Everything except subscriptions and their keys. A `reader` also cannot send test calls or read traces. |
+| Limited to some APIs | Only those APIs, with their settings, policies and revisions. Changes need the `contributor` role on the API. New versions, test calls, traces and the other pages are refused. |
+
+You do not need to name the APIs: the gateway lists the ones the sign-in covers. When it refuses something else, the page says so.
 
 ### Start with sample data
 
@@ -37,6 +47,11 @@ The sample calls have the user agent `apim-sample-data`. The setting applies to 
 To return to the plain stack, run `make up` without the setting. Switching either way restarts the gateway, which loses changes you made in the console. To always start with sample data, put `APIM_SAMPLE_DATA=true` in a `.env` file at the root of the repository.
 
 ## Find your way around
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/console-overview-dark.png">
+  <img src="images/console-overview-light.png" alt="The console's Overview page with sample data: the menu on the left and counts of each kind of resource.">
+</picture>
 
 The console opens on **Overview**, which lists what to try first and counts what is on the gateway. Choose a count to open its page. **Menu** hides the list of pages on the left. On **APIs** and **Request traces**, **Stack panels** puts the panels under one another at full width; they also stack by themselves where there is no room for columns. Both choices last until you reload.
 
@@ -64,6 +79,11 @@ Select an operation to edit its display name, HTTP method, URL template, and des
 OpenAPI import is available for a saved API. It keeps the API's web service URL; clear **Web service URL after the import** to use the `https` server in the document instead. Paste a document or provide a URL using a supported link format. Supported document scope is Swagger 2 JSON and OpenAPI 3.0.x and 3.1. The importer reports unsupported constructs instead of claiming support for the complete Azure APIM import surface. **Required query parameters** controls whether required query parameters are represented in operation templates or retained as query parameters.
 
 ## Analytics, metrics and logs
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/console-analytics-dark.png">
+  <img src="images/console-analytics-light.png" alt="The Analytics page with the sample data's calls, errors and response times.">
+</picture>
 
 These pages update every five seconds while open. Choose a time range from 30 minutes to 24 hours.
 
@@ -99,6 +119,11 @@ remains available as Original. Versions can be edited independently.
 
 ## Policies
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/console-policy-dark.png">
+  <img src="images/console-policy-light.png" alt="The Design tab of a sample Pets operation, with its policy XML.">
+</picture>
+
 The **Design** workflow edits global, product, API, operation, and legacy route policy XML. Choose the scope, edit the document, and save. **Show effective policy** loads the composed policy as read-only XML. Product context is optional and can be changed to inspect product-specific inheritance. Switch back to **Edit scope policy** to author the selected resource's policy. Fragment includes are expanded in the effective view; other named-value placeholders remain authored.
 
 The editor colours the XML, numbers its lines and names the first tag that does not match, with its line. The check is a hint: the gateway decides what is valid when you save. **Revert** reloads the saved policy.
@@ -106,6 +131,11 @@ The editor colours the XML, numbers its lines and names the first tag that does 
 After you have sent a request, **Save and resend** saves the policy and sends that request again. The response appears under the editor with what changed since the last send, such as a new header or a different status, followed by the timeline. Headers that differ on every call, such as `date`, are left out of the comparison.
 
 ## Test requests and traces
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/console-test-dark.png">
+  <img src="images/console-test-light.png" alt="The Test tab: a call answered 200, with its timeline.">
+</picture>
 
 The **Test** workflow builds a request from the selected operation's imported metadata. Path, query, and header controls use available defaults, examples, and enumerated values. The request body starts with an imported example or a sample generated from its schema. The console adds configured API version and subscription key values to the appropriate header, query parameter, or path segment. Choose a saved subscription or paste a key. **Send request** calls the simulator's management replay endpoint. If the gateway refuses the subscription key, the console says what to do about it. The response shows its status, time, size and content type, then the body, headers and timeline. JSON is indented; **Raw** shows it as it came. **Copy as curl** copies the same request for a terminal, including any subscription key you chose. What you typed stays in the form when you save a policy or refresh.
 
@@ -131,4 +161,4 @@ The console is a simulator operator surface: it does not claim complete Azure po
 
 ## Revisions and change log
 
-**Revisions** creates independent copies of the current API definition. A revision has its own settings, operations and policy snapshot. Revision URLs use `;rev=N` after the API suffix. Offline revisions reject gateway requests. **Make current** selects the default definition for requests without a revision selector. **Changelog** records release notes and promotes the selected revision; notes are also available in the consumer portal. An API that came from a configuration file has no revisions until you create one, so create a revision before its first release.
+**Revisions** creates independent copies of the current API definition. A revision has its own settings, operations and policy snapshot. Revision URLs use `;rev=N` after the API suffix. Offline revisions reject gateway requests. **Make current** selects the default definition for requests without a revision selector. **Changelog** records release notes and promotes the selected revision; notes are also available in the consumer portal. Every API starts with revision 1, so you can publish a release straight away.

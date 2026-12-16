@@ -7,7 +7,7 @@
 
 import { apisPage } from './apis-page.js';
 import { areaFromHash, isResourceArea, menu, menuItems, resources } from './areas.js';
-import { isLocalHost, localDemoClient, Session, TokenError } from './auth.js';
+import { isLocalHost, localDemoClient, pastedToken, Session, TokenError } from './auth.js';
 import { field, h, stateMsg, toast } from './dom.js';
 import { analyticsPage, logsPage, metricsPage } from './monitoring-pages.js';
 import { resourcePage } from './resource-page.js';
@@ -96,6 +96,7 @@ function showSignIn(note) {
   leavePage();
   session.signOut();
   signOut.hidden = true;
+  if (connection.dataset.state === 'up') setConnection('unknown', 'Signed out');
   const clientId = h('input', { name: 'client_id', autocomplete: 'off', required: true });
   const clientSecret = h('input', { name: 'client_secret', type: 'password', autocomplete: 'off', required: true });
   const problem = h('p', { class: 'state error', role: 'alert' }, note || '');
@@ -122,7 +123,25 @@ function showSignIn(note) {
     event.preventDefault();
     connect({ clientId: clientId.value, clientSecret: clientSecret.value });
   });
-  main.replaceChildren(form);
+  const bearer = h('input', { name: 'token', type: 'password', autocomplete: 'off', required: true });
+  const tokenProblem = h('p', { class: 'state error', role: 'alert' });
+  const tokenForm = h('form', { class: 'card form signin', 'aria-labelledby': 'token-title' },
+    h('h2', { id: 'token-title' }, 'Or use a token you already have'),
+    h('p', null, 'Paste a signed operator token. The console shows what the token allows, such as a single API.'),
+    tokenProblem,
+    field('Signed token', bearer),
+    h('div', { class: 'form-actions' }, h('button', { type: 'submit', class: 'primary' }, 'Connect with token')));
+  tokenForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    try {
+      session.signOut();
+      session.client = { bearer: pastedToken(bearer.value) };
+      route();
+    } catch (error) {
+      tokenProblem.textContent = error.message;
+    }
+  });
+  main.replaceChildren(form, tokenForm);
   clientId.focus();
 }
 
@@ -145,7 +164,20 @@ function pageOverview(root) {
     h('section', { 'aria-labelledby': 'overview-counts' },
       h('h3', { id: 'overview-counts' }, 'On this gateway'), counts));
   return async () => {
-    const status = await request('/apim/management/status');
+    const status = await request('/apim/management/status').catch((error) => {
+      if (error.status !== 403) throw error;
+      return null;
+    });
+    if (!status) {
+      // A client limited to some APIs may not count the rest, but may list its own.
+      const apis = await request('/apim/management/apis').catch((error) => {
+        if (error.status !== 403) throw error;
+        return null;
+      });
+      if (!apis) return counts.replaceChildren(h('li', null, stateMsg('This sign-in may not read anything on this gateway.')));
+      return counts.replaceChildren(h('li', null,
+        h('a', { href: '#apis' }, h('strong', null, String(apis.length)), ` ${apis.length === 1 ? 'API' : 'APIs'} you can use`)));
+    }
     document.title = `${status.service.display_name || status.service.name} · APIM simulator console`;
     counts.replaceChildren(...COUNTS.map(([key, label, area]) => h('li', null,
       h('a', { href: `#${area}` }, h('strong', null, String(status.counts[key] ?? 0)), ' ', label))));

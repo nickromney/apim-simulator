@@ -101,6 +101,31 @@ network, because a tunnel adds about a second to a close. The twelve calls of
 `azure_batch2_2026-12-11.json` marked `"rerecorded": "2026-12-15"` replace ones
 the first recording's backend had spoiled.
 
+`azure_health_2026-12-15.json` holds GET, HEAD and POST of the health path, `/`
+and an unknown path on a gateway with no API at the root, replayed by
+`tests/test_gateway_addresses.py`. Only GET of the health path is answered, with
+an empty 200. The simulator differs in two ways: its start page answers GET `/`,
+and its status lines carry the standard phrases.
+
+`azure_schema_delete_2026-12-15.json` was recorded through the management API
+and is replayed by `tests/test_live_schema_delete.py`: deletes of a schema,
+backend or named value that a policy or fragment still uses, the order its
+users are listed in, and an expression as a `schema-id`. The same service
+refused `schema-id` on a `header` of `validate-headers` and on a `parameter` of
+`validate-parameters` ("The 'schema-id' attribute is not declared."), as the
+simulator does.
+
+`azure_undeclared_attributes_2026-12-15.json` holds the refusal of an
+undeclared attribute on 38 elements, and of four arrangements of one, replayed
+by `tests/test_live_undeclared_attributes.py`. `quota` was refused for its scope
+first. The simulator leaves out the line and column.
+
+`azure_declared_attributes_2026-12-15.json` holds every attribute tried on each
+policy element and the ones Azure did not declare, replayed by
+`tests/test_live_declared_attributes.py`. `app/policy_attributes.py` is the list
+it gave. `base`, `xsl-transform` and the `proxy` of a `send-request` took any
+attribute.
+
 ## To record next
 
 Take each one off this list as it is recorded: replace the matching "not
@@ -108,6 +133,5 @@ recorded" note with what the gateway did and add a replay test.
 
 | What to send | What to record | Settles |
 |---|---|---|
-| GET, HEAD and POST `/status-0123456789abcdef`, then GET `/`, on a gateway with no API at the root. | Status, headers and body of each. | Microsoft documents the health path, not its reply: the simulator answers GET and HEAD with an empty 200 and no `Content-Type`. The start page at `/` is the simulator's own. |
 | Every placement in `placement.jsonl` again at product scope (`capture.py product-placement`) and at workspace scope. Product scope needs a subscription whose Azure Policy allows `Microsoft.ApiManagement/service/products/policies`: on 2026-12-15 an allowlist refused all of them with `RequestDisallowedByPolicy`. Workspace scope needs a tier with workspaces, which Developer is not. | The same fields as `placement.jsonl`. | The note above that product and workspace scopes are missing, and the workspace order in [the workspaces guide](../../../docs/WORKSPACES.md). |
 | In the portal, **Clone** on an API that has operations, an API policy, an operation policy, a product, a tag, a version set and a second revision; then **Clone** on one operation, if the portal offers it. Read both back through the management API. | What the portal asks for, the management calls it makes, and which of those parts the copy carries. | Whether the console gets a Clone action and what it copies. The console has none: a saved API or operation ID is read-only, and nothing copies one under a new ID. |

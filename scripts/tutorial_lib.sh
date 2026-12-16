@@ -18,7 +18,7 @@ init_tutorial_env() {
   APIM_CLIENT_ID="${APIM_CLIENT_ID:-local-dev-client}"
   APIM_CLIENT_SECRET="${APIM_CLIENT_SECRET:-local-dev-client-secret}"
   GRAFANA_BASE="${GRAFANA_BASE:-$GRAFANA_BASE_URL}"
-  OPERATOR_CONSOLE_BASE="${OPERATOR_CONSOLE_BASE:-$OPERATOR_CONSOLE_URL}"
+  OPERATOR_CONSOLE_BASE="${OPERATOR_CONSOLE_BASE:-$APIM_BASE/apim/console/}"
   OPENAPI_SOURCE="${OPENAPI_SOURCE:-$ROOT_DIR/examples/mock-backend/openapi.json}"
   APIM_UPSTREAM_BASE_URL="${APIM_UPSTREAM_BASE_URL-http://mock-backend:8080/api}"
   APIM_API_ID="${APIM_API_ID:-tutorial-api}"
@@ -108,14 +108,6 @@ start_otel_stack() {
     -f "$ROOT_DIR/compose.public.yml" \
     -f "$ROOT_DIR/compose.otel.yml" \
     up --build -d
-}
-
-start_ui_stack() {
-  start_compose_stack \
-    -f "$ROOT_DIR/compose.yml" \
-    -f "$ROOT_DIR/compose.public.yml" \
-    -f "$ROOT_DIR/compose.ui.yml" \
-    up -d
 }
 
 wait_for_url() {

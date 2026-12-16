@@ -81,6 +81,10 @@ def test_global_schema_lifecycle_drives_validate_content() -> None:
         invalid = client.post("/calc/", json={"other": "a"})
         assert (valid.status_code, invalid.status_code) == (201, 400)
 
+        # A schema is deleted only once no policy names it.
+        without_schema = POLICY.replace(' schema-id="calculation"', "")
+        detached = client.put("/apim/management/policies/api/calc", json={"xml": without_schema}, headers=HEADERS)
+        assert detached.status_code == 200, detached.text
         deleted = client.delete("/apim/management/schemas/calculation", headers=HEADERS)
         assert deleted.json() == {"deleted": True, "schema_id": "calculation", "remaining": 0}
         assert client.get("/apim/management/schemas/calculation", headers=HEADERS).status_code == 404

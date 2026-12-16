@@ -1,6 +1,5 @@
 {
   "allowed_origins": [
-    "${APIM_ALLOWED_ORIGIN_OPERATOR_CONSOLE}",
     "${APIM_ALLOWED_ORIGIN_VITE}",
     "${APIM_ALLOWED_ORIGIN_GATEWAY}"
   ],

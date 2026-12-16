@@ -19,7 +19,7 @@ git --version && uv --version
 ```
 
 The first build downloads images and dependencies. If you need to use public
-base images, set the [public image overrides](../README.md#container-hardening)
+base images, set the [public image overrides](CONTAINER-IMAGES.md#use-public-images-instead)
 before launching the gateways.
 
 Choose two unused stack slots. The example uses slot 7 for extraction and slot

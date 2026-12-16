@@ -40,7 +40,7 @@ The `TOKEN=` command signs in as the demo local client. The token lasts an hour.
 The health endpoint returns `{"status":"healthy"}`. The management endpoint
 returns the service name and resource counts. If the gateway is still
 starting, wait a few seconds and retry both checks. If Docker asks for access
-to `dhi.io`, see [Docker images and public alternatives](../../../README.md#container-hardening).
+to `dhi.io`, see [Docker images and public alternatives](../../CONTAINER-IMAGES.md#use-public-images-instead).
 
 ## Import and call the APIs
 

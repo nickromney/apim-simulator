@@ -224,7 +224,7 @@ from app.policy_parser import (
     _parse_node,
     _parse_retry,
     _parse_retry_condition,
-    _refuse_mistyped_expressions,
+    _refuse_bad_attributes,
     _resolve_policy_fragment_named_values,
     _resolve_policy_tree_named_values,
     _retry_wraps_forward,

@@ -15,17 +15,17 @@ Rust prototype that started the work.
 | `make up` waits until the gateway is healthy and prints its addresses | `Makefile` |
 | A failed `make up` runs the doctor checks | `Makefile` |
 | A config file that cannot be used stops with one message naming the file | `app/config.py`, `app/run_server.py` |
-| The console connects to the local demo in one click and reconnects on reload | `ui/src/App.tsx` |
-| The trace list refreshes itself and its empty state explains the trace header | `ui/src/App.tsx` |
-| A live list of every request, traced or not, with the reason for its answer (prototype) | `app/local_monitoring.py`, `ui/src/TracePanels.tsx` |
-| A trace timeline grouped by Inbound, Backend, Outbound and On error (prototype) | `ui/src/TracePanels.tsx`, `ui/src/trace-view.ts` |
-| Response strip, indented JSON, Copy as curl, and the timeline under the response | `ui/src/ResponsePanel.tsx`, `ui/src/response-view.ts` |
-| **Save and resend** under the policy editor, with what changed since the last send | `ui/src/App.tsx`, `ui/src/response-view.ts` |
-| Coloured policy editor with line numbers, a mismatched-tag hint and Revert | `ui/src/PolicyEditor.tsx`, `ui/src/policy-xml.ts` |
-| Request filter (`status:4xx slow:>200`), **Errors only**, **Edit and resend** | `ui/src/TracePanels.tsx`, `ui/src/request-filter.ts` |
-| Status readable without colour: a symbol and hover text | `ui/src/StatusPill.tsx` |
-| Keyboard shortcuts and a progress bar | `ui/src/Shortcuts.tsx` |
-| Text contrast of at least 4.5:1 in both themes; no sideways scroll at 375 and 768 px | `ui/src/styles.css` |
+| The console connects to the local demo by itself and reconnects on reload | `app/console/console.js` |
+| The trace list refreshes itself and its empty state explains how to record one | `app/console/traces-page.js` |
+| A live list of every request, traced or not, with the reason for its answer (prototype) | `app/local_monitoring.py`, `app/console/traces-page.js` |
+| A trace timeline grouped by Inbound, Backend, Outbound and On error (prototype) | `app/console/traces-page.js`, `app/console/trace-view.js` |
+| Response strip, indented JSON, Copy as curl, and the timeline under the response | `app/console/response-panel.js`, `app/console/response-view.js` |
+| **Save and resend** under the policy editor, with what changed since the last send | `app/console/policy-tab.js`, `app/console/response-view.js` |
+| Coloured policy editor with line numbers, a mismatched-tag hint and Revert | `app/console/policy-editor.js`, `app/console/policy-xml.js` |
+| Request filter (`status:4xx slow:>200`), **Errors only**, **Edit and resend** | `app/console/traces-page.js`, `app/console/request-filter.js` |
+| Status readable without colour: a symbol and hover text | `app/console/dom.js` |
+| Keyboard shortcuts and a progress bar | `app/console/shortcuts.js` |
+| Text contrast of at least 4.5:1 in both themes; no sideways scroll at 375 and 768 px | `app/console/console.css` |
 | A page for browsers at `GET /` | `app/landing_page.py` |
 | One readable log line for each request on a terminal | `app/telemetry.py` |
 
@@ -53,8 +53,6 @@ Rust prototype that started the work.
 - **Offline `validate` command and a JSON Schema for the config** (S and M).
 - **First-run tour in the console** (M).
 - **Save requests as a replayable collection** (L). Export for Bruno.
-- **Split the console file and add design tokens** (L). `ui/src/App.tsx` is about 3,400
-  lines and `styles.css` overrides itself in several layers.
 
 ## Not UX, but found on the way
 

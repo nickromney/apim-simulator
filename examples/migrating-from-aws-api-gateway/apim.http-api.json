@@ -3,7 +3,7 @@
     "name": "aws-api-gateway-migration",
     "display_name": "Migrating From AWS API Gateway"
   },
-  "allowed_origins": ["http://localhost:3007"],
+  "allowed_origins": ["http://localhost:8000"],
   "allow_anonymous": true,
   "control_plane": {
     "enabled": true,

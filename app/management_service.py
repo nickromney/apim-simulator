@@ -88,7 +88,7 @@ def _validated_revision_definition(definition: dict[str, Any]) -> dict[str, Any]
 
 
 def _ensure_initial_api_revision(api: ApiConfig) -> None:
-    """APIM creates revision 1 as the current revision when an API is added."""
+    """As on Azure, every API has a current revision: revision 1 unless the API names another."""
     if api.revisions:
         return
     revision_id = api.revision or "1"
@@ -186,6 +186,8 @@ def _given_or_kept(body: Any, field: str, existing: Any) -> Any:
 
 def _policy_entity(cfg: GatewayConfig, source: str) -> str:
     """The Azure resource path of the policy a reference came from; other sources keep their own label."""
+    if source.startswith("policy fragment "):
+        return f"/policyfragments/{source.removeprefix('policy fragment ')}"
     if not source.startswith("policy at "):
         return source
     kind, _, name = source.removeprefix("policy at ").partition(" ")
@@ -269,6 +271,9 @@ class ManagementService:
         from app.local_api_center import synchronize_api_center
 
         synchronize_api_center(cfg)
+        for api in cfg.apis.values():
+            _ensure_initial_api_revision(api)
+        _sync_current_revision_definitions(cfg)
         cfg.routes = cfg.materialize_routes()
         validate_policy_config(cfg)
         return cfg, self._build_oidc_verifiers(cfg)
@@ -387,7 +392,6 @@ class ManagementService:
 
         validate_governance_mutation(self.app.state.gateway_config, cfg)
         staged = cfg.model_copy(deep=True)
-        _sync_current_revision_definitions(staged)
         try:
             _validate_open_product_associations(staged)
             staged, oidc_verifiers = self._prepare_config(staged)
@@ -415,13 +419,21 @@ class ManagementService:
         return staged
 
     def _refuse_while_referenced(self, cfg: GatewayConfig, kind: str, target: str, label: str) -> None:
-        """400 listing each place that still uses the resource, policies by their resource path, as Azure does."""
+        """400 listing each place that still uses the resource."""
+        entities = self._entities_using(cfg, kind, target)
+        if entities:
+            raise refuse(f"{label} '{target}' is used by the following entities:\r\n{entities}")
+
+    def _entities_using(self, cfg: GatewayConfig, kind: str, target: str) -> str:
+        """A line for each user of a resource, policies by their resource path, in Azure's order."""
         from app.config_references import referrers
 
-        in_use_by = referrers(cfg, kind, target)
-        if in_use_by:
-            entities = "".join(_policy_entity(cfg, source) + "\r\n" for source in in_use_by)
-            raise refuse(f"{label} '{target}' is used by the following entities:\r\n{entities}")
+        # Every API's own policy comes before any operation's; fragments are already last.
+        in_use_by = sorted(
+            referrers(cfg, kind, target),
+            key=lambda source: source.startswith(("policy at operation ", "policy fragment ")),
+        )
+        return "".join(_policy_entity(cfg, source) + "\r\n" for source in in_use_by)
 
     def upsert_product(self, cfg: GatewayConfig, product_id: str, body: Any) -> GatewayConfig:
         existing = cfg.products.get(product_id)
@@ -1033,8 +1045,6 @@ class ManagementService:
             releases=existing.releases if existing is not None else {},
             workspace=owner_from_body(body, existing),
         )
-        if existing is None:
-            _ensure_initial_api_revision(cfg.apis[api_id])
         return (cfg if stage else self.persist_or_apply_config(cfg)), imported
 
     def upsert_api(self, cfg: GatewayConfig, api_id: str, body: Any) -> GatewayConfig:
@@ -1083,8 +1093,6 @@ class ManagementService:
         )
         check_api_path_is_free(cfg, api_id, api_config)
         cfg.apis[api_id] = api_config
-        if existing is None:
-            _ensure_initial_api_revision(cfg.apis[api_id])
         return self.persist_or_apply_config(cfg)
 
     def delete_api(self, cfg: GatewayConfig, api_id: str) -> GatewayConfig:
@@ -1106,8 +1114,6 @@ class ManagementService:
     def upsert_api_revision(self, cfg: GatewayConfig, api_id: str, revision_id: str, body: Any) -> GatewayConfig:
         self.require_api_authoring_mode(cfg)
         api = self._get_api_or_404(cfg, api_id)
-        if not api.revisions:
-            _ensure_initial_api_revision(api)
         existing = api.revisions.get(revision_id)
         definition = (
             dict(existing.definition) if existing is not None and existing.definition else _api_revision_definition(api)
@@ -1378,6 +1384,9 @@ class ManagementService:
     def delete_global_schema(self, cfg: GatewayConfig, schema_id: str) -> GatewayConfig:
         if schema_id not in cfg.global_schemas:
             raise ResourceNotFound("Global schema not found")
+        entities = self._entities_using(cfg, "global_schema", schema_id)
+        if entities:
+            raise refuse(f"The schema is being used by one or more policies.\r\n{entities}")
         del cfg.global_schemas[schema_id]
         return self.persist_or_apply_config(cfg)
 

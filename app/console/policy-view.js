@@ -15,7 +15,7 @@ export const scopeLabel = (scope) => `${scope.scope_type} / ${scope.scope_name}`
 /** Every policy the gateway holds, outermost first: gateway, products, then each API and its operations, then routes. */
 export function policyScopes(summary) {
   if (!summary) return [];
-  const scopes = [summary.gateway_policy_scope];
+  const scopes = summary.gateway_policy_scope ? [summary.gateway_policy_scope] : [];
   for (const product of summary.products) scopes.push({ scope_type: 'product', scope_name: product.id });
   for (const api of summary.apis) {
     scopes.push(api.policy_scope);

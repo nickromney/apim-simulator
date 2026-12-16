@@ -26,6 +26,7 @@ from defusedxml import minidom
 from fastapi import HTTPException
 
 from app.policy import PolicyNode, PolicyRequest, PolicyRuntime, _policy_bool, _record_step, render_policy_value
+from app.policy_values import _reject_unknown_attributes
 
 _MESSAGE_SECTIONS = frozenset({"outbound", "on-error"})
 
@@ -379,11 +380,7 @@ def _optional(value: str | None, req: PolicyRequest, runtime: PolicyRuntime | No
 
 
 def _check_attributes(element: Element, allowed: set[str], required: set[str]) -> None:
-    unknown = set(element.attrib) - allowed - {"id"}
-    if unknown:
-        raise HTTPException(
-            status_code=500, detail=f"{element.tag} unsupported attributes: {', '.join(sorted(unknown))}"
-        )
+    _reject_unknown_attributes(element, allowed | {"id"}, element.tag)
     missing = sorted(name for name in required if not (element.attrib.get(name) or "").strip())
     if missing:
         raise HTTPException(status_code=500, detail=f"{element.tag} requires {', '.join(missing)}")

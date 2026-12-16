@@ -6,6 +6,7 @@ import { apiMatches, firstCall, operationMatches } from './operation-test.js';
 import { policyTab } from './policy-tab.js';
 import { changelogTab, revisionsTab } from './revisions-tab.js';
 import { settingsTab } from './settings-tab.js';
+import { readSummary } from './summary.js';
 import { testMemory, testTab } from './test-tab.js';
 import { versionsTab } from './versions-tab.js';
 
@@ -104,7 +105,9 @@ export function apisPage(root, ctx) {
         h('small', null, `/${entry.path}${entry.api_version_set ? ` · ${entry.api_version ?? 'Original'}` : ''}`)),
       h('span', { class: 'badge', title: 'Operations' }, String(entry.operations.length)))));
     if (!apis.length) apiList.append(stateMsg(summary.apis.length ? 'No APIs match this search.' : 'No APIs yet.'));
-    foot.textContent = `${summary.routes.length} routes · ${summary.products.length} products · ${summary.backends.length} backends`;
+    foot.textContent = summary.limited
+      ? 'This sign-in cannot read everything, so some lists are short and subscription keys are not offered.'
+      : `${summary.routes.length} routes · ${summary.products.length} products · ${summary.backends.length} backends`;
     operationList.replaceChildren(...(api
       ? [
         item(!operationId, () => choose(api.id, ''), 'All operations'),
@@ -136,7 +139,12 @@ export function apisPage(root, ctx) {
   }
 
   async function load() {
-    summary = await ctx.request('/apim/management/summary');
+    try {
+      summary = await readSummary(ctx.request);
+    } catch (error) {
+      if (!summary) apiList.replaceChildren(stateMsg(error.message, 'error'));
+      throw error;
+    }
     if (!creating && !summary.apis.some((item) => item.id === apiId)) {
       // Start on the call most likely to work, unless a recorded call is waiting to be edited.
       const first = handoff.manual ? null : firstCall(summary.apis, summary.products);

@@ -1,0 +1,13 @@
+{
+  "captured": "2026-12-15, Developer tier, management API 2024-05-01",
+  "refused": "The schema is being used by one or more policies.\r\n",
+  "users": {
+    "API": "/apis/calc;rev=1/policies/policy\r\n",
+    "operation": "/apis/calc;rev=1/operations/post/policies/policy\r\n",
+    "fragment": "/policyfragments/frag\r\n"
+  },
+  "many_users": "/apis/calc;rev=1/policies/policy\r\n/apis/other;rev=1/policies/policy\r\n/apis/calc;rev=1/operations/post/policies/policy\r\n/policyfragments/frag\r\n",
+  "backend_in_a_fragment": "Backend 'b' is used by the following entities:\r\n/policyfragments/frag\r\n",
+  "named_value_in_a_fragment": "The Api Management Property 'nv' is used by the following entities:\r\n/policyfragments/frag\r\n",
+  "expression_saved": "Error in element 'validate-content' on line 1, column 29: The schema @(&quot;s&quot;) does not exist."
+}

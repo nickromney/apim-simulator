@@ -8,7 +8,7 @@ element text and attributes while parsing.
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Container, Mapping, MutableMapping
 from typing import Any
 from xml.etree.ElementTree import Element
 
@@ -307,10 +307,21 @@ def _required_attr(el: Element, name: str, policy_name: str) -> str:
     return value
 
 
-def _reject_unknown_attributes(el: Element, allowed: set[str], policy_name: str) -> None:
-    unknown = sorted(set(el.attrib) - allowed)
-    if unknown:
-        raise HTTPException(status_code=500, detail=f"{policy_name} unsupported attribute: {unknown[0]}")
+def undeclared_attribute(el: Element, allowed: Container[str], policy: str) -> str | None:
+    """Azure's refusal of the first attribute a policy does not declare, or None.
+
+    It names the policy even when the attribute is on a child element. Azure adds
+    a line and column, which the parser cannot know.
+    """
+    unknown = next((name for name in el.attrib if name not in allowed), None)
+    return None if unknown is None else f"Error in element '{policy}': The '{unknown}' attribute is not declared."
+
+
+def _reject_unknown_attributes(el: Element, allowed: Container[str], policy_name: str) -> None:
+    """`policy_name` may go on to name the child element, as in 'validate-headers header'."""
+    refusal = undeclared_attribute(el, allowed, policy_name.split()[0])
+    if refusal is not None:
+        raise HTTPException(status_code=500, detail=refusal)
 
 
 def _static_policy_name(el: Element, name: str, policy_name: str) -> str | None:

@@ -1,0 +1,1437 @@
+{
+ "captured": "2026-12-15, Developer tier, management API 2024-05-01",
+ "elements": [
+  {
+   "element": "choose",
+   "section": "inbound",
+   "policy": "<choose{A}><when condition='@(true)' /></choose>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'choose' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "choose/when",
+   "section": "inbound",
+   "policy": "<choose><when{A} /></choose>",
+   "tried": {
+    "id": "i1",
+    "condition": "@(true)",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'choose' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "choose/otherwise",
+   "section": "inbound",
+   "policy": "<choose><when condition='@(true)' /><otherwise{A} /></choose>",
+   "tried": {
+    "id": "i1",
+    "condition": "@(true)",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "condition",
+    "zz"
+   ],
+   "message": "Error in element 'choose' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "retry",
+   "section": "inbound",
+   "policy": "<retry{A}><set-variable name='x' value='a' /></retry>",
+   "tried": {
+    "id": "i1",
+    "condition": "@(true)",
+    "count": "1",
+    "interval": "1",
+    "max-interval": "5",
+    "delta": "1",
+    "first-fast-retry": "true",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'retry' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "limit-concurrency",
+   "section": "inbound",
+   "policy": "<limit-concurrency{A}><set-variable name='x' value='a' /></limit-concurrency>",
+   "tried": {
+    "id": "i1",
+    "key": "a",
+    "max-count": "1",
+    "timeout": "1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "timeout",
+    "zz"
+   ],
+   "message": "Error in element 'limit-concurrency' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "wait",
+   "section": "inbound",
+   "policy": "<wait{A}><send-request mode='new' response-variable-name='r'><set-url>http://a.example</set-url><set-method>GET</set-method></send-request></wait>",
+   "tried": {
+    "id": "i1",
+    "for": "all",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'wait' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "base",
+   "section": "inbound",
+   "policy": "<base{A} />",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [],
+   "message": null
+  },
+  {
+   "element": "set-header",
+   "section": "inbound",
+   "policy": "<set-header{A}><value>a</value></set-header>",
+   "tried": {
+    "id": "i1",
+    "name": "X",
+    "exists-action": "override",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'set-header' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "set-header/value",
+   "section": "inbound",
+   "policy": "<set-header name='X' exists-action='override'><value{A}>a</value></set-header>",
+   "tried": {
+    "id": "i1",
+    "name": "X",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "name",
+    "zz"
+   ],
+   "message": "Error in element 'set-header' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "set-variable",
+   "section": "inbound",
+   "policy": "<set-variable{A} />",
+   "tried": {
+    "id": "i1",
+    "name": "x",
+    "value": "a",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'set-variable' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "set-query-parameter",
+   "section": "inbound",
+   "policy": "<set-query-parameter{A}><value>a</value></set-query-parameter>",
+   "tried": {
+    "id": "i1",
+    "name": "X",
+    "exists-action": "override",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'set-query-parameter' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "set-query-parameter/value",
+   "section": "inbound",
+   "policy": "<set-query-parameter name='X' exists-action='override'><value{A}>a</value></set-query-parameter>",
+   "tried": {
+    "id": "i1",
+    "name": "X",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "name",
+    "zz"
+   ],
+   "message": "Error in element 'set-query-parameter' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "set-body",
+   "section": "inbound",
+   "policy": "<set-body{A}>a</set-body>",
+   "tried": {
+    "id": "i1",
+    "template": "liquid",
+    "xsi-nil": "blank",
+    "parse-date": "true",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'set-body' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "set-status",
+   "section": "inbound",
+   "policy": "<return-response><set-status{A} /></return-response>",
+   "tried": {
+    "id": "i1",
+    "code": "200",
+    "reason": "OK",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'set-status' on line 1, column 46: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "return-response",
+   "section": "inbound",
+   "policy": "<return-response{A}><set-status code='200' reason='OK' /></return-response>",
+   "tried": {
+    "id": "i1",
+    "response-variable-name": "r",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'return-response' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "mock-response",
+   "section": "inbound",
+   "policy": "<mock-response{A} />",
+   "tried": {
+    "id": "i1",
+    "status-code": "200",
+    "content-type": "application/json",
+    "index": "1",
+    "example-name": "a",
+    "zz": "1"
+   },
+   "undeclared": [
+    "example-name",
+    "zz"
+   ],
+   "message": "Error in element 'mock-response' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "redirect-content-urls",
+   "section": "inbound",
+   "policy": "<redirect-content-urls{A} />",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'redirect-content-urls' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "xsl-transform",
+   "section": "inbound",
+   "policy": "<xsl-transform{A}><xsl:stylesheet version='1.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform' /></xsl-transform>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [],
+   "message": null
+  },
+  {
+   "element": "xsl-transform/parameter",
+   "section": "inbound",
+   "policy": "<xsl-transform><parameter{A}>a</parameter><xsl:stylesheet version='1.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform' /></xsl-transform>",
+   "tried": {
+    "id": "i1",
+    "name": "p",
+    "value": "v",
+    "zz": "1"
+   },
+   "undeclared": [],
+   "message": null
+  },
+  {
+   "element": "cors",
+   "section": "inbound",
+   "policy": "<cors{A}><allowed-origins><origin>http://a.example</origin></allowed-origins></cors>",
+   "tried": {
+    "id": "i1",
+    "allow-credentials": "false",
+    "terminate-unmatched-request": "true",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'cors' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cors/allowed-origins",
+   "section": "inbound",
+   "policy": "<cors><allowed-origins{A}><origin>http://a.example</origin></allowed-origins></cors>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'cors' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cors/allowed-origins/origin",
+   "section": "inbound",
+   "policy": "<cors><allowed-origins><origin{A}>http://a.example</origin></allowed-origins></cors>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'cors' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cors/allowed-methods",
+   "section": "inbound",
+   "policy": "<cors><allowed-origins><origin>http://a.example</origin></allowed-origins><allowed-methods{A}><method>GET</method></allowed-methods></cors>",
+   "tried": {
+    "id": "i1",
+    "preflight-result-max-age": "10",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'cors' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cors/allowed-methods/method",
+   "section": "inbound",
+   "policy": "<cors><allowed-origins><origin>http://a.example</origin></allowed-origins><allowed-methods><method{A}>GET</method></allowed-methods></cors>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'cors' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cors/allowed-headers",
+   "section": "inbound",
+   "policy": "<cors><allowed-origins><origin>http://a.example</origin></allowed-origins><allowed-headers{A}><header>X</header></allowed-headers></cors>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'cors' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cors/allowed-headers/header",
+   "section": "inbound",
+   "policy": "<cors><allowed-origins><origin>http://a.example</origin></allowed-origins><allowed-headers><header{A}>X</header></allowed-headers></cors>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'cors' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cors/expose-headers",
+   "section": "inbound",
+   "policy": "<cors><allowed-origins><origin>http://a.example</origin></allowed-origins><expose-headers{A}><header>X</header></expose-headers></cors>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'cors' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cors/expose-headers/header",
+   "section": "inbound",
+   "policy": "<cors><allowed-origins><origin>http://a.example</origin></allowed-origins><expose-headers><header{A}>X</header></expose-headers></cors>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'cors' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "set-backend-service",
+   "section": "inbound",
+   "policy": "<set-backend-service{A} />",
+   "tried": {
+    "id": "i1",
+    "base-url": "http://a.example",
+    "backend-id": "none",
+    "sf-resolve-condition": "@(true)",
+    "sf-service-instance-name": "a",
+    "sf-partition-key": "a",
+    "sf-listener-name": "a",
+    "sf-replica-type": "primary",
+    "dapr-app-id": "a",
+    "dapr-method": "a",
+    "dapr-namespace": "a",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'set-backend-service' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "forward-request",
+   "section": "backend",
+   "policy": "<forward-request{A} />",
+   "tried": {
+    "id": "i1",
+    "timeout": "10",
+    "timeout-ms": "10",
+    "continue-timeout": "1",
+    "http-version": "1",
+    "follow-redirects": "false",
+    "buffer-request-body": "false",
+    "buffer-response": "true",
+    "fail-on-error-status-code": "false",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'forward-request' on line 1, column 48: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "send-request",
+   "section": "inbound",
+   "policy": "<send-request{A}><set-url>http://a.example</set-url><set-method>GET</set-method></send-request>",
+   "tried": {
+    "id": "i1",
+    "mode": "new",
+    "response-variable-name": "r",
+    "timeout": "10",
+    "ignore-error": "true",
+    "buffer-response": "true",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'send-request' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "send-request/set-url",
+   "section": "inbound",
+   "policy": "<send-request mode='new' response-variable-name='r'><set-url{A}>http://a.example</set-url><set-method>GET</set-method></send-request>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'send-request' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "send-request/proxy",
+   "section": "inbound",
+   "policy": "<send-request mode='new' response-variable-name='r'><set-url>http://a.example</set-url><set-method>GET</set-method><proxy{A} /></send-request>",
+   "tried": {
+    "id": "i1",
+    "url": "http://a.example",
+    "username": "a",
+    "password": "b",
+    "zz": "1"
+   },
+   "undeclared": [],
+   "message": null
+  },
+  {
+   "element": "send-one-way-request",
+   "section": "inbound",
+   "policy": "<send-one-way-request{A}><set-url>http://a.example</set-url><set-method>GET</set-method></send-one-way-request>",
+   "tried": {
+    "id": "i1",
+    "mode": "new",
+    "timeout": "10",
+    "ignore-error": "true",
+    "response-variable-name": "r",
+    "zz": "1"
+   },
+   "undeclared": [
+    "ignore-error",
+    "response-variable-name",
+    "zz"
+   ],
+   "message": "Error in element 'send-one-way-request' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cache-lookup-value",
+   "section": "inbound",
+   "policy": "<cache-lookup-value{A} />",
+   "tried": {
+    "id": "i1",
+    "key": "a",
+    "variable-name": "b",
+    "default-value": "c",
+    "caching-type": "internal",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'cache-lookup-value' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cache-store-value",
+   "section": "inbound",
+   "policy": "<cache-store-value{A} />",
+   "tried": {
+    "id": "i1",
+    "key": "a",
+    "value": "b",
+    "duration": "10",
+    "caching-type": "internal",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'cache-store-value' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cache-remove-value",
+   "section": "inbound",
+   "policy": "<cache-remove-value{A} />",
+   "tried": {
+    "id": "i1",
+    "key": "a",
+    "caching-type": "internal",
+    "fail-on-cache-removal-error": "true",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'cache-remove-value' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cache-lookup/vary-by-header",
+   "section": "inbound",
+   "policy": "<cache-lookup vary-by-developer='false' vary-by-developer-groups='false'><vary-by-header{A}>X</vary-by-header></cache-lookup>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'cache-lookup' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "cache-lookup/vary-by-query-parameter",
+   "section": "inbound",
+   "policy": "<cache-lookup vary-by-developer='false' vary-by-developer-groups='false'><vary-by-query-parameter{A}>X</vary-by-query-parameter></cache-lookup>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'cache-lookup' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "authentication-basic",
+   "section": "inbound",
+   "policy": "<authentication-basic{A} />",
+   "tried": {
+    "id": "i1",
+    "username": "a",
+    "password": "b",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'authentication-basic' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "authentication-certificate",
+   "section": "inbound",
+   "policy": "<authentication-certificate{A} />",
+   "tried": {
+    "id": "i1",
+    "thumbprint": "AA",
+    "certificate-id": "a",
+    "body": "@(new byte[0])",
+    "password": "b",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'authentication-certificate' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "authentication-managed-identity",
+   "section": "inbound",
+   "policy": "<authentication-managed-identity{A} />",
+   "tried": {
+    "id": "i1",
+    "resource": "https://a.example",
+    "client-id": "00000000-0000-0000-0000-000000000000",
+    "output-token-variable-name": "t",
+    "ignore-error": "false",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'authentication-managed-identity' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "ip-filter/address",
+   "section": "inbound",
+   "policy": "<ip-filter action='allow'><address{A}>192.0.2.1</address></ip-filter>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'ip-filter' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "ip-filter/address-range",
+   "section": "inbound",
+   "policy": "<ip-filter action='allow'><address-range{A} /></ip-filter>",
+   "tried": {
+    "id": "i1",
+    "from": "192.0.2.1",
+    "to": "192.0.2.9",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'ip-filter' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "check-header/value",
+   "section": "inbound",
+   "policy": "<check-header name='X' failed-check-httpcode='401' failed-check-error-message='m' ignore-case='true'><value{A}>a</value></check-header>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'check-header' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt",
+   "section": "inbound",
+   "policy": "<validate-jwt{A}><openid-config url='https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration' /></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "header-name": "Authorization",
+    "query-parameter-name": "q",
+    "token-value": "a",
+    "failed-validation-httpcode": "401",
+    "failed-validation-error-message": "m",
+    "require-expiration-time": "true",
+    "require-scheme": "Bearer",
+    "require-signed-tokens": "true",
+    "clock-skew": "1",
+    "output-token-variable-name": "j",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt/openid-config",
+   "section": "inbound",
+   "policy": "<validate-jwt header-name='Authorization'><openid-config{A} /></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "url": "https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt/issuer-signing-keys",
+   "section": "inbound",
+   "policy": "<validate-jwt header-name='Authorization'><issuer-signing-keys{A}><key>AAAA</key></issuer-signing-keys></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt/issuer-signing-keys/key",
+   "section": "inbound",
+   "policy": "<validate-jwt header-name='Authorization'><issuer-signing-keys><key{A}>AAAA</key></issuer-signing-keys></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "certificate-id": "a",
+    "n": "AA",
+    "e": "AA",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt/decryption-keys",
+   "section": "inbound",
+   "policy": "<validate-jwt header-name='Authorization'><decryption-keys{A}><key>AAAA</key></decryption-keys></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt/decryption-keys/key",
+   "section": "inbound",
+   "policy": "<validate-jwt header-name='Authorization'><decryption-keys><key{A}>AAAA</key></decryption-keys></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "certificate-id": "a",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt/audiences",
+   "section": "inbound",
+   "policy": "<validate-jwt header-name='Authorization'><audiences{A}><audience>a</audience></audiences></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt/audiences/audience",
+   "section": "inbound",
+   "policy": "<validate-jwt header-name='Authorization'><audiences><audience{A}>a</audience></audiences></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt/issuers",
+   "section": "inbound",
+   "policy": "<validate-jwt header-name='Authorization'><issuers{A}><issuer>a</issuer></issuers></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt/issuers/issuer",
+   "section": "inbound",
+   "policy": "<validate-jwt header-name='Authorization'><issuers><issuer{A}>a</issuer></issuers></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt/required-claims",
+   "section": "inbound",
+   "policy": "<validate-jwt header-name='Authorization'><required-claims{A}><claim name='a'><value>b</value></claim></required-claims></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt/required-claims/claim",
+   "section": "inbound",
+   "policy": "<validate-jwt header-name='Authorization'><required-claims><claim{A}><value>b</value></claim></required-claims></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "name": "a",
+    "match": "any",
+    "separator": ",",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-jwt/required-claims/claim/value",
+   "section": "inbound",
+   "policy": "<validate-jwt header-name='Authorization'><required-claims><claim name='a'><value{A}>b</value></claim></required-claims></validate-jwt>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-jwt' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-azure-ad-token",
+   "section": "inbound",
+   "policy": "<validate-azure-ad-token{A} />",
+   "tried": {
+    "id": "i1",
+    "tenant-id": "common",
+    "header-name": "Authorization",
+    "query-parameter-name": "q",
+    "token-value": "a",
+    "failed-validation-httpcode": "401",
+    "failed-validation-error-message": "m",
+    "require-expiration-time": "true",
+    "require-scheme": "Bearer",
+    "require-signed-tokens": "true",
+    "clock-skew": "1",
+    "output-token-variable-name": "j",
+    "authentication-endpoint": "https://login.microsoftonline.com",
+    "zz": "1"
+   },
+   "undeclared": [
+    "require-expiration-time",
+    "require-signed-tokens",
+    "clock-skew",
+    "zz"
+   ],
+   "message": "Error in element 'validate-azure-ad-token' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-azure-ad-token/client-application-ids",
+   "section": "inbound",
+   "policy": "<validate-azure-ad-token tenant-id='common'><client-application-ids{A}><application-id>a</application-id></client-application-ids></validate-azure-ad-token>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-azure-ad-token' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-azure-ad-token/client-application-ids/application-id",
+   "section": "inbound",
+   "policy": "<validate-azure-ad-token tenant-id='common'><client-application-ids><application-id{A}>a</application-id></client-application-ids></validate-azure-ad-token>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-azure-ad-token' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-azure-ad-token/backend-application-ids",
+   "section": "inbound",
+   "policy": "<validate-azure-ad-token tenant-id='common'><backend-application-ids{A}><application-id>a</application-id></backend-application-ids></validate-azure-ad-token>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-azure-ad-token' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-azure-ad-token/backend-application-ids/application-id",
+   "section": "inbound",
+   "policy": "<validate-azure-ad-token tenant-id='common'><backend-application-ids><application-id{A}>a</application-id></backend-application-ids></validate-azure-ad-token>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-azure-ad-token' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-azure-ad-token/audiences",
+   "section": "inbound",
+   "policy": "<validate-azure-ad-token tenant-id='common'><audiences{A}><audience>a</audience></audiences></validate-azure-ad-token>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-azure-ad-token' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-azure-ad-token/audiences/audience",
+   "section": "inbound",
+   "policy": "<validate-azure-ad-token tenant-id='common'><audiences><audience{A}>a</audience></audiences></validate-azure-ad-token>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-azure-ad-token' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-azure-ad-token/required-claims",
+   "section": "inbound",
+   "policy": "<validate-azure-ad-token tenant-id='common'><required-claims{A}><claim name='a'><value>b</value></claim></required-claims></validate-azure-ad-token>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-azure-ad-token' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-azure-ad-token/required-claims/claim",
+   "section": "inbound",
+   "policy": "<validate-azure-ad-token tenant-id='common'><required-claims><claim{A}><value>b</value></claim></required-claims></validate-azure-ad-token>",
+   "tried": {
+    "id": "i1",
+    "name": "a",
+    "match": "any",
+    "separator": ",",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-azure-ad-token' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-azure-ad-token/required-claims/claim/value",
+   "section": "inbound",
+   "policy": "<validate-azure-ad-token tenant-id='common'><required-claims><claim name='a'><value{A}>b</value></claim></required-claims></validate-azure-ad-token>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-azure-ad-token' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-client-certificate",
+   "section": "inbound",
+   "policy": "<validate-client-certificate{A} />",
+   "tried": {
+    "id": "i1",
+    "validate-revocation": "true",
+    "validate-trust": "true",
+    "validate-not-before": "true",
+    "validate-not-after": "true",
+    "ignore-error": "true",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'validate-client-certificate' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-client-certificate/identities",
+   "section": "inbound",
+   "policy": "<validate-client-certificate><identities{A}><identity thumbprint='AA' /></identities></validate-client-certificate>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-client-certificate' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "validate-client-certificate/identities/identity",
+   "section": "inbound",
+   "policy": "<validate-client-certificate><identities><identity{A} /></identities></validate-client-certificate>",
+   "tried": {
+    "id": "i1",
+    "thumbprint": "AA",
+    "serial-number": "a",
+    "common-name": "a",
+    "subject": "a",
+    "dns-name": "a",
+    "issuer-subject": "a",
+    "issuer-thumbprint": "AA",
+    "issuer-certificate-id": "a",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'validate-client-certificate' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "llm-token-limit",
+   "section": "inbound",
+   "policy": "<llm-token-limit{A} />",
+   "tried": {
+    "id": "i1",
+    "counter-key": "a",
+    "tokens-per-minute": "10",
+    "token-quota": "10",
+    "token-quota-period": "Hourly",
+    "estimate-prompt-tokens": "true",
+    "retry-after-header-name": "A",
+    "retry-after-variable-name": "b",
+    "remaining-quota-tokens-header-name": "C",
+    "remaining-quota-tokens-variable-name": "d",
+    "remaining-tokens-header-name": "E",
+    "remaining-tokens-variable-name": "f",
+    "tokens-consumed-header-name": "G",
+    "tokens-consumed-variable-name": "h",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'llm-token-limit' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "azure-openai-token-limit",
+   "section": "inbound",
+   "policy": "<azure-openai-token-limit{A} />",
+   "tried": {
+    "id": "i1",
+    "counter-key": "a",
+    "tokens-per-minute": "10",
+    "token-quota": "10",
+    "token-quota-period": "Hourly",
+    "estimate-prompt-tokens": "true",
+    "retry-after-header-name": "A",
+    "retry-after-variable-name": "b",
+    "remaining-quota-tokens-header-name": "C",
+    "remaining-quota-tokens-variable-name": "d",
+    "remaining-tokens-header-name": "E",
+    "remaining-tokens-variable-name": "f",
+    "tokens-consumed-header-name": "G",
+    "tokens-consumed-variable-name": "h",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'azure-openai-token-limit' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "llm-emit-token-metric",
+   "section": "inbound",
+   "policy": "<llm-emit-token-metric{A}><dimension name='API ID' /></llm-emit-token-metric>",
+   "tried": {
+    "id": "i1",
+    "namespace": "a",
+    "name": "b",
+    "value": "1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "value",
+    "zz"
+   ],
+   "message": "Error in element 'llm-emit-token-metric' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "azure-openai-emit-token-metric",
+   "section": "inbound",
+   "policy": "<azure-openai-emit-token-metric{A}><dimension name='API ID' /></azure-openai-emit-token-metric>",
+   "tried": {
+    "id": "i1",
+    "namespace": "a",
+    "name": "b",
+    "value": "1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "value",
+    "zz"
+   ],
+   "message": "Error in element 'azure-openai-emit-token-metric' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "llm-emit-token-metric/dimension",
+   "section": "inbound",
+   "policy": "<llm-emit-token-metric><dimension{A} /></llm-emit-token-metric>",
+   "tried": {
+    "id": "i1",
+    "name": "API ID",
+    "value": "a",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'llm-emit-token-metric' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "emit-metric",
+   "section": "inbound",
+   "policy": "<emit-metric{A}><dimension name='API ID' /></emit-metric>",
+   "tried": {
+    "id": "i1",
+    "name": "b",
+    "value": "1",
+    "namespace": "a",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'emit-metric' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "emit-metric/dimension",
+   "section": "inbound",
+   "policy": "<emit-metric name='a'><dimension{A} /></emit-metric>",
+   "tried": {
+    "id": "i1",
+    "name": "API ID",
+    "value": "a",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'emit-metric' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "trace/message",
+   "section": "inbound",
+   "policy": "<trace source='a'><message{A}>m</message></trace>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'trace' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "trace/metadata",
+   "section": "inbound",
+   "policy": "<trace source='a'><message>m</message><metadata{A} /></trace>",
+   "tried": {
+    "id": "i1",
+    "name": "a",
+    "value": "b",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'trace' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "log-to-eventhub",
+   "section": "inbound",
+   "policy": "<log-to-eventhub{A}>a</log-to-eventhub>",
+   "tried": {
+    "id": "i1",
+    "logger-id": "none",
+    "partition-id": "0",
+    "partition-key": "a",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'log-to-eventhub' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "send-service-bus-message/payload",
+   "section": "inbound",
+   "policy": "<send-service-bus-message queue-name='a'><payload{A}>a</payload></send-service-bus-message>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'send-service-bus-message' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "send-service-bus-message/message-properties",
+   "section": "inbound",
+   "policy": "<send-service-bus-message queue-name='a'><message-properties{A}><message-property name='a'>b</message-property></message-properties><payload>a</payload></send-service-bus-message>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'send-service-bus-message' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "send-service-bus-message/message-properties/message-property",
+   "section": "inbound",
+   "policy": "<send-service-bus-message queue-name='a'><message-properties><message-property{A}>b</message-property></message-properties><payload>a</payload></send-service-bus-message>",
+   "tried": {
+    "id": "i1",
+    "name": "a",
+    "value": "b",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "value",
+    "zz"
+   ],
+   "message": "Error in element 'send-service-bus-message' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "llm-content-safety/categories",
+   "section": "inbound",
+   "policy": "<llm-content-safety backend-id='none'><categories{A}><category name='Hate' threshold='4' /></categories></llm-content-safety>",
+   "tried": {
+    "id": "i1",
+    "output-type": "FourSeverityLevels",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'llm-content-safety' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "llm-content-safety/categories/category",
+   "section": "inbound",
+   "policy": "<llm-content-safety backend-id='none'><categories><category{A} /></categories></llm-content-safety>",
+   "tried": {
+    "id": "i1",
+    "name": "Hate",
+    "threshold": "4",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'llm-content-safety' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "llm-content-safety/blocklists",
+   "section": "inbound",
+   "policy": "<llm-content-safety backend-id='none'><blocklists{A}><id>a</id></blocklists></llm-content-safety>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'llm-content-safety' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "llm-content-safety/blocklists/id",
+   "section": "inbound",
+   "policy": "<llm-content-safety backend-id='none'><blocklists><id{A}>a</id></blocklists></llm-content-safety>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'llm-content-safety' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "llm-semantic-cache-lookup/vary-by",
+   "section": "inbound",
+   "policy": "<llm-semantic-cache-lookup score-threshold='0.1' embeddings-backend-id='none' embeddings-backend-auth='system-assigned'><vary-by{A}>a</vary-by></llm-semantic-cache-lookup>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "id",
+    "zz"
+   ],
+   "message": "Error in element 'llm-semantic-cache-lookup' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "send-service-bus-message",
+   "section": "inbound",
+   "policy": "<send-service-bus-message{A}><payload>a</payload></send-service-bus-message>",
+   "tried": {
+    "id": "i1",
+    "queue-name": "a",
+    "namespace": "a.example",
+    "client-id": "c",
+    "message-id": "m",
+    "session-id": "s",
+    "time-to-live": "10",
+    "response-variable-name": "r",
+    "ignore-error": "true",
+    "connection-string": "c",
+    "zz": "1",
+    "topic-name": "b"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'send-service-bus-message' on line 1, column 29: The 'zz' attribute is not declared."
+  },
+  {
+   "element": "set-method",
+   "section": "inbound",
+   "policy": "<set-method{A}>GET</set-method>",
+   "tried": {
+    "id": "i1",
+    "zz": "1"
+   },
+   "undeclared": [
+    "zz"
+   ],
+   "message": "Error in element 'set-method' on line 1, column 29: The 'zz' attribute is not declared."
+  }
+ ]
+}

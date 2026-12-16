@@ -108,7 +108,7 @@ def test_json_to_xml_default_separator_joins_no_prefix_to_a_name() -> None:
         ('<xml-to-json kind="direct" apply="sometimes" />', "apply must be"),
         ('<json-to-xml apply="content-type-xml" />', "apply must be"),
         ('<json-to-xml apply="always" parse-date="@(true)" />', "parse-date must be"),
-        ('<json-to-xml apply="always" mode="x" />', "unsupported attributes"),
+        ('<json-to-xml apply="always" mode="x" />', "The 'mode' attribute is not declared"),
     ],
 )
 def test_transform_attributes_are_validated(policy: str, message: str) -> None:

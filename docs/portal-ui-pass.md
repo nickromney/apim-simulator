@@ -1,5 +1,7 @@
 # Azure APIM portal UI pass
 
+> Historical record. It describes the React UI that `app/console/` has since replaced; the current console is described in [the operator console guide](OPERATOR-CONSOLE.md).
+
 Reference: read-only inspection of the deployed Azure APIM portal on 2026-09-30, using its APIs Design, Settings and Test views.
 
 ## Goal and scope

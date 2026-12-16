@@ -18,7 +18,7 @@ Examples:
   ./scripts/check-host-ports.sh --execute 3000 8000 9443
 
 Defaults:
-  3000 8443 3007 8000 8088 8180 9443
+  3000 8443 8000 8088 8180 9443
 
 Options:
   --dry-run  Show the port set and exit before inspecting listeners
@@ -88,7 +88,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "${#ports[@]}" -eq 0 ]]; then
-  ports=(3000 8443 3007 8000 8088 8180 9443)
+  ports=(3000 8443 8000 8088 8180 9443)
 fi
 
 shell_cli_maybe_execute_or_preview_summary usage \

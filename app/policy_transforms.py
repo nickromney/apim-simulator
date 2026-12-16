@@ -23,6 +23,7 @@ from app.policy import (
     _record_step,
     render_policy_value,
 )
+from app.policy_values import _reject_unknown_attributes
 from app.trace_entries import method_set, replaced, status_set
 
 
@@ -111,11 +112,7 @@ class CrossDomain(PolicyNode):
 
 
 def _validate_shape(element: Element, allowed: set[str]) -> None:
-    unknown = set(element.attrib) - allowed - {"id"}
-    if unknown:
-        raise HTTPException(
-            status_code=500, detail=f"{element.tag} unsupported attributes: {', '.join(sorted(unknown))}"
-        )
+    _reject_unknown_attributes(element, allowed | {"id"}, element.tag)
 
 
 def _parse_find_replace(element: Element) -> PolicyNode:
