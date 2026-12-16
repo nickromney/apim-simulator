@@ -1,0 +1,220 @@
+{
+  "captured": "2026-12-15, Developer tier, management API 2024-05-01",
+  "refused": [
+    {
+      "case": "two attributes, rewrite-uri",
+      "policy": "<policies><inbound><base /><rewrite-uri template=\"/x\" zz=\"1\" aa=\"2\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'rewrite-uri' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "rewrite-uri",
+      "policy": "<policies><inbound><base /><rewrite-uri template=\"/x\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'rewrite-uri' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "include-fragment",
+      "policy": "<policies><inbound><base /><include-fragment fragment-id=\"none\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'include-fragment' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "check-header",
+      "policy": "<policies><inbound><base /><check-header name=\"X\" failed-check-httpcode=\"401\" failed-check-error-message=\"m\" ignore-case=\"true\" zz=\"1\"><value>a</value></check-header></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'check-header' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "ip-filter",
+      "policy": "<policies><inbound><base /><ip-filter action=\"allow\" zz=\"1\"><address>192.0.2.1</address></ip-filter></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'ip-filter' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "rate-limit",
+      "policy": "<policies><inbound><base /><rate-limit calls=\"1\" renewal-period=\"10\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'rate-limit' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "quota",
+      "policy": "<policies><inbound><base /><quota calls=\"1\" renewal-period=\"300\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'quota' on line 1, column 29: Policy is not allowed in the specified scope"
+    },
+    {
+      "case": "rate-limit-by-key",
+      "policy": "<policies><inbound><base /><rate-limit-by-key calls=\"1\" renewal-period=\"10\" counter-key=\"a\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'rate-limit-by-key' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "quota-by-key",
+      "policy": "<policies><inbound><base /><quota-by-key calls=\"1\" renewal-period=\"300\" counter-key=\"a\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'quota-by-key' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "validate-content",
+      "policy": "<policies><inbound><base /><validate-content unspecified-content-type-action=\"ignore\" max-size=\"1024\" size-exceeded-action=\"prevent\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'validate-content' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "validate-content content",
+      "policy": "<policies><inbound><base /><validate-content unspecified-content-type-action=\"ignore\" max-size=\"1024\" size-exceeded-action=\"prevent\"><content type=\"application/json\" validate-as=\"json\" action=\"prevent\" zz=\"1\" /></validate-content></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'validate-content' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "validate-content content-type-map",
+      "policy": "<policies><inbound><base /><validate-content unspecified-content-type-action=\"ignore\" max-size=\"1024\" size-exceeded-action=\"prevent\"><content-type-map any-content-type-value=\"application/json\" zz=\"1\" /></validate-content></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'validate-content' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "validate-content type",
+      "policy": "<policies><inbound><base /><validate-content unspecified-content-type-action=\"ignore\" max-size=\"1024\" size-exceeded-action=\"prevent\"><content-type-map><type from=\"a/b\" to=\"application/json\" zz=\"1\" /></content-type-map></validate-content></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'validate-content' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "validate-parameters",
+      "policy": "<policies><inbound><base /><validate-parameters specified-parameter-action=\"prevent\" unspecified-parameter-action=\"ignore\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'validate-parameters' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "validate-parameters headers",
+      "policy": "<policies><inbound><base /><validate-parameters specified-parameter-action=\"prevent\" unspecified-parameter-action=\"ignore\"><headers specified-parameter-action=\"ignore\" unspecified-parameter-action=\"ignore\" zz=\"1\" /></validate-parameters></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'validate-parameters' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "llm-semantic-cache-lookup",
+      "policy": "<policies><inbound><base /><llm-semantic-cache-lookup score-threshold=\"0.1\" embeddings-backend-id=\"none\" embeddings-backend-auth=\"system-assigned\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'llm-semantic-cache-lookup' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "llm-content-safety",
+      "policy": "<policies><inbound><base /><llm-content-safety backend-id=\"none\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'llm-content-safety' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "json-to-xml",
+      "policy": "<policies><inbound><base /><json-to-xml apply=\"always\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'json-to-xml' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "xml-to-json",
+      "policy": "<policies><inbound><base /><xml-to-json kind=\"direct\" apply=\"always\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'xml-to-json' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "find-and-replace",
+      "policy": "<policies><inbound><base /><find-and-replace from=\"a\" to=\"b\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'find-and-replace' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "trace",
+      "policy": "<policies><inbound><base /><trace source=\"a\" severity=\"information\" zz=\"1\"><message>m</message></trace></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'trace' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "missing required and undeclared, rewrite-uri",
+      "policy": "<policies><inbound><base /><rewrite-uri zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'rewrite-uri' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "missing required and undeclared, ip-filter",
+      "policy": "<policies><inbound><base /><ip-filter zz=\"1\"><address>192.0.2.1</address></ip-filter></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'ip-filter' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "inside choose",
+      "policy": "<policies><inbound><base /><choose><when condition=\"@(true)\"><rewrite-uri template=\"/x\" zz=\"1\" /></when></choose></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'rewrite-uri' on line 1, column 63: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "set-header",
+      "policy": "<policies><inbound><base /><set-header name=\"X\" exists-action=\"override\" zz=\"1\"><value>a</value></set-header></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'set-header' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "set-variable",
+      "policy": "<policies><inbound><base /><set-variable name=\"X\" value=\"a\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'set-variable' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "set-method",
+      "policy": "<policies><inbound><base /><set-method zz=\"1\">GET</set-method></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'set-method' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "set-body",
+      "policy": "<policies><inbound><base /><set-body zz=\"1\">a</set-body></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'set-body' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "set-query-parameter",
+      "policy": "<policies><inbound><base /><set-query-parameter name=\"X\" exists-action=\"override\" zz=\"1\"><value>a</value></set-query-parameter></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'set-query-parameter' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "mock-response",
+      "policy": "<policies><inbound><base /><mock-response status-code=\"200\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'mock-response' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "return-response",
+      "policy": "<policies><inbound><base /><return-response zz=\"1\"><set-status code=\"200\" reason=\"OK\" /></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'return-response' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "set-status",
+      "policy": "<policies><inbound><base /><return-response><set-status code=\"200\" reason=\"OK\" zz=\"1\" /></return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'set-status' on line 1, column 46: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "choose",
+      "policy": "<policies><inbound><base /><choose zz=\"1\"><when condition=\"@(true)\" /></choose></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'choose' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "when",
+      "policy": "<policies><inbound><base /><choose><when condition=\"@(true)\" zz=\"1\" /></choose></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'choose' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "cors",
+      "policy": "<policies><inbound><base /><cors zz=\"1\"><allowed-origins><origin>http://a.example</origin></allowed-origins></cors></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'cors' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "set-backend-service",
+      "policy": "<policies><inbound><base /><set-backend-service base-url=\"http://a.example\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'set-backend-service' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "cache-lookup-value",
+      "policy": "<policies><inbound><base /><cache-lookup-value key=\"a\" variable-name=\"b\" zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'cache-lookup-value' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "send-request",
+      "policy": "<policies><inbound><base /><send-request mode=\"new\" response-variable-name=\"r\" zz=\"1\"><set-url>http://a.example</set-url></send-request></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'send-request' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "redirect-content-urls",
+      "policy": "<policies><inbound><base /><redirect-content-urls zz=\"1\" /></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'redirect-content-urls' on line 1, column 29: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "validate-status-code",
+      "policy": "<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /><validate-status-code unspecified-status-code-action=\"ignore\" zz=\"1\" /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'validate-status-code' on line 1, column 84: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "validate-status-code status-code",
+      "policy": "<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /><validate-status-code unspecified-status-code-action=\"ignore\"><status-code code=\"200\" action=\"ignore\" zz=\"1\" /></validate-status-code></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'validate-status-code' on line 1, column 84: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "validate-headers",
+      "policy": "<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /><validate-headers specified-header-action=\"ignore\" unspecified-header-action=\"ignore\" zz=\"1\" /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'validate-headers' on line 1, column 84: The 'zz' attribute is not declared."
+    },
+    {
+      "case": "llm-semantic-cache-store",
+      "policy": "<policies><inbound><base /></inbound><backend><base /></backend><outbound><base /><llm-semantic-cache-store duration=\"60\" zz=\"1\" /></outbound><on-error><base /></on-error></policies>",
+      "message": "Error in element 'llm-semantic-cache-store' on line 1, column 84: The 'zz' attribute is not declared."
+    }
+  ]
+}

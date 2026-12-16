@@ -140,7 +140,7 @@ if [[ "$VERIFY" -eq 1 ]]; then
 fi
 
 echo "Starting tutorial 09 stack with docker compose"
-start_ui_stack
+start_public_stack
 
 echo "Waiting for gateway health at $APIM_BASE/apim/health"
 wait_for_gateway

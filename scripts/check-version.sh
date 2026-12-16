@@ -188,7 +188,6 @@ versions = {
         root / "examples/todo-app/api-fastapi-container-app/main.py",
         r'^TODO_SERVICE_VERSION = "([^"]+)"$',
     ),
-    "ui/package.json": package_version(root / "ui/package.json"),
     "examples/todo-app/frontend-astro/package.json": package_version(root / "examples/todo-app/frontend-astro/package.json"),
 }
 

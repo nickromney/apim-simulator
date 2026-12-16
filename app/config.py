@@ -355,8 +355,8 @@ class ApiSchemaConfig(BaseModel):
 class GlobalSchemaConfig(BaseModel):
     """A service-level schema (APIM's /schemas collection).
 
-    validate-content and validate-headers name these with schema-id; the whole
-    document is the schema, and schema-ref may select a node inside it.
+    validate-content names these with schema-id; the whole document is the schema,
+    and schema-ref may select a node inside it.
     """
 
     type: Literal["json", "xml"] = "json"
@@ -1034,7 +1034,7 @@ class WorkspaceConfig(BaseModel):
 class GatewayConfig(BaseModel):
     schema_version: int = 1
     service: ServiceMetadataConfig = Field(default_factory=ServiceMetadataConfig)
-    allowed_origins: list[str] = Field(default_factory=lambda: [http_url("localhost:3007")])
+    allowed_origins: list[str] = Field(default_factory=lambda: [http_url("localhost:8000")])
     allow_anonymous: bool = False
     client_certificate: ClientCertificateConfig = Field(default_factory=ClientCertificateConfig)
     network_security: NetworkSecurityConfig = Field(default_factory=NetworkSecurityConfig)

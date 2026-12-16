@@ -14,6 +14,7 @@ Use this file for durable, concise guidance for coding agents in this repository
 - `make lint` runs `make typecheck` (ty) and `app/` must stay at zero diagnostics; fix the type, and give any `# ty: ignore[rule]` a reason on the same line.
 - Authorize management API IDs from the decoded ASGI path or matched route parameters. URL parsing can reinterpret characters in an ID.
 - Add a policy element as a row in `app/policy_catalogue.py` plus its parser; sections, aliases, once-per-section, on-error status and the backend attribute are read from the row.
+- List a policy element's declared attributes, and its children's, in `app/policy_attributes.py`; any other is refused, as Azure does.
 - A policy element's accepted scopes go in its catalogue row's `scopes`; management saves enforce them.
 - Add a `listTrace` entry as a builder in `app/trace_entries.py`, with wording seen on a live service; a policy without one adds no entry.
 - To compare with a live APIM, run `make -C examples/apim-policies live` (see its README) and record what Azure did in `tests/test_live_apim_differences.py`. Behaviour still waiting for a live service is listed under "To record next" in `tests/fixtures/azure_capture/README.md`; add to it when a question needs Azure, and work through it when one is provisioned.

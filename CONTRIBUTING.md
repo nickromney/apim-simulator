@@ -40,7 +40,7 @@ Use the smallest relevant validation surface for your change:
 1. `make lint-check` for Python formatting and lint checks without rewriting
    files.
 2. `make test` for the Python and shell test suites.
-3. `make frontend-check` for the UI and demo frontend checks.
+3. `make frontend-check` for the demo frontend checks.
 4. `make compat` and `make compat-report` for APIM compatibility work.
 5. The relevant `make up-*`, `make smoke-*`, or `make verify-*` flow when your
    change affects a running stack.
@@ -53,14 +53,14 @@ Use the smallest relevant validation surface for your change:
 
 Use the repository structure as a guide when deciding where work belongs:
 
-- [`app/`](app/) contains the simulator implementation.
+- [`app/`](app/) contains the simulator implementation, with the operator console in
+  [`app/console/`](app/console/).
 - [`config/`](config/) contains local simulator configuration.
 - [`docs/`](docs/) contains operator and tutorial documentation.
 - [`examples/`](examples/) contains demo applications and teaching flows.
 - [`observability/`](observability/) contains OTEL and local monitoring assets.
 - [`scripts/`](scripts/) contains local automation and helper tooling.
 - [`tests/`](tests/) contains Python and shell coverage.
-- [`ui/`](ui/) contains the operator console.
 
 If your change introduces a new workflow, document it close to the code it
 affects and link it from the nearest existing README.

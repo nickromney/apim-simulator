@@ -12,7 +12,7 @@ setup() {
   export DOCKER_ENGINE_VERSION="29.1.0"
   export DHI_LOGGED_IN=1
   # `make test-shell` exports these.
-  unset STACK_SLOT PORT_OFFSET COMPOSE_PROJECT_NAME APIM_GATEWAY_PORT OPERATOR_CONSOLE_PORT EDGE_TLS_PORT
+  unset STACK_SLOT PORT_OFFSET COMPOSE_PROJECT_NAME APIM_GATEWAY_PORT EDGE_TLS_PORT
   CONTRIBUTOR_TOOLS="bats gitleaks go jq lefthook markdownlint npm shellcheck terraform yamllint"
   mkdir -p "$TEST_BIN" "$TEST_CAROOT"
   # PATH holds only these stubs and the core utilities the script uses, so a
@@ -185,11 +185,11 @@ EOF
   run_doctor
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *"OK   make up host ports are free (8000 3007)"* ]]
+  [[ "$output" == *"OK   make up host ports are free (8000)"* ]]
   [[ "$output" == *"WARN other stacks' host ports already in use: 9443"* ]]
 }
 
-@test "a node major other than the UI image's warns" {
+@test "a node major other than the todo demo image's warns" {
   stub node <<'EOF'
 echo "v26.13.0"
 EOF
@@ -197,7 +197,7 @@ EOF
   run_doctor
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *"WARN node 26.13.0 found; the UI image builds with Node.js 22"* ]]
+  [[ "$output" == *"WARN node 26.13.0 found; the todo demo image builds with Node.js 22"* ]]
 }
 
 @test "without --execute it prints help and runs nothing" {

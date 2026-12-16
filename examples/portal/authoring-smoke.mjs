@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chromium, expect } from "@playwright/test";
 
 const gateway = (process.env.APIM_BASE_URL || "http://localhost:8000").replace(/\/$/, "");
-const consoleURL = (process.env.OPERATOR_CONSOLE_BASE_URL || "http://localhost:3007").replace(/\/$/, "");
+const consoleURL = `${gateway}/apim/console/`;
 const clientId = process.env.APIM_CLIENT_ID || "local-dev-client";
 const clientSecret = process.env.APIM_CLIENT_SECRET || "local-dev-client-secret";
 const id = `smoke-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -41,43 +41,49 @@ async function mockCall(path, key) {
   const response = await fetch(gateway + path, { headers: key ? { "Ocp-Apim-Subscription-Key": key } : {} });
   return { status: response.status, body: await response.json() };
 }
+const tab = (name) => page.getByRole("navigation", { name: "API workflow" }).getByRole("button", { name, exact: true });
+const form = (heading) => page.locator("form").filter({ has: page.getByRole("heading", { name: heading, exact: true }) });
+const status = (text) => expect(page.locator("main p[role=status]").filter({ hasText: text })).toBeVisible();
+const openApi = (path) =>
+  page.getByRole("complementary", { name: "API explorer" }).getByRole("button").filter({ hasText: path }).click();
+const openOperation = () =>
+  page.getByRole("complementary", { name: "Operations" }).getByRole("button", { name: /Hello/ }).click();
 try {
-  await page.goto(`${consoleURL}/#apis`);
-  if (!(await page.getByRole("button", { name: "Load Local Demo" }).isVisible())) {
-    await page.locator(".connection-control summary").click();
-  }
-  await page.getByRole("button", { name: "Load Local Demo" }).click();
-  await page.getByLabel("Gateway base URL").fill(gateway);
+  await page.goto(`${consoleURL}#apis`);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await page.getByLabel("Client ID", { exact: true }).fill(clientId);
   await page.getByLabel("Client secret", { exact: true }).fill(clientSecret);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "API Explorer" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "API explorer" })).toBeVisible();
   await page.getByRole("button", { name: "Add API", exact: true }).click();
   await page.getByRole("button", { name: /HTTP Set an API suffix/ }).click();
-  const settings = page.locator("form").filter({ has: page.getByRole("heading", { name: "API settings" }) });
+  const settings = form("API settings");
   await settings.getByLabel("Name (resource ID)").fill(id);
   await settings.getByLabel("Display name").fill(id);
   await settings.getByLabel("API URL suffix").fill(id);
   await settings.getByLabel("Web service URL").fill("http://127.0.0.1:1");
   await settings.getByRole("button", { name: "Create API" }).click();
-  const operation = page.locator(".operation-form");
-  await operation.getByRole("button", { name: "Add operation" }).click();
+  await status(`Saved API ${id}.`);
+  await page.getByRole("button", { name: "Add operation" }).click();
+  const operation = form("Operation");
   await operation.getByLabel("Operation ID").fill("hello");
   await operation.getByLabel("Display name").fill("Hello");
   await operation.getByLabel("URL template").fill("/hello");
   await operation.getByRole("button", { name: "Create", exact: true }).click();
-  const editor = page.locator(".mock-response-editor");
-  await expect(editor.getByLabel("Example body")).toBeEnabled();
-  await editor.getByLabel("Status code").fill("201");
-  await editor.getByLabel("Example body").fill("{bad");
-  await editor.getByRole("button", { name: "Save response example" }).click();
-  await expect(editor.getByText(/valid JSON/i)).toBeVisible();
-  await editor.getByLabel("Example body").fill('{"message":"hello smoke"}');
-  await editor.getByRole("button", { name: "Save response example" }).click();
-  await expect(editor.getByText(/saved/i).first()).toBeVisible();
-  await editor.getByRole("button", { name: "Enable mocking" }).click();
-  await expect(editor.getByText("Mocking is enabled on this operation.")).toBeVisible();
-  await page.getByRole("button", { name: "Test", exact: true }).click();
+  await status("Saved operation hello.");
+  const example = page.getByLabel("Example body");
+  await expect(example).toBeEnabled();
+  await page.getByLabel("Status code").fill("201");
+  await example.fill("{bad");
+  await page.getByRole("button", { name: "Save response example" }).click();
+  await expect(page.getByText(/valid JSON/i)).toBeVisible();
+  await example.fill('{"message":"hello smoke"}');
+  await page.getByRole("button", { name: "Save response example" }).click();
+  await status("Response example saved.");
+  await expect(page.getByRole("button", { name: "Enable mocking" })).toBeEnabled();
+  await page.getByRole("button", { name: "Enable mocking" }).click();
+  await expect(page.getByText("Mocking is enabled on this operation.")).toBeVisible();
+  await tab("Test").click();
   await api(`/apim/management/subscriptions/${allApis}`, {
     method: "PUT",
     headers,
@@ -85,26 +91,29 @@ try {
   });
   await page.getByPlaceholder("Paste a subscription key").fill(allApis);
   await page.getByRole("button", { name: "Send request" }).click();
-  await expect(page.locator(".response-strip")).toContainText("201");
-  await expect(page.locator(".response-body")).toContainText("hello smoke");
+  const answer = page.getByRole("region", { name: "Response" });
+  await expect(answer.locator(".status-pill").first()).toContainText("201");
+  await expect(answer).toContainText("hello smoke");
   console.log("Mock example: 201 and expected body.");
-  await page.getByRole("button", { name: "Products", exact: true }).click();
-  const products = page.locator(".products-panel");
-  await products.getByLabel("Product ID").fill(product);
-  await products.getByLabel("Name", { exact: true }).fill(product);
-  await products.getByLabel("Require approval").check();
-  await products.getByRole("button", { name: "Save product" }).click();
-  await expect(products.getByText(`Saved product ${product}.`)).toBeVisible();
-  await products.getByLabel("API", { exact: true }).selectOption(id);
-  await products.getByRole("button", { name: "Add API", exact: true }).click();
-  await expect(products.getByText(`Added API ${id} to product ${product}.`)).toBeVisible();
+  await page.getByRole("link", { name: "Products", exact: true }).click();
+  await page.getByRole("button", { name: "Add product", exact: true }).click();
+  const newProduct = form("New product");
+  await newProduct.getByLabel("ID", { exact: true }).fill(product);
+  await newProduct.getByLabel("Name", { exact: true }).fill(product);
+  await newProduct.getByLabel("Require approval").check();
+  await newProduct.getByRole("button", { name: "Save", exact: true }).click();
+  await status(`Saved product ${product}.`);
+  await page.getByRole("button", { name: `Edit ${product}`, exact: true }).click();
+  await page.getByRole("button", { name: `Add ${id}`, exact: true }).click();
+  await status(`Added API ${id} to product ${product}.`);
   assert.equal(
     (await catalog()).products.some((p) => p.id === product),
     false,
   );
-  await products.getByLabel("Publication").selectOption("published");
-  await products.getByRole("button", { name: "Save product" }).click();
-  await expect(products.getByText(`Saved product ${product}.`)).toBeVisible();
+  const editProduct = form(`Edit ${product}`);
+  await editProduct.getByLabel("Publication").selectOption("published");
+  await editProduct.getByRole("button", { name: "Save", exact: true }).click();
+  await status(`Saved product ${product}.`);
   assert.equal(
     (await catalog()).products.some((p) => p.id === product),
     true,
@@ -118,64 +127,42 @@ try {
   subscription = sub.id;
   assert.equal(sub.state, "submitted");
   assert.equal((await mockCall(`/${id}/hello`, sub.keys.primary)).status, 401);
-  await page.getByRole("button", { name: "Subscriptions", exact: true }).click();
-  const card = page.locator(".subscription-card").filter({ hasText: subscription });
-  await card.getByRole("button", { name: "Approve" }).click();
-  await expect(card.locator(".state-pill")).toHaveText("active");
+  await page.getByRole("link", { name: "Subscriptions", exact: true }).click();
+  await page.getByRole("button", { name: `Approve ${subscription}`, exact: true }).click();
+  await status(`Approved subscription ${subscription}.`);
   assert.deepEqual(await mockCall(`/${id}/hello`, sub.keys.primary), {
     status: 201,
     body: { message: "hello smoke" },
   });
   console.log("Subscription: pending key rejected, approved key accepted.");
-  await page.getByRole("button", { name: "APIs", exact: true }).click();
-  await page.locator(".tree-api").filter({ hasText: id }).getByRole("button").click();
-  await page.getByRole("button", { name: "Versions", exact: true }).click();
-  await page.getByLabel("Version API ID").fill(version);
-  await page.getByLabel("Version label").fill("v2");
-  await page.getByLabel("Version set ID").fill(versionSet);
-  const versionResponse = page.waitForResponse(
-    (response) => response.url().endsWith(`/apis/${id}/versions`) && response.request().method() === "POST",
-  );
-  await page.getByRole("button", { name: "Create version", exact: true }).click();
-  assert.equal((await versionResponse).status(), 201);
+  await page.getByRole("link", { name: "APIs", exact: true }).click();
+  await openApi(`/${id}`);
+  await tab("Versions").click();
+  const newVersion = form("Create version");
+  await newVersion.getByLabel("Version API ID").fill(version);
+  await newVersion.getByLabel("Version label").fill("v2");
+  await newVersion.getByLabel("Version set ID").fill(versionSet);
+  await newVersion.getByRole("button", { name: "Create version", exact: true }).click();
+  await status(`Version ${version} was created.`);
   const cloned = await api(`/apim/management/apis/${version}`, { headers });
   assert.ok(cloned.products.includes(product));
-  assert.deepEqual(await mockCall(`/${id}/hello`, sub.keys.primary), {
-    status: 201,
-    body: { message: "hello smoke" },
-  });
-  assert.deepEqual(await mockCall(`/${id}/v2/hello`, sub.keys.primary), {
-    status: 201,
-    body: { message: "hello smoke" },
-  });
+  for (const path of [`/${id}/hello`, `/${id}/v2/hello`]) {
+    assert.deepEqual(await mockCall(path, sub.keys.primary), { status: 201, body: { message: "hello smoke" } });
+  }
   console.log("Version: original and v2 returned the mock response.");
 
-  await page
-    .locator(".tree-api")
-    .filter({ hasText: `/${id} · Original` })
-    .getByRole("button")
-    .click();
-  await page.locator(".operation-browser").getByRole("button", { name: /Hello/ }).click();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(editor.getByLabel("Example body")).toHaveValue(/hello smoke/);
-  await editor.getByLabel("Example body").fill('{"message":"unsaved draft"}');
-  if (!(await page.getByRole("button", { name: "Connect", exact: true }).isVisible())) {
-    await page.locator(".connection-control summary").click();
-  }
+  const openExample = async () => {
+    await openApi(`/${id} · Original`);
+    await openOperation();
+    await tab("Settings").click();
+    await expect(example).toHaveValue(/hello smoke/);
+  };
+  await openExample();
+  await example.fill('{"message":"unsaved draft"}');
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByLabel("Gateway base URL").fill(`${gateway}/`);
-  await expect(page.getByRole("heading", { name: "API Explorer" })).toBeHidden();
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "API Explorer" })).toBeVisible();
-  await page
-    .locator(".tree-api")
-    .filter({ hasText: `/${id} · Original` })
-    .getByRole("button")
-    .click();
-  await page.locator(".operation-browser").getByRole("button", { name: /Hello/ }).click();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(editor.getByLabel("Example body")).toHaveValue(/hello smoke/);
-  console.log("Reconnect: discarded unsaved mock draft and reloaded saved example.");
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await openExample();
+  console.log("Refresh: discarded unsaved mock draft and reloaded saved example.");
   assert.deepEqual(errors, []);
   console.log("Authoring smoke passed: mock, product approval, and version.");
 } finally {

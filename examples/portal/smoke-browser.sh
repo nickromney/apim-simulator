@@ -14,10 +14,9 @@ usage() {
 shell_cli_handle_standard_no_args usage \
   'would build the slot-7 stack, log both browser smokes, and remove the stack' "$@"
 
-export APIM_BIND_ADDRESS=127.0.0.1 APIM_GATEWAY_PORT=8700 OPERATOR_CONSOLE_PORT=3707
-export APIM_BASE_URL=http://127.0.0.1:8700 OPERATOR_CONSOLE_BASE_URL=http://localhost:3707
+export APIM_BIND_ADDRESS=127.0.0.1 APIM_GATEWAY_PORT=8700
+export APIM_BASE_URL=http://127.0.0.1:8700
 export APIM_ALLOWED_ORIGIN_GATEWAY="$APIM_BASE_URL"
-export APIM_ALLOWED_ORIGIN_OPERATOR_CONSOLE="$OPERATOR_CONSOLE_BASE_URL" OPERATOR_CONSOLE_URL="$OPERATOR_CONSOLE_BASE_URL"
 export APIM_CONFIG_SOURCE_PATH=/app/examples/basic.json APIM_CONFIG_PATH=/tmp/apim-config.json
 unset APIM_CLIENT_ID APIM_CLIENT_SECRET
 
@@ -28,7 +27,7 @@ git -C "$ROOT_DIR" rev-parse HEAD > "$evidence/revision.txt"
 
 project=$(basename "$evidence" | tr '[:upper:].' '[:lower:]-')
 compose=(docker compose --project-directory "$ROOT_DIR" --project-name "apim-$project"
-  -f "$ROOT_DIR/compose.yml" -f "$ROOT_DIR/compose.public.yml" -f "$ROOT_DIR/compose.ui.yml")
+  -f "$ROOT_DIR/compose.yml" -f "$ROOT_DIR/compose.public.yml")
 phase=authoring
 
 cleanup() {
@@ -53,7 +52,7 @@ trap 'exit 143' TERM
 
 "${compose[@]}" up --build --wait --wait-timeout 90 2>&1 | tee "$evidence/authoring-launch.log"
 probe_gateway 2>&1 | tee "$evidence/authoring-health.log"
-curl -fsS --max-time 5 "$OPERATOR_CONSOLE_BASE_URL/" -o /dev/null 2> "$evidence/console-health.log"
+curl -fsS --max-time 5 "$APIM_BASE_URL/apim/console/" -o /dev/null 2> "$evidence/console-health.log"
 authoring=0
 npm run smoke-authoring 2>&1 | tee "$evidence/authoring.log" || authoring=$?
 

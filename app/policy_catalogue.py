@@ -235,7 +235,7 @@ def section_refusal(xml: str) -> str | None:
 def schema_refusal(xml: str, schemas: Container[str]) -> str | None:
     """Azure's refusal of a validate-content that names a schema the service does not have, or None.
 
-    An ID known only at run time, from a named value or an expression, is left alone.
+    An ID from a named value is left alone. An expression is taken as a name, as a live service does.
     """
     xml = _without_text(xml)
     validating = 0
@@ -247,7 +247,7 @@ def schema_refusal(xml: str, schemas: Container[str]) -> str | None:
         elif match.group(2) == "content" and validating:
             named = _SCHEMA_ID.match(xml, match.end())
             schema_id = named.group(2).strip() if named else ""
-            if schema_id and not schema_id.startswith("@") and "{{" not in schema_id and schema_id not in schemas:
+            if schema_id and "{{" not in schema_id and schema_id not in schemas:
                 reason = f"The schema {schema_id} does not exist."
                 return _refusal(xml, "validate-content", validating, reason)
     return None

@@ -15,10 +15,7 @@ pytestmark = pytest.mark.repo
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-NODE_SECURITY_FLOOR_CHECKERS = (
-    REPO_ROOT / "examples/todo-app/frontend-astro/scripts/check-node-security-floor.mjs",
-    REPO_ROOT / "ui/scripts/check-node-security-floor.mjs",
-)
+NODE_SECURITY_FLOOR_CHECKER = REPO_ROOT / "examples/todo-app/frontend-astro/scripts/check-node-security-floor.mjs"
 
 
 def _assert_node_security_floor_policy(checker: Path) -> None:
@@ -88,7 +85,6 @@ def test_nginx_services_are_read_only_and_non_root() -> None:
         ("compose.edge.yml", "edge-proxy"),
         ("compose.otel.yml", "lgtm-proxy"),
         ("compose.todo.otel.yml", "lgtm-proxy"),
-        ("compose.ui.yml", "ui"),
     ):
         service = _service(compose_file, service_name)
         assert service["read_only"] is True
@@ -153,7 +149,6 @@ def test_uv_managed_python_dockerfiles_use_cache_mounts() -> None:
 def test_runtime_defaults_use_dhi_images() -> None:
     assert "ARG PYTHON_RUNTIME_IMAGE=dhi.io/python:3.13-debian13" in (REPO_ROOT / "Dockerfile").read_text()
     assert "ARG PYTHON_BUILD_IMAGE=dhi.io/python:3.13-debian13-dev" in (REPO_ROOT / "Dockerfile").read_text()
-    assert "ARG NGINX_RUNTIME_IMAGE=dhi.io/nginx:1.29.5-debian13" in (REPO_ROOT / "ui/Dockerfile").read_text()
     assert (
         "ARG NGINX_RUNTIME_IMAGE=dhi.io/nginx:1.29.5-debian13"
         in (REPO_ROOT / "examples/todo-app/frontend-astro/Dockerfile").read_text()
@@ -242,39 +237,7 @@ def test_todo_astro_builder_enforces_stable_node_floor() -> None:
     assert gate in contents
     assert contents.index(gate) < contents.index("RUN --mount=type=cache,target=/root/.npm npm ci")
     assert contents.index("FROM ${NGINX_RUNTIME_IMAGE}") > contents.index("RUN npm run build")
-    _assert_node_security_floor_policy(NODE_SECURITY_FLOOR_CHECKERS[0])
-
-
-def test_ui_is_built_as_a_static_hardened_container() -> None:
-    service = _service("compose.ui.yml", "ui")
-    assert service["read_only"] is True
-    assert service["build"]["context"] == "./ui"
-    assert service["ports"] == ["${APIM_BIND_ADDRESS:-127.0.0.1}:${OPERATOR_CONSOLE_PORT:-3007}:8080"]
-
-    makefile = (REPO_ROOT / "Makefile").read_text()
-    assert "up-ui: up" in makefile
-    default = subprocess.run(["make", "-n", "up"], cwd=REPO_ROOT, check=True, capture_output=True, text=True).stdout
-    gateway = subprocess.run(
-        ["make", "-n", "up-gateway"], cwd=REPO_ROOT, check=True, capture_output=True, text=True
-    ).stdout
-    assert "-f compose.ui.yml" in default and "up --build -d" in default
-    assert "-f compose.ui.yml" not in gateway and "up --build -d" in gateway
-
-
-def test_ui_builder_enforces_stable_node_floor() -> None:
-    ui_dockerfile = (REPO_ROOT / "ui/Dockerfile").read_text()
-    compose = _service("compose.ui.yml", "ui")
-
-    assert f"ARG UI_BUILD_IMAGE={PINNED_NODE_BUILDER}" in ui_dockerfile
-    assert "COPY scripts/check-node-security-floor.mjs ./scripts/check-node-security-floor.mjs" in ui_dockerfile
-    assert compose["build"]["args"]["UI_BUILD_IMAGE"] == f"${{UI_BUILD_IMAGE:-{PINNED_NODE_BUILDER}}}"
-    gate = 'RUN ["node", "scripts/check-node-security-floor.mjs"]'
-    assert gate in ui_dockerfile
-    assert ui_dockerfile.index(gate) < ui_dockerfile.index('["npm", "ci"]')
-    assert ui_dockerfile.index("FROM ${NGINX_RUNTIME_IMAGE}") > ui_dockerfile.index('["npm", "run", "build"]')
-    ui_checker = NODE_SECURITY_FLOOR_CHECKERS[1]
-    assert ui_checker.read_text() == NODE_SECURITY_FLOOR_CHECKERS[0].read_text()
-    _assert_node_security_floor_policy(ui_checker)
+    _assert_node_security_floor_policy(NODE_SECURITY_FLOOR_CHECKER)
 
 
 def test_private_smoke_runner_is_non_root_and_read_only() -> None:
@@ -475,7 +438,7 @@ def test_runtime_stage_runs_nothing() -> None:
 
 def test_runtime_files_are_root_owned() -> None:
     """The service user can read its code and config but cannot rewrite them."""
-    for relative_path in (*PYTHON_DOCKERFILES, "ui/Dockerfile", "examples/todo-app/frontend-astro/Dockerfile"):
+    for relative_path in (*PYTHON_DOCKERFILES, "examples/todo-app/frontend-astro/Dockerfile"):
         assert "--chown" not in (REPO_ROOT / relative_path).read_text(), relative_path
 
 

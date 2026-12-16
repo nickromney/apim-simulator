@@ -266,7 +266,7 @@ Then open:
 
 ### Smallest path
 
-To start only the gateway and mock backend, without the old React console:
+To start only the gateway and mock backend:
 
 ```bash
 make up-gateway
@@ -291,7 +291,7 @@ from `8180` to `8280`, and the todo frontend from `3000` to `3100`.
 If you prefer a raw offset, use `PORT_OFFSET` directly:
 
 ```bash
-PORT_OFFSET=200 make up-ui
+PORT_OFFSET=200 make up
 ```
 
 To start most of the root stacks, each in its own slot, and later stop them:
