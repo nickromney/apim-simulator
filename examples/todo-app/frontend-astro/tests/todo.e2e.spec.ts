@@ -35,7 +35,14 @@ test("creates a todo through APIM, toggles it complete, and survives reload", as
   await expect(page.getByTestId("error-banner")).toBeHidden();
 });
 
-test("renders a visible error when the APIM subscription key is invalid", async ({ page }) => {
+test("points at the subscription key when the gateway refuses it", async ({ page, request }) => {
+  // The gateway checks the key before it runs the cors policy, so its 401 has no CORS header
+  // and the browser will not let the page read it.
+  const refusal = await request.get(`${apiBaseUrl}/api/health`, {
+    headers: { "Ocp-Apim-Subscription-Key": "bad-subscription-key" },
+  });
+  expect(refusal.status()).toBe(401);
+
   await page.route("**/runtime-config.js", async (route) => {
     await route.fulfill({
       contentType: "application/javascript",
@@ -49,7 +56,7 @@ test("renders a visible error when the APIM subscription key is invalid", async 
   await page.goto("/");
 
   await expect(page.getByTestId("gateway-status")).toContainText("Gateway error");
-  await expect(page.getByTestId("error-banner")).toContainText("Invalid subscription key");
-  await expect(page.getByTestId("api-call-log")).toContainText("401");
+  await expect(page.getByTestId("error-banner")).toContainText("Check the subscription key");
+  await expect(page.getByTestId("api-call-log")).toContainText("network-error");
   await expect(page.getByTestId("api-call-log")).toContainText(`${apiBaseUrl}/api/health`);
 });

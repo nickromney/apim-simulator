@@ -39,6 +39,9 @@ declare global {
   }
 }
 
+const UNREADABLE_REPLY =
+  "The browser could not read the gateway's reply. Check the subscription key, and that the gateway is running.";
+
 class TodoFrontendApp {
   private readonly config: Required<RuntimeConfig>;
   private readonly form: HTMLFormElement;
@@ -213,6 +216,9 @@ class TodoFrontendApp {
       const response = await fetch(requestUrl, {
         ...init,
         headers,
+      }).catch(() => {
+        // The browser hides the status and body of a reply that has no CORS header.
+        throw new Error(UNREADABLE_REPLY);
       });
 
       this.recordApiCall({
@@ -437,9 +443,11 @@ class TodoFrontendApp {
 
   private async errorFromResponse(response: Response, fallback: string): Promise<Error> {
     try {
-      const payload = (await response.json()) as { detail?: string };
-      if (payload.detail) {
-        return new Error(payload.detail);
+      // The gateway explains itself in `message`, the todo API in `detail`.
+      const payload = (await response.json()) as { detail?: string; message?: string };
+      const reason = payload.message || payload.detail;
+      if (reason) {
+        return new Error(reason);
       }
     } catch {
       // Ignore JSON parsing errors and fall through to the fallback text.
