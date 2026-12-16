@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import replace
@@ -164,6 +165,22 @@ async def _run_http_resolver(
     if isinstance(named_type, GraphQLScalarType) and named_type.name == "String":
         return text
     return json.loads(text)
+
+
+def unresolvable_response(method: str) -> httpx.Response:
+    """A live gateway's reply when an API has neither resolvers nor a service URL, byte for byte."""
+    body = {
+        "statusCode": 400,
+        "message": "Resolvers are not defined and a service url is not configured",
+        "activityId": str(uuid.uuid4()),
+    }
+    return httpx.Response(
+        400,
+        content=json.dumps(body, separators=(",", ":")).encode(),
+        headers={"content-type": "application/json"},
+        extensions={"reason_phrase": b"CannotResolveData"},
+        request=httpx.Request(method, "http://apim.local"),
+    )
 
 
 async def execute_graphql_request(graphql_api: GraphQLApiConfig, req: Any, runtime: Any) -> httpx.Response:

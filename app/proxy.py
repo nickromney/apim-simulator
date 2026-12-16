@@ -222,7 +222,7 @@ class _RouteIndex:
     ) -> Iterable[RouteConfig]:
         # Mirrors _match_versioned_candidate: Segment versions compare
         # case-insensitively; otherwise exact, with None selecting the Original.
-        if scheme == ApiVersioningScheme.Segment and requested_version is not None:
+        if scheme != ApiVersioningScheme.Query and requested_version is not None:
             bucket = self.folded.get((version_set_id, requested_version.casefold()))
         else:
             bucket = self.exact.get((version_set_id, requested_version))
@@ -303,9 +303,10 @@ def _available_versions(config: GatewayConfig, *, path: str, version_set: str) -
 
 
 def _version_matches(candidate: RouteConfig, requested_version: str, scheme: ApiVersioningScheme) -> bool:
-    if scheme == ApiVersioningScheme.Segment:
-        return bool(candidate.api_version and candidate.api_version.casefold() == requested_version.casefold())
-    return candidate.api_version == requested_version
+    """A live gateway ignored case in a path or header version, not in a query one (2026-12-16)."""
+    if scheme == ApiVersioningScheme.Query:
+        return candidate.api_version == requested_version
+    return bool(candidate.api_version and candidate.api_version.casefold() == requested_version.casefold())
 
 
 def _request_scheme(request: Request) -> str:
@@ -318,14 +319,37 @@ def _route_protocol_allowed(route: RouteConfig, request_scheme: str) -> bool:
     """Check an API's HTTP protocol restriction.
 
     The API resource reference documents the protocols field but not the
-    gateway's rejected-request status or message. The gateway therefore uses
-    its existing 404 Resource not found envelope for a route that is not
-    exposed on the request scheme.
+    reply. A live gateway answered 404 Resource not found (2026-12-16,
+    tests/test_live_api_selection.py).
     https://learn.microsoft.com/en-us/rest/api/apimanagement/apis/create-or-update
     """
     if route.api_protocols is None:
         return True
     return request_scheme in {protocol.casefold() for protocol in route.api_protocols}
+
+
+def api_admits_request(config: GatewayConfig, api: ApiConfig, request: Request) -> bool:
+    """Whether a request under this API's path reaches the API, whatever its operations.
+
+    A live gateway ran an API's on-error for an unmatched operation, but not when the scheme or the
+    version ruled the API out. A query version that differed only in case found the API and no
+    operation (2026-12-16, tests/test_live_api_selection.py).
+    """
+    if _request_scheme(request) not in {protocol.casefold() for protocol in api.protocols}:
+        return False
+    version_set = config.api_version_sets.get(api.api_version_set or "")
+    if version_set is None:
+        return True
+    if version_set.versioning_scheme == ApiVersioningScheme.Header:
+        requested = request.headers.get(version_set.version_header_name or "")
+    elif version_set.versioning_scheme == ApiVersioningScheme.Query:
+        requested = request.query_params.get(version_set.version_query_name or "")
+    elif api.api_version is None:
+        return True
+    else:
+        prefix = "/" + api.path.strip("/")
+        requested = request.url.path[len(prefix) :].lstrip("/").split("/", 1)[0]
+    return (requested or "").casefold() == (api.api_version or "").casefold()
 
 
 def _read_version(request: Request, *, config: GatewayConfig, route: RouteConfig, path: str) -> tuple[str | None, str]:
@@ -458,7 +482,7 @@ def _resolve_versioned_route(
     return ResolvedRoute(
         route=candidate,
         upstream_path=upstream_path,
-        api_version=requested_version,
+        api_version=candidate.api_version if requested_version is not None else None,
         matched_parameters=match.parameters,
         matched_query_parameters=match.query_parameters,
         gateway_id=gateway_id,

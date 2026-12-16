@@ -147,7 +147,10 @@ def test_management_schema_resolver_update_clone_unlinked_delete_and_auth():
         assert client.post("/graphql", json={"query": "{ping}"}).json() == {"data": {"ping": "pong"}}
         assert client.delete("/apim/management/apis/gql/resolvers/ping", headers=KEY).status_code == 200
         assert client.post("/graphql", json={"query": "{ping}"}).json() == {"data": {"ping": None}}
-    assert len(calls) == 1
+        assert client.delete("/apim/management/apis/gql/resolvers/clone", headers=KEY).status_code == 200
+        # With no resolver left, the call goes to the API's service URL, as on a live gateway.
+        assert client.post("/graphql", json={"query": "{ping}"}).text == "pong"
+    assert [call.url.host for call in calls] == ["data.local", "unused"]
 
 
 def test_resolver_query_context_and_mutation_do_not_use_original_gateway_query():
