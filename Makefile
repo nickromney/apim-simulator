@@ -60,6 +60,7 @@ APIM_ALLOWED_ORIGIN_GATEWAY ?= $(APIM_BASE_URL)
 EDGE_HTTP_BASE_URL ?= http://$(APIM_EDGE_HOST):$(EDGE_HTTP_PORT)
 EDGE_TLS_BASE_URL ?= https://$(APIM_EDGE_HOST):$(EDGE_TLS_PORT)
 SMOKE_HELLO_BASE_URL ?= $(APIM_LOOPBACK_BASE_URL)
+SMOKE_SAMPLE_DATA_BASE_URL ?= $(APIM_LOOPBACK_BASE_URL)
 SMOKE_HELLO_KEYCLOAK_BASE_URL ?= $(KEYCLOAK_BASE_URL)
 SMOKE_OIDC_BASE_URL ?= $(APIM_LOOPBACK_BASE_URL)
 SMOKE_OIDC_KEYCLOAK_BASE_URL ?= $(KEYCLOAK_BASE_URL)
@@ -84,7 +85,7 @@ export APIM_BASE_URL APIM_LOOPBACK_BASE_URL GRAFANA_BASE_URL KEYCLOAK_BASE_URL O
 export TODO_FRONTEND_BASE_URL TODO_FRONTEND_BROWSER_URL TODO_FRONTEND_ORIGIN_LOCALHOST TODO_FRONTEND_ORIGIN_LOOPBACK TODO_APIM_BASE_URL TODO_APIM_PUBLIC_BASE_URL TODO_GRAFANA_BASE_URL TODO_OBSERVABILITY_DASHBOARD_URL
 export APIM_ALLOWED_ORIGIN_BROWSER_LOCALHOST APIM_ALLOWED_ORIGIN_VITE APIM_ALLOWED_ORIGIN_GATEWAY
 export EDGE_HTTP_BASE_URL EDGE_TLS_BASE_URL
-export SMOKE_HELLO_BASE_URL SMOKE_HELLO_KEYCLOAK_BASE_URL SMOKE_OIDC_BASE_URL SMOKE_OIDC_KEYCLOAK_BASE_URL SMOKE_MCP_URL SMOKE_EDGE_BASE_URL SMOKE_AI_BASE_URL SMOKE_AI_FOUNDRY_BASE_URL SMOKE_SHARED_BASE_URL SMOKE_SHARED_KEYCLOAK_BASE_URL SMOKE_AWS_BASE_URL SMOKE_MANAGEMENT_GATEWAY_BASE_URL SMOKE_SERVING_GATEWAY_BASE_URL
+export SMOKE_HELLO_BASE_URL SMOKE_SAMPLE_DATA_BASE_URL SMOKE_HELLO_KEYCLOAK_BASE_URL SMOKE_OIDC_BASE_URL SMOKE_OIDC_KEYCLOAK_BASE_URL SMOKE_MCP_URL SMOKE_EDGE_BASE_URL SMOKE_AI_BASE_URL SMOKE_AI_FOUNDRY_BASE_URL SMOKE_SHARED_BASE_URL SMOKE_SHARED_KEYCLOAK_BASE_URL SMOKE_AWS_BASE_URL SMOKE_MANAGEMENT_GATEWAY_BASE_URL SMOKE_SERVING_GATEWAY_BASE_URL
 
 # Root compose stacks, one row each. Every stack gets up-<name>,
 # logs-<name> and compose-config-<name>; the core stack's are plain up, logs
@@ -287,6 +288,7 @@ help-verify:
 	@printf $(HELP_FMT) "smoke-mcp" "Run the end-to-end MCP smoke test against a running stack"
 	@printf $(HELP_FMT) "smoke-oidc" "Run the end-to-end OIDC smoke test against a running stack"
 	@printf $(HELP_FMT) "smoke-private" "Run the private-mode smoke test and internal probe"
+	@printf $(HELP_FMT) "smoke-sample-data" "Run the sample-data smoke test (key, 401, policy header, trace)"
 	@printf $(HELP_FMT) "smoke-shared" "Run the shared gateway workload RBAC smoke test"
 	@printf $(HELP_FMT) "smoke-tls" "Run the TLS edge smoke test using the generated local CA"
 	@printf $(HELP_FMT) "smoke-todo" "Run the APIM-backed todo demo smoke test"
@@ -634,7 +636,7 @@ VERIFY_SKILL := skills/verify-apim-simulator
 include $(VERIFY_SKILL)/verify.mk
 
 # Smoke tests that are one script each: smoke-<name> runs scripts/smoke_<name>.py.
-SMOKE_SCRIPTS := oidc hello ai ai-foundry shared aws todo
+SMOKE_SCRIPTS := oidc hello ai ai-foundry shared aws todo sample-data
 .PHONY: $(addprefix smoke-,$(SMOKE_SCRIPTS))
 $(addprefix smoke-,$(SMOKE_SCRIPTS)): smoke-%:
 	$(UV_RUN) python scripts/smoke_$(subst -,_,$*).py

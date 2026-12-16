@@ -48,6 +48,11 @@ To return to the plain stack, run `make up` without the setting. Switching eithe
 
 ## Find your way around
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/console-overview-dark.png">
+  <img src="images/console-overview-light.png" alt="The console's Overview page with sample data: the menu on the left and counts of each kind of resource.">
+</picture>
+
 The console opens on **Overview**, which lists what to try first and counts what is on the gateway. Choose a count to open its page. **Menu** hides the list of pages on the left. On **APIs** and **Request traces**, **Stack panels** puts the panels under one another at full width; they also stack by themselves where there is no room for columns. Both choices last until you reload.
 
 | Group | Pages |
@@ -74,6 +79,11 @@ Select an operation to edit its display name, HTTP method, URL template, and des
 OpenAPI import is available for a saved API. It keeps the API's web service URL; clear **Web service URL after the import** to use the `https` server in the document instead. Paste a document or provide a URL using a supported link format. Supported document scope is Swagger 2 JSON and OpenAPI 3.0.x and 3.1. The importer reports unsupported constructs instead of claiming support for the complete Azure APIM import surface. **Required query parameters** controls whether required query parameters are represented in operation templates or retained as query parameters.
 
 ## Analytics, metrics and logs
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/console-analytics-dark.png">
+  <img src="images/console-analytics-light.png" alt="The Analytics page with the sample data's calls, errors and response times.">
+</picture>
 
 These pages update every five seconds while open. Choose a time range from 30 minutes to 24 hours.
 
@@ -109,6 +119,11 @@ remains available as Original. Versions can be edited independently.
 
 ## Policies
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/console-policy-dark.png">
+  <img src="images/console-policy-light.png" alt="The Design tab of a sample Pets operation, with its policy XML.">
+</picture>
+
 The **Design** workflow edits global, product, API, operation, and legacy route policy XML. Choose the scope, edit the document, and save. **Show effective policy** loads the composed policy as read-only XML. Product context is optional and can be changed to inspect product-specific inheritance. Switch back to **Edit scope policy** to author the selected resource's policy. Fragment includes are expanded in the effective view; other named-value placeholders remain authored.
 
 The editor colours the XML, numbers its lines and names the first tag that does not match, with its line. The check is a hint: the gateway decides what is valid when you save. **Revert** reloads the saved policy.
@@ -116,6 +131,11 @@ The editor colours the XML, numbers its lines and names the first tag that does 
 After you have sent a request, **Save and resend** saves the policy and sends that request again. The response appears under the editor with what changed since the last send, such as a new header or a different status, followed by the timeline. Headers that differ on every call, such as `date`, are left out of the comparison.
 
 ## Test requests and traces
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/console-test-dark.png">
+  <img src="images/console-test-light.png" alt="The Test tab: a call answered 200, with its timeline.">
+</picture>
 
 The **Test** workflow builds a request from the selected operation's imported metadata. Path, query, and header controls use available defaults, examples, and enumerated values. The request body starts with an imported example or a sample generated from its schema. The console adds configured API version and subscription key values to the appropriate header, query parameter, or path segment. Choose a saved subscription or paste a key. **Send request** calls the simulator's management replay endpoint. If the gateway refuses the subscription key, the console says what to do about it. The response shows its status, time, size and content type, then the body, headers and timeline. JSON is indented; **Raw** shows it as it came. **Copy as curl** copies the same request for a terminal, including any subscription key you chose. What you typed stays in the form when you save a policy or refresh.
 

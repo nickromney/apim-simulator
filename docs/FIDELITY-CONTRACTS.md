@@ -396,7 +396,7 @@ can omit the header.
 **Scope.** The conditional check and write run together in one gateway process.
 The tag identifies the API and its authored XML. Effective policy and its
 inherited inputs can change independently. Use the
-[CLI workflow](../README.md#review-and-apply-an-api-policy) to review and verify
+[CLI workflow](MANAGEMENT-API.md#review-and-apply-an-api-policy) to review and verify
 the change.
 
 **Evidence.** [Get an API policy](https://learn.microsoft.com/en-us/rest/api/apimanagement/api-policy/get?view=rest-apimanagement-2024-05-01),

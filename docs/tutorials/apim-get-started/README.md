@@ -31,7 +31,7 @@ a subscription key. See the [Microsoft Learn quickstart](https://learn.microsoft
 | [10. Work with your API using Bruno CLI](10-manage-apis-in-visual-studio-code.md) | Import, edit, test, and export an API with the Bruno collection. |
 | [11. Link to a local API Center](11-link-to-an-api-center.md) | Link a catalog and see source API changes appear in its inventory. |
 
-APIM workspaces are unsupported in the simulator. [Microsoft Learn workspace overview](https://learn.microsoft.com/en-us/azure/api-management/workspaces-overview)
+These tutorials do not use APIM workspaces. The simulator supports them separately: see [Workspaces](../../WORKSPACES.md). [Microsoft Learn workspace overview](https://learn.microsoft.com/en-us/azure/api-management/workspaces-overview)
 
 ## Run the tutorials from the terminal
 

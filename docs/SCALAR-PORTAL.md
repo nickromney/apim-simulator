@@ -1,8 +1,25 @@
 # Local Scalar portal
 
 Scalar API Reference and its embedded request client run inside the native
-developer portal at `/apim/portal`. Product visibility, identities, subscription
-approval and key management remain simulator behaviour.
+developer portal at `/apim/portal`. The portal handles product discovery,
+subscriptions, approval and signed portal identities. Select an API, version and
+subscription key to load its interactive
+[Scalar API Reference](https://github.com/scalar/scalar) and request client.
+Request bodies, schemas, parameters and response examples come from the running
+API configuration. Product visibility, identities, subscription approval and key
+management remain simulator behaviour.
+
+No CDN, hosted proxy, account or additional service is needed. Scalar's pinned
+browser bundle is included in the Python app, Docker image, wheel and runtime
+archive, so the portal works without internet access when its local backends
+are available. Calls go directly to the same gateway origin. Portal identity
+tokens stay in the portal; only the selected subscription key is passed to
+Scalar, in memory.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/portal-scalar-dark.png">
+  <img src="images/portal-scalar-light.png" alt="The portal with an API and a saved key chosen, and its Scalar reference open.">
+</picture>
 
 ## Local workflow
 
@@ -22,11 +39,12 @@ appearance preference, and the links between them carry it; System follows opera
 whether you are viewing as a demo user or signed in with a token. **Sign out** removes the
 portal token, visible private data, selected keys, and Scalar frame.
 
-Definitions come from `GET /apim/portal/apis/{api_id}/openapi`, with the same
+Definitions come from `GET /apim/portal/apis/{api_id}/openapi`, which returns a live consumer contract after checking the portal identity and product visibility, with the same
 signed portal identity or explicitly enabled legacy user header as the product
 catalogue. An API must belong to a product visible to that identity. Missing
 and invisible APIs both return 404. Definitions exclude upstream targets and
-policies, mask secret named values, and contain no subscription credentials.
+policies, mask secret named values, and contain no subscription credentials. Private contracts use
+`Cache-Control: no-store`.
 Segment, header and query version selectors are exported into the contract.
 
 The reference runs in a separate same-origin frame to isolate Scalar's styling.
