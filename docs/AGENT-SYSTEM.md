@@ -61,7 +61,7 @@ Completion requires the expected result, applicable focused checks, a reviewed
 diff, and an explicit statement of skipped verification. The CLI's offline
 `--dry-run` checks request construction. For API-level policies, pass the ETag
 from `plan-policy` to `apply-policy` to guard the write on one gateway process.
-Replan and review after HTTP 412. [Review and apply an API policy](../README.md#review-and-apply-an-api-policy)
+Replan and review after HTTP 412. [Review and apply an API policy](MANAGEMENT-API.md#review-and-apply-an-api-policy)
 
 ## Machine interface
 
@@ -69,7 +69,7 @@ Run from the repository with `uv run apimsim`. Global flags precede the verb.
 Set `APIM_BASE_URL` to the gateway address. Use `APIM_CLIENT_ID` and
 `APIM_CLIENT_SECRET` for a local client (the CLI requests a token for you) or
 `APIM_BEARER_TOKEN` for a token you already hold.
-[Give an agent access to selected APIs](../README.md#give-an-agent-access-to-selected-apis)
+[Give an agent access to selected APIs](MANAGEMENT-API.md#give-an-agent-access-to-selected-apis)
 
 ```bash
 uv run apimsim commands

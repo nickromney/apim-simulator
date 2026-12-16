@@ -2,7 +2,7 @@
 
 In this journey you will run the local simulator, call an anonymous API, request a subscription, call a protected API, and explain the result using a trace. Allow about 15 minutes after the first Docker build. No Azure account or cloud deployment is needed. This is an independent, unofficial project.
 
-Use the default `make up` fixture for this journey. Other examples have different routes, identities and access rules. Run terminal commands from the repository root. You need Docker running and host port `8000` available; the first build downloads images and dependencies. If Docker asks for access to `dhi.io`, see the README's [image setup and public-image alternatives](../README.md#container-hardening).
+Use the default `make up` fixture for this journey. Other examples have different routes, identities and access rules. Run terminal commands from the repository root. You need Docker running and host port `8000` available; the first build downloads images and dependencies. If Docker asks for access to `dhi.io`, see [container images and public alternatives](CONTAINER-IMAGES.md#use-public-images-instead).
 
 ## 1. Start the local stack
 
@@ -17,6 +17,11 @@ curl -i http://localhost:8000/apim/health
 **Checkpoint:** `make up` ends with a `Ready:` line that lists the gateway, portal and console addresses, and the health request returns `200`. `make up` returns only once the gateway can take requests. If it fails, it runs the `make prereqs` checks and prints the cause with its fix.
 
 There are two browser interfaces and one gateway:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/start-page-dark.png">
+  <img src="images/start-page-light.png" alt="The start page at http://localhost:8000, which lists the gateway, portal and console addresses.">
+</picture>
 
 | Address | Use it for |
 | --- | --- |

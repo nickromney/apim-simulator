@@ -5,7 +5,7 @@ Insights and Azure Monitor settings do, then read the records locally.
 
 ## Turn it on
 
-Get a management token first (see [Management API access](../README.md#management-api-access)).
+Get a management token first (see [Management API access](MANAGEMENT-API.md#get-a-token)).
 
 ```bash
 TOKEN=$(curl -fsS -X POST http://localhost:8000/apim/oauth2/v2.0/token \

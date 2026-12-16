@@ -33,16 +33,28 @@ The startup helper [run_server.py](../app/run_server.py) seeds only when the run
 
 ## Save edits before stopping
 
-For the default core stack, copy the runtime document out before a restart:
+For the default core stack, read the runtime document out of the container. `docker compose cp` cannot read a `tmpfs`, so run a short Python command inside the container instead:
 
 ```bash
 umask 077
 mkdir -p .run
-docker compose -f compose.yml -f compose.public.yml \
-  cp apim-simulator:/tmp/apim-config.json .run/saved-apim-config.json
+docker compose -f compose.yml -f compose.public.yml exec -T apim-simulator \
+  python -c 'import sys; sys.stdout.write(open("/tmp/apim-config.json").read())' > .run/saved-apim-config.json
 ```
 
-The document can contain credentials, subscription keys and resolved named values. `.run/` is gitignored; keep this backup local. Alternate examples use different runtime paths. This is a config backup, not a backup of traces, counters, backend data or provider volumes. To reuse it as a seed, supply it as `APIM_CONFIG_SOURCE_PATH` at a readable container path using a local Compose bind mount; preserve any environment placeholders and backend service names the saved configuration expects.
+The document can contain credentials, subscription keys and resolved named values. `.run/` is gitignored; keep this backup local. Alternate examples use different runtime paths. This is a config backup, not a backup of traces, counters, backend data or provider volumes.
+
+## Start again from the saved file
+
+After the container is replaced, write the saved file back over the runtime document and ask the running gateway to read it:
+
+```bash
+docker compose -f compose.yml -f compose.public.yml exec -T apim-simulator \
+  python -c 'import sys; open("/tmp/apim-config.json", "w").write(sys.stdin.read())' < .run/saved-apim-config.json
+curl -s -X POST -H "Authorization: Bearer $APIM_BEARER_TOKEN" http://localhost:8000/apim/reload
+```
+
+Expect `{"status":"reloaded", ...}` with the routes, products and subscriptions you saved. The saved file replaces everything the gateway holds, so edits made since you saved it are gone. [Put your own API behind the gateway](YOUR-OWN-API.md#8-save-your-work-and-start-again-from-it) runs the whole cycle. To seed every start from the file instead, supply it as `APIM_CONFIG_SOURCE_PATH` at a readable container path using a local Compose bind mount; preserve any environment placeholders and backend service names the saved configuration expects.
 
 ## Reset without a restart
 
