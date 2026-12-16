@@ -21,6 +21,8 @@ tests {
 
   test("missing key message is explicit", function () {
     const body = res.getBody();
-    expect(body.detail).to.equal("Missing subscription key");
+    expect(body.message).to.equal(
+      "Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.",
+    );
   });
 }

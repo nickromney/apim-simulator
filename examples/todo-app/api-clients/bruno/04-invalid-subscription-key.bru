@@ -22,6 +22,8 @@ tests {
 
   test("invalid key message is explicit", function () {
     const body = res.getBody();
-    expect(body.detail).to.equal("Invalid subscription key");
+    expect(body.message).to.equal(
+      "Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.",
+    );
   });
 }
