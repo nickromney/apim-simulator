@@ -1,0 +1,104 @@
+{
+  "recorded": "2026-12-16",
+  "gateway": "A Developer-tier gateway. The API requires a subscription key and has one operation, GET /x. Each policy is the API's whole inbound section after <base />.",
+  "policies": {
+    "first": "<cors allow-credentials=\"true\"><allowed-origins><origin>https://allowed.example.test</origin></allowed-origins><allowed-methods><method>GET</method></allowed-methods><allowed-headers><header>*</header></allowed-headers><expose-headers><header>x-demo</header></expose-headers></cors><return-response><set-status code=\"200\" reason=\"OK\" /><set-header name=\"x-demo\" exists-action=\"override\"><value>yes</value></set-header><set-body>ok</set-body></return-response>",
+    "after-another-policy": "<set-header name=\"x-first\" exists-action=\"override\"><value>1</value></set-header><return-response><set-status code=\"418\" reason=\"T\" /></return-response><cors><allowed-origins><origin>https://allowed.example.test</origin></allowed-origins><allowed-methods><method>GET</method></allowed-methods><allowed-headers><header>*</header></allowed-headers></cors><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>ok</set-body></return-response>",
+    "unmatched-goes-on": "<cors terminate-unmatched-request=\"false\"><allowed-origins><origin>https://allowed.example.test</origin></allowed-origins><allowed-methods><method>GET</method></allowed-methods><allowed-headers><header>*</header></allowed-headers></cors><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>ok</set-body></return-response>",
+    "inside-choose": "<choose><when condition=\"@(true)\"><cors><allowed-origins><origin>https://allowed.example.test</origin></allowed-origins><allowed-methods><method>GET</method></allowed-methods><allowed-headers><header>*</header></allowed-headers></cors></when></choose><return-response><set-status code=\"200\" reason=\"OK\" /><set-body>ok</set-body></return-response>"
+  },
+  "calls": [
+    {
+      "policy": "first",
+      "origin": "https://allowed.example.test",
+      "key": "wrong",
+      "status": 401,
+      "access_control": {
+        "access-control-allow-credentials": "true",
+        "access-control-allow-origin": "https://allowed.example.test",
+        "access-control-expose-headers": "x-demo"
+      },
+      "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+    },
+    {
+      "policy": "first",
+      "origin": "https://allowed.example.test",
+      "key": null,
+      "status": 401,
+      "access_control": {
+        "access-control-allow-credentials": "true",
+        "access-control-allow-origin": "https://allowed.example.test",
+        "access-control-expose-headers": "x-demo"
+      },
+      "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.\" }"
+    },
+    {
+      "policy": "first",
+      "origin": "https://other.example.test",
+      "key": "wrong",
+      "status": 200,
+      "access_control": {},
+      "body": ""
+    },
+    {
+      "policy": "first",
+      "origin": null,
+      "key": "wrong",
+      "status": 401,
+      "access_control": {},
+      "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+    },
+    {
+      "policy": "after-another-policy",
+      "origin": "https://allowed.example.test",
+      "key": "wrong",
+      "status": 401,
+      "access_control": {
+        "access-control-allow-origin": "https://allowed.example.test"
+      },
+      "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+    },
+    {
+      "policy": "after-another-policy",
+      "origin": "https://other.example.test",
+      "key": "wrong",
+      "status": 200,
+      "access_control": {},
+      "body": ""
+    },
+    {
+      "policy": "unmatched-goes-on",
+      "origin": "https://allowed.example.test",
+      "key": "wrong",
+      "status": 401,
+      "access_control": {
+        "access-control-allow-origin": "https://allowed.example.test"
+      },
+      "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+    },
+    {
+      "policy": "unmatched-goes-on",
+      "origin": "https://other.example.test",
+      "key": "wrong",
+      "status": 401,
+      "access_control": {},
+      "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+    },
+    {
+      "policy": "inside-choose",
+      "origin": "https://allowed.example.test",
+      "key": "wrong",
+      "status": 401,
+      "access_control": {},
+      "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+    },
+    {
+      "policy": "inside-choose",
+      "origin": "https://other.example.test",
+      "key": "wrong",
+      "status": 401,
+      "access_control": {},
+      "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+    }
+  ]
+}

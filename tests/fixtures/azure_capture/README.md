@@ -126,6 +126,12 @@ policy element and the ones Azure did not declare, replayed by
 it gave. `base`, `xsl-transform` and the `proxy` of a `send-request` took any
 attribute.
 
+`azure_cors_refusal_2026-12-16.json` holds calls from a browser page whose
+subscription key is wrong or missing, replayed by `tests/test_live_cors_refusal.py`.
+A `cors` policy at the top of inbound was applied before the key was checked,
+wherever it stood among the other policies, so the `401` carries its headers and
+an origin it does not list gets an empty 200. One inside a `choose` was not.
+
 ## To record next
 
 Take each one off this list as it is recorded: replace the matching "not
@@ -133,6 +139,10 @@ recorded" note with what the gateway did and add a replay test.
 
 | What to send | What to record | Settles |
 |---|---|---|
-| A `GET` with an `Origin` the API's `cors` policy allows, once with a wrong subscription key and once with none. | The status and every `access-control-*` header. | Whether a browser page can read the gateway's `401`. The simulator sends it without CORS headers, because the key is checked before any policy runs. |
+| With a valid key, a `GET` from an allowed and an unlisted `Origin` to an API whose `cors` policy stands after a policy that answers, such as `return-response`. | The status, body and every `access-control-*` header. | Whether `cors` is applied first on every call or only ahead of the key check. The simulator runs the section in order once the key is accepted. |
+| A key for another API, a key for a product without the API, a suspended, a cancelled and an expired key, and a good key in the header with a wrong one in the query and the reverse. | The status, message, `WWW-Authenticate` and `context.LastError`. | What each refusal says and which key wins. The simulator follows the documentation. |
+| A call with no version, an unknown version and a known one to a header, a query and a path version set; then `;rev=` with the current, another and an unknown revision. | The status, body and `context.LastError`, and which API answered. | How a version or revision is chosen and refused. |
+| A plain `http` call to an API that allows only `https`. | The status, body and any `Location`. | The refusal. Microsoft documents the setting but not the reply; the simulator answers its 404. |
+| Queries to a synthetic GraphQL API: a good one, a syntax error, an unknown field, and a resolver whose backend fails. | The status and body of each. | The GraphQL error replies, none of which is recorded. |
 | Every placement in `placement.jsonl` again at product scope (`capture.py product-placement`) and at workspace scope. Product scope needs a subscription whose Azure Policy allows `Microsoft.ApiManagement/service/products/policies`: on 2026-12-15 an allowlist refused all of them with `RequestDisallowedByPolicy`. Workspace scope needs a tier with workspaces, which Developer is not. | The same fields as `placement.jsonl`. | The note above that product and workspace scopes are missing, and the workspace order in [the workspaces guide](../../../docs/WORKSPACES.md). |
 | In the portal, **Clone** on an API that has operations, an API policy, an operation policy, a product, a tag, a version set and a second revision; then **Clone** on one operation, if the portal offers it. Read both back through the management API. | What the portal asks for, the management calls it makes, and which of those parts the copy carries. | Whether the console gets a Clone action and what it copies. The console has none: a saved API or operation ID is read-only, and nothing copies one under a new ID. |

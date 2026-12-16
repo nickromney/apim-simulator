@@ -1,6 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 const apiBaseUrl = process.env.API_BASE_URL || "http://localhost:8000";
+
+async function useKey(page: Page, key: string): Promise<void> {
+  await page.route("**/runtime-config.js", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: `window.RUNTIME_CONFIG = { API_BASE_URL: "${apiBaseUrl}", APIM_SUBSCRIPTION_KEY: "${key}" };`,
+    }),
+  );
+}
 
 test("creates a todo through APIM, toggles it complete, and survives reload", async ({ page }) => {
   const title = `Gateway todo ${Date.now()}`;
@@ -35,28 +44,23 @@ test("creates a todo through APIM, toggles it complete, and survives reload", as
   await expect(page.getByTestId("error-banner")).toBeHidden();
 });
 
-test("points at the subscription key when the gateway refuses it", async ({ page, request }) => {
-  // The gateway checks the key before it runs the cors policy, so its 401 has no CORS header
-  // and the browser will not let the page read it.
-  const refusal = await request.get(`${apiBaseUrl}/api/health`, {
-    headers: { "Ocp-Apim-Subscription-Key": "bad-subscription-key" },
-  });
-  expect(refusal.status()).toBe(401);
-
-  await page.route("**/runtime-config.js", async (route) => {
-    await route.fulfill({
-      contentType: "application/javascript",
-      body: `window.RUNTIME_CONFIG = {
-        API_BASE_URL: "${apiBaseUrl}",
-        APIM_SUBSCRIPTION_KEY: "bad-subscription-key"
-      };`,
-    });
-  });
+test("shows the gateway's reason when it refuses the subscription key", async ({ page }) => {
+  await useKey(page, "bad-subscription-key");
 
   await page.goto("/");
 
   await expect(page.getByTestId("gateway-status")).toContainText("Gateway error");
-  await expect(page.getByTestId("error-banner")).toContainText("Check the subscription key");
-  await expect(page.getByTestId("api-call-log")).toContainText("network-error");
+  await expect(page.getByTestId("error-banner")).toContainText("Access denied due to invalid subscription key");
+  await expect(page.getByTestId("api-call-log")).toContainText("401");
   await expect(page.getByTestId("api-call-log")).toContainText(`${apiBaseUrl}/api/health`);
+});
+
+test("says what to check when the browser cannot read a reply", async ({ page }) => {
+  await useKey(page, "todo-demo-key");
+  await page.route(`${apiBaseUrl}/api/health`, (route) => route.abort());
+
+  await page.goto("/");
+
+  await expect(page.getByTestId("error-banner")).toContainText("could not read the gateway's reply");
+  await expect(page.getByTestId("api-call-log")).toContainText("network-error");
 });
