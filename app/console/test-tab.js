@@ -5,6 +5,7 @@ import { handoff } from './handoff.js';
 import { initialTestForm, operationTestParameters, operationTestPath, operationTestRequest } from './operation-test.js';
 import { responsePanel } from './response-panel.js';
 import { sameRequest } from './response-view.js';
+import { answerKind } from './trace-view.js';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const prettyJson = (value) => JSON.stringify(value, null, 2);
@@ -43,7 +44,7 @@ export function testTab(slot, sel, ctx, memory) {
       memory.previous = memory.result && sameRequest(memory.result.request, result.request) ? memory.result.response : null;
       memory.result = result;
       panel.show(result, memory.previous);
-      ctx.say(`Answered ${result.response.status_code}: ${request.method} ${request.path}.`, 'ok');
+      ctx.say(`Answered ${result.response.status_code}: ${request.method} ${request.path}.`, answerKind(result.response.status_code));
     } catch (error) {
       ctx.say(error instanceof Error ? error.message : 'The request could not be sent.', 'error');
     } finally {

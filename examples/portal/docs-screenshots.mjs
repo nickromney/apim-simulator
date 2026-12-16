@@ -117,7 +117,7 @@ const shots = [
   {
     name: "console-test",
     path: "/apim/console/#apis",
-    height: 1370,
+    height: 1600,
     prepare: async (page) => {
       await sendWithKey(page, "Mobile app · primary · active");
       await expect(page.locator(".status-pill").first()).toContainText("200 OK");

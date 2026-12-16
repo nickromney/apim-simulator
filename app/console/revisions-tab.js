@@ -9,6 +9,7 @@ import {
   nextRevisionId, operationsOf, pickRevision, releaseIdFor, revisionBody, revisionPath, revisionStatus, snapshotText,
   withOperationField,
 } from './revision-view.js';
+import { answerKind } from './trace-view.js';
 
 const reason = (error, fallback) => (error instanceof Error ? error.message : fallback);
 const enc = encodeURIComponent;
@@ -162,7 +163,7 @@ export function revisionsTab(slot, sel, ctx, memory) {
         memory.previous = memory.result && sameRequest(memory.result.request, result.request) ? memory.result.response : null;
         memory.result = result;
         panel.show(result, memory.previous);
-        ctx.say(`Revision test completed: ${result.response.status_code} ${draft.testPath}.`, 'ok');
+        ctx.say(`Revision test completed: ${result.response.status_code} ${draft.testPath}.`, answerKind(result.response.status_code));
       } catch (error) {
         ctx.say(reason(error, 'Revision test failed.'), 'error');
       } finally {
