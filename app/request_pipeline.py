@@ -88,6 +88,7 @@ from app.policy_throttling import forget_forwarded_request, note_forwarded_reque
 from app.policy_values import apply_pending_response_headers
 from app.proxy import (
     INTERNAL_UPSTREAM_HEADERS,
+    api_admits_request,
     apply_claim_headers,
     build_upstream_headers,
     hop_by_hop_headers,
@@ -2943,11 +2944,19 @@ def _initial_upstream_headers(
 async def _local_response(
     cfg: GatewayConfig, route: RouteConfig, policy_req: PolicyRequest, runtime: PolicyRuntime
 ) -> httpx.Response | None:
-    from app.graphql_resolvers import execute_graphql_request
+    """The reply to a call that needs no backend, or None when it is to be forwarded.
+
+    With no resolvers, a live gateway forwarded a GraphQL call to the service URL without reading
+    the query, and answered 400 when there was none (2026-12-16, tests/test_live_api_selection.py).
+    """
+    from app.graphql_resolvers import execute_graphql_request, unresolvable_response
 
     api = cfg.apis.get(route.api_id or "")
-    if api is not None and api.graphql is not None:
-        response = await execute_graphql_request(api.graphql, policy_req, runtime)
+    if api is not None and api.graphql is not None and (api.graphql.resolvers or not route.upstream_base_url):
+        if api.graphql.resolvers:
+            response = await execute_graphql_request(api.graphql, policy_req, runtime)
+        else:
+            response = unresolvable_response(policy_req.method)
         response.extensions["apim_backend_id"] = "graphql"
         return response
     if not policy_req.variables.get("_forward_request_present"):
@@ -2955,15 +2964,17 @@ async def _local_response(
     return None
 
 
-def _api_for_path(cfg: GatewayConfig, path: str) -> tuple[str, Any] | None:
-    """The API whose path the request is under, the longest first, or None."""
-    wanted = path.casefold().rstrip("/") + "/"
+def _api_for_request(cfg: GatewayConfig, request: Request) -> tuple[str, Any] | None:
+    """The API whose path, version and scheme the request names, the longest path first, or None."""
+    wanted = request.url.path.casefold().rstrip("/") + "/"
     under = [
         (api_id, api)
         for api_id, api in cfg.apis.items()
-        if api.path.strip("/") and wanted.startswith("/" + api.path.strip("/").casefold() + "/")
+        if api.path.strip("/")
+        and wanted.startswith("/" + api.path.strip("/").casefold() + "/")
+        and api_admits_request(cfg, api, request)
     ]
-    return max(under, key=lambda item: len(item[1].path), default=None)
+    return max(under, key=lambda item: (len(item[1].path), item[1].api_version is not None), default=None)
 
 
 async def _unmatched_operation_response(
@@ -2985,7 +2996,7 @@ async def _unmatched_operation_response(
     (tests/fixtures/azure_limits_2026-12-11.json). None when no API owns the
     path or no policy changes anything, so the caller gets the plain refusal.
     """
-    found = _api_for_path(cfg, request.url.path)
+    found = _api_for_request(cfg, request)
     api_id, api = found or (None, None)
     if route is not None:
         docs = _policy_document_stack(cfg, route, "", request.app.state.policy_cache)
@@ -3049,7 +3060,7 @@ def _note_refusal(request: Request, cfg: GatewayConfig, exc: HTTPException) -> L
     https://learn.microsoft.com/en-us/azure/api-management/api-management-error-handling-policies#predefined-errors-for-built-in-steps
     """
     if getattr(request.state, "apim_result_reason", None) == "no_route":
-        found = _api_for_path(cfg, request.url.path)
+        found = _api_for_request(cfg, request)
         note(request, ApiId=found[0] if found else None)
         source, reason = "configuration", "OperationNotFound"
         message = "Unable to match incoming request to an operation."

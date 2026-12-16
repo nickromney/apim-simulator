@@ -1,0 +1,1255 @@
+{
+ "recorded": "2026-12-16, Developer tier",
+ "calls": [
+  {
+   "area": "keys",
+   "label": "a key on a",
+   "path": "/demo-a/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-a"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "a"
+   },
+   "reply_body": "a"
+  },
+  {
+   "area": "keys",
+   "label": "a key on b",
+   "path": "/demo-b/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-a"
+   },
+   "status": 401,
+   "reason": "Access Denied",
+   "reply_headers": {
+    "content-type": "application/json",
+    "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-b\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+    "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "area": "keys",
+   "label": "b key on a",
+   "path": "/demo-a/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-b"
+   },
+   "status": 401,
+   "reason": "Access Denied",
+   "reply_headers": {
+    "content-type": "application/json",
+    "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-a\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+    "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "area": "keys",
+   "label": "product key on b",
+   "path": "/demo-b/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-product"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "b"
+   },
+   "reply_body": "b"
+  },
+  {
+   "area": "keys",
+   "label": "product key on a",
+   "path": "/demo-a/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-product"
+   },
+   "status": 401,
+   "reason": "Access Denied",
+   "reply_headers": {
+    "content-type": "application/json",
+    "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-a\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+    "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "area": "keys",
+   "label": "all key on a",
+   "path": "/demo-a/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-all"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "a"
+   },
+   "reply_body": "a"
+  },
+  {
+   "area": "keys",
+   "label": "all key on b",
+   "path": "/demo-b/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-all"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "b"
+   },
+   "reply_body": "b"
+  },
+  {
+   "area": "keys",
+   "label": "suspended key on a",
+   "path": "/demo-a/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-suspended"
+   },
+   "status": 401,
+   "reason": "Access Denied",
+   "reply_headers": {
+    "content-type": "application/json",
+    "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-a\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+    "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "area": "keys",
+   "label": "cancelled key on a",
+   "path": "/demo-a/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-cancelled"
+   },
+   "status": 401,
+   "reason": "Access Denied",
+   "reply_headers": {
+    "content-type": "application/json",
+    "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-a\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+    "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "area": "keys",
+   "label": "expired key on a",
+   "path": "/demo-a/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-expired"
+   },
+   "status": 401,
+   "reason": "Access Denied",
+   "reply_headers": {
+    "content-type": "application/json",
+    "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-a\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+    "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "area": "keys",
+   "label": "good header, wrong query",
+   "path": "/demo-a/x?subscription-key=wrong",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-a"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "a"
+   },
+   "reply_body": "a"
+  },
+  {
+   "area": "keys",
+   "label": "wrong header, good query",
+   "path": "/demo-a/x?subscription-key=key-a",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "wrong"
+   },
+   "status": 401,
+   "reason": "Access Denied",
+   "reply_headers": {
+    "content-type": "application/json",
+    "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-a\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+    "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "area": "keys",
+   "label": "good query only",
+   "path": "/demo-a/x?subscription-key=key-a",
+   "headers": {},
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "a"
+   },
+   "reply_body": "a"
+  },
+  {
+   "area": "keys",
+   "label": "key of b in header, key of a in query",
+   "path": "/demo-a/x?subscription-key=key-a",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-b"
+   },
+   "status": 401,
+   "reason": "Access Denied",
+   "reply_headers": {
+    "content-type": "application/json",
+    "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-a\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+    "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "area": "keys",
+   "label": "suspended header, good query",
+   "path": "/demo-a/x?subscription-key=key-a",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-suspended"
+   },
+   "status": 401,
+   "reason": "Access Denied",
+   "reply_headers": {
+    "content-type": "application/json",
+    "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-a\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+    "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+  },
+  {
+   "area": "cors",
+   "label": "answer-then-cors, allowed origin",
+   "path": "/demo-a/x",
+   "headers": {
+    "Origin": "https://allowed.example.test",
+    "Ocp-Apim-Subscription-Key": "key-a"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "early"
+   },
+   "reply_body": "early"
+  },
+  {
+   "area": "cors",
+   "label": "answer-then-cors, other origin",
+   "path": "/demo-a/x",
+   "headers": {
+    "Origin": "https://other.example.test",
+    "Ocp-Apim-Subscription-Key": "key-a"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "early"
+   },
+   "reply_body": "early"
+  },
+  {
+   "area": "cors",
+   "label": "cors-then-answer, allowed origin",
+   "path": "/demo-a/x",
+   "headers": {
+    "Origin": "https://allowed.example.test",
+    "Ocp-Apim-Subscription-Key": "key-a"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "access-control-allow-origin": "https://allowed.example.test",
+    "x-api": "late"
+   },
+   "reply_body": "late"
+  },
+  {
+   "area": "cors",
+   "label": "cors-then-answer, other origin",
+   "path": "/demo-a/x",
+   "headers": {
+    "Origin": "https://other.example.test",
+    "Ocp-Apim-Subscription-Key": "key-a"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {},
+   "reply_body": ""
+  },
+  {
+   "area": "cors",
+   "label": "refuse-then-cors, allowed origin",
+   "path": "/demo-a/x",
+   "headers": {
+    "Origin": "https://allowed.example.test",
+    "Ocp-Apim-Subscription-Key": "key-a"
+   },
+   "status": 403,
+   "reason": "Forbidden",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-le": "check-header|HeaderNotFound|Header x-need was not found in the request. Access denied.|inbound|api",
+    "x-gen": "refuse-then-cors"
+   },
+   "reply_body": "{ \"statusCode\": 403, \"message\": \"need it\" }"
+  },
+  {
+   "area": "cors",
+   "label": "refuse-then-cors, other origin",
+   "path": "/demo-a/x",
+   "headers": {
+    "Origin": "https://other.example.test",
+    "Ocp-Apim-Subscription-Key": "key-a"
+   },
+   "status": 403,
+   "reason": "Forbidden",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-le": "check-header|HeaderNotFound|Header x-need was not found in the request. Access denied.|inbound|api",
+    "x-gen": "refuse-then-cors"
+   },
+   "reply_body": "{ \"statusCode\": 403, \"message\": \"need it\" }"
+  },
+  {
+   "area": "cors",
+   "label": "answer-then-lenient, allowed origin",
+   "path": "/demo-a/x",
+   "headers": {
+    "Origin": "https://allowed.example.test",
+    "Ocp-Apim-Subscription-Key": "key-a"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "early"
+   },
+   "reply_body": "early"
+  },
+  {
+   "area": "cors",
+   "label": "answer-then-lenient, other origin",
+   "path": "/demo-a/x",
+   "headers": {
+    "Origin": "https://other.example.test",
+    "Ocp-Apim-Subscription-Key": "key-a"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "early"
+   },
+   "reply_body": "early"
+  },
+  {
+   "area": "versions",
+   "label": "header None",
+   "path": "/demo-h/x",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "versions",
+   "label": "query None",
+   "path": "/demo-q/x",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "versions",
+   "label": "segment None",
+   "path": "/demo-s/x",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "versions",
+   "label": "query ''",
+   "path": "/demo-q/x?ver=",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "versions",
+   "label": "header 'v1'",
+   "path": "/demo-h/x",
+   "headers": {
+    "x-ver": "v1"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "h-v1"
+   },
+   "reply_body": "h-v1"
+  },
+  {
+   "area": "versions",
+   "label": "query 'v1'",
+   "path": "/demo-q/x?ver=v1",
+   "headers": {},
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "q-v1"
+   },
+   "reply_body": "q-v1"
+  },
+  {
+   "area": "versions",
+   "label": "segment 'v1'",
+   "path": "/demo-s/v1/x",
+   "headers": {},
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "s-v1"
+   },
+   "reply_body": "s-v1"
+  },
+  {
+   "area": "versions",
+   "label": "header 'v2'",
+   "path": "/demo-h/x",
+   "headers": {
+    "x-ver": "v2"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "h-v2"
+   },
+   "reply_body": "h-v2"
+  },
+  {
+   "area": "versions",
+   "label": "query 'v2'",
+   "path": "/demo-q/x?ver=v2",
+   "headers": {},
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "q-v2"
+   },
+   "reply_body": "q-v2"
+  },
+  {
+   "area": "versions",
+   "label": "segment 'v2'",
+   "path": "/demo-s/v2/x",
+   "headers": {},
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "s-v2"
+   },
+   "reply_body": "s-v2"
+  },
+  {
+   "area": "versions",
+   "label": "header 'V1'",
+   "path": "/demo-h/x",
+   "headers": {
+    "x-ver": "V1"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "h-v1"
+   },
+   "reply_body": "h-v1"
+  },
+  {
+   "area": "versions",
+   "label": "query 'V1'",
+   "path": "/demo-q/x?ver=V1",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-le": "configuration|OperationNotFound|Unable to match incoming request to an operation.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "versions",
+   "label": "segment 'V1'",
+   "path": "/demo-s/V1/x",
+   "headers": {},
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "s-v1"
+   },
+   "reply_body": "s-v1"
+  },
+  {
+   "area": "versions",
+   "label": "header 'v9'",
+   "path": "/demo-h/x",
+   "headers": {
+    "x-ver": "v9"
+   },
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "versions",
+   "label": "query 'v9'",
+   "path": "/demo-q/x?ver=v9",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "versions",
+   "label": "segment 'v9'",
+   "path": "/demo-s/v9/x",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "versions",
+   "label": "header v1 and v2 as query",
+   "path": "/demo-h/x?x-ver=v2",
+   "headers": {
+    "x-ver": "v1"
+   },
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "h-v1"
+   },
+   "reply_body": "h-v1"
+  },
+  {
+   "area": "revisions",
+   "label": "/demo-r/x",
+   "path": "/demo-r/x",
+   "headers": {},
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "rev1"
+   },
+   "reply_body": "rev1"
+  },
+  {
+   "area": "revisions",
+   "label": "/demo-r;rev=1/x",
+   "path": "/demo-r;rev=1/x",
+   "headers": {},
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "rev1"
+   },
+   "reply_body": "rev1"
+  },
+  {
+   "area": "revisions",
+   "label": "/demo-r;rev=2/x",
+   "path": "/demo-r;rev=2/x",
+   "headers": {},
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "rev2"
+   },
+   "reply_body": "rev2"
+  },
+  {
+   "area": "revisions",
+   "label": "/demo-r;rev=9/x",
+   "path": "/demo-r;rev=9/x",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "revisions",
+   "label": "/demo-r;rev=/x",
+   "path": "/demo-r;rev=/x",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "revisions",
+   "label": "/demo-r;rev=abc/x",
+   "path": "/demo-r;rev=abc/x",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "revisions",
+   "label": "/demo-r/x;rev=2",
+   "path": "/demo-r/x;rev=2",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-le": "configuration|OperationNotFound|Unable to match incoming request to an operation.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "scheme",
+   "label": "secure over https",
+   "path": "/demo-secure/x",
+   "headers": {},
+   "scheme": "https",
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "secure"
+   },
+   "reply_body": "secure"
+  },
+  {
+   "area": "scheme",
+   "label": "secure over http",
+   "path": "/demo-secure/x",
+   "headers": {},
+   "scheme": "http",
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "scheme",
+   "label": "both over https",
+   "path": "/demo-both/x",
+   "headers": {},
+   "scheme": "https",
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "both"
+   },
+   "reply_body": "both"
+  },
+  {
+   "area": "scheme",
+   "label": "both over http",
+   "path": "/demo-both/x",
+   "headers": {},
+   "scheme": "http",
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "both"
+   },
+   "reply_body": "both"
+  },
+  {
+   "area": "scheme",
+   "label": "plain over https",
+   "path": "/demo-plain/x",
+   "headers": {},
+   "scheme": "https",
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "scheme",
+   "label": "plain over http",
+   "path": "/demo-plain/x",
+   "headers": {},
+   "scheme": "http",
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "plain"
+   },
+   "reply_body": "plain"
+  },
+  {
+   "area": "graphql",
+   "label": "no resolver, scalar",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{bare}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "no resolver, object",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet{id name}}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "argument",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{byId(id:\\\"1\\\"){name}}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "missing argument",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{byId{name}}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "syntax error",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet{\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "unknown field",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{nope}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "unknown nested field",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet{nope}}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "no selection",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "empty query",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "no query",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "not json",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "hello",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "empty body",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "variables list",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{bare}\", \"variables\": []}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "unknown operation",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"query A{bare} query B{bare}\", \"operationName\": \"C\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "two operations unnamed",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"query A{bare} query B{bare}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "mutation",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"mutation{x}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "typename",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{__typename}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "introspection",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{__schema{queryType{name}}}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql",
+   "label": "GET with query",
+   "path": "/demo-g?query=%7Bbare%7D",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-le": "configuration|OperationNotFound|Unable to match incoming request to an operation.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "graphql",
+   "label": "GET bare",
+   "path": "/demo-g",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-le": "configuration|OperationNotFound|Unable to match incoming request to an operation.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "graphql-policies",
+   "label": "no url, good",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{bare}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-out": "ran"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql-policies",
+   "label": "no url, syntax",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{bare\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-out": "ran"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql-policies",
+   "label": "no url, early",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json",
+    "x-early": "1"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{bare}\"}",
+   "status": 200,
+   "reason": "OK",
+   "reply_headers": {
+    "x-api": "early"
+   },
+   "reply_body": "early"
+  },
+  {
+   "area": "graphql-policies",
+   "label": "no url, cors",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json",
+    "Origin": "https://allowed.example.test"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{bare}\"}",
+   "status": 400,
+   "reason": "CannotResolveData",
+   "reply_headers": {
+    "content-type": "application/json",
+    "access-control-allow-origin": "https://allowed.example.test",
+    "x-out": "ran"
+   },
+   "reply_body": "{\"statusCode\":400,\"message\":\"Resolvers are not defined and a service url is not configured\",\"activityId\":\"<id>\"}"
+  },
+  {
+   "area": "graphql-policies",
+   "label": "url, good",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{bare}\"}",
+   "status": 500,
+   "reason": "Internal Server Error",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-le": "request-forwarder|BackendConnectionFailure|LogError connecting to 192.0.2.10:443|backend|",
+    "x-gen": "3"
+   },
+   "reply_body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<id>\" }"
+  },
+  {
+   "area": "graphql-policies",
+   "label": "url, syntax",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{bare\"}",
+   "status": 500,
+   "reason": "Internal Server Error",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-le": "request-forwarder|BackendConnectionFailure|LogError connecting to 192.0.2.10:443|backend|",
+    "x-gen": "3"
+   },
+   "reply_body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<id>\" }"
+  },
+  {
+   "area": "graphql-policies",
+   "label": "url, unknown",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{nope}\"}",
+   "status": 500,
+   "reason": "Internal Server Error",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-le": "request-forwarder|BackendConnectionFailure|LogError connecting to 192.0.2.10:443|backend|",
+    "x-gen": "3"
+   },
+   "reply_body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<id>\" }"
+  },
+  {
+   "area": "versions-2",
+   "label": "empty header",
+   "path": "/demo-h/x",
+   "headers": {
+    "x-ver": ""
+   },
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "versions-2",
+   "label": "v2, no such operation",
+   "path": "/demo-h/nope",
+   "headers": {
+    "x-ver": "v2"
+   },
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-le": "configuration|OperationNotFound|Unable to match incoming request to an operation.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "versions-2",
+   "label": "no version, no such operation",
+   "path": "/demo-h/nope",
+   "headers": {},
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "versions-2",
+   "label": "no operations, v1",
+   "path": "/demo-hn/x",
+   "headers": {
+    "x-ver": "v1"
+   },
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json",
+    "x-le": "configuration|OperationNotFound|Unable to match incoming request to an operation.|backend|",
+    "x-gen": "1"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  },
+  {
+   "area": "versions-2",
+   "label": "no operations, v9",
+   "path": "/demo-hn/x",
+   "headers": {
+    "x-ver": "v9"
+   },
+   "status": 404,
+   "reason": "Resource Not Found",
+   "reply_headers": {
+    "content-type": "application/json"
+   },
+   "reply_body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }"
+  }
+ ]
+}
