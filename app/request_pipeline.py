@@ -62,6 +62,7 @@ from app.policy import (
     Retry,
     _record_step,
     apply_backend_async,
+    apply_cors_before_key_check,
     apply_inbound_async,
     apply_on_error_async,
     apply_outbound_async,
@@ -84,6 +85,7 @@ from app.policy_errors import (
 from app.policy_flow import PENDING_SLOT_RELEASES
 from app.policy_model import abandoned_by_wait
 from app.policy_throttling import forget_forwarded_request, note_forwarded_request
+from app.policy_values import apply_pending_response_headers
 from app.proxy import (
     INTERNAL_UPSTREAM_HEADERS,
     apply_claim_headers,
@@ -2974,22 +2976,20 @@ async def _unmatched_operation_response(
     headers: Mapping[str, str] | None = None,
     last_error: LastError | None = None,
 ) -> Response | None:
-    """The on-error sections for a request the gateway refused before any policy ran.
+    """What policies make of a request the gateway refused: `cors` for a refused key, then on-error.
 
     A live gateway ran the API's on-error with LastError naming `configuration`
     as the source and OperationNotFound as the reason, and answered 404
     (tests/fixtures/azure_capture/traces.jsonl). It did the same for a missing
     or invalid subscription key, with the source `authorization`
     (tests/fixtures/azure_limits_2026-12-11.json). None when no API owns the
-    path or on-error changes nothing, so the caller gets the plain refusal.
+    path or no policy changes anything, so the caller gets the plain refusal.
     """
     found = _api_for_path(cfg, request.url.path)
-    if found is None:
-        return None
-    api_id, api = found
+    api_id, api = found or (None, None)
     if route is not None:
         docs = _policy_document_stack(cfg, route, "", request.app.state.policy_cache)
-    elif api.policies_xml:
+    elif api is not None and api.policies_xml:
         global_documents = [xml for xml in (*cfg.policies_xml_documents, cfg.policies_xml) if xml]
         scoped = [("global", xml) for xml in global_documents] + [(f"api:{api_id}", api.policies_xml)]
         docs = [
@@ -3014,6 +3014,13 @@ async def _unmatched_operation_response(
         headers={"content-type": "application/json", **{k.lower(): v for k, v in (headers or {}).items()}},
         body=gateway_error_body(status_code, message),
     )
+    if route is not None:
+        answer = apply_cors_before_key_check(docs, policy_req, runtime)
+        if answer is not None:
+            request.state.apim_result_reason = "policy_inbound_short_circuit"
+            return Response(status_code=answer.status_code, headers=answer.headers)
+    plain = dict(default.headers)
+    apply_pending_response_headers(policy_req, default.headers)
     if last_error is None:
         last_error = build_last_error(
             source="configuration",
@@ -3031,7 +3038,7 @@ async def _unmatched_operation_response(
         status_code=status_code,
         default=default,
     )
-    if not returned and result == default:
+    if not returned and result == dataclasses.replace(default, headers=plain):
         return None
     return Response(content=result.body, status_code=result.status_code, headers=dict(result.headers))
 

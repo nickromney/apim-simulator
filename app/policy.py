@@ -416,6 +416,22 @@ async def apply_preflight(
     return None
 
 
+def apply_cors_before_key_check(
+    docs: list[PolicyDocument], req: PolicyRequest, runtime: PolicyRuntime | None = None
+) -> ResponseSpec | None:
+    """Apply the `cors` policies at the top of the inbound section to a request whose key is refused.
+
+    A live gateway applied them before it checked the key, wherever they stood in the section, and
+    left one inside a `choose` alone (tests/test_live_cors_refusal.py, 2026-12-16). The headers are
+    queued on `req`; a reply is returned when an unmatched origin ends the request.
+    """
+    for _, step in _effective_section_steps(docs, "inbound"):
+        answer = step.apply(req, runtime) if isinstance(step, Cors) else None
+        if answer is not None:
+            return answer
+    return None
+
+
 ScopedStep = tuple[str, PolicyNode]
 
 

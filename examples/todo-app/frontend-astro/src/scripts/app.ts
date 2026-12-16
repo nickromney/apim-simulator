@@ -40,7 +40,7 @@ declare global {
 }
 
 const UNREADABLE_REPLY =
-  "The browser could not read the gateway's reply. Check the subscription key, and that the gateway is running.";
+  "The browser could not read the gateway's reply. Check that it is running and allows this page's address.";
 
 class TodoFrontendApp {
   private readonly config: Required<RuntimeConfig>;
