@@ -552,7 +552,7 @@ nine should read `PASS`, ending in `9/9 checks passed`:
 | c | A harmful prompt (`[simulate:violence=6]`) returns 403 and the trace has no `forward-request` step |
 | d | A prompt attack returns 403 with reason `prompt-attack` from `text:shieldPrompt` |
 | e | On `assistant-screen-output`, a severity-4 prompt reaches the model and its completion returns 403 from the outbound pass |
-| f | With the Language endpoint unreachable the gateway returns 503; with Content Safety unreachable or rejecting its key it returns 500. No prompt reaches the model |
+| f | With the Language endpoint unreachable the gateway returns 503; with Content Safety unreachable it returns the 403 it gives harmful text, as a live gateway did, and with its key rejected 500. No prompt reaches the model |
 | g | `x-ratelimit-remaining` counts down, so the global `core-rate-limit` ran |
 | h | On `cached-assistant`, the second identical prompt is a hit with the first answer's completion ID and no `forward-request` step; `team-beta` misses; a harmful prompt returns 403 and the trace has no `llm-semantic-cache-lookup` step |
 | i | On `assistant-pii-response`, the model echoes the email address (the trace shows the Language service was sent it, with no request-side policy run) and the caller gets a run of `*`, with the rest of the answer intact. On `assistant-pii-response-block` the caller gets 403 after the model answered, and a clean prompt returns 200 |
@@ -565,9 +565,9 @@ Behaviour to know about:
   `assistant-screen-output`, which admits the prompt and screens the completion.
   The simulator's `[simulate:output-violence=n]` directive does not help: it only
   acts inside its own model filter, not on the standalone Content Safety calls.
-- **Content Safety failures answer 500, not 503.** `llm-content-safety` reports
-  an unreachable or rejecting service as a gateway error, while `core-pii`
-  answers 503.
+- **Content Safety failures do not answer 503.** `llm-content-safety` refuses a
+  call with 403 when the service is unreachable and 500 when the service rejects
+  its key, while `core-pii` answers 503.
 - **Check f changes a named value for a moment.** It sets
   `core-pii-language-endpoint` to a dead port through the management API, then
   restores it.

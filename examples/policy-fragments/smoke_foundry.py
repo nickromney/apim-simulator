@@ -258,12 +258,19 @@ def check_fail_closed(gateway: Gateway) -> str:
     restored = gateway.chat("assistant", "hello")
     require(restored.status_code == 200, f"named value was not restored: {restored.status_code}")
 
-    for api, label in (("assistant-cs-unreachable", "unreachable"), ("assistant-cs-bad-key", "bad key")):
+    # A live gateway refused a call it could not screen as it refuses harmful text (2026-12-04).
+    for api, label, expected in (
+        ("assistant-cs-unreachable", "unreachable", 403),
+        ("assistant-cs-bad-key", "bad key", 500),
+    ):
         response = gateway.chat(api, "hello")
         require(
-            response.status_code == 500 and "llm-content-safety" in response.text,
-            f"Content Safety {label}: expected the gateway's 500, got {response.status_code}: {response.text}",
+            response.status_code == expected,
+            f"Content Safety {label}: expected {expected}, got {response.status_code}: {response.text}",
         )
+        if expected == 403:
+            step = blocked_step(gateway.steps(response), "inbound")
+            require(step.get("reason") == "service-unreachable", f"blocked for another reason: {step}")
         require("Simulated completion" not in response.text, f"Content Safety {label}: the prompt reached the model")
         notes.append(f"Content Safety {label} -> {response.status_code}")
     return "; ".join(notes)
