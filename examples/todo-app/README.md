@@ -37,6 +37,11 @@ real task interaction into the OTEL dashboard without leaving the app.
 Run `make verify-todo-otel` after the stack is up if you want a quick check
 that Prometheus, Loki, and Tempo all see the expected APIM and todo signals.
 
+If the page says it could not read the gateway's reply, check the subscription
+key and that the gateway is running. The gateway refuses a wrong key before it
+runs the `cors` policy, so the browser hides the `401` from the page. Send the
+same call with curl to see it.
+
 ## External client artifacts
 
 - Bruno collection: [`examples/todo-app/api-clients/bruno/`](api-clients/bruno/)
