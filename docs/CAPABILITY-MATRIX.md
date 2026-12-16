@@ -24,7 +24,7 @@ rows retain the older labels so the matrix remains easy to scan.
 
 | Feature | Simulator | Terraform Resource | Notes |
 |---------|-----------|-------------------|-------|
-| Health endpoint | Yes | N/A | `/status-0123456789abcdef`, as on Azure: an empty `200`. `/apim/health` gives the same answer as JSON. The Consumption tier's path, `/internal-status-0123456789abcdef`, is not served |
+| Health endpoint | Yes | N/A | `/status-0123456789abcdef`, as on Azure: an empty `200` to a GET, and a `404` to any other method, HEAD included. `/apim/health` gives the same answer as JSON. The Consumption tier's path, `/internal-status-0123456789abcdef`, is not served |
 | Startup probe | Yes | N/A | `/apim/startup` |
 | Gateway error envelope | Yes | N/A | Public API routes return `{"statusCode": <int>, "message": "<text>"}` with `application/json`; `/apim/management`, `/apim/portal`, and health/probe routes retain their local FastAPI response shapes |
 | Config reload | Yes | N/A | `/apim/reload` + file watcher |

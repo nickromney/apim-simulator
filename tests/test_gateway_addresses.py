@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +16,7 @@ from app.main import create_app
 
 HEALTH = "/status-0123456789abcdef"
 BROWSER = {"Accept": "text/html"}
+RECORDED = json.loads((Path(__file__).parent / "fixtures" / "azure_health_2026-12-15.json").read_text())["calls"]
 
 
 def _client(*paths: str, template: str = "/") -> TestClient:
@@ -31,11 +35,19 @@ def _client(*paths: str, template: str = "/") -> TestClient:
     return TestClient(create_app(config=cfg, http_client=backend))
 
 
-@pytest.mark.parametrize("method", ["GET", "HEAD"])
-def test_azures_health_address_answers_an_empty_200(method: str) -> None:
+@pytest.mark.parametrize("call", RECORDED, ids=lambda call: f"{call['method']} {call['path']}")
+def test_a_gateway_with_no_api_at_the_root_answers_as_recorded(call: dict) -> None:
     with _client() as client:
-        reply = client.request(method, HEALTH)
-        assert (reply.status_code, reply.content) == (200, b"")
+        reply = client.request(call["method"], call["path"])
+    if (call["method"], call["path"]) == ("GET", "/"):
+        assert reply.status_code == 200, "the start page is the simulator's own"
+        return
+    assert (reply.status_code, reply.text) == (call["status"], call["body"])
+    assert reply.headers["content-type"] == call["content_type"]
+
+
+def test_the_simulators_own_health_address_answers_json() -> None:
+    with _client() as client:
         assert client.get("/apim/health").json() == {"status": "healthy"}
 
 

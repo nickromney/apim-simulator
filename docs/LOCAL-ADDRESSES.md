@@ -30,7 +30,7 @@ else on other hosts. The simulator has one port, so it keeps those under
 | | Azure | Simulator |
 |---|---|---|
 | Your APIs | `https://<name>.azure-api.net/<api path>` | `http://localhost:8000/<api path>` |
-| Health check | `/status-0123456789abcdef` on the gateway | The same path |
+| Health check | GET `/status-0123456789abcdef` on the gateway | The same; HEAD is a 404 on both |
 | Management API | Azure Resource Manager | `/apim/management/` |
 | Developer portal | Its own host | `/apim/portal` |
 | Operator console, with no separate container to start | Azure portal | `/apim/console/` |
