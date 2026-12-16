@@ -24,24 +24,6 @@ FIXTURE = Path(__file__).parent / "fixtures" / "azure_undeclared_attributes_2026
 ROWS = json.loads(FIXTURE.read_text())["refused"]
 _POSITION = re.compile(r" on line \d+, column \d+")
 
-# The simulator does not look for undeclared attributes on these yet.
-UNCHECKED = {
-    "cache-lookup-value",
-    "choose",
-    "cors",
-    "mock-response",
-    "redirect-content-urls",
-    "return-response",
-    "send-request",
-    "set-backend-service",
-    "set-body",
-    "set-header",
-    "set-query-parameter",
-    "set-status",
-    "set-variable",
-    "when",
-}
-
 
 @pytest.fixture(scope="module")
 def client() -> Iterator[TestClient]:
@@ -53,13 +35,7 @@ def client() -> Iterator[TestClient]:
         yield running
 
 
-def _row(row: dict) -> object:
-    unchecked = row["case"] in UNCHECKED
-    marks = [pytest.mark.xfail(strict=True, reason="undeclared attributes are not checked here")] if unchecked else []
-    return pytest.param(row, id=row["case"], marks=marks)
-
-
-@pytest.mark.parametrize("row", [_row(row) for row in ROWS])
+@pytest.mark.parametrize("row", ROWS, ids=lambda row: row["case"])
 def test_an_undeclared_attribute_is_refused_in_azures_words(client: TestClient, row: dict) -> None:
     """The parser does not know the line and column, so only placement refusals carry them."""
     saved = client.put(f"{ADMIN}/policies/api/a", json={"xml": row["policy"]})

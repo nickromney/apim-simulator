@@ -162,7 +162,5 @@ def parse_certificate_policy(element: Element) -> PolicyNode | None:
     if element.tag != "validate-client-certificate":
         return None
     names = ["validate-trust", "validate-revocation", "validate-not-before", "validate-not-after", "ignore-error"]
-    if set(element.attrib) - {*names, "id"}:
-        raise ValueError("Unsupported validate-client-certificate attribute")
     settings = {name.replace("-", "_"): _bool_attribute(element, name, name != "ignore-error") for name in names}
     return ValidateClientCertificate(**settings, identities=_identities(element))
