@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  answerKind,
   elapsedMs,
   formatMs,
   reasonText,
@@ -84,6 +85,10 @@ test("a status says what it means without colour", () => {
   assert.equal(new Set([200, 304, 404, 500].map((status) => statusMark(status).symbol)).size, 4);
   for (const status of [404, 500]) assert.match(statusMark(status).meaning, /^Error/);
   assert.equal(statusMark(200).meaning, "Success");
+});
+
+test("only an answer that succeeded is shown as a success", () => {
+  assert.deepEqual([200, 304, 401, 503].map(answerKind), ["ok", "ok", "", ""]);
 });
 
 test("a traced call is sent again with its query and headers, less those the sender sets", () => {

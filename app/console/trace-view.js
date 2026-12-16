@@ -23,6 +23,11 @@ export function statusMark(status) {
   return STATUS_MARKS[statusClass(status)];
 }
 
+/** How to show that a call was answered: an answer that refuses or fails is not a success. */
+export function answerKind(status) {
+  return status < 400 ? 'ok' : '';
+}
+
 const REASONS = {
   missing_subscription: 'No subscription key was sent',
   subscription_not_authorized: 'The subscription key does not cover this API',

@@ -166,10 +166,10 @@ section > h3 { margin-bottom: 8px; }
 .request-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 8px; }
 .request-filter input[type="search"] { flex: 1 1 320px; max-width: 560px; }
 .request-list { max-height: 300px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
-.request-row { display: grid; grid-template-columns: 64px 56px minmax(120px, 1.4fr) minmax(0, 1.6fr) 76px 70px 84px 84px; gap: 10px; align-items: center; padding: 5px 10px; border-bottom: 1px solid var(--line); }
+.request-row { display: grid; grid-template-columns: 64px 56px minmax(120px, 1.4fr) minmax(0, 1.6fr) 76px 70px 84px max-content; gap: 10px; align-items: center; padding: 5px 10px; border-bottom: 1px solid var(--line); }
 .request-row:last-child { border-bottom: 0; }
 .request-row.active { background: var(--accent-soft); }
-.request-path, .request-note, .timeline-message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.request-path, .request-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .request-note, .request-untraced, .request-row time { color: var(--muted); }
 .request-duration, .request-row time, .timeline-elapsed { text-align: right; }
 .request-row button.link { text-align: left; white-space: nowrap; }
@@ -186,6 +186,8 @@ section > h3 { margin-bottom: 8px; }
 .trace-facts div { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); }
 .trace-facts dt { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
 .trace-facts dd { margin: 0; overflow-wrap: anywhere; }
+/* Sized by its own panel: the Test tab is narrow in a wide window. */
+.trace-timeline { container: timeline / inline-size; }
 .trace-timeline h3, .policy-steps h3 { margin-bottom: 8px; }
 .trace-timeline h4 { margin-bottom: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .timeline-section { --section: var(--accent); margin-bottom: 12px; padding-left: 10px; border-left: 3px solid var(--section); }
@@ -193,6 +195,7 @@ section > h3 { margin-bottom: 8px; }
 .timeline-section.outbound { --section: var(--ok); }
 .timeline-section.on-error { --section: var(--bad); }
 .trace-timeline summary { display: grid; grid-template-columns: 170px minmax(0, 1fr) 84px 96px; gap: 10px; align-items: center; padding: 3px 0; cursor: pointer; }
+.timeline-message { overflow-wrap: anywhere; }
 .timeline-elapsed { color: var(--muted); }
 .timeline-track { position: relative; height: 8px; background: color-mix(in srgb, var(--section) 14%, transparent); }
 .timeline-track span { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--section); }
@@ -211,8 +214,13 @@ section > h3 { margin-bottom: 8px; }
 @media (max-width: 900px) {
   .request-row { grid-template-columns: 64px 56px minmax(0, 1fr) 76px; }
   .request-note, .request-row time, .request-untraced { display: none; }
+}
+@container timeline (max-width: 700px) {
+  .trace-timeline summary { grid-template-columns: minmax(0, 1fr) 84px 96px; row-gap: 0; }
+  .timeline-message { grid-row: 2; grid-column: 1 / -1; }
+}
+@container timeline (max-width: 360px) {
   .trace-timeline summary { grid-template-columns: minmax(0, 1fr) 84px; }
-  .timeline-message { grid-row: 2; grid-column: 1 / -1; white-space: normal; }
   .timeline-track { display: none; }
 }
 /* ===== Introductions, member lists and subscriptions ===== */
