@@ -31,6 +31,7 @@ from fastapi import HTTPException
 
 from app.config import DiagnosticConfig, DiagnosticHttpMessageConfig, GatewayConfig
 from app.policy import PolicyNode, PolicyRequest, PolicyRuntime, _record_step, render_policy_value
+from app.policy_values import undeclared_attribute
 
 DIAGNOSTIC_IDENTIFIERS = ("applicationinsights", "azuremonitor")
 MAX_BODY_BYTES = 8192
@@ -306,9 +307,9 @@ def _trace_metadata(element: Element) -> tuple[tuple[str, str], ...]:
 
 
 def _trace_attributes(element: Element) -> tuple[str, str]:
-    unknown = set(element.attrib) - {"source", "severity", "id"}
-    if unknown:
-        raise ValueError(f"trace unsupported attributes: {', '.join(sorted(unknown))}")
+    refusal = undeclared_attribute(element, {"source", "severity", "id"}, "trace")
+    if refusal is not None:
+        raise ValueError(refusal)
     source = (element.attrib.get("source") or "").strip()
     if not source:
         raise ValueError("trace requires source")

@@ -18,6 +18,7 @@ from app.apim_expr import is_apim_expression
 from app.config import GatewayConfig
 from app.named_values import resolve_named_values_in_text, validate_named_value_references
 from app.policy_access import _parse_check_header, _parse_cors, _parse_ip_filter
+from app.policy_attributes import undeclared_attribute_refusal
 from app.policy_authentication import (
     _parse_authentication_basic,
     _parse_authentication_certificate,
@@ -450,9 +451,9 @@ _CONSTANT_ELEMENTS: dict[str, Callable[[], PolicyNode]] = {
 }
 
 
-def _refuse_mistyped_expressions(el: Element) -> None:
-    """Fail the policy as a live gateway's compiler would for an expression of the wrong type."""
-    problem = element_type_error(el)
+def _refuse_bad_attributes(el: Element) -> None:
+    """Fail the policy for an undeclared attribute, then for an expression of the wrong type, as Azure does."""
+    problem = undeclared_attribute_refusal(el) or element_type_error(el)
     if problem:
         raise HTTPException(status_code=500, detail=problem)
 
@@ -481,7 +482,7 @@ def _parse_node(
         if tag == "forward-request":
             raise HTTPException(status_code=500, detail="forward-request is only supported in the backend section")
         raise HTTPException(status_code=500, detail=f"{tag} is not allowed in {section_name} section")
-    _refuse_mistyped_expressions(el)
+    _refuse_bad_attributes(el)
     constant = _CONSTANT_ELEMENTS.get(tag)
     if constant is not None:
         return _annotate_policy_node(constant(), policy_id=el.attrib.get("id"), path=path)

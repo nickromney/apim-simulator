@@ -32,6 +32,7 @@ from app.policy_values import (
     _policy_now,
     _record_step,
     _record_variable_write,
+    _reject_unknown_attributes,
     _request_headers,
     _request_query,
     _response_header_target,
@@ -606,12 +607,10 @@ def _out_of_range(el: Element, name: str) -> HTTPException:
 
 
 def _check_declared(el: Element, declared: frozenset[str], required: tuple[str, ...]) -> None:
+    _reject_unknown_attributes(el, declared, el.tag)
     for name in required:
         if name not in el.attrib:
             raise _cache_refusal(el, f"The required attribute '{name}' is missing.")
-    for name in el.attrib:
-        if name not in declared:
-            raise _cache_refusal(el, f"The '{name}' attribute is not declared.")
 
 
 def _check_bool(el: Element, name: str) -> None:

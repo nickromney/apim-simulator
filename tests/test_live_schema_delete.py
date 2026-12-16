@@ -131,7 +131,7 @@ def test_only_validate_content_takes_a_schema_id(client: TestClient, attribute: 
     for policy in (_policy(parameters), _policy("", headers)):
         saved = client.put(f"{ADMIN}/policies/api/calc", json=policy)
         assert saved.status_code == (400 if attribute else 200), saved.text
-        assert ("schema-id" in saved.text) is bool(attribute)
+        assert ("The 'schema-id' attribute is not declared." in saved.text) is bool(attribute)
 
 
 def test_a_schema_used_in_a_workspace_is_in_use() -> None:
