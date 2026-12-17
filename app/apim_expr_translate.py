@@ -248,13 +248,14 @@ def _rewrite_initialisers(text: str) -> str:
 
 _NULL_CONDITIONAL_PREFIX = "NullConditional_"
 _NULL_CONDITIONAL_INDEX = "NullConditionalIndex_"
+_NULLABLE_STRING_MEMBER = re.compile(r"\bConvert\.ToString\((context\.(?:Api\.Version|User\.Note))\)")
 _NON_NULL_CONTEXT_MEMBER = r"\bcontext\.(Request|Response|Deployment|Api|Operation|Variables)\?\."
 # `out int n`, `out var n` and `out n` all hand the name n to the call.
 _OUT_ARGUMENT = re.compile(r"\bout\s+(?:(?:var|[A-Za-z_][\w.]*(?:<[^<>]*>)?(?:\[\])?)\s+)?([A-Za-z_]\w*)")
 
 
 _CHECKED_CAST = re.compile(
-    r"(?<![\w.\]])\(\s*(string|object|bool|int|long|double|decimal|float)\s*\)(?=\s*[\w(\"'@!~-]|\s*$)"
+    r"(?<![\w.\]])\(\s*(string|object|bool|int|long|double|decimal|float|JObject|JArray)\s*\)(?=\s*[\w(\"'@!~-]|\s*$)"
 )
 _NEW_OBJECT = re.compile(
     r"\bnew\s+(?:System\.(?:Text\.(?:RegularExpressions\.)?)?)?"
@@ -280,7 +281,7 @@ def _translate_code_fragment(fragment: str) -> str:
     # `**` binds as a C# cast does: tighter than any binary operator, looser than member access.
     translated = _CHECKED_CAST.sub(lambda match: f'_cast_to("{match.group(1)}") ** ', fragment)
     translated = re.sub(
-        r"\((?:IResponse|Jwt|JObject|JToken|JArray|JProperty|JValue|List<[\w.]+>|string\[\]|byte\[\])\)",
+        r"\((?:IResponse|Jwt|JToken|JProperty|JValue|List<[\w.]+>|string\[\]|byte\[\])\)",
         "",
         translated,
     )
@@ -295,9 +296,8 @@ def _translate_code_fragment(fragment: str) -> str:
     translated = _NEW_OBJECT.sub(r"_new_\1(", translated)
     translated = _translate_literals(translated)
     translated = re.sub(r"\.Value<(int|long|double|decimal|float|string|bool)>\(\s*", r'.ValueAs("\1", ', translated)
-    translated = translated.replace(
-        "context.Subscription?.Id", "(context.Subscription.Id if context.Subscription else None)"
-    )
+    # Convert.ToString(string) keeps null where Convert.ToString(object) gives "".
+    translated = _NULLABLE_STRING_MEMBER.sub(r"(\1)", translated)
     translated = translated.replace(".AsJwt()?.Subject", ".NullableJwtSubject()")
     # These context members are never null locally, so ?. on them is plain
     # access and the member renames below still apply.
@@ -371,7 +371,6 @@ def _translate_code_fragment(fragment: str) -> str:
         ("context.Response.Headers.GetValueOrDefault", "context.response.headers_get"),
         ("context.Response.Headers", "context.response.headers"),
         ("context.Response.StatusCode", "context.response.status_code"),
-        ("context.Subscription.Id", "context.subscription.id"),
         ("context.Variables.GetValueOrDefault", "context.variables_get"),
         ("context.Variables", "context.variables"),
         (".Split(", ".split("),
@@ -585,10 +584,11 @@ class _CSharpAstTransformer(ast.NodeTransformer):
             return ast.copy_location(
                 ast.Call(func=ast.Name(id="_jtoken_type", ctx=ast.Load()), args=[node.value], keywords=[]), node
             )
-        if node.attr not in {"Length", "Count"}:
+        helper = {"Length": "_csharp_length", "Count": "_csharp_length", "HasValue": "_csharp_has_value"}.get(node.attr)
+        if helper is None:
             return node
         return ast.copy_location(
-            ast.Call(func=ast.Name(id="_csharp_length", ctx=ast.Load()), args=[node.value], keywords=[]),
+            ast.Call(func=ast.Name(id=helper, ctx=ast.Load()), args=[node.value], keywords=[]),
             node,
         )
 

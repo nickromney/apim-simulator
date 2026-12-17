@@ -25,6 +25,7 @@ import httpx
 from fastapi import HTTPException, Request, Response
 
 from app import trace_entries
+from app.apim_expr_context import operation_members, product_members, subscription_members, user_members
 from app.backend_pool import (
     apply_backend_credentials,
     backend_connection_failure_matches,
@@ -47,10 +48,12 @@ from app.effective_policy import stacked_policy_scopes
 from app.gateway_errors import (
     INVALID_SUBSCRIPTION_KEY_MESSAGE,
     MISSING_SUBSCRIPTION_KEY_MESSAGE,
+    GatewayError,
     gateway_error_body,
     subscription_key_error,
 )
 from app.gateway_logs import note, note_last_error, without_query
+from app.graphql_errors import UnreadableGraphQLRequest
 from app.http_protocol import RAW_HEADER_NAMES
 from app.named_values import mask_secret_data
 from app.policy import (
@@ -97,7 +100,10 @@ from app.proxy import (
 from app.security import (
     AuthContext,
     authenticate_request,
+    get_subscription_identity_optional,
+    route_has_open_product,
     route_subscription_required,
+    sent_subscription_key,
     subscription_bypassed,
     validate_client_certificate,
 )
@@ -165,27 +171,30 @@ def allowed_products_for_route(route: RouteConfig) -> list[str]:
 
 def effective_product_id_for_call(
     cfg: GatewayConfig,
+    route: RouteConfig,
     allowed_products: list[str],
     auth: AuthContext,
 ) -> str:
+    """The product whose policies run: the key's own, or the open product when no key applies.
+
+    A key for this API or for all APIs carries no product. One for another API
+    or another product is no use here, so a live gateway served the open
+    product (2026-12-17, tests/test_live_products.py).
+    """
     if not allowed_products:
         return ""
-    if auth.subscription_scope in {
-        SubscriptionScope.Api,
-        SubscriptionScope.AllApis,
-        SubscriptionScope.Service,
-    }:
+    non_product_scopes = {SubscriptionScope.Api, SubscriptionScope.AllApis, SubscriptionScope.Service}
+    if auth.subscription_scope in non_product_scopes and _subscription_scope_applies(
+        route, auth, allowed_products, cfg
+    ):
         return ""
     if auth.subscription is not None:
         granted = set(auth.subscription_products)
         matched = next((p for p in allowed_products if p in granted), "")
         if matched:
             return matched
-    # Without an accepted key APIM serves an open product's context.
     open_products = [p for p in allowed_products if (cfg.products.get(p) and not cfg.products[p].require_subscription)]
-    if open_products:
-        return open_products[0]
-    return allowed_products[0]
+    return open_products[0] if open_products else ""
 
 
 def _subscription_scope_applies(
@@ -230,6 +239,8 @@ def _enforce_non_product_scope(
     if auth.subscription is None or auth.subscription_scope not in non_product_scopes:
         return False
     if not _subscription_scope_applies(route, auth, allowed_products, cfg):
+        if route_has_open_product(cfg, route):
+            return False
         raise subscription_key_error(request, cfg, route, missing=False)
     return True
 
@@ -259,9 +270,10 @@ def _reject_key_scoped_elsewhere(
 ) -> None:
     """Deny a valid key whose scope does not cover this API.
 
-    APIM ignores a key that isn't valid at all when an open product exists, but
-    while the API itself requires a subscription it denies a real key scoped to
-    some other product or API (third row of the summary table):
+    With an open product, a live gateway ignored a key for another product or
+    another API and served the call in the open product's context (2026-12-17,
+    tests/test_live_products.py). The third row of Microsoft's summary table
+    says it denies both.
     https://learn.microsoft.com/en-us/azure/api-management/api-management-subscriptions
     Keys with no APIM scope (identity-only compatibility keys) carry no scope
     to check.
@@ -270,34 +282,10 @@ def _reject_key_scoped_elsewhere(
         return
     if auth.subscription_scope is None and not auth.subscription_products:
         return
+    if route_has_open_product(cfg, route):
+        return
     if not _subscription_scope_applies(route, auth, allowed_products, cfg):
         raise subscription_key_error(request, cfg, route, missing=False)
-
-
-def _open_api_product_context(
-    cfg: GatewayConfig, route: RouteConfig, auth: AuthContext, allowed_products: list[str]
-) -> str:
-    """Product context for an API that doesn't require a subscription.
-
-    APIM admits any key, or none, and never denies a key scoped elsewhere. A
-    key for one of the API's products applies that product; with no usable key
-    an open product applies, and otherwise no product context does (second and
-    fourth rows of the summary table):
-    https://learn.microsoft.com/en-us/azure/api-management/api-management-subscriptions
-    """
-    if not allowed_products or auth.subscription_scope in {
-        SubscriptionScope.Api,
-        SubscriptionScope.AllApis,
-        SubscriptionScope.Service,
-    }:
-        return ""
-    if auth.subscription is not None:
-        granted = set(auth.subscription_products)
-        matched = next((p for p in allowed_products if p in granted), "")
-        if matched:
-            return matched
-    open_products = [p for p in allowed_products if (cfg.products.get(p) and not cfg.products[p].require_subscription)]
-    return open_products[0] if open_products else ""
 
 
 def enforce_product_grant(
@@ -310,7 +298,9 @@ def enforce_product_grant(
 ) -> str:
     allowed_products = allowed_products_for_route(route)
     if route.subscription_required is False:
-        return _open_api_product_context(cfg, route, auth, allowed_products)
+        # Azure admits any key here, or none, and never denies one scoped elsewhere:
+        # https://learn.microsoft.com/en-us/azure/api-management/api-management-subscriptions
+        return effective_product_id_for_call(cfg, route, allowed_products, auth)
     if not allowed_products:
         _reject_key_scoped_elsewhere(
             cfg,
@@ -346,7 +336,7 @@ def enforce_product_grant(
         if not set(allowed_products).intersection(granted):
             raise subscription_key_error(request, cfg, route, missing=False)
 
-    return effective_product_id_for_call(cfg, allowed_products, auth)
+    return effective_product_id_for_call(cfg, route, allowed_products, auth) or allowed_products[0]
 
 
 def enforce_route_authz(route: RouteConfig, claims: dict[str, Any]) -> None:
@@ -2214,14 +2204,11 @@ def _build_policy_request(
             "products": auth.subscription_products,
             "product_id": effective_product_id,
             "user_id": str(auth.claims.get("sub") or (subscription_owner or "").removeprefix("portal:")),
-            "_expression_user": {
-                "Id": user.id,
-                "Email": user.email or "",
-                "FirstName": user.first_name or "",
-                "LastName": user.last_name or "",
-                "Note": user.note or "",
-            }
-            if user
+            "_expression_user": user_members(cfg, user),
+            "_expression_subscription": subscription_members(
+                cfg, auth.subscription, sent_subscription_key(request, cfg, route)
+            )
+            if auth.subscription
             else None,
             "_expression_api": {
                 "Id": route.api_id or "",
@@ -2229,6 +2216,7 @@ def _build_policy_request(
                 "Path": api.path if api else "",
                 "Version": api.api_version or "" if api else "",
                 "Revision": api.revision or "" if api else "",
+                "Protocols": api.protocols if api else (),
                 # The backend URL a live gateway gave context.Request.Url before set-backend-service (2026-12-11).
                 "ServiceUrl": (
                     (api.upstream_base_url or "").rstrip("/") + (api.upstream_path_prefix or "")
@@ -2236,17 +2224,12 @@ def _build_policy_request(
                     else route.upstream_base_url.rstrip("/") + route.upstream_path_prefix
                 ),
             },
-            "_expression_operation": {
-                "Id": route.operation_id or "",
-                "Name": operation.name if operation else "",
-                "Method": operation.method if operation else request.method,
-                "UrlTemplate": operation.url_template if operation else "",
-            },
-            "_expression_product": {"Id": effective_product_id, "Name": product.name} if product else None,
+            "_expression_operation": operation_members(route.operation_id or "", operation, request.method),
+            "_expression_product": product_members(cfg, effective_product_id, product),
+            "_expression_started": (time.time(), time.perf_counter()),
+            "_tracing": bool(getattr(request.state, "apim_trace_requested", False)),
             "location": cfg.service.region,
-            # A workspace gateway reports its own ID; the managed gateway keeps the
-            # simulator's historical "local" value.
-            "gateway_id": gateway_id if gateway_id != MANAGED_GATEWAY_ID else "local",
+            "gateway_id": gateway_id,
             "gateway_is_managed": gateway_id == MANAGED_GATEWAY_ID,
             "_expression_workspace": _expression_workspace(cfg, api),
             "service_id": cfg.service.name,
@@ -2388,6 +2371,8 @@ async def _run_on_error(
         response_body=default.body,
         response_media_type=default.media_type,
     )
+    # One set of headers: an expression sees what the policies before it set (a live gateway, 2026-12-17).
+    failure_req.response_headers = failure_req.headers
     try:
         override = await apply_on_error_async(policy_docs, failure_req, policy_runtime)
     except Exception:  # noqa: BLE001 - a live gateway answers its generic 500 when on-error itself fails
@@ -2949,7 +2934,7 @@ async def _local_response(
     With no resolvers, a live gateway forwarded a GraphQL call to the service URL without reading
     the query, and answered 400 when there was none (2026-12-16, tests/test_live_api_selection.py).
     """
-    from app.graphql_resolvers import execute_graphql_request, unresolvable_response
+    from app.graphql_execution import execute_graphql_request, unresolvable_response
 
     api = cfg.apis.get(route.api_id or "")
     if api is not None and api.graphql is not None and (api.graphql.resolvers or not route.upstream_base_url):
@@ -2964,6 +2949,88 @@ async def _local_response(
     return None
 
 
+async def _unreadable_graphql_reply(
+    refusal: UnreadableGraphQLRequest, policy_docs: list[Any], policy_req: PolicyRequest, runtime: PolicyRuntime
+) -> ResponseSpec:
+    """What on-error makes of it: an empty 200, or the generic 500 for a reply that cannot be written."""
+    result, _ = await _run_on_error(
+        policy_docs=policy_docs,
+        policy_req=policy_req,
+        policy_runtime=runtime,
+        last_error=build_last_error(
+            source="forward-request", reason=refusal.reason, message=str(refusal), scope="global", section="backend"
+        ),
+        status_code=refusal.status_code,
+        default=ResponseSpec(status_code=200, headers={}, body=b"")
+        if refusal.status_code == 200
+        else _apim_500_response(),
+    )
+    return result
+
+
+async def _answered_without_backend(
+    *,
+    route: RouteConfig,
+    policy_docs: list[Any],
+    policy_runtime: PolicyRuntime,
+    request: Request,
+    policy_req: PolicyRequest,
+    cfg: GatewayConfig,
+    correlation_id: str | None,
+    trace_id: str | None,
+    trace_store: dict[str, Any],
+    trace_base: dict[str, Any],
+    trace_collector: Any,
+) -> Response | None:
+    """The whole reply to a call that needs no backend, or None when it is to be forwarded."""
+    try:
+        reply = await _local_response(cfg, route, policy_req, policy_runtime)
+    except UnreadableGraphQLRequest as refusal:
+        spec = await _unreadable_graphql_reply(refusal, policy_docs, policy_req, policy_runtime)
+        request.state.apim_result_reason = "policy_on_error_override"
+        request.state.apim_upstream_attempts = 0
+        request.state.apim_upstream_duration_seconds = 0.0
+        return _policy_response(
+            body=spec.body,
+            status_code=spec.status_code,
+            headers=_copy_headers(spec.headers),
+            media_type=spec.media_type if spec.body else None,
+            correlation_id=correlation_id,
+            trace_id=trace_id,
+            trace_store=trace_store,
+            trace_base=trace_base,
+            trace_collector=trace_collector,
+            cfg=cfg,
+            extra={
+                "attempts": 0,
+                "status": spec.status_code,
+                "elapsed_ms": 0,
+                "cache": None,
+                "reason": "policy_on_error_override",
+            },
+            policy_req=policy_req,
+            policy_runtime=policy_runtime,
+        )
+    if reply is None:
+        return None
+    request.state.apim_backend_id = reply.extensions["apim_backend_id"]
+    request.state.apim_upstream_attempts = 0
+    request.state.apim_upstream_duration_seconds = 0.0
+    return await _respond_without_backend(
+        policy_docs=policy_docs,
+        policy_runtime=policy_runtime,
+        request=request,
+        policy_req=policy_req,
+        cfg=cfg,
+        correlation_id=correlation_id,
+        trace_id=trace_id,
+        trace_store=trace_store,
+        trace_base=trace_base,
+        trace_collector=trace_collector,
+        prepared_response=reply,
+    )
+
+
 def _api_for_request(cfg: GatewayConfig, request: Request) -> tuple[str, Any] | None:
     """The API whose path, version and scheme the request names, the longest path first, or None."""
     wanted = request.url.path.casefold().rstrip("/") + "/"
@@ -2975,6 +3042,17 @@ def _api_for_request(cfg: GatewayConfig, request: Request) -> tuple[str, Any] | 
         and api_admits_request(cfg, api, request)
     ]
     return max(under, key=lambda item: (len(item[1].path), item[1].api_version is not None), default=None)
+
+
+def _refused_subscription(request: Request, cfg: GatewayConfig, route: RouteConfig | None) -> Any:
+    """The subscription of a valid key that is for something else, which on-error can still read."""
+    try:
+        subscription = get_subscription_identity_optional(request, cfg, route)
+    except GatewayError:
+        return None
+    if subscription is None:
+        return None
+    return subscription_members(cfg, subscription, sent_subscription_key(request, cfg, route))
 
 
 async def _unmatched_operation_response(
@@ -3017,7 +3095,12 @@ async def _unmatched_operation_response(
         path=request.url.path,
         query=dict(request.query_params),
         headers=sent,
-        variables={"api_id": api_id, "_request_headers": sent, "_request_query": dict(request.query_params)},
+        variables={
+            "api_id": api_id,
+            "_request_headers": sent,
+            "_request_query": dict(request.query_params),
+            "_expression_subscription": _refused_subscription(request, cfg, route),
+        },
     )
     runtime = PolicyRuntime(gateway_config=cfg, http_client=request.app.state.http_client)
     default = ResponseSpec(
@@ -3051,7 +3134,9 @@ async def _unmatched_operation_response(
     )
     if not returned and result == dataclasses.replace(default, headers=plain):
         return None
-    return Response(content=result.body, status_code=result.status_code, headers=dict(result.headers))
+    return _response_with_headers(
+        content=result.body, status_code=result.status_code, headers=result.headers, media_type=None
+    )
 
 
 def _note_refusal(request: Request, cfg: GatewayConfig, exc: HTTPException) -> LastError | None:
@@ -3350,24 +3435,21 @@ async def _serve_admitted(
     _enforce_authz_with_policy_claims(request=request, route=route, auth=auth, policy_req=policy_req, cfg=cfg)
 
     response_trace_id = trace_id if trace_requested else None
-    graphql_response = await _local_response(cfg, route, policy_req, policy_runtime)
-    if graphql_response is not None:
-        request.state.apim_backend_id = graphql_response.extensions["apim_backend_id"]
-        request.state.apim_upstream_attempts = 0
-        request.state.apim_upstream_duration_seconds = 0.0
-        return await _respond_without_backend(
-            policy_docs=policy_docs,
-            policy_runtime=policy_runtime,
-            request=request,
-            policy_req=policy_req,
-            cfg=cfg,
-            correlation_id=correlation_id,
-            trace_id=response_trace_id,
-            trace_store=trace_store,
-            trace_base=trace_base,
-            trace_collector=trace_collector,
-            prepared_response=graphql_response,
-        )
+    answered = await _answered_without_backend(
+        route=route,
+        policy_docs=policy_docs,
+        policy_runtime=policy_runtime,
+        request=request,
+        policy_req=policy_req,
+        cfg=cfg,
+        correlation_id=correlation_id,
+        trace_id=response_trace_id,
+        trace_store=trace_store,
+        trace_base=trace_base,
+        trace_collector=trace_collector,
+    )
+    if answered is not None:
+        return answered
 
     choice = waited.choice or _choose_backend(
         cfg=cfg,

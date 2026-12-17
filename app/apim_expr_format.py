@@ -182,8 +182,11 @@ class FormatError(ValueError):
     """A format string .NET refuses."""
 
 
-def format_double(value: float) -> str:
-    """double.ToString(): the shortest text that round-trips, switching to E notation at 1E+15 and 1E-05."""
+def format_double(value: float, most_digits: int = 15) -> str:
+    """double.ToString(): the shortest text that round-trips, switching to E notation at 1E+15 and 1E-05.
+
+    The "R" format, which the JSON writers use, keeps 17 digits before it switches (a live gateway, 2026-12-17).
+    """
     if math.isnan(value):
         return "NaN"
     if math.isinf(value):
@@ -195,7 +198,7 @@ def format_double(value: float) -> str:
     digits = "".join(str(digit) for digit in digits_tuple)
     point = len(digits) + int(exponent)  # digits before the decimal point
     magnitude = point - 1
-    if magnitude >= 15 or magnitude < -4:
+    if magnitude >= most_digits or magnitude < -4:
         mantissa = digits[0] + (f".{digits[1:]}" if len(digits) > 1 else "")
         return f"{sign}{mantissa}E{'-' if magnitude < 0 else '+'}{abs(magnitude):02d}"
     if point <= 0:

@@ -147,8 +147,32 @@ def _one_group(text: str) -> bool:
     return False
 
 
+# Context members a set-body may not return, in either form of expression (a live gateway, 2026-12-17).
+_CONTEXT_BODY_VALUES = (
+    (re.compile(r"context\.(Api|Deployment|Operation|Product|Subscription|User)"), r"\1"),
+    (re.compile(r"context\.Product\.(?:ApprovalRequired|SubscriptionRequired)"), "System.Boolean"),
+    (re.compile(r"context\.Subscription\.(?:CreatedDate|StartDate|EndDate)"), "System.DateTime"),
+    (re.compile(r"context\.Product\.SubscriptionsLimit"), "System.Int32"),
+    (
+        re.compile(r"context\.(?:User|Product)\.Groups\.Select\((\w+)\s*=>\s*\1\.(?:Id|Name)\)"),
+        "System.Collections.Generic.IEnumerable`1[System.String]",
+    ),
+)
+
+
+def _context_body_error(expression: str) -> str | None:
+    value = re.sub(r"^@\(\s*(.*?)\s*\)$|^@\{\s*return\s+(.*?)\s*;\s*\}$", r"\1\2", expression, flags=re.DOTALL)
+    for pattern, name in _CONTEXT_BODY_VALUES:
+        match = pattern.fullmatch(value)
+        if match:
+            return f"Expression return type '{match.expand(name)}' is not allowed"
+    return None
+
+
 def set_body_type_error(expression: str) -> str | None:
     """set-body takes a string or byte[]; a returned value whose type the text settles is refused, naming it."""
+    if context_error := _context_body_error(expression):
+        return context_error
     returned = re.fullmatch(r"@\{\s*return\s+(.*?)\s*;\s*\}", expression, re.DOTALL)
     if returned is None:
         return None
@@ -241,6 +265,7 @@ _NO_DEFINITION = (
     "'{0}' does not contain a definition for '{1}' and no extension method '{1}' accepting a first argument "
     "of type '{0}' could be found (are you missing a using directive or an assembly reference?)"
 )
+_OBJECT_MEMBERS = ("Equals", "GetHashCode", "ToString")
 # Members of the context objects; anything else read off them does not compile.
 _CONTEXT_MEMBERS = {
     "context": (
@@ -281,11 +306,46 @@ _CONTEXT_MEMBERS = {
             "Version",
             "Revision",
             "IsCurrentRevision",
+            "Workspace",
             "Equals",
             "GetHashCode",
             "ToString",
         },
     ),
+    "context.Subscription": (
+        "ISubscription",
+        {"Id", "Name", "Key", "PrimaryKey", "SecondaryKey", "CreatedDate", "StartDate", "EndDate", *_OBJECT_MEMBERS},
+    ),
+    "context.Product": (
+        "IProduct",
+        {
+            "Id",
+            "Name",
+            "State",
+            "ApprovalRequired",
+            "SubscriptionRequired",
+            "SubscriptionsLimit",
+            "Apis",
+            "Groups",
+            "Workspace",
+            *_OBJECT_MEMBERS,
+        },
+    ),
+    "context.User": (
+        "IUser",
+        {
+            "Id",
+            "Email",
+            "FirstName",
+            "LastName",
+            "Note",
+            "RegistrationDate",
+            "Groups",
+            "Identities",
+            *_OBJECT_MEMBERS,
+        },
+    ),
+    "context.Operation": ("IOperation", {"Id", "Name", "Method", "UrlTemplate", *_OBJECT_MEMBERS}),
     "context.Deployment.Gateway": ("IGateway", {"Id", "InstanceId", "IsManaged", "Equals", "GetHashCode", "ToString"}),
 }
 

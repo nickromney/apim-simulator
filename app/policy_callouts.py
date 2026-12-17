@@ -96,7 +96,10 @@ def build_outgoing_request(
         method,
         url,
         content=body,
-        headers=[(key, value) for key, value in headers.as_header_pairs() if key.lower() != "content-length"],
+        headers=httpx.Headers(
+            [(key, value) for key, value in headers.as_header_pairs() if key.lower() != "content-length"],
+            encoding="latin-1",
+        ),
         params=params,
         timeout=timeout,
     )

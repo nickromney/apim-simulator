@@ -2,21 +2,16 @@
 
 from __future__ import annotations
 
-import json
-import uuid
+import logging
 from collections.abc import Callable
-from copy import deepcopy
-from dataclasses import replace
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlsplit
-from xml.etree import ElementTree as XmlTree
 
-import httpx
-from defusedxml import ElementTree
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.policy_rawxml import parse_policy_xml
+from app.graphql_resolver_policy import resolver_root
+
+_LOG = logging.getLogger("apim-simulator")
 
 
 class GraphQLResolverConfig(BaseModel):
@@ -32,192 +27,35 @@ class GraphQLResolverConfig(BaseModel):
 class GraphQLApiConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    schema_document: str = Field(min_length=1, max_length=1048576)
+    schema_document: str = Field(max_length=1048576)
     resolvers: dict[str, GraphQLResolverConfig] = Field(default_factory=dict)
 
 
-def _resolver_root(xml: str) -> Any:
-    try:
-        root = parse_policy_xml(xml)
-    except ElementTree.ParseError as exc:
-        raise ValueError("Invalid resolver policy XML") from exc
-    if root.tag != "http-data-source":
-        raise ValueError("Resolver policy must have an http-data-source root")
-    request = root.find("http-request")
-    if request is None or request.find("set-method") is None or request.find("set-url") is None:
-        raise ValueError("HTTP resolver requires http-request, set-method, and set-url")
-    if any(child.tag not in {"http-request", "backend", "http-response"} for child in root):
-        raise ValueError("Invalid element in HTTP resolver")
-    return root
-
-
-def _resolver_policy(root: Any, section: str, cfg: Any) -> Any:
-    from app.policy import parse_policies_xml
-
-    source = root.find({"inbound": "http-request", "backend": "backend", "outbound": "http-response"}[section])
-    policy = XmlTree.Element("policies")
-    target = XmlTree.SubElement(policy, section)
-    for child in list(source) if source is not None else []:
-        if child.tag not in {"set-method", "set-url"}:
-            target.append(deepcopy(child))
-    return parse_policies_xml(
-        XmlTree.tostring(policy, encoding="unicode"), gateway_config=cfg, policy_fragments=cfg.policy_fragments
-    )
-
-
 def validate_graphql_api(graphql_api: GraphQLApiConfig, cfg: Any) -> None:
-    from graphql import build_schema, validate_schema
+    """Refuses what the service refuses at save. It takes a schema with other faults, and the calls fail."""
+    from app.graphql_data_source import resolver_policy
+    from app.graphql_schema import parsed_schema
 
-    try:
-        schema = build_schema(graphql_api.schema_document)
-        errors = validate_schema(schema)
-        if errors:
-            raise ValueError(errors[0].message)
-        pairs = [(resolver.type_name, resolver.field_name) for resolver in graphql_api.resolvers.values()]
-        if len(pairs) != len(set(pairs)):
-            raise ValueError("Only one resolver may target a type and field")
-        for resolver in graphql_api.resolvers.values():
-            root = _resolver_root(resolver.policies_xml)
-            _resolver_policy(root, "inbound", cfg)
-            _resolver_policy(root, "backend", cfg)
-            _resolver_policy(root, "outbound", cfg)
-    except Exception as exc:
-        if isinstance(exc, ValueError):
-            raise
-        raise ValueError(str(exc)) from exc
+    if parsed_schema(graphql_api.schema_document) is None:
+        raise ValueError("The GraphQL schema cannot be parsed")
+    places = [(item.type_name.casefold(), item.field_name.casefold()) for item in graphql_api.resolvers.values()]
+    if len(places) != len(set(places)):
+        raise ValueError("Resolver with the same Type and Field already exists in the current API.")
+    for resolver in graphql_api.resolvers.values():
+        resolver_root(resolver.policies_xml)
+        for section in ("inbound", "backend", "outbound"):
+            resolver_policy(resolver.policies_xml, section, cfg)
 
 
-def _resolver_url(req: Any, url: str) -> httpx.URL:
-    backend = req.variables.get("selected_backend_url")
-    result = httpx.URL(backend or url)
-    path = result.path.rstrip("/") + "/" + req.path.lstrip("/") if backend else req.path
-    return result.copy_with(path=path, query=urlencode(req.query.as_pairs()).encode())
-
-
-async def _run_http_resolver(
-    resolver: GraphQLResolverConfig, parent: Any, arguments: dict[str, Any], info: Any, original: Any, runtime: Any
-) -> Any:
-    from graphql import GraphQLScalarType, get_named_type
-
-    from app.policy import (
-        MultiValueMap,
-        PolicyRequest,
-        apply_backend_async,
-        apply_inbound_async,
-        apply_outbound_async,
-        render_policy_value,
-    )
-
-    root = _resolver_root(resolver.policies_xml)
-    request = root.find("http-request")
-    variables = dict(original.variables)
-    variables.update(_graphql_arguments=arguments, _graphql_parent=parent)
-    variables.pop("selected_backend_url", None)
-    variables.pop("selected_backend_id", None)
-    request_headers = original.headers.copy()
-    variables["_request_headers"] = request_headers
-    req = PolicyRequest(
-        method="GET",
-        path="/",
-        query={},
-        headers=request_headers,
-        variables=variables,
-        body=json.dumps(arguments).encode(),
-    )
-    req.method = render_policy_value(request.find("set-method").text or "", req, runtime).upper()
-    url = render_policy_value(request.find("set-url").text or "", req, runtime).strip()
-    parts = urlsplit(url)
-    if parts.scheme not in {"http", "https"} or not parts.hostname:
-        raise ValueError("Resolver set-url must resolve to an HTTP(S) URL")
-    req.path = parts.path
-    req.query = MultiValueMap(parse_qs(parts.query, keep_blank_values=True))
-    variables["_request_query"] = req.query
-    variables["_request_path"] = req.path
-    policy = _resolver_policy(root, "inbound", runtime.gateway_config)
-    policy = replace(policy, scope=f"resolver:{resolver.type_name}/{resolver.field_name}")
-    early = await apply_inbound_async([policy], req, runtime)
-    if early is not None:
-        raise ValueError("Resolver request policy ended before its HTTP data source")
-    backend = _resolver_policy(root, "backend", runtime.gateway_config)
-    await apply_backend_async([backend], req, runtime)
-    response = await runtime.http_client.request(
-        req.method,
-        _resolver_url(req, url),
-        headers=[(name, value) for name, value in req.headers.as_header_pairs() if name.lower() != "content-length"],
-        content=req.body if req.method not in {"GET", "HEAD"} else None,
-        timeout=req.variables.get("_forward_request_timeout_seconds", runtime.timeout_seconds),
-    )
-    response.raise_for_status()
-    req.response_status_code = response.status_code
-    req.response_body = response.content
-    req.response_headers = MultiValueMap(dict(response.headers))
-    req.headers = req.response_headers
-    if root.find("http-response") is not None:
-        policy = _resolver_policy(root, "outbound", runtime.gateway_config)
-        policy = replace(policy, scope=f"resolver:{resolver.type_name}/{resolver.field_name}")
-        override = await apply_outbound_async([policy], req, runtime)
-        if override is not None:
-            req.response_body = override.body
-    text = req.response_body.decode("utf-8")
-    # A String field can return the documented raw HTTP string. Object/list
-    # fields consume the JSON text before schema projection and serialization.
-    named_type = get_named_type(info.return_type)
-    if isinstance(named_type, GraphQLScalarType) and named_type.name == "String":
-        return text
-    return json.loads(text)
-
-
-def unresolvable_response(method: str) -> httpx.Response:
-    """A live gateway's reply when an API has neither resolvers nor a service URL, byte for byte."""
-    body = {
-        "statusCode": 400,
-        "message": "Resolvers are not defined and a service url is not configured",
-        "activityId": str(uuid.uuid4()),
-    }
-    return httpx.Response(
-        400,
-        content=json.dumps(body, separators=(",", ":")).encode(),
-        headers={"content-type": "application/json"},
-        extensions={"reason_phrase": b"CannotResolveData"},
-        request=httpx.Request(method, "http://apim.local"),
-    )
-
-
-async def execute_graphql_request(graphql_api: GraphQLApiConfig, req: Any, runtime: Any) -> httpx.Response:
-    from graphql import build_schema, default_field_resolver, graphql
-
-    try:
-        payload = json.loads(req.body)
-        if not isinstance(payload, dict) or not isinstance(payload.get("query"), str):
-            raise ValueError("GraphQL request must include a query string")
-        if payload.get("variables") is not None and not isinstance(payload["variables"], dict):
-            raise ValueError("GraphQL variables must be an object")
-    except (ValueError, UnicodeDecodeError) as exc:
-        return httpx.Response(
-            400, json={"errors": [{"message": str(exc)}]}, request=httpx.Request(req.method, "http://apim.local")
-        )
-    schema = build_schema(graphql_api.schema_document)
-    resolvers = {(resolver.type_name, resolver.field_name): resolver for resolver in graphql_api.resolvers.values()}
-
-    async def resolve(parent: Any, info: Any, **arguments: Any) -> Any:
-        resolver = resolvers.get((info.parent_type.name, info.field_name))
-        if resolver is None:
-            return default_field_resolver(parent, info, **arguments)
-        return await _run_http_resolver(resolver, parent, arguments, info, req, runtime)
-
-    result = await graphql(
-        schema,
-        payload["query"],
-        variable_values=payload.get("variables"),
-        operation_name=payload.get("operationName"),
-        field_resolver=resolve,
-    )
-    status = 400 if result.data is None and result.errors and not any(error.path for error in result.errors) else 200
-    return httpx.Response(status, json=result.formatted, request=httpx.Request(req.method, "http://apim.local"))
+def _require_description(resolver: GraphQLResolverConfig) -> None:
+    """The service refuses a save without one. A configuration file may leave it out."""
+    if resolver.description is None:
+        raise HTTPException(status_code=400, detail="API GraphQL resolver description is required and cannot be null.")
 
 
 def build_graphql_management_router(*, require_management_plane: Callable[[], Any]) -> APIRouter:  # noqa: C901 - route declarations; see docs/complexity.md
     from app.config import OperationConfig
+    from app.graphql_schema import load_schema, parsed_schema
     from app.security import require_management_access
 
     router = APIRouter()
@@ -239,6 +77,14 @@ def build_graphql_management_router(*, require_management_plane: Callable[[], An
     @router.put("/apim/management/apis/{api_id}/graphql")
     async def import_schema(request: Request, api_id: str, body: GraphQLApiConfig) -> dict[str, Any]:
         cfg, api = api_config(request, api_id)
+        if api.graphql is not None and parsed_schema(body.schema_document) is None:
+            # The service answers 200 and keeps the schema it has.
+            _LOG.warning("graphql schema of %s cannot be parsed, so the one it had stays", api_id)
+            return api.graphql.model_dump(mode="json")
+        if api.graphql is not None and "resolvers" not in body.model_fields_set:
+            body = body.model_copy(update={"resolvers": api.graphql.resolvers})
+        for resolver in body.resolvers.values() if "resolvers" in body.model_fields_set else ():
+            _require_description(resolver)
         api.graphql = body
         api.operations = {"graphql": OperationConfig(name="GraphQL", method="POST", url_template="/")}
         persist(cfg)
@@ -256,9 +102,7 @@ def build_graphql_management_router(*, require_management_plane: Callable[[], An
         _, api = api_config(request, api_id)
         if api.graphql is None:
             raise HTTPException(status_code=404, detail="GraphQL schema not found")
-        from graphql import build_schema
-
-        schema = build_schema(api.graphql.schema_document)
+        schema = load_schema(api.graphql.schema_document).schema
         return [
             {
                 "id": id,
@@ -275,6 +119,7 @@ def build_graphql_management_router(*, require_management_plane: Callable[[], An
         cfg, api = api_config(request, api_id)
         if api.graphql is None:
             raise HTTPException(status_code=400, detail="Import a GraphQL schema before creating resolvers")
+        _require_description(body)
         api.graphql.resolvers[resolver_id] = body
         persist(cfg)
         return {"id": resolver_id, **body.model_dump(mode="json")}

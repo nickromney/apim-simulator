@@ -69,6 +69,16 @@ not check `published` as an authorization gate. A product-scoped valid key
 selects that product context. An open product can serve a request without a
 key, while a key still supplies subscription context when present.
 
+Products were recorded from a live gateway on 2026-12-17 and are replayed by
+`tests/test_live_products.py` and `tests/test_live_subscription_keys.py`. The simulator follows the gateway where it differs
+from Microsoft's documentation:
+
+| Microsoft's page says | A live gateway did (2026-12-17) | The simulator |
+| --- | --- | --- |
+| With an open product on an API that requires a subscription, a key for some other product or API is [denied](https://learn.microsoft.com/en-us/azure/api-management/api-management-subscriptions) | Ignored the key, whether it was for another product or another API, suspended or unknown, and served the call in the open product's context | Does the same |
+| (Not mentioned) the name and ID of a key that does not cover the API | `context.Subscription` is still that key's, also in the on-error section of the 401. It is null for a suspended or unknown key | Does the same |
+| (Not mentioned) a [`cors`](https://learn.microsoft.com/en-us/azure/api-management/cors-policy) policy on an open product, and a preflight with no key | The open product's policy answered the preflight | Does the same |
+
 **Errors and exclusions.** Invalid, inactive, missing, or wrongly scoped keys
 use the simulator's APIM-shaped 401 envelope. Portal sign-up can produce
 `submitted` subscriptions when approval is required; the local portal identity
@@ -545,6 +555,24 @@ Evidence: [local tutorial guides](tutorials/apim-get-started/README.md),
 `tests/test_version_workflow.py`. The browser journey runs through
 `make smoke-authoring` against an existing local stack.
 
+## Expression context and header values
+
+**Contract.** `context.Subscription`, `Product`, `User`, `Api`, `Operation` and
+`Deployment` have the members a live gateway compiled on 2026-12-17, with the values it
+gave. `tests/test_live_context_members.py` replays them for a key with and without an
+owner, an API's key, an all-APIs key and no key. A member the gateway refused is refused
+when the policy is saved.
+
+- `context.Product.Apis` is always empty.
+- `context.GraphQL` fails outside a resolver, even when it is only compared with `null`.
+
+**Header values.** `set-header` refuses a value with a control character or a line break:
+the call gets the generic 500, with the reason `ExpressionValueValidationFailure`. The
+gateway checks only the low byte of each character, so `∞` and most emoji are refused
+too. Other characters are sent as Latin-1, with `?` for one that has no equivalent.
+`tests/test_live_header_values.py` replays both. Encode such text, for example with
+`System.Net.WebUtility.UrlEncode`, before you put it in a header.
+
 ## Evidence maintenance rule
 
 When adding a supported contract, add one focused owner test and one Microsoft
@@ -580,6 +608,40 @@ secret rotation workflow without cloud identity or Key Vault dependencies.
 arguments, nested parent values and resolver request/response policies. Local
 management APIs author schemas and resolver mappings. This guide's HTTP resolver
 workflow does not establish Cosmos DB or Azure SQL resolver support.
+
+Management saves follow the service: a resolver needs a description, each field has at
+most one resolver, and a resolver's policy takes the elements and the order the service
+takes. A configuration file may leave the description out.
+
+What a caller gets back follows a live gateway, recorded on 2026-12-17. The replies, to
+the byte, and the requests each resolver sent are replayed by `tests/test_live_graphql.py`
+and `tests/test_live_graphql_resolvers.py`:
+
+- An invalid query, or a field whose resolver fails, is a 200 with `errors`. The
+  message names the field and never the backend; the cause is in the gateway's log.
+- Parsing, validation, variables and introspection have the gateway's rules and wording,
+  which are those of GraphQL.NET.
+- An empty body, a body that is not a JSON object, or a content type other than
+  `application/json` or `application/graphql`, with nothing after it, runs on-error and
+  returns an empty 200.
+- Within one call, equal requests to a backend are sent once if they succeed. Give a
+  request something of its own, such as a header with a new GUID, to send each one.
+- In a resolver's policies `context.Api`, `context.Operation` and `context.Deployment` are
+  null, and a missing `context.GraphQL.Arguments` value is a JSON null rather than `null`.
+
+The gateway differs from the documentation in these, and the simulator does the same
+unless the table says otherwise:
+
+| The documentation says | A live gateway did (2026-12-17) |
+| --- | --- |
+| `operationName` [picks the operation](https://spec.graphql.org/October2021/#GetOperation()) to run | Ran the first one. A resolver reads `Query` or `Mutation` as the `operationName`, whatever was sent |
+| A variable must [match the type](https://spec.graphql.org/October2021/#sec-All-Variable-Usages-are-Allowed) of the argument it is used for | Took any list for any list, and any non-null type for any non-null type: `Int!` passes for `String!` |
+| Introspection lists [`specifiedByURL`](https://spec.graphql.org/October2021/#sec-Schema-Introspection) and repeatable directives | Has neither field, and lists only `include`, `skip` and `deprecated` |
+| A schema with [type errors](https://spec.graphql.org/October2021/#sec-Type-System) is not valid | Saved it. Calls then failed with an error, or with an empty 200 |
+| (Not mentioned) a new schema that cannot be parsed | Answered 200 and kept the schema it had |
+| (Not mentioned) an `http-response` with an unknown policy fragment | Saved it, and the field failed at each call. The simulator refuses the save |
+| (Not mentioned) an unknown name in a resolver's expression | Refused the save. The simulator saves it, and the field fails at each call |
+| (Not mentioned) `//` inside an expression written with `&quot;`, saved as `rawxml` | Refused the save, taking the rest of the line for a comment. The simulator accepts it |
 
 **Authoring and debugging.** Copilot and VS Code guides are represented by
 local management authoring, execution of the documented prompt outcomes,

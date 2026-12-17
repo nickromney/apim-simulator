@@ -106,10 +106,10 @@ def test_product_artifact_export_accepts_a_raw_policy() -> None:
 
 
 def test_graphql_resolver_accepts_a_raw_expression() -> None:
-    from app.graphql_resolvers import _resolver_root
+    from app.graphql_resolver_policy import resolver_root
 
     url = '@(context.GraphQL.Arguments["id"] != null && true ? "http://data.local/1" : "http://data.local/2")'
-    root = _resolver_root(
+    root = resolver_root(
         "<http-data-source><http-request><set-method>GET</set-method>"
         f"<set-url>{url}</set-url></http-request></http-data-source>"
     )

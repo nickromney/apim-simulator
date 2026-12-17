@@ -76,7 +76,7 @@ CATALOGUE: tuple[PolicyElement, ...] = (
         scopes=("product", "api", "operation"),
     ),
     PolicyElement("rate-limit-by-key", sections=("inbound",), refusal_is_error=True),
-    # Refused at global, API and operation scope; product scope is from the docs.
+    # Refused at global, API and operation scope, and accepted at product scope.
     PolicyElement("quota", sections=("inbound",), once_per_section=True, refusal_is_error=True, scopes=("product",)),
     PolicyElement("quota-by-key", sections=("inbound",), refusal_is_error=True),
     PolicyElement("validate-jwt", sections=("inbound",), refusal_is_error=True),

@@ -31,7 +31,7 @@ or do not resolve, and requests that match no operation or API.
 
 One line per attempt to save an element at a scope and in a section.
 
-- `scope` is `api`, `operation` or `global`; `section` is where it was placed.
+- `scope` is `api`, `operation`, `global` or `product` (recorded on 2026-12-17); `section` is where it was placed.
 - `twice: true` saved the element twice in one section.
 - `alone: true` saved it as the only policy in the backend section. Lines for
   the backend section without `alone` put it after `<base />`, which Azure
@@ -44,8 +44,7 @@ Some snippets hold more than one element (`retry` wraps `forward-request`, and
 `cache-store-value` hold several statements), so their backend-section and
 `twice` lines show the refusal for the combination.
 
-Product and workspace scopes are missing: the subscription refused product
-policies and the tier has no workspaces. `log-to-eventhub` and
+Workspace scope is missing: the tier has no workspaces. `log-to-eventhub` and
 `authentication-certificate` were refused for a missing logger and certificate
 before any scope or section check.
 
@@ -138,6 +137,36 @@ valid key, and a GraphQL API with no resolvers. `tests/test_live_api_selection.p
 replays it. A scheme, version or revision that rules an API out is a 404 that runs
 none of its policies.
 
+`azure_products_2026-12-17.json` holds calls to APIs in closed and open products:
+which key selects which product, the order its policies run in, its `cors` policy with
+and without a preflight, a quota running out, and a refusal.
+`tests/test_live_products.py` replays it. A key for another product was ignored when
+the API was also in an open one, and a header set to an empty value was left out of
+an on-error reply.
+
+`azure_graphql_2026-12-17.json` holds queries to a GraphQL API whose fields have HTTP
+resolvers, and what each resolver sent its backend. `tests/test_live_graphql.py`
+replays it, byte for byte.
+
+`azure_graphql_resolvers_2026-12-17.json` goes further: 1,394 calls to 36 APIs, and 160
+saves of a resolver or its policy. It has each validation rule, the syntax errors,
+every kind of value a backend can return, arguments, variables, introspection, request
+bodies and content types, and what a resolver's policies can read.
+`tests/test_live_graphql_resolvers.py` replays it. In the request bodies a resolver sent,
+a new GUID is written `<guid>`.
+
+`azure_subscription_keys_2026-12-17.json` holds each kind of key sent to an API in a
+closed product, in both, and in an open one, and headers set to empty values.
+`tests/test_live_subscription_keys.py` replays it.
+
+`azure_context_members_2026-12-17.json` holds the members of `context` for six kinds of
+caller, and the ones the service refused to save. `tests/test_live_context_members.py`
+replays it.
+
+`azure_header_values_2026-12-17.json` holds header values outside ASCII and with control
+characters, set from an expression and written in a policy.
+`tests/test_live_header_values.py` replays it.
+
 ## To record next
 
 Take each one off this list as it is recorded: replace the matching "not
@@ -145,6 +174,5 @@ recorded" note with what the gateway did and add a replay test.
 
 | What to send | What to record | Settles |
 |---|---|---|
-| Queries to a synthetic GraphQL API that has a resolver: a good one, a syntax error, an unknown field, a field with no resolver, and a resolver whose backend fails. Needs a subscription whose Azure Policy allows `Microsoft.ApiManagement/service/apis/resolvers`: on 2026-12-16 an allowlist refused them with `RequestDisallowedByPolicy`. | The status and body of each. | The GraphQL error replies. Without a resolver, the gateway never read the query. |
-| Every placement in `placement.jsonl` again at product scope (`capture.py product-placement`) and at workspace scope. Product scope needs a subscription whose Azure Policy allows `Microsoft.ApiManagement/service/products/policies`: on 2026-12-15 an allowlist refused all of them with `RequestDisallowedByPolicy`. Workspace scope needs a tier with workspaces, which Developer is not. | The same fields as `placement.jsonl`. | The note above that product and workspace scopes are missing, and the workspace order in [the workspaces guide](../../../docs/WORKSPACES.md). |
+| Every placement in `placement.jsonl` again at workspace scope. Needs a tier with workspaces, which Developer is not. | The same fields as `placement.jsonl`. | The note above that workspace scope is missing, and the workspace order in [the workspaces guide](../../../docs/WORKSPACES.md). |
 | In the portal, **Clone** on an API that has operations, an API policy, an operation policy, a product, a tag, a version set and a second revision; then **Clone** on one operation, if the portal offers it. Read both back through the management API. | What the portal asks for, the management calls it makes, and which of those parts the copy carries. | Whether the console gets a Clone action and what it copies. The console has none: a saved API or operation ID is read-only, and nothing copies one under a new ID. |

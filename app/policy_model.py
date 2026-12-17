@@ -8,7 +8,9 @@ particular policy element, so every other policy module can import it.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
+import unicodedata
 from collections.abc import Awaitable, Callable, Iterator, MutableMapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -31,6 +33,23 @@ class ResponseSpec:
     # value for direct policy consumers while the live server selects its
     # standard phrase.
     reason: str | None = None
+
+
+def sent_header_value(value: str) -> str:
+    """A header value as the gateway writes it: one byte a character.
+
+    A live gateway sent `G` for `Ġ` and `?` for `あ` and `€`, and a value folded over two lines as one
+    with three spaces (2026-12-17).
+    """
+    text = re.sub(r"\r\n(?=[ \t])", "  ", value).strip(" \t")
+    return text if text.isascii() else "".join(_nearest(character) for character in text)
+
+
+def _nearest(character: str) -> str:
+    if ord(character) < 256:
+        return character
+    plain = unicodedata.normalize("NFKD", character)[0]
+    return plain if plain.isascii() else "?"
 
 
 class MultiValueMap(MutableMapping[str, str]):
@@ -122,9 +141,9 @@ class MultiValueMap(MutableMapping[str, str]):
         pairs: list[tuple[str, str]] = []
         for name, (_, values) in self._values.items():
             if name.lower() in separate:
-                pairs.extend((name, value) for value in values)
+                pairs.extend((name, sent_header_value(value)) for value in values)
             else:
-                pairs.append((name, ",".join(values)))
+                pairs.append((name, sent_header_value(",".join(values))))
         return pairs
 
     def copy(self) -> MultiValueMap:

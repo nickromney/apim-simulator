@@ -23,6 +23,11 @@ class _ReturnResponseStatus:
     reason: str | None
 
 
+def _name_source(req: PolicyRequest, policy: str) -> None:
+    """The policy `context.LastError.Source` names if the next step fails."""
+    req.variables["_policy_step"] = req.variables["_policy_source"] = policy
+
+
 @dataclass(frozen=True)
 class ReturnResponse(PolicyNode):
     response_variable_name: str | None = None
@@ -83,12 +88,14 @@ class ReturnResponse(PolicyNode):
                     status_entry = trace_entries.status_set(temp_req.response_status_code, reason)
                     _record_entry(runtime, req, "set-status", status_entry)
             elif isinstance(action, SetHeader):
+                # A failure in here is the inner policy's (a live gateway, 2026-12-11 and 2026-12-17).
+                _name_source(req, "set-header")
                 action.apply(temp_req, runtime)
+                _name_source(req, "return-response")
             else:
-                # A failing expression here is reported with the source set-body (a live gateway, 2026-12-11).
-                req.variables["_policy_step"] = req.variables["_policy_source"] = "set-body"
+                _name_source(req, "set-body")
                 temp_req.response_body = render_policy_value(action.value, temp_req, runtime).encode("utf-8")
-                req.variables["_policy_step"] = req.variables["_policy_source"] = "return-response"
+                _name_source(req, "return-response")
                 _record_entry(runtime, req, "set-body", trace_entries.BODY_SET)
 
         _record_step(runtime, "return-response", {"status_code": temp_req.response_status_code or 200})
