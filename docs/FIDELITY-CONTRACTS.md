@@ -69,6 +69,15 @@ not check `published` as an authorization gate. A product-scoped valid key
 selects that product context. An open product can serve a request without a
 key, while a key still supplies subscription context when present.
 
+Products were recorded from a live gateway on 2026-12-17 and are replayed by
+`tests/test_live_products.py`. The simulator follows the gateway where it differs
+from Microsoft's documentation:
+
+| Microsoft's page says | A live gateway did (2026-12-17) | The simulator |
+| --- | --- | --- |
+| With an open product on an API that requires a subscription, a key for some other product or API is [denied](https://learn.microsoft.com/en-us/azure/api-management/api-management-subscriptions) | Ignored another product's key and served the call in the open product's context. A key for another API was not tried | Does the same for another product's key; denies another API's key, as the page says |
+| (Not mentioned) a [`cors`](https://learn.microsoft.com/en-us/azure/api-management/cors-policy) policy on an open product, and a preflight with no key | The open product's policy answered the preflight | Does the same |
+
 **Errors and exclusions.** Invalid, inactive, missing, or wrongly scoped keys
 use the simulator's APIM-shaped 401 envelope. Portal sign-up can produce
 `submitted` subscriptions when approval is required; the local portal identity
@@ -580,6 +589,21 @@ secret rotation workflow without cloud identity or Key Vault dependencies.
 arguments, nested parent values and resolver request/response policies. Local
 management APIs author schemas and resolver mappings. This guide's HTTP resolver
 workflow does not establish Cosmos DB or Azure SQL resolver support.
+
+What a caller gets back follows a live gateway, recorded on 2026-12-17 and replayed
+by `tests/test_live_graphql.py`:
+
+- An invalid query, or a field whose resolver fails, is a 200 with `errors`. The
+  message names the field and never the backend; the cause is in the gateway's log.
+- With several operations in one query the first one runs, whatever `operationName`
+  says. The [GraphQL specification](https://spec.graphql.org/October2021/#GetOperation())
+  picks the one it names.
+- An empty body, a body that is not JSON, or a content type other than
+  `application/json` or `application/graphql` runs on-error and returns an empty 200.
+- A body that is a JSON list, or `variables` that is one, gets the generic 500.
+
+An error that was not recorded has the GraphQL library's wording with the gateway's
+closing sentence, so don't match on its text.
 
 **Authoring and debugging.** Copilot and VS Code guides are represented by
 local management authoring, execution of the documented prompt outcomes,

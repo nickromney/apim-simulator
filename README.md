@@ -60,7 +60,7 @@ A policy that works here is worth deploying to a test service. It is not proof t
 
 ### Not checked against a real service
 
-- policies at product scope, and everything about workspaces, which follow Microsoft's documentation only
+- workspaces, which follow Microsoft's documentation only
 - tiers other than Developer, the tier the recordings come from
 
 ### What no local tool can tell you
@@ -69,7 +69,7 @@ Throughput, latency, scaling, availability, virtual networks, custom domains and
 
 ### How close is the rest?
 
-Azure's behaviour was recorded from a live Developer-tier service in December 2026, and the [recordings](tests/fixtures/azure_capture/README.md) are replayed as tests. They cover policy placement, error bodies, throttling, caching, backends, expressions, timing and what Azure refuses to save. Where Azure and Microsoft's documentation disagree, the simulator follows Azure. Differences already known are listed in the tests, so a new one fails.
+Azure's behaviour was recorded from a live Developer-tier service in December 2026, and the [recordings](tests/fixtures/azure_capture/README.md) are replayed as tests. They cover policy placement, products, GraphQL replies, error bodies, throttling, caching, backends, expressions, timing and what Azure refuses to save. Where Azure and Microsoft's documentation disagree, the simulator follows Azure. Differences already known are listed in the tests, so a new one fails.
 
 ## What it looks like
 

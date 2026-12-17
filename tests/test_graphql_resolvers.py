@@ -99,9 +99,9 @@ def test_literal_arguments_raw_string_and_invalid_query():
             "data": {"getComment": {"text": "comment"}, "ping": "pong"}
         }
         invalid = client.post("/graphql", json={"query": "{missing}"})
-        assert invalid.status_code == 400
+        assert invalid.status_code == 200
         assert "Cannot query field" in invalid.json()["errors"][0]["message"]
-        assert client.post("/graphql", json={"query": "{}", "variables": []}).status_code == 400
+        assert client.post("/graphql", json={"query": "{}", "variables": []}).status_code == 500
     assert len(calls) == 2
 
 
@@ -117,7 +117,7 @@ def test_independent_resolver_request_and_response_policy():
         response = client.post("/graphql", json={"query": '{getComment(id:"7"){id text} ping}'})
     assert response.json() == {"data": {"getComment": {"id": "8", "text": "transformed"}, "ping": "pong"}}
     field = next(req for req in calls if req.url.path.endswith("/7"))
-    assert json.loads(field.content) == {"id": "7"}
+    assert json.loads(field.content)["arguments"] == {"id": "7"}
     assert field.headers["field-only"] == "field"
     assert field.headers["content-length"] == str(len(field.content))
     assert "content-length" not in next(req for req in calls if req.url.path == "/ping").headers
@@ -146,7 +146,15 @@ def test_management_schema_resolver_update_clone_unlinked_delete_and_auth():
         assert {row["id"]: row["linked"] for row in listed} == {"ping": True, "clone": False}
         assert client.post("/graphql", json={"query": "{ping}"}).json() == {"data": {"ping": "pong"}}
         assert client.delete("/apim/management/apis/gql/resolvers/ping", headers=KEY).status_code == 200
-        assert client.post("/graphql", json={"query": "{ping}"}).json() == {"data": {"ping": None}}
+        assert client.post("/graphql", json={"query": "{ping}"}).json() == {
+            "errors": [
+                {
+                    "message": "Could not resolve value for path Query/ping. Contact the api owner for more details.",
+                    "path": ["ping"],
+                }
+            ],
+            "data": {"ping": None},
+        }
         assert client.delete("/apim/management/apis/gql/resolvers/clone", headers=KEY).status_code == 200
         # With no resolver left, the call goes to the API's service URL, as on a live gateway.
         assert client.post("/graphql", json={"query": "{ping}"}).text == "pong"

@@ -51,6 +51,7 @@ from app.gateway_errors import (
     subscription_key_error,
 )
 from app.gateway_logs import note, note_last_error, without_query
+from app.graphql_errors import UnreadableGraphQLRequest
 from app.http_protocol import RAW_HEADER_NAMES
 from app.named_values import mask_secret_data
 from app.policy import (
@@ -97,6 +98,7 @@ from app.proxy import (
 from app.security import (
     AuthContext,
     authenticate_request,
+    route_has_open_product,
     route_subscription_required,
     subscription_bypassed,
     validate_client_certificate,
@@ -259,9 +261,10 @@ def _reject_key_scoped_elsewhere(
 ) -> None:
     """Deny a valid key whose scope does not cover this API.
 
-    APIM ignores a key that isn't valid at all when an open product exists, but
-    while the API itself requires a subscription it denies a real key scoped to
-    some other product or API (third row of the summary table):
+    With an open product, a live gateway ignored another product's key and served
+    the call in the open product's context (2026-12-17, tests/test_live_products.py).
+    The third row of Microsoft's summary table says it denies one. A key for some
+    other API is still denied, as the table says; that is not recorded.
     https://learn.microsoft.com/en-us/azure/api-management/api-management-subscriptions
     Keys with no APIM scope (identity-only compatibility keys) carry no scope
     to check.
@@ -269,6 +272,8 @@ def _reject_key_scoped_elsewhere(
     if not should_reject or auth.subscription is None or not route_subscription_required(cfg, route):
         return
     if auth.subscription_scope is None and not auth.subscription_products:
+        return
+    if auth.subscription_scope == SubscriptionScope.Product and route_has_open_product(cfg, route):
         return
     if not _subscription_scope_applies(route, auth, allowed_products, cfg):
         raise subscription_key_error(request, cfg, route, missing=False)
@@ -2964,6 +2969,84 @@ async def _local_response(
     return None
 
 
+async def _unreadable_graphql_reply(
+    refusal: UnreadableGraphQLRequest, policy_docs: list[Any], policy_req: PolicyRequest, runtime: PolicyRuntime
+) -> ResponseSpec:
+    """An empty 200 after on-error, or the generic 500 with no policy run (a live gateway, 2026-12-17)."""
+    if refusal.reason is None:
+        logging.getLogger("apim-simulator").warning("graphql request refused: %s", refusal)
+        return _apim_500_response()
+    result, _ = await _run_on_error(
+        policy_docs=policy_docs,
+        policy_req=policy_req,
+        policy_runtime=runtime,
+        last_error=build_last_error(
+            source="forward-request", reason=refusal.reason, message=str(refusal), scope="global", section="backend"
+        ),
+        status_code=200,
+        default=ResponseSpec(status_code=200, headers={}, body=b""),
+    )
+    return result
+
+
+async def _answered_without_backend(
+    *,
+    route: RouteConfig,
+    policy_docs: list[Any],
+    policy_runtime: PolicyRuntime,
+    request: Request,
+    policy_req: PolicyRequest,
+    cfg: GatewayConfig,
+    correlation_id: str | None,
+    trace_id: str | None,
+    trace_store: dict[str, Any],
+    trace_base: dict[str, Any],
+    trace_collector: Any,
+) -> Response | None:
+    """The whole reply to a call that needs no backend, or None when it is to be forwarded."""
+    try:
+        reply = await _local_response(cfg, route, policy_req, policy_runtime)
+    except UnreadableGraphQLRequest as refusal:
+        spec = await _unreadable_graphql_reply(refusal, policy_docs, policy_req, policy_runtime)
+        reason = "policy_on_error_override" if refusal.reason else "graphql_request_failed"
+        request.state.apim_result_reason = reason
+        request.state.apim_upstream_attempts = 0
+        request.state.apim_upstream_duration_seconds = 0.0
+        return _policy_response(
+            body=spec.body,
+            status_code=spec.status_code,
+            headers=_copy_headers(spec.headers),
+            media_type=spec.media_type if spec.body else None,
+            correlation_id=correlation_id,
+            trace_id=trace_id,
+            trace_store=trace_store,
+            trace_base=trace_base,
+            trace_collector=trace_collector,
+            cfg=cfg,
+            extra={"attempts": 0, "status": spec.status_code, "elapsed_ms": 0, "cache": None, "reason": reason},
+            policy_req=policy_req,
+            policy_runtime=policy_runtime,
+        )
+    if reply is None:
+        return None
+    request.state.apim_backend_id = reply.extensions["apim_backend_id"]
+    request.state.apim_upstream_attempts = 0
+    request.state.apim_upstream_duration_seconds = 0.0
+    return await _respond_without_backend(
+        policy_docs=policy_docs,
+        policy_runtime=policy_runtime,
+        request=request,
+        policy_req=policy_req,
+        cfg=cfg,
+        correlation_id=correlation_id,
+        trace_id=trace_id,
+        trace_store=trace_store,
+        trace_base=trace_base,
+        trace_collector=trace_collector,
+        prepared_response=reply,
+    )
+
+
 def _api_for_request(cfg: GatewayConfig, request: Request) -> tuple[str, Any] | None:
     """The API whose path, version and scheme the request names, the longest path first, or None."""
     wanted = request.url.path.casefold().rstrip("/") + "/"
@@ -3051,7 +3134,9 @@ async def _unmatched_operation_response(
     )
     if not returned and result == dataclasses.replace(default, headers=plain):
         return None
-    return Response(content=result.body, status_code=result.status_code, headers=dict(result.headers))
+    return _response_with_headers(
+        content=result.body, status_code=result.status_code, headers=result.headers, media_type=None
+    )
 
 
 def _note_refusal(request: Request, cfg: GatewayConfig, exc: HTTPException) -> LastError | None:
@@ -3350,24 +3435,21 @@ async def _serve_admitted(
     _enforce_authz_with_policy_claims(request=request, route=route, auth=auth, policy_req=policy_req, cfg=cfg)
 
     response_trace_id = trace_id if trace_requested else None
-    graphql_response = await _local_response(cfg, route, policy_req, policy_runtime)
-    if graphql_response is not None:
-        request.state.apim_backend_id = graphql_response.extensions["apim_backend_id"]
-        request.state.apim_upstream_attempts = 0
-        request.state.apim_upstream_duration_seconds = 0.0
-        return await _respond_without_backend(
-            policy_docs=policy_docs,
-            policy_runtime=policy_runtime,
-            request=request,
-            policy_req=policy_req,
-            cfg=cfg,
-            correlation_id=correlation_id,
-            trace_id=response_trace_id,
-            trace_store=trace_store,
-            trace_base=trace_base,
-            trace_collector=trace_collector,
-            prepared_response=graphql_response,
-        )
+    answered = await _answered_without_backend(
+        route=route,
+        policy_docs=policy_docs,
+        policy_runtime=policy_runtime,
+        request=request,
+        policy_req=policy_req,
+        cfg=cfg,
+        correlation_id=correlation_id,
+        trace_id=response_trace_id,
+        trace_store=trace_store,
+        trace_base=trace_base,
+        trace_collector=trace_collector,
+    )
+    if answered is not None:
+        return answered
 
     choice = waited.choice or _choose_backend(
         cfg=cfg,

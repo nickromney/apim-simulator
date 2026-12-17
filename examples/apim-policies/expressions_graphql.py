@@ -231,8 +231,9 @@ def graphql(client):
         }
     }
     assert response.json() == expected, response.text
-    assert client.post("/guide-graphql", json={"query": "{missing}"}).status_code == 400
-    return {"arguments": True, "variables": True, "parent": True, "schema_projection": True, "invalid_query": 400}
+    invalid = client.post("/guide-graphql", json={"query": "{missing}"})
+    assert invalid.status_code == 200 and "data" not in invalid.json(), invalid.text
+    return {"arguments": True, "variables": True, "parent": True, "schema_projection": True, "invalid_query": 200}
 
 
 def role_filters(client):

@@ -1,0 +1,1098 @@
+{
+ "calls": [
+  {
+   "area": "product",
+   "label": "one key",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-one"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "one,api,op",
+     "x-in": "one api op",
+     "x-product": "demo-one"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "key-one",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "two key",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-two"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "two,api,op",
+     "x-in": "two api op",
+     "x-product": "demo-two"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "key-two",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "apikey key",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-apikey"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "api,op",
+     "x-in": "api op",
+     "x-product": "none"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "key-apikey",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "all key",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-all"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "api,op",
+     "x-in": "api op",
+     "x-product": "none"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "key-all",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "wrong key",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "wrong"
+   },
+   "reply": {
+    "status": 401,
+    "reason": "Access Denied",
+    "headers": {
+     "content-length": "143",
+     "content-type": "application/json",
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-pa\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-errs": "api,op",
+     "x-product": "none",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "product",
+   "label": "no key",
+   "path": "/demo-pa/x",
+   "headers": {},
+   "reply": {
+    "status": 401,
+    "reason": "Access Denied",
+    "headers": {
+     "content-length": "152",
+     "content-type": "application/json",
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-pa\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-errs": "api,op",
+     "x-product": "none",
+     "x-le": "authorization|SubscriptionKeyNotFound|Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.|backend|"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "product",
+   "label": "open product, no key",
+   "path": "/demo-pb/x",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "open,api,op",
+     "x-in": "open api op",
+     "x-product": "demo-open"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "open product, wrong key",
+   "path": "/demo-pb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "wrong"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "open,api,op",
+     "x-in": "open api op",
+     "x-product": "demo-open"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "wrong",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "open product, its own key",
+   "path": "/demo-pb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-openkey"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "open,api,op",
+     "x-in": "open api op",
+     "x-product": "demo-open"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "key-openkey",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "open product, api key",
+   "path": "/demo-pb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-pbkey"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "api,op",
+     "x-in": "api op",
+     "x-product": "none"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "key-pbkey",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "open product, all-apis key",
+   "path": "/demo-pb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-all"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "api,op",
+     "x-in": "api op",
+     "x-product": "none"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "key-all",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "open product, key of another product",
+   "path": "/demo-pb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-one"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "open,api,op",
+     "x-in": "open api op",
+     "x-product": "demo-open"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "key-one",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "no key needed, none sent",
+   "path": "/demo-pc/x",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "api,op",
+     "x-in": "api op",
+     "x-product": "none"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "no key needed, product key",
+   "path": "/demo-pc/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-one"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "one,api,op",
+     "x-in": "one api op",
+     "x-product": "demo-one"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "key-one",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "no key needed, wrong key",
+   "path": "/demo-pc/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "wrong"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "api,op",
+     "x-in": "api op",
+     "x-product": "none"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "wrong",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product",
+   "label": "no key needed, all-apis key",
+   "path": "/demo-pc/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-all"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "api,op",
+     "x-in": "api op",
+     "x-product": "none"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "key-all",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "product key, allowed origin",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-one",
+    "Origin": "https://allowed.example.test"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "access-control-allow-origin": "https://allowed.example.test",
+     "x-outs": "one,api,op",
+     "x-in": "one api op",
+     "x-product": "demo-one"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Origin": "https://allowed.example.test",
+       "Ocp-Apim-Subscription-Key": "key-one",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "wrong key, allowed origin",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "wrong",
+    "Origin": "https://allowed.example.test"
+   },
+   "reply": {
+    "status": 401,
+    "reason": "Access Denied",
+    "headers": {
+     "content-length": "143",
+     "content-type": "application/json",
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-pa\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-errs": "api,op",
+     "x-product": "none",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "no key, allowed origin",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Origin": "https://allowed.example.test"
+   },
+   "reply": {
+    "status": 401,
+    "reason": "Access Denied",
+    "headers": {
+     "content-length": "152",
+     "content-type": "application/json",
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-pa\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-errs": "api,op",
+     "x-product": "none",
+     "x-le": "authorization|SubscriptionKeyNotFound|Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.|backend|"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "api key, allowed origin",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-apikey",
+    "Origin": "https://allowed.example.test"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "api,op",
+     "x-in": "api op",
+     "x-product": "none"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Origin": "https://allowed.example.test",
+       "Ocp-Apim-Subscription-Key": "key-apikey",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "open product, no key, allowed origin",
+   "path": "/demo-pb/x",
+   "headers": {
+    "Origin": "https://allowed.example.test"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "access-control-allow-origin": "https://allowed.example.test",
+     "x-outs": "open,api,op",
+     "x-in": "open api op",
+     "x-product": "demo-open"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Origin": "https://allowed.example.test",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "open product, wrong key, allowed origin",
+   "path": "/demo-pb/x",
+   "headers": {
+    "Origin": "https://allowed.example.test",
+    "Ocp-Apim-Subscription-Key": "wrong"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "access-control-allow-origin": "https://allowed.example.test",
+     "x-outs": "open,api,op",
+     "x-in": "open api op",
+     "x-product": "demo-open"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Origin": "https://allowed.example.test",
+       "Ocp-Apim-Subscription-Key": "wrong",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "preflight, allowed origin",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Origin": "https://allowed.example.test",
+    "Access-Control-Request-Method": "GET"
+   },
+   "method": "OPTIONS",
+   "reply": {
+    "status": 404,
+    "reason": "Resource Not Found",
+    "headers": {
+     "content-length": "54",
+     "content-type": "application/json",
+     "x-errs": "api"
+    },
+    "body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "preflight with key in query, allowed origin",
+   "path": "/demo-pa/x?subscription-key=key-one",
+   "headers": {
+    "Origin": "https://allowed.example.test",
+    "Access-Control-Request-Method": "GET"
+   },
+   "method": "OPTIONS",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "0",
+     "access-control-allow-methods": "GET",
+     "access-control-allow-origin": "https://allowed.example.test"
+    },
+    "body": "",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "open product preflight, allowed origin",
+   "path": "/demo-pb/x",
+   "headers": {
+    "Origin": "https://allowed.example.test",
+    "Access-Control-Request-Method": "GET"
+   },
+   "method": "OPTIONS",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "0",
+     "access-control-allow-methods": "GET",
+     "access-control-allow-origin": "https://allowed.example.test"
+    },
+    "body": "",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "product key, other origin",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-one",
+    "Origin": "https://other.example.test"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "0"
+    },
+    "body": "",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "wrong key, other origin",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "wrong",
+    "Origin": "https://other.example.test"
+   },
+   "reply": {
+    "status": 401,
+    "reason": "Access Denied",
+    "headers": {
+     "content-length": "143",
+     "content-type": "application/json",
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-pa\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-errs": "api,op",
+     "x-product": "none",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "no key, other origin",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Origin": "https://other.example.test"
+   },
+   "reply": {
+    "status": 401,
+    "reason": "Access Denied",
+    "headers": {
+     "content-length": "152",
+     "content-type": "application/json",
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-pa\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-errs": "api,op",
+     "x-product": "none",
+     "x-le": "authorization|SubscriptionKeyNotFound|Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.|backend|"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "api key, other origin",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-apikey",
+    "Origin": "https://other.example.test"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "api,op",
+     "x-in": "api op",
+     "x-product": "none"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Origin": "https://other.example.test",
+       "Ocp-Apim-Subscription-Key": "key-apikey",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "open product, no key, other origin",
+   "path": "/demo-pb/x",
+   "headers": {
+    "Origin": "https://other.example.test"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "0"
+    },
+    "body": "",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "open product, wrong key, other origin",
+   "path": "/demo-pb/x",
+   "headers": {
+    "Origin": "https://other.example.test",
+    "Ocp-Apim-Subscription-Key": "wrong"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "0"
+    },
+    "body": "",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "preflight, other origin",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Origin": "https://other.example.test",
+    "Access-Control-Request-Method": "GET"
+   },
+   "method": "OPTIONS",
+   "reply": {
+    "status": 404,
+    "reason": "Resource Not Found",
+    "headers": {
+     "content-length": "54",
+     "content-type": "application/json",
+     "x-errs": "api"
+    },
+    "body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "preflight with key in query, other origin",
+   "path": "/demo-pa/x?subscription-key=key-one",
+   "headers": {
+    "Origin": "https://other.example.test",
+    "Access-Control-Request-Method": "GET"
+   },
+   "method": "OPTIONS",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "0"
+    },
+    "body": "",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-cors",
+   "label": "open product preflight, other origin",
+   "path": "/demo-pb/x",
+   "headers": {
+    "Origin": "https://other.example.test",
+    "Access-Control-Request-Method": "GET"
+   },
+   "method": "OPTIONS",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "0"
+    },
+    "body": "",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-quota",
+   "label": "call 1",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-two"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "two,api,op",
+     "x-in": "two api op",
+     "x-product": "demo-two"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "key-two",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product-quota",
+   "label": "call 2",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-two"
+   },
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "2",
+     "content-type": "application/json",
+     "x-outs": "two,api,op",
+     "x-in": "two api op",
+     "x-product": "demo-two"
+    },
+    "body": "{}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/x",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Ocp-Apim-Subscription-Key": "key-two",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "product-quota",
+   "label": "call 3",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-two"
+   },
+   "reply": {
+    "status": 403,
+    "reason": "Quota Exceeded",
+    "headers": {
+     "content-length": "100",
+     "content-type": "application/json",
+     "retry-after": "3512",
+     "x-errs": "two,api,op",
+     "x-in": "two",
+     "x-product": "demo-two",
+     "x-le": "quota|QuotaExceeded|Out of call volume quota. Quota will be replenished in 00:58:32.|inbound|product"
+    },
+    "body": "{ \"statusCode\": 403, \"message\": \"Out of call volume quota. Quota will be replenished in 00:58:32.\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "product-quota",
+   "label": "call 4",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-two"
+   },
+   "reply": {
+    "status": 403,
+    "reason": "Quota Exceeded",
+    "headers": {
+     "content-length": "100",
+     "content-type": "application/json",
+     "retry-after": "3511",
+     "x-errs": "two,api,op",
+     "x-in": "two",
+     "x-product": "demo-two",
+     "x-le": "quota|QuotaExceeded|Out of call volume quota. Quota will be replenished in 00:58:31.|inbound|product"
+    },
+    "body": "{ \"statusCode\": 403, \"message\": \"Out of call volume quota. Quota will be replenished in 00:58:31.\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "product",
+   "label": "product policy refuses",
+   "path": "/demo-pa/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-one"
+   },
+   "reply": {
+    "status": 403,
+    "reason": "Forbidden",
+    "headers": {
+     "content-length": "43",
+     "content-type": "application/json",
+     "x-errs": "one,api,op",
+     "x-in": "one",
+     "x-product": "demo-one",
+     "x-le": "check-header|HeaderNotFound|Header x-need was not found in the request. Access denied.|inbound|product"
+    },
+    "body": "{ \"statusCode\": 403, \"message\": \"need it\" }",
+    "hits": []
+   }
+  }
+ ]
+}

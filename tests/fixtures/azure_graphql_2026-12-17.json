@@ -1,0 +1,1593 @@
+{
+ "schema": "type Query { pet: Pet pets: [Pet!] byId(id: ID!): Pet bare: String word: String number: Int fail: Pet none: Pet text: Pet dead: Pet wrongShape: Pet must: Pet! shaped: Pet early: Pet thrown: Pet missingId: Pet }\ntype Mutation { add(name: String!): Pet }\ntype Pet { id: ID! name: String owner: Owner }\ntype Owner { name: String }\n",
+ "calls": [
+  {
+   "area": "graphql",
+   "label": "good",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet{id name}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "82",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"pet\": {\n      \"id\": \"1\",\n      \"name\": \"Rex\"\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "alias",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{p: pet{n: name}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "59",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"p\": {\n      \"n\": \"Rex\"\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "list",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pets{id name}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "167",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"pets\": [\n      {\n        \"id\": \"1\",\n        \"name\": \"Rex\"\n      },\n      {\n        \"id\": \"2\",\n        \"name\": \"Ada\"\n      }\n    ]\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pets",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "variable missing",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"query($i:ID!){byId(id:$i){id}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "177",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Variable \\u0027$i\\u0027 is invalid. No value provided for a non-null variable. Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "variable wrong type",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"query($i:ID!){byId(id:$i){id}}\", \"variables\": {\"i\": {}}}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "256",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Variable \\u0027$i\\u0027 is invalid. Unable to convert \\u0027System.Collections.Generic.Dictionary\\u00602[System.String,System.Object]\\u0027 to \\u0027ID\\u0027 Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "string field",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{word}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "55",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"word\": \"\\u0022hello\\u0022\"\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/word",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "int field",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{number}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "40",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"number\": 42\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/number",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "response policy",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{shaped{id name}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "88",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"shaped\": {\n      \"id\": \"9\",\n      \"name\": \"shaped\"\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "mutation",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"mutation{add(name:\\\"Z\\\"){id name}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "84",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"add\": {\n      \"id\": \"3\",\n      \"name\": \"Added\"\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "POST",
+      "path": "/add",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080",
+       "content-length": "146"
+      },
+      "body": "{\r\n  \"query\": \"mutation{add(name:\\\"Z\\\"){id name}}\",\r\n  \"operationName\": \"Mutation\",\r\n  \"variables\": {},\r\n  \"arguments\": {\r\n    \"name\": \"Z\"\r\n  }\r\n}"
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "no resolver",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{bare}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "223",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Could not resolve value for path Query/bare. Contact the api owner for more details.\",\n      \"path\": [\n        \"bare\"\n      ]\n    }\n  ],\n  \"data\": {\n    \"bare\": null\n  }\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "no resolver with others",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{bare pet{name}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "266",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Could not resolve value for path Query/bare. Contact the api owner for more details.\",\n      \"path\": [\n        \"bare\"\n      ]\n    }\n  ],\n  \"data\": {\n    \"bare\": null,\n    \"pet\": {\n      \"name\": \"Rex\"\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "backend 500",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{fail{id}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "180",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Could not resolve value for path Query/fail. Contact the api owner for more details.\"\n    }\n  ],\n  \"data\": {\n    \"fail\": null\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/fail",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "backend 404",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{none{id}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "180",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Could not resolve value for path Query/none. Contact the api owner for more details.\"\n    }\n  ],\n  \"data\": {\n    \"none\": null\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/none",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "backend not json",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{text{id}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "226",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Error trying to resolve field \\u0027text\\u0027. Contact the api owner for more details.\",\n      \"path\": [\n        \"text\"\n      ]\n    }\n  ],\n  \"data\": {\n    \"text\": null\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/text",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "backend unreachable",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{dead{id}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "226",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Error trying to resolve field \\u0027dead\\u0027. Contact the api owner for more details.\",\n      \"path\": [\n        \"dead\"\n      ]\n    }\n  ],\n  \"data\": {\n    \"dead\": null\n  }\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "backend list for object",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{wrongShape{id}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "244",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Error trying to resolve field \\u0027wrongShape\\u0027. Contact the api owner for more details.\",\n      \"path\": [\n        \"wrongShape\"\n      ]\n    }\n  ],\n  \"data\": {\n    \"wrongShape\": null\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/list",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "backend lacks required field",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{missingId{id name}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "244",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Could not resolve value for path Pet/id. Contact the api owner for more details.\",\n      \"path\": [\n        \"missingId\",\n        \"id\"\n      ]\n    }\n  ],\n  \"data\": {\n    \"missingId\": null\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/noid",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "required field fails",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{must{id}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "326",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Could not resolve value for path Query/must. Contact the api owner for more details.\"\n    },\n    {\n      \"message\": \"Error trying to resolve field \\u0027must\\u0027. Contact the api owner for more details.\",\n      \"path\": [\n        \"must\"\n      ]\n    }\n  ],\n  \"data\": null\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/must",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "required field fails beside good",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{must{id} pet{name}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "326",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Could not resolve value for path Query/must. Contact the api owner for more details.\"\n    },\n    {\n      \"message\": \"Error trying to resolve field \\u0027must\\u0027. Contact the api owner for more details.\",\n      \"path\": [\n        \"must\"\n      ]\n    }\n  ],\n  \"data\": null\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/must",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     },
+     {
+      "method": "GET",
+      "path": "/pet",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "good and failing",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet{name} fail{name}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "223",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Could not resolve value for path Query/fail. Contact the api owner for more details.\"\n    }\n  ],\n  \"data\": {\n    \"pet\": {\n      \"name\": \"Rex\"\n    },\n    \"fail\": null\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     },
+     {
+      "method": "GET",
+      "path": "/fail",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "resolver policy throws",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{thrown{id}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "232",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Error trying to resolve field \\u0027thrown\\u0027. Contact the api owner for more details.\",\n      \"path\": [\n        \"thrown\"\n      ]\n    }\n  ],\n  \"data\": {\n    \"thrown\": null\n  }\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "missing argument",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{byId{name}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "203",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Argument \\u0027id\\u0027 of type \\u0027ID!\\u0027 is required for field \\u0027byId\\u0027 but not provided. Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "unknown argument",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet(x:1){id}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "181",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Unknown argument \\u0027x\\u0027 on field \\u0027pet\\u0027 of type \\u0027Query\\u0027. Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "syntax error",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet{\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "213",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Error parsing query: Expected Name, found EOF; for more information see http://spec.graphql.org/October2021/#Field Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "unknown field",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{nope}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "192",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Cannot query field \\u0027nope\\u0027 on type \\u0027Query\\u0027. Did you mean \\u0027none\\u0027? Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "unknown nested field",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet{nope}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "190",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Cannot query field \\u0027nope\\u0027 on type \\u0027Pet\\u0027. Did you mean \\u0027name\\u0027? Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "two errors",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{nope nada}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "330",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Cannot query field \\u0027nope\\u0027 on type \\u0027Query\\u0027. Did you mean \\u0027none\\u0027? Contact the api owner for more details.\"\n    },\n    {\n      \"message\": \"Cannot query field \\u0027nada\\u0027 on type \\u0027Query\\u0027. Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "no selection",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "146",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Field pet of type Pet must have a sub selection Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "selection on scalar",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{word{x}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "290",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Field word of type String must not have a sub selection Contact the api owner for more details.\"\n    },\n    {\n      \"message\": \"Cannot query field \\u0027x\\u0027 on type \\u0027String\\u0027. Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "empty query",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "140",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Document does not contain any operations. Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "no query",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "124",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"GraphQL query is missing. Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "null query",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\":null}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "124",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"GraphQL query is missing. Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "not json",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "hello",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "0",
+     "x-le": "forward-request|Newtonsoft.Json|Unexpected character encountered while parsing value: h. Path '', line 0, position 0.|backend|global",
+     "x-gen": "1"
+    },
+    "body": "",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "json list",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "[]",
+   "reply": {
+    "status": 500,
+    "reason": "Internal Server Error",
+    "headers": {
+     "content-length": "111",
+     "content-type": "application/json"
+    },
+    "body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<id>\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "empty body",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "0",
+     "x-le": "forward-request|EmptyRequestBody|The query was not specified|backend|global",
+     "x-gen": "1"
+    },
+    "body": "",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "variables list",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{word}\", \"variables\": []}",
+   "reply": {
+    "status": 500,
+    "reason": "Internal Server Error",
+    "headers": {
+     "content-length": "111",
+     "content-type": "application/json"
+    },
+    "body": "{ \"statusCode\": 500, \"message\": \"Internal server error\", \"activityId\": \"<id>\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "unknown operation",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"query A{word} query B{word}\", \"operationName\": \"C\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "55",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"word\": \"\\u0022hello\\u0022\"\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/word",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "named operation",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"query A{word} query B{number}\", \"operationName\": \"B\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "55",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"word\": \"\\u0022hello\\u0022\"\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/word",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "two operations unnamed",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"query A{word} query B{word}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "55",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"word\": \"\\u0022hello\\u0022\"\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/word",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "subscription",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"subscription{x}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "158",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Schema is not configured for subscriptions Contact the api owner for more details.\"\n    }\n  ],\n  \"data\": null\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "unknown mutation",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"mutation{x}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "161",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Cannot query field \\u0027x\\u0027 on type \\u0027Mutation\\u0027. Contact the api owner for more details.\"\n    }\n  ]\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "typename",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{__typename}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "49",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"__typename\": \"Query\"\n  }\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "introspection",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{__schema{queryType{name}}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "104",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"__schema\": {\n      \"queryType\": {\n        \"name\": \"Query\"\n      }\n    }\n  }\n}",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "fragment",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"query{pet{...F}} fragment F on Pet{name}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "64",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"pet\": {\n      \"name\": \"Rex\"\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "skip",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet{id name @skip(if:true)}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "60",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"pet\": {\n      \"id\": \"1\"\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "application/graphql",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/graphql"
+   },
+   "method": "POST",
+   "body": "{word}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "55",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"word\": \"\\u0022hello\\u0022\"\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/word",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/graphql",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "text/plain",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "text/plain"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{word}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "0",
+     "x-le": "forward-request|UnspecifiedContentType|Unspecified content type, application/json is expected|backend|global",
+     "x-gen": "1"
+    },
+    "body": "",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "GET with query",
+   "path": "/demo-g?query=%7Bword%7D",
+   "headers": {},
+   "reply": {
+    "status": 404,
+    "reason": "Resource Not Found",
+    "headers": {
+     "content-length": "54",
+     "content-type": "application/json",
+     "x-le": "configuration|OperationNotFound|Unable to match incoming request to an operation.|backend|",
+     "x-gen": "1"
+    },
+    "body": "{ \"statusCode\": 404, \"message\": \"Resource not found\" }",
+    "hits": []
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "caller header",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json",
+    "x-caller": "c",
+    "Authorization": "Bearer t"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet{name}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "64",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"pet\": {\n      \"name\": \"Rex\"\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Authorization": "Bearer t",
+       "Content-Type": "application/json",
+       "x-caller": "c",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "argument",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{byId(id:\\\"7\\\"){id}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "61",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"byId\": {\n      \"id\": \"7\"\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet/7",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "integer argument for ID",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{byId(id:7){id}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "61",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"byId\": {\n      \"id\": \"7\"\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet/7",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "argument by variable",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"query($i:ID!){byId(id:$i){id}}\", \"variables\": {\"i\": \"7\"}}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "61",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"byId\": {\n      \"id\": \"7\"\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet/7",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "nested resolver",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pet{name owner{name}}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "114",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"pet\": {\n      \"name\": \"Rex\",\n      \"owner\": {\n        \"name\": \"N1\"\n      }\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     },
+     {
+      "method": "GET",
+      "path": "/owner/1",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "nested in list",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{pets{name owner{name}}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "239",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"pets\": [\n      {\n        \"name\": \"Rex\",\n        \"owner\": {\n          \"name\": \"N1\"\n        }\n      },\n      {\n        \"name\": \"Ada\",\n        \"owner\": {\n          \"name\": \"N2\"\n        }\n      }\n    ]\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pets",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     },
+     {
+      "method": "GET",
+      "path": "/owner/2",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     },
+     {
+      "method": "GET",
+      "path": "/owner/1",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  },
+  {
+   "area": "graphql",
+   "label": "aliases of one field",
+   "path": "/demo-g",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "method": "POST",
+   "body": "{\"query\": \"{a: byId(id:\\\"1\\\"){name} b: byId(id:\\\"2\\\"){name}}\"}",
+   "reply": {
+    "status": 200,
+    "reason": "OK",
+    "headers": {
+     "content-length": "101",
+     "content-type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"a\": {\n      \"name\": \"N1\"\n    },\n    \"b\": {\n      \"name\": \"N2\"\n    }\n  }\n}",
+    "hits": [
+     {
+      "method": "GET",
+      "path": "/pet/1",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "X-Forwarded-For": "192.0.2.10",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     },
+     {
+      "method": "GET",
+      "path": "/pet/2",
+      "headers": {
+       "Accept": "*/*",
+       "User-Agent": "curl/8.7.1",
+       "Content-Type": "application/json",
+       "x-api-in": "1",
+       "host": "192.0.2.10:18080"
+      },
+      "body": ""
+     }
+    ]
+   }
+  }
+ ]
+}

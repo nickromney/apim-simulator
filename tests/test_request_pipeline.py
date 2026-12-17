@@ -437,18 +437,14 @@ def test_empty_key_header_does_not_fall_through_to_query() -> None:
     assert "invalid subscription key" in exc.value.detail
 
 
-def test_open_product_still_denies_a_valid_key_scoped_elsewhere() -> None:
-    """A real key for a product outside the API is denied even with an open product.
+def test_an_open_product_serves_a_call_with_another_products_key() -> None:
+    """A live gateway did (2026-12-17, tests/test_live_products.py).
 
-    The summary table's third row (an open product exists, the API requires a
-    subscription) denies an "other key not scoped to applicable product or
-    API"; only keys that aren't valid at all are ignored.
+    The summary table's third row says such a key is denied:
     https://learn.microsoft.com/en-us/azure/api-management/api-management-subscriptions
     """
     products = {"open": ProductConfig(name="open", require_subscription=False), "other": ProductConfig(name="other")}
     cfg, route = _sub_cfg(anonymous=True, products=products, sub_products=["other"])
     route = route.model_copy(update={"products": ["open"]})
     auth = _authenticate(cfg, route, {"Ocp-Apim-Subscription-Key": "good"})
-    with pytest.raises(HTTPException) as exc:
-        enforce_product_grant(cfg, route, auth, subscription_is_bypassed=False)
-    assert exc.value.status_code == 401
+    assert enforce_product_grant(cfg, route, auth, subscription_is_bypassed=False) == "open"

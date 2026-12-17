@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from copy import deepcopy
 from dataclasses import replace
 from typing import Any
@@ -16,7 +17,20 @@ from defusedxml import ElementTree
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.graphql_errors import (
+    UnreadableGraphQLRequest,
+    UnresolvedField,
+    error_entry,
+    field_error,
+    reply_json,
+    syntax_error,
+    unresolved,
+    validation_errors,
+    variable_error,
+)
 from app.policy_rawxml import parse_policy_xml
+
+_LOG = logging.getLogger("apim-simulator")
 
 
 class GraphQLResolverConfig(BaseModel):
@@ -94,8 +108,25 @@ def _resolver_url(req: Any, url: str) -> httpx.URL:
     return result.copy_with(path=path, query=urlencode(req.query.as_pairs()).encode())
 
 
+def _resolver_body(arguments: dict[str, Any], info: Any, query: str, variables: dict[str, Any]) -> bytes:
+    """The request body a resolver's policies read, as a live gateway built it (2026-12-17).
+
+    It named an unnamed mutation `Mutation`; what it calls a named operation was not recorded.
+    """
+    operation = info.operation.name.value if info.operation.name else info.operation.operation.value.capitalize()
+    body = {"query": query, "operationName": operation, "variables": variables, "arguments": arguments}
+    return json.dumps(body).encode()
+
+
 async def _run_http_resolver(
-    resolver: GraphQLResolverConfig, parent: Any, arguments: dict[str, Any], info: Any, original: Any, runtime: Any
+    resolver: GraphQLResolverConfig,
+    parent: Any,
+    arguments: dict[str, Any],
+    info: Any,
+    original: Any,
+    runtime: Any,
+    query: str,
+    query_variables: dict[str, Any],
 ) -> Any:
     from graphql import GraphQLScalarType, get_named_type
 
@@ -122,7 +153,7 @@ async def _run_http_resolver(
         query={},
         headers=request_headers,
         variables=variables,
-        body=json.dumps(arguments).encode(),
+        body=_resolver_body(arguments, info, query, query_variables),
     )
     req.method = render_policy_value(request.find("set-method").text or "", req, runtime).upper()
     url = render_policy_value(request.find("set-url").text or "", req, runtime).strip()
@@ -183,37 +214,121 @@ def unresolvable_response(method: str) -> httpx.Response:
     )
 
 
-async def execute_graphql_request(graphql_api: GraphQLApiConfig, req: Any, runtime: Any) -> httpx.Response:
-    from graphql import build_schema, default_field_resolver, graphql
+def _read_request(req: Any) -> tuple[str | None, dict[str, Any]]:
+    """The query and variables, or the refusal a live gateway gave (2026-12-17, tests/test_live_graphql.py)."""
+    from app.policy_schema import _unreadable_json
 
-    try:
-        payload = json.loads(req.body)
-        if not isinstance(payload, dict) or not isinstance(payload.get("query"), str):
-            raise ValueError("GraphQL request must include a query string")
-        if payload.get("variables") is not None and not isinstance(payload["variables"], dict):
-            raise ValueError("GraphQL variables must be an object")
-    except (ValueError, UnicodeDecodeError) as exc:
-        return httpx.Response(
-            400, json={"errors": [{"message": str(exc)}]}, request=httpx.Request(req.method, "http://apim.local")
+    media_type = str(req.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+    if media_type not in {"application/json", "application/graphql"}:
+        raise UnreadableGraphQLRequest(
+            "Unspecified content type, application/json is expected", reason="UnspecifiedContentType"
         )
+    text = req.body.decode("utf-8", "replace")
+    if not text.strip():
+        raise UnreadableGraphQLRequest("The query was not specified", reason="EmptyRequestBody")
+    if media_type == "application/graphql":
+        return text, {}
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise UnreadableGraphQLRequest(_unreadable_json(text, exc), reason="Newtonsoft.Json") from exc
+    if not isinstance(payload, dict):
+        raise UnreadableGraphQLRequest("The request body is not a JSON object")
+    query, variables = payload.get("query"), payload.get("variables")
+    if not isinstance(variables, dict | None) or not isinstance(query, str | None):
+        raise UnreadableGraphQLRequest("The query is not a string, or the variables are not an object")
+    return query, variables or {}
+
+
+def _checked_document(schema: Any, query: str | None) -> tuple[Any, dict[str, Any] | None]:
+    """The parsed query, or the reply that says why it cannot run."""
+    from graphql import GraphQLSyntaxError, OperationDefinitionNode, OperationType, parse, validate
+
+    if query is None:
+        return None, {"errors": [error_entry("GraphQL query is missing.")]}
+    if not query.strip():
+        return None, {"errors": [error_entry("Document does not contain any operations.")]}
+    try:
+        document = parse(query)
+    except GraphQLSyntaxError as exc:
+        return None, {"errors": [syntax_error(exc)]}
+    operations = [node for node in document.definitions if isinstance(node, OperationDefinitionNode)]
+    if not operations:
+        return None, {"errors": [error_entry("Document does not contain any operations.")]}
+    kind = operations[0].operation
+    if schema.get_root_type(kind) is None:
+        plural = {OperationType.MUTATION: "mutations", OperationType.SUBSCRIPTION: "subscriptions"}.get(kind, "queries")
+        return None, {"errors": [error_entry(f"Schema is not configured for {plural}")], "data": None}
+    if errors := validate(schema, document):
+        return None, {"errors": validation_errors(errors)}
+    return document, None
+
+
+def _must_be_object(value: Any, return_type: Any) -> None:
+    from graphql import get_nullable_type, is_composite_type
+
+    if value is not None and not isinstance(value, dict) and is_composite_type(get_nullable_type(return_type)):
+        raise ValueError("The resolver's reply is not an object")
+
+
+async def _graphql_reply(graphql_api: GraphQLApiConfig, req: Any, runtime: Any) -> dict[str, Any]:
+    from graphql import OperationDefinitionNode, build_schema, execute
+
+    query, variables = _read_request(req)
     schema = build_schema(graphql_api.schema_document)
+    document, refused = _checked_document(schema, query)
+    if refused is not None or query is None:
+        return refused or {}
     resolvers = {(resolver.type_name, resolver.field_name): resolver for resolver in graphql_api.resolvers.values()}
+    refused_by_backend: list[dict[str, Any]] = []
 
     async def resolve(parent: Any, info: Any, **arguments: Any) -> Any:
-        resolver = resolvers.get((info.parent_type.name, info.field_name))
+        place = info.parent_type.name, info.field_name
+        resolver = resolvers.get(place)
         if resolver is None:
-            return default_field_resolver(parent, info, **arguments)
-        return await _run_http_resolver(resolver, parent, arguments, info, req, runtime)
+            if not isinstance(parent, dict) or info.field_name not in parent:
+                raise UnresolvedField(unresolved(*place))
+            return parent[info.field_name]
+        try:
+            value = await _run_http_resolver(resolver, parent, arguments, info, req, runtime, query, variables)
+        except httpx.HTTPStatusError as exc:
+            _LOG.warning("graphql resolver %s/%s: the backend answered %s", *place, exc.response.status_code)
+            refused_by_backend.append(error_entry(unresolved(*place)))
+            return None
+        _must_be_object(value, info.return_type)
+        return value
 
-    result = await graphql(
+    # A live gateway ran the first operation, whatever `operationName` said.
+    first = next(node for node in document.definitions if isinstance(node, OperationDefinitionNode))
+    outcome = execute(
         schema,
-        payload["query"],
-        variable_values=payload.get("variables"),
-        operation_name=payload.get("operationName"),
+        document,
+        variable_values=variables,
+        operation_name=first.name.value if first.name else None,
         field_resolver=resolve,
     )
-    status = 400 if result.data is None and result.errors and not any(error.path for error in result.errors) else 200
-    return httpx.Response(status, json=result.formatted, request=httpx.Request(req.method, "http://apim.local"))
+    result = await outcome if isinstance(outcome, Awaitable) else outcome
+    errors = result.errors or []
+    if any(error.path is None for error in errors):
+        return {"errors": [variable_error(error, variables) for error in errors]}
+    for error in errors:
+        _LOG.warning("graphql field %s failed: %s", ".".join(map(str, error.path or [])), error.message)
+    entries = refused_by_backend + [field_error(error) for error in errors]
+    return {"errors": entries, "data": result.data} if entries else {"data": result.data}
+
+
+async def execute_graphql_request(graphql_api: GraphQLApiConfig, req: Any, runtime: Any) -> httpx.Response:
+    """Answer a GraphQL call. An invalid query or a failed resolver is still a 200, as on a live gateway.
+
+    Raises `UnreadableGraphQLRequest` when the body cannot be read as a GraphQL request.
+    """
+    reply = await _graphql_reply(graphql_api, req, runtime)
+    return httpx.Response(
+        200,
+        content=reply_json(reply),
+        headers={"content-type": "application/json"},
+        request=httpx.Request(req.method, "http://apim.local"),
+    )
 
 
 def build_graphql_management_router(*, require_management_plane: Callable[[], Any]) -> APIRouter:  # noqa: C901 - route declarations; see docs/complexity.md
