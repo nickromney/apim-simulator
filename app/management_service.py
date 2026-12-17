@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import difflib
 import hashlib
 import json
@@ -570,6 +571,7 @@ class ManagementService:
                 service_scoped=getattr(body, "service_scoped", False),
                 created_by=self._subscription_owner(cfg, body),
                 workspace=getattr(body, "workspace", None),
+                created_date=datetime.datetime.now(datetime.UTC),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -610,6 +612,9 @@ class ManagementService:
                     else current.created_by
                 ),
                 workspace=owner_from_body(body, current),
+                created_date=current.created_date,
+                start_date=current.start_date,
+                end_date=current.end_date,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

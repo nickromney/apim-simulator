@@ -214,7 +214,13 @@ def graphql(client):
             client,
             "PUT",
             "apis/guide-graphql/resolvers/" + name,
-            {"name": name, "type_name": type_name, "field_name": field, "policies_xml": xml},
+            {
+                "name": name,
+                "type_name": type_name,
+                "field_name": field,
+                "description": f"Resolves {field}",
+                "policies_xml": xml,
+            },
         )
     response = client.post(
         "/guide-graphql",

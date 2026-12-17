@@ -146,8 +146,26 @@ an on-error reply.
 
 `azure_graphql_2026-12-17.json` holds queries to a GraphQL API whose fields have HTTP
 resolvers, and what each resolver sent its backend. `tests/test_live_graphql.py`
-replays it, byte for byte. The service refused a resolver without a description, and
-one whose `set-url` was not an absolute URL; the simulator accepts both.
+replays it, byte for byte.
+
+`azure_graphql_resolvers_2026-12-17.json` goes further: 1,394 calls to 36 APIs, and 160
+saves of a resolver or its policy. It has each validation rule, the syntax errors,
+every kind of value a backend can return, arguments, variables, introspection, request
+bodies and content types, and what a resolver's policies can read.
+`tests/test_live_graphql_resolvers.py` replays it. In the request bodies a resolver sent,
+a new GUID is written `<guid>`.
+
+`azure_subscription_keys_2026-12-17.json` holds each kind of key sent to an API in a
+closed product, in both, and in an open one, and headers set to empty values.
+`tests/test_live_subscription_keys.py` replays it.
+
+`azure_context_members_2026-12-17.json` holds the members of `context` for six kinds of
+caller, and the ones the service refused to save. `tests/test_live_context_members.py`
+replays it.
+
+`azure_header_values_2026-12-17.json` holds header values outside ASCII and with control
+characters, set from an expression and written in a policy.
+`tests/test_live_header_values.py` replays it.
 
 ## To record next
 
@@ -157,7 +175,4 @@ recorded" note with what the gateway did and add a replay test.
 | What to send | What to record | Settles |
 |---|---|---|
 | Every placement in `placement.jsonl` again at workspace scope. Needs a tier with workspaces, which Developer is not. | The same fields as `placement.jsonl`. | The note above that workspace scope is missing, and the workspace order in [the workspaces guide](../../../docs/WORKSPACES.md). |
-| A query to a GraphQL API with resolvers for each validation rule not in `azure_graphql_2026-12-17.json`: an unknown type or fragment, an unused variable, duplicate names, a wrong literal, conflicting fields, and an unnamed operation beside a named one. Also a content type such as `text/json`, no content type, and `query` as a number. | The status and body of each. | The errors that still have the GraphQL library's wording, and the two guesses in `_read_request` in `app/graphql_resolvers.py`. |
-| A named query and a named mutation to a resolver that sends back `context.Request.Body`. | The `operationName` in it. | It was `Mutation` for an unnamed mutation; the simulator uses the name when there is one. |
-| A key for another API, to an API that requires a subscription and is in an open product. | The status, and which product's policies ran. | Whether it is ignored, as another product's key was, or denied, as Microsoft's table says. |
 | In the portal, **Clone** on an API that has operations, an API policy, an operation policy, a product, a tag, a version set and a second revision; then **Clone** on one operation, if the portal offers it. Read both back through the management API. | What the portal asks for, the management calls it makes, and which of those parts the copy carries. | Whether the console gets a Clone action and what it copies. The console has none: a saved API or operation ID is read-only, and nothing copies one under a new ID. |

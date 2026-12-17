@@ -1,0 +1,334 @@
+{
+ "expressions": [
+  {
+   "where": "to the backend",
+   "value": "\u00e9",
+   "status": 200,
+   "sent": "\u00e9"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u00e9",
+   "status": 200,
+   "answered": "\u00e9"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u221e",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u221e",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\nb",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\nb",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\rb",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\rb",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\u0000b",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\u0000b",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\u007fb",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\u007fb",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\tb",
+   "status": 200,
+   "sent": "a\tb"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\tb",
+   "status": 200,
+   "answered": "a\tb"
+  },
+  {
+   "where": "to the backend",
+   "value": " a ",
+   "status": 200,
+   "sent": "a"
+  },
+  {
+   "where": "to the caller",
+   "value": " a ",
+   "status": 200,
+   "answered": "a"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0001",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0001",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\ud83d\ude00",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\ud83d\ude00",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\r\nb: c",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\r\nb: c",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u3042",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u3042",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u3042",
+   "status": 200,
+   "seen": "12354"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u20ac",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u20ac",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u20ac",
+   "status": 200,
+   "seen": "8364"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0100",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0100",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0100",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\u0120b",
+   "status": 200,
+   "sent": "aGb"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\u0120b",
+   "status": 200,
+   "answered": "aGb"
+  },
+  {
+   "where": "to a policy",
+   "value": "a\u0120b",
+   "status": 200,
+   "seen": "97,288,98"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\r\n b",
+   "status": 200,
+   "sent": "a   b"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\r\n b",
+   "status": 200,
+   "answered": "a   b"
+  },
+  {
+   "where": "to a policy",
+   "value": "a\r\n b",
+   "status": 200,
+   "seen": "97,13,10,32,98"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u00ff",
+   "status": 200,
+   "sent": "\u00ff"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u00ff",
+   "status": 200,
+   "answered": "\u00ff"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u00ff",
+   "status": 200,
+   "seen": "255"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0080",
+   "status": 200,
+   "sent": "\u0080"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0080",
+   "status": 200,
+   "answered": "\u0080"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0080",
+   "status": 200,
+   "seen": "128"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u3042\u00e9",
+   "status": 200,
+   "sent": "?\u00e9"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u3042\u00e9",
+   "status": 200,
+   "answered": "?\u00e9"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u3042\u00e9",
+   "status": 200,
+   "seen": "12354,233"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u00a1",
+   "status": 200,
+   "sent": "\u00a1"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u00a1",
+   "status": 200,
+   "answered": "\u00a1"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u00a1",
+   "status": 200,
+   "seen": "161"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u010a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u010a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u010a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  }
+ ],
+ "literals": [
+  {
+   "xml": "\u00e9",
+   "sent": "\u00e9"
+  },
+  {
+   "xml": "\u3042",
+   "sent": "?"
+  },
+  {
+   "xml": "a&#9;b",
+   "sent": "a\tb"
+  },
+  {
+   "xml": "a&#10;b",
+   "refused": "Specified value has invalid CRLF characters."
+  }
+ ]
+}

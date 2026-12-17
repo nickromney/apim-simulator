@@ -21,10 +21,19 @@ import uuid as uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, overload
 from urllib.parse import unquote, urlsplit
 
+from app.apim_expr_context import (
+    ExpressionOperation,
+    ExpressionProduct,
+    ExpressionSubscription,
+    ExpressionUser,
+    members,
+)
 from app.apim_expr_dotnet import NULL_REFERENCE, DateTime, DotNetError, TimeSpan, enumerate_items
+from app.apim_expr_graphql import GraphQLValues
 from app.apim_expr_runtime import (
     ALLOWED_FUNCTIONS,
     ExpressionMap,
@@ -36,6 +45,7 @@ from app.apim_expr_runtime import (
     build_environment,
     split_last,
 )
+from app.apim_expr_runtime import _csharp_tostring as csharp_text
 from app.apim_expr_runtime import (
     # Patched by tests and the golden generator as app.apim_expr._DateTimeNamespace.
     _DateTimeNamespace as _DateTimeNamespace,
@@ -128,21 +138,13 @@ class CalloutResponse:
         self.ReasonPhrase = reason or ""
 
 
-@dataclass(frozen=True)
-class _ExpressionMetadata:
-    """Readonly API-shaped metadata with public member names."""
+class Protocols(tuple[str, ...]):
+    """An immutable array, whose text on a live gateway is its type (2026-12-17)."""
 
-    Id: str = ""
-    Name: str = ""
-    Path: str = ""
-    Method: str = ""
-    UrlTemplate: str = ""
-    Version: str = ""
-    Revision: str = ""
-    Email: str = ""
-    FirstName: str = ""
-    LastName: str = ""
-    Note: str = ""
+    __slots__ = ()
+
+    def __str__(self) -> str:
+        return "System.Collections.Immutable.ImmutableArray`1[System.String]"
 
 
 @dataclass(frozen=True)
@@ -155,38 +157,40 @@ class _ExpressionApi:
     Version: str | None = None
     Revision: str = "1"
     IsCurrentRevision: bool = True
-    Protocols: tuple[str, ...] = ("https",)
+    Protocols: tuple[str, ...] = Protocols(("https",))
     ServiceUrl: Any = None
+    Workspace: Any = None
 
     @classmethod
     def of(cls, values: dict[str, Any], service_url: str) -> _ExpressionApi:
         path = str(values.get("Path") or "")
         url = None
         if service_url:
-            url = _ExpressionUrl.parse(service_url.rstrip("/") + "/", fallback_path="/", fallback_host="")
+            url = _ExpressionUrl.parse(service_url, fallback_path="/", fallback_host="")
         return cls(
             Id=str(values.get("Id") or ""),
             Name=str(values.get("Name") or ""),
             Path="/" + path.strip("/") if path else "",
             Version=str(values["Version"]) if values.get("Version") else None,
             Revision=str(values.get("Revision") or "1"),
+            Protocols=Protocols(values.get("Protocols") or ("https",)),
             ServiceUrl=url,
         )
 
 
 @dataclass(frozen=True)
 class _ExpressionGateway:
-    Id: str = "local"
-    InstanceId: str = "local"
+    Id: str = "managed"
+    InstanceId: str = "managed"
     IsManaged: bool = True
 
 
 @dataclass(frozen=True)
 class _ExpressionDeployment:
     Region: str = "local"
-    GatewayId: str = "local"
+    GatewayId: str = "managed"
     ServiceId: str = "apim-simulator"
-    ServiceName: str = "apim-simulator"
+    ServiceName: str = "apim-simulator.azure-api.net"
     Gateway: _ExpressionGateway = _ExpressionGateway()
 
     @property
@@ -202,8 +206,8 @@ class _ExpressionWorkspace:
 
 @dataclass(frozen=True)
 class _ExpressionGraphQL:
-    Arguments: dict[str, Any]
-    Parent: Any
+    Arguments: GraphQLValues
+    Parent: GraphQLValues
 
 
 @lru_cache(maxsize=1024)
@@ -510,6 +514,11 @@ class _ExpressionRequest(_MessageView):
         return self.ip_address
 
     @property
+    def Certificate(self) -> None:
+        """Null for a caller that sent no client certificate. The simulator takes none."""
+        return None
+
+    @property
     def MatchedParameters(self) -> ExpressionMap:
         return self.matched_parameters
 
@@ -531,10 +540,14 @@ class _ExpressionRequest(_MessageView):
         return request_http_message(self.method, path, self.headers, body, limit, query=self.query)
 
 
+def _reason_phrase(status: int) -> str:
+    return HTTPStatus(status).phrase if status in HTTPStatus else ""
+
+
 class _ExpressionResponse(_MessageView):
     """context.Response for one evaluation; headers and body are built on first read."""
 
-    __slots__ = ("status_code", "_headers", "_body")
+    __slots__ = ("status_code", "_headers", "_body", "_status_reason")
     _FIELDS = ("status_code", "headers", "body")
 
     def __init__(self, req: PolicyRequest):
@@ -544,6 +557,16 @@ class _ExpressionResponse(_MessageView):
     @_OnFirstRead
     def headers(self, req: PolicyRequest) -> ExpressionMap:
         return ExpressionMap(_as_value_lists(req.response_headers or req.variables.get("_response_headers") or {}))
+
+    @_OnFirstRead
+    def status_reason(self, req: PolicyRequest) -> str:
+        """Empty until there is a response (a live gateway, 2026-12-17)."""
+        standard = _reason_phrase(self.status_code) if req.response_headers else ""
+        return str(req.variables.get("_response_reason_phrase") or standard)
+
+    @property
+    def StatusReason(self) -> str:
+        return self.status_reason
 
     @_OnFirstRead
     def body(self, req: PolicyRequest) -> CalloutBody | None:
@@ -557,15 +580,6 @@ class _ExpressionResponse(_MessageView):
 
         body = self.body.AsString(True).encode("utf-8") if self.body is not None else b""
         return response_http_message(self.status_code, self.headers, body, limit)
-
-
-@dataclass(frozen=True)
-class _ExpressionSubscription:
-    id: str
-
-    @property
-    def Id(self) -> str:
-        return self.id
 
 
 @dataclass(frozen=True)
@@ -665,15 +679,15 @@ class _RequestClock:
 class ExpressionContext:
     request: _ExpressionRequest
     response: _ExpressionResponse
-    subscription: _ExpressionSubscription
+    subscription: ExpressionSubscription | None
     variables: ExpressionMap
     last_error: _ExpressionLastError | None
-    User: _ExpressionMetadata | None = None
-    Deployment: _ExpressionDeployment = _ExpressionDeployment()
-    Api: _ExpressionApi | _ExpressionMetadata = _ExpressionApi()
-    Operation: _ExpressionMetadata = _ExpressionMetadata()
-    Product: _ExpressionMetadata | None = None
-    GraphQL: _ExpressionGraphQL | None = None
+    User: ExpressionUser | None = None
+    Deployment: _ExpressionDeployment | None = _ExpressionDeployment()
+    Api: _ExpressionApi | None = _ExpressionApi()
+    Operation: ExpressionOperation | None = ExpressionOperation()
+    Product: ExpressionProduct | None = None
+    graphql: _ExpressionGraphQL | None = None
     RequestId: str = ""
     Workspace: _ExpressionWorkspace | None = None
     clock: _RequestClock | None = None
@@ -682,6 +696,10 @@ class ExpressionContext:
     def LastError(self) -> _ExpressionLastError | None:
         """Null until something has failed (a live gateway, 2026-12-11)."""
         return self.last_error
+
+    @property
+    def Tracing(self) -> bool:
+        return self.variables.get("_tracing") is True
 
     @property
     def Timestamp(self) -> DateTime:
@@ -703,9 +721,16 @@ class ExpressionContext:
         return self.response
 
     @property
-    def Subscription(self) -> _ExpressionSubscription | None:
+    def GraphQL(self) -> _ExpressionGraphQL:
+        """Reading it fails outside a resolver, even to compare it with null (a live gateway, 2026-12-17)."""
+        if self.graphql is None:
+            raise DotNetError("Specified method is not supported.")
+        return self.graphql
+
+    @property
+    def Subscription(self) -> ExpressionSubscription | None:
         """APIM exposes no subscription object for a call made without a subscription key."""
-        return self.subscription if self.subscription.id else None
+        return self.subscription
 
     def variables_get(self, key: str, default: Any = None) -> Any:
         # Without a default APIM returns default(T): null for the object and string lookups fragments use.
@@ -926,36 +951,43 @@ def _as_value_lists(values: Any) -> dict[str, Any]:
 def build_expression_context(req: PolicyRequest) -> ExpressionContext:
     error = req.variables.get("_last_error")
     error_values = error if isinstance(error, dict) else {}
+    subscription_id = str(req.variables.get("subscription_id") or "")
+    # A live gateway gives a GraphQL resolver no API, operation, caller or deployment (2026-12-17).
+    in_resolver = "_graphql_arguments" in req.variables
     return ExpressionContext(
         request=_ExpressionRequest(req),
         response=_ExpressionResponse(req),
-        subscription=_ExpressionSubscription(id=str(req.variables.get("subscription_id") or "")),
+        subscription=members(ExpressionSubscription, req.variables.get("_expression_subscription"))
+        or (ExpressionSubscription(Id=subscription_id) if subscription_id else None),
         variables=_ExpressionVariables(req.variables, dictionary="Variables"),
         clock=_RequestClock(req.variables),
-        User=_ExpressionMetadata(**req.variables["_expression_user"])
-        if req.variables.get("_expression_user")
-        else None,
-        Api=_ExpressionApi.of(req.variables.get("_expression_api") or {}, _service_url(req)),
-        Operation=_ExpressionMetadata(**req.variables.get("_expression_operation", {})),
-        Product=_ExpressionMetadata(**req.variables["_expression_product"])
-        if req.variables.get("_expression_product")
-        else None,
-        Deployment=_ExpressionDeployment(
+        User=members(ExpressionUser, req.variables.get("_expression_user")),
+        Api=None if in_resolver else _ExpressionApi.of(req.variables.get("_expression_api") or {}, _service_url(req)),
+        Operation=None
+        if in_resolver
+        else members(ExpressionOperation, req.variables.get("_expression_operation")) or ExpressionOperation(),
+        Product=members(ExpressionProduct, req.variables.get("_expression_product")),
+        Deployment=None
+        if in_resolver
+        else _ExpressionDeployment(
             Region=str(req.variables.get("location") or "local"),
-            GatewayId=str(req.variables.get("gateway_id") or "local"),
+            GatewayId=str(req.variables.get("gateway_id") or "managed"),
             ServiceId=str(req.variables.get("service_id") or "apim-simulator"),
-            ServiceName=str(req.variables.get("service_name") or "apim-simulator"),
+            ServiceName=str(req.variables.get("service_name") or "apim-simulator") + ".azure-api.net",
             Gateway=_ExpressionGateway(
-                Id=str(req.variables.get("gateway_id") or "local"),
-                InstanceId=str(req.variables.get("gateway_id") or "local"),
+                Id=str(req.variables.get("gateway_id") or "managed"),
+                InstanceId=str(req.variables.get("gateway_id") or "managed"),
                 IsManaged=req.variables.get("gateway_is_managed", True) is not False,
             ),
         ),
         Workspace=_ExpressionWorkspace(**req.variables["_expression_workspace"])
         if req.variables.get("_expression_workspace")
         else None,
-        GraphQL=_ExpressionGraphQL(req.variables["_graphql_arguments"], req.variables.get("_graphql_parent"))
-        if "_graphql_arguments" in req.variables
+        graphql=_ExpressionGraphQL(
+            GraphQLValues("GraphQLArguments", req.variables["_graphql_arguments"]),
+            GraphQLValues("GraphQLParentFieldValue", req.variables["_graphql_parent"]),
+        )
+        if in_resolver
         else None,
         RequestId=str(req.variables.get("request_id") or ""),
         last_error=_ExpressionLastError(
@@ -987,7 +1019,7 @@ def _evaluate_expression(expression: str, context: ExpressionContext, locals_: d
     parts = interpolation_parts(stripped)
     if parts is not None:
         return "".join(
-            str(_evaluate_expression(text, context, locals_)) if is_expression else text
+            csharp_text(_evaluate_expression(text, context, locals_)) if is_expression else text
             for text, is_expression in parts
         )
     code = _compile_expression(stripped, frozenset(locals_ or {}))

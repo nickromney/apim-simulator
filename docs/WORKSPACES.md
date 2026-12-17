@@ -63,7 +63,7 @@ The Payroll workspace shares the managed gateway:
 curl -i http://localhost:8000/payroll/echo
 ```
 
-Expected result: `200`, with `x-apim-gateway: local` and
+Expected result: `200`, with `x-apim-gateway: managed` and
 `x-apim-workspace: Payroll team`.
 
 List the workspaces and what each owns. The management API needs a bearer token;
@@ -169,7 +169,7 @@ Policy expressions can read:
 | Expression | Value |
 | --- | --- |
 | `context.Workspace.Id`, `context.Workspace.Name` | The API's workspace ID and display name. `context.Workspace` is `null` for service-level APIs |
-| `context.Deployment.Gateway.Id`, `context.Deployment.GatewayId` | The workspace gateway ID, or `local` on the managed gateway |
+| `context.Deployment.Gateway.Id`, `context.Deployment.GatewayId` | The workspace gateway ID, or `managed` on the managed gateway |
 | `context.Deployment.Gateway.IsManaged` | `false` on a workspace gateway, `true` on the managed gateway |
 
 ## Isolation rules
@@ -249,6 +249,5 @@ Saving or releasing a revision never changes its API's workspace.
 | Workspaces are created and changed through ARM, with workspace RBAC roles such as API Management Workspace Contributor | Created through the local management API or config. Local operator grants stand in for RBAC |
 | Workspace child resources live under `.../workspaces/{id}/apis/{apiId}` | One flat resource map per type, with a `workspace` owner field. Management routes stay at `/apim/management/apis/{id}` |
 | Deleting a workspace in the portal deletes its resources | Deletion refuses while resources remain, unless you pass `delete_resources=true` |
-| `context.Deployment.Gateway.Id` returns `managed` on the managed gateway | Returns `local`, the value the simulator has always used |
 | Workspaces own tags, groups, schemas and notifications too | Only APIs, products, subscriptions, named values, backends and policy fragments carry an owner. Version sets, tags and groups stay service-level |
 | Whether a service-level all-APIs subscription reaches workspace APIs is not stated in the workspace docs | Inferred from the isolation rule: it does not |

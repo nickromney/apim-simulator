@@ -1,0 +1,1323 @@
+{
+ "calls": [
+  {
+   "area": "keys",
+   "label": "one key to ka",
+   "path": "/demo-ka/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-one"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "one",
+     "x-product": "demo-one",
+     "x-sub": "demo-one"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "one key in query to ka",
+   "path": "/demo-ka/x?subscription-key=key-one",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "one",
+     "x-product": "demo-one",
+     "x-sub": "demo-one"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "two key to ka",
+   "path": "/demo-ka/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-two"
+   },
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "demo-two"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "two key in query to ka",
+   "path": "/demo-ka/x?subscription-key=key-two",
+   "headers": {},
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"subscription-key\",type=\"query\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "demo-two"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "openkey key to ka",
+   "path": "/demo-ka/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-openkey"
+   },
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "demo-openkey"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "openkey key in query to ka",
+   "path": "/demo-ka/x?subscription-key=key-openkey",
+   "headers": {},
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"subscription-key\",type=\"query\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "demo-openkey"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "ka key to ka",
+   "path": "/demo-ka/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-ka"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-product": "none",
+     "x-sub": "demo-ka"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "ka key in query to ka",
+   "path": "/demo-ka/x?subscription-key=key-ka",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-product": "none",
+     "x-sub": "demo-ka"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "kb key to ka",
+   "path": "/demo-ka/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-kb"
+   },
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "demo-kb"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "kb key in query to ka",
+   "path": "/demo-ka/x?subscription-key=key-kb",
+   "headers": {},
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"subscription-key\",type=\"query\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "demo-kb"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "all key to ka",
+   "path": "/demo-ka/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-all"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-product": "none",
+     "x-sub": "demo-all"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "all key in query to ka",
+   "path": "/demo-ka/x?subscription-key=key-all",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-product": "none",
+     "x-sub": "demo-all"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "sus key to ka",
+   "path": "/demo-ka/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-sus"
+   },
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "none"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "sus key in query to ka",
+   "path": "/demo-ka/x?subscription-key=key-sus",
+   "headers": {},
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"subscription-key\",type=\"query\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "none"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "susapi key to ka",
+   "path": "/demo-ka/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-susapi"
+   },
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "none"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "susapi key in query to ka",
+   "path": "/demo-ka/x?subscription-key=key-susapi",
+   "headers": {},
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"subscription-key\",type=\"query\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "none"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "wrong key to ka",
+   "path": "/demo-ka/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "wrong"
+   },
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "none"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "wrong key in query to ka",
+   "path": "/demo-ka/x?subscription-key=wrong",
+   "headers": {},
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"subscription-key\",type=\"query\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "none"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "no key to ka",
+   "path": "/demo-ka/x",
+   "headers": {},
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-le": "authorization|SubscriptionKeyNotFound|Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.|backend|",
+     "x-product": "none",
+     "x-sub": "none"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "empty key to ka",
+   "path": "/demo-ka/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": ""
+   },
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "none"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "two header, one query to ka",
+   "path": "/demo-ka/x?subscription-key=key-one",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-two"
+   },
+   "reply": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "AzureApiManagementKey realm=\"https://apim-example.azure-api.net/demo-ka\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\"",
+     "x-le": "authorization|SubscriptionKeyInvalid|Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.|backend|",
+     "x-product": "none",
+     "x-sub": "demo-two"
+    },
+    "body": "{ \"statusCode\": 401, \"message\": \"Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription.\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "keys",
+   "label": "one key to kb",
+   "path": "/demo-kb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-one"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "one",
+     "x-product": "demo-one",
+     "x-sub": "demo-one"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "one key in query to kb",
+   "path": "/demo-kb/x?subscription-key=key-one",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "one",
+     "x-product": "demo-one",
+     "x-sub": "demo-one"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "two key to kb",
+   "path": "/demo-kb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-two"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-two"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "two key in query to kb",
+   "path": "/demo-kb/x?subscription-key=key-two",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-two"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "openkey key to kb",
+   "path": "/demo-kb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-openkey"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-openkey"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "openkey key in query to kb",
+   "path": "/demo-kb/x?subscription-key=key-openkey",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-openkey"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "ka key to kb",
+   "path": "/demo-kb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-ka"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-ka"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "ka key in query to kb",
+   "path": "/demo-kb/x?subscription-key=key-ka",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-ka"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "kb key to kb",
+   "path": "/demo-kb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-kb"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-product": "none",
+     "x-sub": "demo-kb"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "kb key in query to kb",
+   "path": "/demo-kb/x?subscription-key=key-kb",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-product": "none",
+     "x-sub": "demo-kb"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "all key to kb",
+   "path": "/demo-kb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-all"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-product": "none",
+     "x-sub": "demo-all"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "all key in query to kb",
+   "path": "/demo-kb/x?subscription-key=key-all",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-product": "none",
+     "x-sub": "demo-all"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "sus key to kb",
+   "path": "/demo-kb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-sus"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "sus key in query to kb",
+   "path": "/demo-kb/x?subscription-key=key-sus",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "susapi key to kb",
+   "path": "/demo-kb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-susapi"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "susapi key in query to kb",
+   "path": "/demo-kb/x?subscription-key=key-susapi",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "wrong key to kb",
+   "path": "/demo-kb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "wrong"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "wrong key in query to kb",
+   "path": "/demo-kb/x?subscription-key=wrong",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "no key to kb",
+   "path": "/demo-kb/x",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "empty key to kb",
+   "path": "/demo-kb/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": ""
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "two header, one query to kb",
+   "path": "/demo-kb/x?subscription-key=key-one",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-two"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-two"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "one key to kd",
+   "path": "/demo-kd/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-one"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "one",
+     "x-product": "demo-one",
+     "x-sub": "demo-one"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "one key in query to kd",
+   "path": "/demo-kd/x?subscription-key=key-one",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "one",
+     "x-product": "demo-one",
+     "x-sub": "demo-one"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "two key to kd",
+   "path": "/demo-kd/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-two"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-two"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "two key in query to kd",
+   "path": "/demo-kd/x?subscription-key=key-two",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-two"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "openkey key to kd",
+   "path": "/demo-kd/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-openkey"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-openkey"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "openkey key in query to kd",
+   "path": "/demo-kd/x?subscription-key=key-openkey",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-openkey"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "ka key to kd",
+   "path": "/demo-kd/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-ka"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-ka"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "ka key in query to kd",
+   "path": "/demo-kd/x?subscription-key=key-ka",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-ka"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "kb key to kd",
+   "path": "/demo-kd/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-kb"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-kb"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "kb key in query to kd",
+   "path": "/demo-kd/x?subscription-key=key-kb",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-kb"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "all key to kd",
+   "path": "/demo-kd/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-all"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-product": "none",
+     "x-sub": "demo-all"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "all key in query to kd",
+   "path": "/demo-kd/x?subscription-key=key-all",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-product": "none",
+     "x-sub": "demo-all"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "sus key to kd",
+   "path": "/demo-kd/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-sus"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "sus key in query to kd",
+   "path": "/demo-kd/x?subscription-key=key-sus",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "susapi key to kd",
+   "path": "/demo-kd/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-susapi"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "susapi key in query to kd",
+   "path": "/demo-kd/x?subscription-key=key-susapi",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "wrong key to kd",
+   "path": "/demo-kd/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "wrong"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "wrong key in query to kd",
+   "path": "/demo-kd/x?subscription-key=wrong",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "no key to kd",
+   "path": "/demo-kd/x",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "empty key to kd",
+   "path": "/demo-kd/x",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": ""
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "keys",
+   "label": "two header, one query to kd",
+   "path": "/demo-kd/x?subscription-key=key-one",
+   "headers": {
+    "Ocp-Apim-Subscription-Key": "key-two"
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-ran": "open",
+     "x-product": "demo-open",
+     "x-sub": "demo-two"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {}
+   ]
+  },
+  {
+   "area": "empty-header",
+   "label": "ea",
+   "path": "/demo-ea/x",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-some": "v,",
+     "x-two": ",b",
+     "x-seen": "x-empty=True,|x-space=True,|x-expr=True,|x-null=True,|x-app=True,|x-skip=True,|x-some=True,v,|x-two=True,,b",
+     "x-product": "none",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {
+     "x-empty": "",
+     "x-space": "",
+     "x-expr": "",
+     "x-null": "",
+     "x-app": "",
+     "x-skip": "",
+     "x-some": "v,",
+     "x-two": ",b",
+     "x-seen": "x-empty=True,|x-space=True,|x-expr=True,|x-null=True,|x-app=True,|x-skip=True,|x-some=True,v,|x-two=True,,b"
+    }
+   ]
+  },
+  {
+   "area": "empty-header",
+   "label": "ea, caller sends them",
+   "path": "/demo-ea/x",
+   "headers": {
+    "x-app": "c",
+    "x-skip": "c",
+    "x-empty": "c",
+    "x-other": ""
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-some": "v,",
+     "x-two": ",b",
+     "x-seen": "x-empty=True,|x-space=True,|x-expr=True,|x-null=True,|x-app=True,|x-skip=True,|x-some=True,v,|x-two=True,,b",
+     "x-product": "none",
+     "x-sub": "none"
+    },
+    "body": "{}"
+   },
+   "backend": [
+    {
+     "x-app": "c,",
+     "x-skip": "c",
+     "x-empty": "",
+     "x-other": "",
+     "x-space": "",
+     "x-expr": "",
+     "x-null": "",
+     "x-some": "v,",
+     "x-two": ",b",
+     "x-seen": "x-empty=True,|x-space=True,|x-expr=True,|x-null=True,|x-app=True,c,|x-skip=True,c|x-some=True,v,|x-two=True,,b"
+    }
+   ]
+  },
+  {
+   "area": "empty-header",
+   "label": "eb",
+   "path": "/demo-eb/x",
+   "headers": {},
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-some": "v,",
+     "x-two": ",b"
+    },
+    "body": "r"
+   },
+   "backend": []
+  },
+  {
+   "area": "empty-header",
+   "label": "eb, caller sends them",
+   "path": "/demo-eb/x",
+   "headers": {
+    "x-app": "c",
+    "x-skip": "c",
+    "x-empty": "c",
+    "x-other": ""
+   },
+   "reply": {
+    "status": 200,
+    "headers": {
+     "x-some": "v,",
+     "x-two": ",b"
+    },
+    "body": "r"
+   },
+   "backend": []
+  },
+  {
+   "area": "empty-header",
+   "label": "ec",
+   "path": "/demo-ec/x",
+   "headers": {},
+   "reply": {
+    "status": 403,
+    "headers": {
+     "x-le": "check-header|HeaderNotFound|Header x-need was not found in the request. Access denied.|inbound|api",
+     "x-product": "none",
+     "x-sub": "none",
+     "x-some": "v,",
+     "x-two": ",b",
+     "x-seen": "x-empty=True,|x-space=True,|x-expr=True,|x-null=True,|x-app=True,|x-skip=True,|x-some=True,v,|x-two=True,,b"
+    },
+    "body": "{ \"statusCode\": 403, \"message\": \"need it\" }"
+   },
+   "backend": []
+  },
+  {
+   "area": "empty-header",
+   "label": "ec, caller sends them",
+   "path": "/demo-ec/x",
+   "headers": {
+    "x-app": "c",
+    "x-skip": "c",
+    "x-empty": "c",
+    "x-other": ""
+   },
+   "reply": {
+    "status": 403,
+    "headers": {
+     "x-le": "check-header|HeaderNotFound|Header x-need was not found in the request. Access denied.|inbound|api",
+     "x-product": "none",
+     "x-sub": "none",
+     "x-some": "v,",
+     "x-two": ",b",
+     "x-seen": "x-empty=True,|x-space=True,|x-expr=True,|x-null=True,|x-app=True,|x-skip=True,|x-some=True,v,|x-two=True,,b"
+    },
+    "body": "{ \"statusCode\": 403, \"message\": \"need it\" }"
+   },
+   "backend": []
+  }
+ ]
+}

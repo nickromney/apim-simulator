@@ -16,6 +16,7 @@ from fastapi import HTTPException
 
 from app import liquid_template, trace_entries
 from app.apim_expr import is_apim_expression
+from app.policy_errors import GatewayFailure
 from app.policy_model import MultiValueMap, PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec
 from app.policy_values import (
     _policy_value_or_empty,
@@ -64,6 +65,24 @@ def _sync_expression_header(req: PolicyRequest, name: str, values: list[str] | N
         expression_headers.pop(name, None)
     else:
         expression_headers.set_list(name, values)
+        # A name a policy brings in is shown as the policy spells it (a live gateway, 2026-12-17).
+        req.variables.setdefault("_caller_header_spellings", {}).setdefault(name.lower(), name)
+
+
+def _unusable_header_value(value: str) -> str | None:
+    """What the gateway says of a value no header can hold, by .NET's check of each character's low byte."""
+    folded = re.sub(r"\r\n(?=[ \t])", "", "".join(chr(ord(character) & 0xFF) for character in value))
+    if "\r" in folded or "\n" in folded:
+        return "Specified value has invalid CRLF characters."
+    if any((character < " " and character != "\t") or character == "\x7f" for character in folded):
+        return "Specified value has invalid Control characters."
+    return None
+
+
+def _checked_header_value(value: str) -> str:
+    if problem := _unusable_header_value(value):
+        raise GatewayFailure(f"Expression value is invalid. {problem}", reason="ExpressionValueValidationFailure")
+    return value
 
 
 @dataclass(frozen=True)
@@ -76,7 +95,9 @@ class SetHeader(PolicyNode):
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
         key = render_policy_value(self.name, req, runtime).strip()
         action = _render_exists_action(self.exists_action, req, runtime)
-        rendered_values = tuple(render_policy_value(value, req, runtime) for value in (self.values or (self.value,)))
+        rendered_values = tuple(
+            _checked_header_value(render_policy_value(value, req, runtime)) for value in (self.values or (self.value,))
+        )
         if action == "delete":
             if _protected_header_action(req, key, action):
                 return None
@@ -275,6 +296,9 @@ def _parse_set_header(el: Element) -> SetHeader:
         )
     exists_action = _parse_exists_action(el, "set-header")
     values = _policy_values(el)
+    for value in values:
+        if not is_apim_expression(value) and (problem := _unusable_header_value(value)):
+            raise HTTPException(status_code=500, detail=f"Error in element 'set-header': {problem}")
     return SetHeader(name=name.strip(), value=values[0], exists_action=exists_action, values=values)
 
 

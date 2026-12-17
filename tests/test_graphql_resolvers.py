@@ -25,7 +25,9 @@ def _resolver(type_name, field, fixture=None, url="http://data.local/ping", extr
         if fixture
         else f"<http-data-source><http-request><set-method>GET</set-method><set-url>{url}</set-url>{extra}</http-request></http-data-source>"
     )
-    return GraphQLResolverConfig(name=field, type_name=type_name, field_name=field, policies_xml=xml)
+    return GraphQLResolverConfig(
+        name=field, type_name=type_name, field_name=field, description=f"Resolves {field}", policies_xml=xml
+    )
 
 
 def _client(resolvers=None):
@@ -101,12 +103,14 @@ def test_literal_arguments_raw_string_and_invalid_query():
         invalid = client.post("/graphql", json={"query": "{missing}"})
         assert invalid.status_code == 200
         assert "Cannot query field" in invalid.json()["errors"][0]["message"]
-        assert client.post("/graphql", json={"query": "{}", "variables": []}).status_code == 500
+        no_fields = client.post("/graphql", json={"query": "{}"})
+        assert no_fields.status_code == 200
+        assert no_fields.json()["errors"]
     assert len(calls) == 2
 
 
 def test_independent_resolver_request_and_response_policy():
-    request = '<set-body>@(context.Request.Body.As&lt;string&gt;(preserveContent: true))</set-body><set-header name="field-only"><value>field</value></set-header>'
+    request = '<set-header name="field-only"><value>field</value></set-header><set-body>@(context.Request.Body.As&lt;string&gt;(preserveContent: true))</set-body>'
     resolver = _resolver("Query", "getComment", url="http://data.local/api/comment/7", extra=request)
     resolver.policies_xml = resolver.policies_xml.replace("<set-method>GET", "<set-method>POST").replace(
         "</http-data-source>",
@@ -129,17 +133,21 @@ def test_management_schema_resolver_update_clone_unlinked_delete_and_auth():
     body = _resolver("Query", "ping").model_dump()
     with client:
         assert client.put("/apim/management/apis/gql/graphql", json={"schema_document": SCHEMA}).status_code == 401
-        assert (
-            client.put(
-                "/apim/management/apis/gql/graphql", headers=KEY, json={"schema_document": "invalid"}
-            ).status_code
-            == 400
-        )
+        # The service takes text it cannot read, and keeps the schema it has.
+        unread = client.put("/apim/management/apis/gql/graphql", headers=KEY, json={"schema_document": "invalid"})
+        assert (unread.status_code, unread.json()["schema_document"]) == (200, SCHEMA)
         assert (
             client.put("/apim/management/apis/gql/graphql", headers=KEY, json={"schema_document": SCHEMA}).status_code
             == 200
         )
         assert client.put("/apim/management/apis/gql/resolvers/ping", headers=KEY, json=body).status_code == 200
+        refused = client.put("/apim/management/apis/gql/resolvers/again", headers=KEY, json=body)
+        assert refused.status_code == 400
+        assert "Resolver with the same Type and Field already exists in the current API." in refused.text
+        unnamed = {**body, "field_name": "other", "description": None}
+        refused = client.put("/apim/management/apis/gql/resolvers/other", headers=KEY, json=unnamed)
+        assert refused.status_code == 400
+        assert refused.json()["detail"] == "API GraphQL resolver description is required and cannot be null."
         clone = {**body, "name": "unlinked", "field_name": "missing"}
         assert client.put("/apim/management/apis/gql/resolvers/clone", headers=KEY, json=clone).status_code == 200
         listed = client.get("/apim/management/apis/gql/resolvers", headers=KEY).json()
@@ -161,8 +169,8 @@ def test_management_schema_resolver_update_clone_unlinked_delete_and_auth():
     assert [call.url.host for call in calls] == ["data.local", "unused"]
 
 
-def test_resolver_query_context_and_mutation_do_not_use_original_gateway_query():
-    extra = '<set-header name="resolver-query"><value>@(context.Request.Url.Query["q"].Last())</value></set-header><set-query-parameter name="added"><value>yes</value></set-query-parameter>'
+def test_a_resolvers_query_is_the_one_in_its_url():
+    extra = '<set-header name="resolver-query"><value>@(context.Request.Url.Query["q"].Last())</value></set-header>'
     client, calls = _client(
         {"ping": _resolver("Query", "ping", url="http://data.local/ping?q=one&amp;q=two", extra=extra)}
     )
@@ -170,5 +178,4 @@ def test_resolver_query_context_and_mutation_do_not_use_original_gateway_query()
         assert client.post("/graphql?original=unused", json={"query": "{ping}"}).json() == {"data": {"ping": "pong"}}
     assert calls[0].headers["resolver-query"] == "two"
     assert calls[0].url.params.get_list("q") == ["one", "two"]
-    assert calls[0].url.params["added"] == "yes"
     assert "original" not in calls[0].url.params

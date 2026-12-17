@@ -130,7 +130,7 @@ def test_policy_expressions_see_workspace_and_gateway() -> None:
     assert seen[0].headers["x-workspace"] == "Orders team"
     assert seen[0].headers["x-gateway"].lower() == "orders-gw/false"
     assert seen[1].headers["x-workspace"] == "none"
-    assert seen[1].headers["x-gateway"].lower() == "local/true"
+    assert seen[1].headers["x-gateway"].lower() == "managed/true"
 
 
 def _subscribed(scope: dict[str, Any], *, workspace: str | None) -> dict[str, Any]:

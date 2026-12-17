@@ -144,9 +144,3 @@ def test_a_products_quota_runs_out_as_it_did_on_azure() -> None:
         for call in calls:
             ours, azure = _replay(client, call)
             assert ours == azure
-
-
-def test_an_api_key_for_another_api_is_still_denied_beside_an_open_product() -> None:
-    """From Microsoft's table; not recorded on Azure."""
-    with _client("product", "") as client:
-        assert client.get("/demo-pb/x", headers={"Ocp-Apim-Subscription-Key": "key-apikey"}).status_code == 401

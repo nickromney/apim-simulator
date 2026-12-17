@@ -308,7 +308,7 @@ def test_context_carries_method_path_ip_and_subscription() -> None:
     assert context.request.method == "GET"
     assert context.request.path == "/api/items"
     assert context.request.ip_address == "10.1.2.3"
-    assert context.subscription.id == "sub-1"
+    assert context.Subscription.Id == "sub-1"
 
 
 def test_request_url_path_includes_a_segment_version_from_the_public_url() -> None:
@@ -323,7 +323,7 @@ def test_request_url_path_includes_a_segment_version_from_the_public_url() -> No
 def test_an_absent_ip_or_subscription_reads_as_an_empty_string() -> None:
     context = _context()
     assert context.request.ip_address == ""
-    assert context.subscription.id == ""
+    assert context.Subscription is None
 
 
 def test_response_status_defaults_to_zero_and_headers_default_to_empty() -> None:

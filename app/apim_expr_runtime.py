@@ -29,6 +29,7 @@ from urllib.parse import quote, quote_plus, unquote, unquote_plus
 
 import jwt
 
+from app.apim_expr_context import ProductStateNamespace
 from app.apim_expr_dotnet import (
     NULL_REFERENCE,
     TIMESPAN_NAMESPACE,
@@ -362,6 +363,16 @@ class _JsonObject(_JObjectMembers, dict):
         if not isinstance(parsed, dict):
             raise DotNetError("Error reading JObject from JsonReader. Current JsonReader item is not an object.")
         return parsed
+
+
+class _NullToken:
+    """A JSON null that is still a JToken, as GraphQL arguments hold it: its ToString() is empty, and it is not null."""
+
+    def __str__(self) -> str:
+        return ""
+
+
+NULL_TOKEN = _NullToken()
 
 
 def _parse_json(text: str) -> Any:
@@ -881,6 +892,11 @@ def _csharp_null_attr(value: Any, member: str) -> Any:
     return getattr(value, member)
 
 
+def _csharp_has_value(value: Any) -> bool:
+    """Nullable<T>.HasValue, which a null one answers rather than failing."""
+    return value is not None
+
+
 _NULL_CONDITIONAL_ALIASES = {
     "StartsWith": "startswith",
     "EndsWith": "endswith",
@@ -1253,7 +1269,11 @@ _CAST_NAMES = {
     "float": "System.Single",
     "decimal": "System.Decimal",
     "bool": "System.Boolean",
+    "JObject": "Newtonsoft.Json.Linq.JObject",
+    "JArray": "Newtonsoft.Json.Linq.JArray",
 }
+# The casts that only check the value, and what it must be in Python.
+_CHECKED_TYPES: dict[str, type] = {"string": str, "bool": bool, "JObject": dict, "JArray": list}
 
 
 def _clr_name(value: Any) -> str:
@@ -1268,12 +1288,12 @@ def _csharp_cast(type_name: str, value: Any) -> Any:
     """(T)value: a numeric conversion between numbers, otherwise the value must already be a T."""
     if type_name == "object":
         return value
-    if value is None:
-        if type_name == "string":
+    if value is None or (value is NULL_TOKEN and type_name == "string"):
+        if type_name in {"string", "JObject", "JArray"}:
             return None
         raise DotNetError(NULL_REFERENCE)
-    if type_name == "string" or type_name == "bool":
-        if isinstance(value, str if type_name == "string" else bool):
+    if type_name in _CHECKED_TYPES:
+        if isinstance(value, _CHECKED_TYPES[type_name]):
             return value
         raise _cast_refused(type_name, value)
     if isinstance(value, (str, bool)) or not isinstance(value, (int, float, Decimal)):
@@ -1421,6 +1441,7 @@ _SHARED_HELPERS: dict[str, object] = {
     "_csharp_add": _csharp_add,
     "_csharp_coalesce": _csharp_coalesce,
     "_csharp_null_attr": _csharp_null_attr,
+    "_csharp_has_value": _csharp_has_value,
     "_csharp_null_call": _csharp_null_call,
     "_csharp_substring": _csharp_substring,
     "_dict_contains_key": _dict_contains_key,
@@ -1449,6 +1470,7 @@ _SHARED_HELPERS: dict[str, object] = {
     "JToken": _JTokenNamespace(),
     "JsonConvert": _JsonConvertNamespace(),
     "DateTimeKind": DateTimeKind(),
+    "ProductState": ProductStateNamespace(),
     "TimeSpan": TIMESPAN_NAMESPACE,
     "BitConverter": _BitConverterNamespace(),
     "string": _StringNamespace(),

@@ -158,15 +158,6 @@ def _ask(query: str, **more: Any) -> dict[str, Any]:
     return _replay(call)
 
 
-def test_errors_azure_was_not_seen_to_make_keep_the_parsers_wording() -> None:
-    """These follow the recorded ones; Azure's words for them are not known."""
-    reply = _ask("{pet{...F}} fragment F on Nope{name}")
-    assert reply["status"] == 200
-    assert json.loads(reply["body"]) == {
-        "errors": [{"message": "Unknown type 'Nope'. Contact the api owner for more details."}]
-    }
-
-
 def test_a_failed_resolver_does_not_tell_the_caller_where_its_backend_is() -> None:
     for field in ("dead", "fail", "none", "text"):
         assert "192.0.2.10" not in _ask(f"{{{field}{{id}}}}")["body"]

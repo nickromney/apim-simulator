@@ -184,9 +184,7 @@ def _subscription_query_param_names(config: GatewayConfig, route: RouteConfig | 
     return config.subscription.query_param_names
 
 
-def _get_subscription_key_optional(
-    request: Request, config: GatewayConfig, route: RouteConfig | None = None
-) -> str | None:
+def sent_subscription_key(request: Request, config: GatewayConfig, route: RouteConfig | None = None) -> str | None:
     for header_name in _subscription_header_names(config, route):
         provided = request.headers.get(header_name)
         # A present header wins even when empty: the query parameter is
@@ -239,7 +237,7 @@ def validate_subscription_key(
     if _subscription_bypassed(request, config):
         return None
 
-    provided = _get_subscription_key_optional(request, config, route)
+    provided = sent_subscription_key(request, config, route)
     if provided is None:
         raise subscription_key_error(request, config, route, missing=True)
     # A key header sent empty is a key that matches nothing: a live APIM answers
@@ -259,7 +257,7 @@ def get_subscription_identity_optional(
     if _subscription_bypassed(request, config):
         return None
 
-    provided = _get_subscription_key_optional(request, config, route)
+    provided = sent_subscription_key(request, config, route)
     if provided is None:
         return None
 
@@ -275,7 +273,7 @@ def get_subscription_products_optional(
 ) -> list[str]:
     if _subscription_bypassed(request, config):
         return []
-    provided = _get_subscription_key_optional(request, config, route)
+    provided = sent_subscription_key(request, config, route)
     if not provided:
         return []
 
@@ -289,7 +287,7 @@ def require_subscription_products(
 ) -> list[str]:
     if _subscription_bypassed(request, config):
         return []
-    provided = _get_subscription_key_optional(request, config, route)
+    provided = sent_subscription_key(request, config, route)
     if provided is None:
         raise subscription_key_error(request, config, route, missing=True)
 
@@ -308,7 +306,7 @@ def _subscription_scope_optional(
 ) -> tuple[SubscriptionScope | None, str | None]:
     if _subscription_bypassed(request, config):
         return None, None
-    provided = _get_subscription_key_optional(request, config, route)
+    provided = sent_subscription_key(request, config, route)
     if not provided:
         return None, None
     _require_active_subscription(request, config, route, provided)

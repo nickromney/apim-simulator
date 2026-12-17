@@ -177,7 +177,9 @@ class SendOneWayRequest(PolicyNode):
 
 async def _one_way(client, url, method, headers, body, timeout) -> None:
     try:
-        await client.request(method, url, headers=headers, content=body, timeout=timeout)
+        await client.request(
+            method, url, headers=httpx.Headers(headers, encoding="latin-1"), content=body, timeout=timeout
+        )
     except httpx.HTTPError:
         pass  # Fire-and-forget failures do not alter the original response.
 

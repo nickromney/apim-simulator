@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
@@ -131,6 +132,10 @@ class Subscription(BaseModel):
     service_scoped: bool = False
     created_by: str | None = None
     workspace: str | None = Field(default=None, exclude_if=lambda value: value is None, repr=False)
+    # What context.Subscription reports; the gateway enforces none of them.
+    created_date: datetime.datetime | None = Field(default=None, exclude_if=lambda value: value is None, repr=False)
+    start_date: datetime.datetime | None = Field(default=None, exclude_if=lambda value: value is None, repr=False)
+    end_date: datetime.datetime | None = Field(default=None, exclude_if=lambda value: value is None, repr=False)
 
     def _selected_scopes(self) -> list[SubscriptionScope]:
         selectors: list[SubscriptionScope] = []
@@ -450,6 +455,11 @@ class DiagnosticConfig(BaseModel):
     api_id: str | None = None
 
 
+class UserIdentityConfig(BaseModel):
+    provider: str
+    id: str
+
+
 class UserConfig(BaseModel):
     id: str
     email: str | None = None
@@ -459,6 +469,11 @@ class UserConfig(BaseModel):
     note: str | None = None
     state: str | None = None
     confirmation: str | None = None
+    # What context.User reports.
+    registration_date: datetime.datetime | None = Field(
+        default=None, exclude_if=lambda value: value is None, repr=False
+    )
+    identities: list[UserIdentityConfig] = Field(default_factory=list, exclude_if=lambda value: not value, repr=False)
 
 
 class GroupConfig(BaseModel):

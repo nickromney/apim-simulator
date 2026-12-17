@@ -1,0 +1,2382 @@
+{
+ "members": [
+  {
+   "label": "Subscription.Id",
+   "expression": "context.Subscription == null ? \"no Subscription\" : Convert.ToString(context.Subscription.Id) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "demo-owned"
+    },
+    "owned2": {
+     "body": "demo-owned2"
+    },
+    "plainp": {
+     "body": "demo-plainp"
+    },
+    "apik": {
+     "body": "demo-apik"
+    },
+    "allk": {
+     "body": "demo-allk"
+    },
+    "none": {
+     "body": "no Subscription"
+    }
+   },
+   "operation": 0
+  },
+  {
+   "label": "Subscription.Name",
+   "expression": "context.Subscription == null ? \"no Subscription\" : Convert.ToString(context.Subscription.Name) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "demo-owned"
+    },
+    "owned2": {
+     "body": "demo-owned2"
+    },
+    "plainp": {
+     "body": "demo-plainp"
+    },
+    "apik": {
+     "body": "demo-apik"
+    },
+    "allk": {
+     "body": "demo-allk"
+    },
+    "none": {
+     "body": "no Subscription"
+    }
+   },
+   "operation": 1
+  },
+  {
+   "label": "Subscription.Key",
+   "expression": "context.Subscription == null ? \"no Subscription\" : Convert.ToString(context.Subscription.Key) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "key-owned"
+    },
+    "owned2": {
+     "body": "key-owned2"
+    },
+    "plainp": {
+     "body": "key-plainp"
+    },
+    "apik": {
+     "body": "key-apik"
+    },
+    "allk": {
+     "body": "key-allk"
+    },
+    "none": {
+     "body": "no Subscription"
+    }
+   },
+   "operation": 2
+  },
+  {
+   "label": "Subscription.PrimaryKey",
+   "expression": "context.Subscription == null ? \"no Subscription\" : Convert.ToString(context.Subscription.PrimaryKey) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "key-owned"
+    },
+    "owned2": {
+     "body": "key-owned2"
+    },
+    "plainp": {
+     "body": "key-plainp"
+    },
+    "apik": {
+     "body": "key-apik"
+    },
+    "allk": {
+     "body": "key-allk"
+    },
+    "none": {
+     "body": "no Subscription"
+    }
+   },
+   "operation": 3
+  },
+  {
+   "label": "Subscription.CreatedDate",
+   "expression": "context.Subscription == null ? \"no Subscription\" : Convert.ToString(context.Subscription.CreatedDate) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "12/17/2026 9:31:30 AM"
+    },
+    "owned2": {
+     "body": "12/17/2026 9:31:31 AM"
+    },
+    "plainp": {
+     "body": "12/17/2026 9:31:31 AM"
+    },
+    "apik": {
+     "body": "12/17/2026 9:31:32 AM"
+    },
+    "allk": {
+     "body": "12/17/2026 9:31:32 AM"
+    },
+    "none": {
+     "body": "no Subscription"
+    }
+   },
+   "operation": 5
+  },
+  {
+   "label": "Subscription.StartDate",
+   "expression": "context.Subscription == null ? \"no Subscription\" : Convert.ToString(context.Subscription.StartDate) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": ""
+    },
+    "owned2": {
+     "body": "12/17/2026 12:00:00 AM"
+    },
+    "plainp": {
+     "body": ""
+    },
+    "apik": {
+     "body": ""
+    },
+    "allk": {
+     "body": ""
+    },
+    "none": {
+     "body": "no Subscription"
+    }
+   },
+   "operation": 6
+  },
+  {
+   "label": "Subscription.EndDate",
+   "expression": "context.Subscription == null ? \"no Subscription\" : Convert.ToString(context.Subscription.EndDate) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": ""
+    },
+    "owned2": {
+     "body": ""
+    },
+    "plainp": {
+     "body": ""
+    },
+    "apik": {
+     "body": ""
+    },
+    "allk": {
+     "body": ""
+    },
+    "none": {
+     "body": "no Subscription"
+    }
+   },
+   "operation": 7
+  },
+  {
+   "label": "Product.Id",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.Id) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "demo-one"
+    },
+    "owned2": {
+     "body": "demo-one"
+    },
+    "plainp": {
+     "body": "demo-one"
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "body": "demo-open"
+    }
+   },
+   "operation": 10
+  },
+  {
+   "label": "Product.Name",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.Name) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "demo-one"
+    },
+    "owned2": {
+     "body": "demo-one"
+    },
+    "plainp": {
+     "body": "demo-one"
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "body": "demo-open"
+    }
+   },
+   "operation": 11
+  },
+  {
+   "label": "Product.State",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.State) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "Published"
+    },
+    "owned2": {
+     "body": "Published"
+    },
+    "plainp": {
+     "body": "Published"
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "body": "NotPublished"
+    }
+   },
+   "operation": 12
+  },
+  {
+   "label": "Product.ApprovalRequired",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.ApprovalRequired) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "True"
+    },
+    "owned2": {
+     "body": "True"
+    },
+    "plainp": {
+     "body": "True"
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "body": "False"
+    }
+   },
+   "operation": 13
+  },
+  {
+   "label": "Product.SubscriptionRequired",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.SubscriptionRequired) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "True"
+    },
+    "owned2": {
+     "body": "True"
+    },
+    "plainp": {
+     "body": "True"
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "body": "False"
+    }
+   },
+   "operation": 14
+  },
+  {
+   "label": "Product.SubscriptionsLimit",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.SubscriptionsLimit) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "5"
+    },
+    "owned2": {
+     "body": "5"
+    },
+    "plainp": {
+     "body": "5"
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "body": ""
+    }
+   },
+   "operation": 15
+  },
+  {
+   "label": "Product.Apis.Count()",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.Apis.Count()) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "0"
+    },
+    "owned2": {
+     "body": "0"
+    },
+    "plainp": {
+     "body": "0"
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "body": "0"
+    }
+   },
+   "operation": 19
+  },
+  {
+   "label": "Product.Groups.Count()",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.Groups.Count()) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "2"
+    },
+    "owned2": {
+     "body": "2"
+    },
+    "plainp": {
+     "body": "2"
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "body": "1"
+    }
+   },
+   "operation": 20
+  },
+  {
+   "label": "Product.Apis.First().Name",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.Apis.First().Name) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Sequence contains no elements     at System.Linq.ThrowHelper.ThrowNoElementsException()     at System.Linq.Enumerable.First[TSource](IEnumerable`1 source)|inbound|operation"
+    },
+    "owned2": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Sequence contains no elements     at System.Linq.ThrowHelper.ThrowNoElementsException()     at System.Linq.Enumerable.First[TSource](IEnumerable`1 source)|inbound|operation"
+    },
+    "plainp": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Sequence contains no elements     at System.Linq.ThrowHelper.ThrowNoElementsException()     at System.Linq.Enumerable.First[TSource](IEnumerable`1 source)|inbound|operation"
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Sequence contains no elements     at System.Linq.ThrowHelper.ThrowNoElementsException()     at System.Linq.Enumerable.First[TSource](IEnumerable`1 source)|inbound|operation"
+    }
+   },
+   "operation": 21
+  },
+  {
+   "label": "Product.Apis.First().Id",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.Apis.First().Id) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Sequence contains no elements     at System.Linq.ThrowHelper.ThrowNoElementsException()     at System.Linq.Enumerable.First[TSource](IEnumerable`1 source)|inbound|operation"
+    },
+    "owned2": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Sequence contains no elements     at System.Linq.ThrowHelper.ThrowNoElementsException()     at System.Linq.Enumerable.First[TSource](IEnumerable`1 source)|inbound|operation"
+    },
+    "plainp": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Sequence contains no elements     at System.Linq.ThrowHelper.ThrowNoElementsException()     at System.Linq.Enumerable.First[TSource](IEnumerable`1 source)|inbound|operation"
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Sequence contains no elements     at System.Linq.ThrowHelper.ThrowNoElementsException()     at System.Linq.Enumerable.First[TSource](IEnumerable`1 source)|inbound|operation"
+    }
+   },
+   "operation": 22
+  },
+  {
+   "label": "Product.Groups.First().Name",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.Groups.First().Name) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "Administrators"
+    },
+    "owned2": {
+     "body": "Administrators"
+    },
+    "plainp": {
+     "body": "Administrators"
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "body": "Administrators"
+    }
+   },
+   "operation": 23
+  },
+  {
+   "label": "Product.Groups.First().Id",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.Groups.First().Id) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "administrators"
+    },
+    "owned2": {
+     "body": "administrators"
+    },
+    "plainp": {
+     "body": "administrators"
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "body": "administrators"
+    }
+   },
+   "operation": 24
+  },
+  {
+   "label": "Product.Workspace",
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.Workspace) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": ""
+    },
+    "owned2": {
+     "body": ""
+    },
+    "plainp": {
+     "body": ""
+    },
+    "apik": {
+     "body": "no Product"
+    },
+    "allk": {
+     "body": "no Product"
+    },
+    "none": {
+     "body": ""
+    }
+   },
+   "operation": 25
+  },
+  {
+   "label": "User.Id",
+   "expression": "context.User == null ? \"no User\" : Convert.ToString(context.User.Id) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "1"
+    },
+    "owned2": {
+     "body": "1"
+    },
+    "plainp": {
+     "body": "no User"
+    },
+    "apik": {
+     "body": "no User"
+    },
+    "allk": {
+     "body": "no User"
+    },
+    "none": {
+     "body": "no User"
+    }
+   },
+   "operation": 26
+  },
+  {
+   "label": "User.Email",
+   "expression": "context.User == null ? \"no User\" : Convert.ToString(context.User.Email) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "user@example.test"
+    },
+    "owned2": {
+     "body": "user@example.test"
+    },
+    "plainp": {
+     "body": "no User"
+    },
+    "apik": {
+     "body": "no User"
+    },
+    "allk": {
+     "body": "no User"
+    },
+    "none": {
+     "body": "no User"
+    }
+   },
+   "operation": 27
+  },
+  {
+   "label": "User.FirstName",
+   "expression": "context.User == null ? \"no User\" : Convert.ToString(context.User.FirstName) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "Administrator"
+    },
+    "owned2": {
+     "body": "Administrator"
+    },
+    "plainp": {
+     "body": "no User"
+    },
+    "apik": {
+     "body": "no User"
+    },
+    "allk": {
+     "body": "no User"
+    },
+    "none": {
+     "body": "no User"
+    }
+   },
+   "operation": 28
+  },
+  {
+   "label": "User.LastName",
+   "expression": "context.User == null ? \"no User\" : Convert.ToString(context.User.LastName) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": ""
+    },
+    "owned2": {
+     "body": ""
+    },
+    "plainp": {
+     "body": "no User"
+    },
+    "apik": {
+     "body": "no User"
+    },
+    "allk": {
+     "body": "no User"
+    },
+    "none": {
+     "body": "no User"
+    }
+   },
+   "operation": 29
+  },
+  {
+   "label": "User.Note",
+   "expression": "context.User == null ? \"no User\" : Convert.ToString(context.User.Note) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "null"
+    },
+    "owned2": {
+     "body": "null"
+    },
+    "plainp": {
+     "body": "no User"
+    },
+    "apik": {
+     "body": "no User"
+    },
+    "allk": {
+     "body": "no User"
+    },
+    "none": {
+     "body": "no User"
+    }
+   },
+   "operation": 30
+  },
+  {
+   "label": "User.RegistrationDate",
+   "expression": "context.User == null ? \"no User\" : Convert.ToString(context.User.RegistrationDate) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "12/15/2026 8:12:44 AM"
+    },
+    "owned2": {
+     "body": "12/15/2026 8:12:44 AM"
+    },
+    "plainp": {
+     "body": "no User"
+    },
+    "apik": {
+     "body": "no User"
+    },
+    "allk": {
+     "body": "no User"
+    },
+    "none": {
+     "body": "no User"
+    }
+   },
+   "operation": 31
+  },
+  {
+   "label": "User.Groups.Count()",
+   "expression": "context.User == null ? \"no User\" : Convert.ToString(context.User.Groups.Count()) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "2"
+    },
+    "owned2": {
+     "body": "2"
+    },
+    "plainp": {
+     "body": "no User"
+    },
+    "apik": {
+     "body": "no User"
+    },
+    "allk": {
+     "body": "no User"
+    },
+    "none": {
+     "body": "no User"
+    }
+   },
+   "operation": 32
+  },
+  {
+   "label": "User.Groups.First().Name",
+   "expression": "context.User == null ? \"no User\" : Convert.ToString(context.User.Groups.First().Name) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "Administrators"
+    },
+    "owned2": {
+     "body": "Administrators"
+    },
+    "plainp": {
+     "body": "no User"
+    },
+    "apik": {
+     "body": "no User"
+    },
+    "allk": {
+     "body": "no User"
+    },
+    "none": {
+     "body": "no User"
+    }
+   },
+   "operation": 33
+  },
+  {
+   "label": "User.Groups.First().Id",
+   "expression": "context.User == null ? \"no User\" : Convert.ToString(context.User.Groups.First().Id) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "administrators"
+    },
+    "owned2": {
+     "body": "administrators"
+    },
+    "plainp": {
+     "body": "no User"
+    },
+    "apik": {
+     "body": "no User"
+    },
+    "allk": {
+     "body": "no User"
+    },
+    "none": {
+     "body": "no User"
+    }
+   },
+   "operation": 34
+  },
+  {
+   "label": "User.Identities.Count()",
+   "expression": "context.User == null ? \"no User\" : Convert.ToString(context.User.Identities.Count()) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "1"
+    },
+    "owned2": {
+     "body": "1"
+    },
+    "plainp": {
+     "body": "no User"
+    },
+    "apik": {
+     "body": "no User"
+    },
+    "allk": {
+     "body": "no User"
+    },
+    "none": {
+     "body": "no User"
+    }
+   },
+   "operation": 35
+  },
+  {
+   "label": "User.Identities.First().Id",
+   "expression": "context.User == null ? \"no User\" : Convert.ToString(context.User.Identities.First().Id) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "user@example.test"
+    },
+    "owned2": {
+     "body": "user@example.test"
+    },
+    "plainp": {
+     "body": "no User"
+    },
+    "apik": {
+     "body": "no User"
+    },
+    "allk": {
+     "body": "no User"
+    },
+    "none": {
+     "body": "no User"
+    }
+   },
+   "operation": 36
+  },
+  {
+   "label": "User.Identities.First().Provider",
+   "expression": "context.User == null ? \"no User\" : Convert.ToString(context.User.Identities.First().Provider) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "Azure"
+    },
+    "owned2": {
+     "body": "Azure"
+    },
+    "plainp": {
+     "body": "no User"
+    },
+    "apik": {
+     "body": "no User"
+    },
+    "allk": {
+     "body": "no User"
+    },
+    "none": {
+     "body": "no User"
+    }
+   },
+   "operation": 37
+  },
+  {
+   "label": "Api.Id",
+   "expression": "context.Api == null ? \"no Api\" : Convert.ToString(context.Api.Id) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "demo-xa"
+    },
+    "owned2": {
+     "body": "demo-xa"
+    },
+    "plainp": {
+     "body": "demo-xa"
+    },
+    "apik": {
+     "body": "demo-xa"
+    },
+    "allk": {
+     "body": "demo-xa"
+    },
+    "none": {
+     "body": "demo-xb"
+    }
+   },
+   "operation": 38
+  },
+  {
+   "label": "Api.Name",
+   "expression": "context.Api == null ? \"no Api\" : Convert.ToString(context.Api.Name) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "demo-xa"
+    },
+    "owned2": {
+     "body": "demo-xa"
+    },
+    "plainp": {
+     "body": "demo-xa"
+    },
+    "apik": {
+     "body": "demo-xa"
+    },
+    "allk": {
+     "body": "demo-xa"
+    },
+    "none": {
+     "body": "demo-xb"
+    }
+   },
+   "operation": 39
+  },
+  {
+   "label": "Api.Path",
+   "expression": "context.Api == null ? \"no Api\" : Convert.ToString(context.Api.Path) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "/demo-xa"
+    },
+    "owned2": {
+     "body": "/demo-xa"
+    },
+    "plainp": {
+     "body": "/demo-xa"
+    },
+    "apik": {
+     "body": "/demo-xa"
+    },
+    "allk": {
+     "body": "/demo-xa"
+    },
+    "none": {
+     "body": "/demo-xb"
+    }
+   },
+   "operation": 40
+  },
+  {
+   "label": "Api.Revision",
+   "expression": "context.Api == null ? \"no Api\" : Convert.ToString(context.Api.Revision) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "1"
+    },
+    "owned2": {
+     "body": "1"
+    },
+    "plainp": {
+     "body": "1"
+    },
+    "apik": {
+     "body": "1"
+    },
+    "allk": {
+     "body": "1"
+    },
+    "none": {
+     "body": "1"
+    }
+   },
+   "operation": 41
+  },
+  {
+   "label": "Api.Version",
+   "expression": "context.Api == null ? \"no Api\" : Convert.ToString(context.Api.Version) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "null"
+    },
+    "owned2": {
+     "body": "null"
+    },
+    "plainp": {
+     "body": "null"
+    },
+    "apik": {
+     "body": "null"
+    },
+    "allk": {
+     "body": "null"
+    },
+    "none": {
+     "body": "null"
+    }
+   },
+   "operation": 42
+  },
+  {
+   "label": "Api.IsCurrentRevision",
+   "expression": "context.Api == null ? \"no Api\" : Convert.ToString(context.Api.IsCurrentRevision) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "True"
+    },
+    "owned2": {
+     "body": "True"
+    },
+    "plainp": {
+     "body": "True"
+    },
+    "apik": {
+     "body": "True"
+    },
+    "allk": {
+     "body": "True"
+    },
+    "none": {
+     "body": "True"
+    }
+   },
+   "operation": 43
+  },
+  {
+   "label": "Api.ServiceUrl",
+   "expression": "context.Api == null ? \"no Api\" : Convert.ToString(context.Api.ServiceUrl) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "http://192.0.2.10:18080/base"
+    },
+    "owned2": {
+     "body": "http://192.0.2.10:18080/base"
+    },
+    "plainp": {
+     "body": "http://192.0.2.10:18080/base"
+    },
+    "apik": {
+     "body": "http://192.0.2.10:18080/base"
+    },
+    "allk": {
+     "body": "http://192.0.2.10:18080/base"
+    },
+    "none": {
+     "body": "http://192.0.2.10:18080/base"
+    }
+   },
+   "operation": 44
+  },
+  {
+   "label": "Api.ServiceUrl.Host",
+   "expression": "context.Api == null ? \"no Api\" : Convert.ToString(context.Api.ServiceUrl.Host) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "192.0.2.10"
+    },
+    "owned2": {
+     "body": "192.0.2.10"
+    },
+    "plainp": {
+     "body": "192.0.2.10"
+    },
+    "apik": {
+     "body": "192.0.2.10"
+    },
+    "allk": {
+     "body": "192.0.2.10"
+    },
+    "none": {
+     "body": "192.0.2.10"
+    }
+   },
+   "operation": 45
+  },
+  {
+   "label": "Api.Workspace",
+   "expression": "context.Api == null ? \"no Api\" : Convert.ToString(context.Api.Workspace) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": ""
+    },
+    "owned2": {
+     "body": ""
+    },
+    "plainp": {
+     "body": ""
+    },
+    "apik": {
+     "body": ""
+    },
+    "allk": {
+     "body": ""
+    },
+    "none": {
+     "body": ""
+    }
+   },
+   "operation": 46
+  },
+  {
+   "label": "Api.Protocols",
+   "expression": "context.Api == null ? \"no Api\" : Convert.ToString(context.Api.Protocols) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "System.Collections.Immutable.ImmutableArray`1[System.String]"
+    },
+    "owned2": {
+     "body": "System.Collections.Immutable.ImmutableArray`1[System.String]"
+    },
+    "plainp": {
+     "body": "System.Collections.Immutable.ImmutableArray`1[System.String]"
+    },
+    "apik": {
+     "body": "System.Collections.Immutable.ImmutableArray`1[System.String]"
+    },
+    "allk": {
+     "body": "System.Collections.Immutable.ImmutableArray`1[System.String]"
+    },
+    "none": {
+     "body": "System.Collections.Immutable.ImmutableArray`1[System.String]"
+    }
+   },
+   "operation": 48
+  },
+  {
+   "label": "Api.ServiceUrl.Path",
+   "expression": "context.Api == null ? \"no Api\" : Convert.ToString(context.Api.ServiceUrl.Path) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "/base"
+    },
+    "owned2": {
+     "body": "/base"
+    },
+    "plainp": {
+     "body": "/base"
+    },
+    "apik": {
+     "body": "/base"
+    },
+    "allk": {
+     "body": "/base"
+    },
+    "none": {
+     "body": "/base"
+    }
+   },
+   "operation": 49
+  },
+  {
+   "label": "Operation.Id",
+   "expression": "context.Operation == null ? \"no Operation\" : Convert.ToString(context.Operation.Id) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "e50"
+    },
+    "owned2": {
+     "body": "e50"
+    },
+    "plainp": {
+     "body": "e50"
+    },
+    "apik": {
+     "body": "e50"
+    },
+    "allk": {
+     "body": "e50"
+    },
+    "none": {
+     "body": "e50"
+    }
+   },
+   "operation": 50
+  },
+  {
+   "label": "Operation.Name",
+   "expression": "context.Operation == null ? \"no Operation\" : Convert.ToString(context.Operation.Name) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "op 51"
+    },
+    "owned2": {
+     "body": "op 51"
+    },
+    "plainp": {
+     "body": "op 51"
+    },
+    "apik": {
+     "body": "op 51"
+    },
+    "allk": {
+     "body": "op 51"
+    },
+    "none": {
+     "body": "op 51"
+    }
+   },
+   "operation": 51
+  },
+  {
+   "label": "Operation.Method",
+   "expression": "context.Operation == null ? \"no Operation\" : Convert.ToString(context.Operation.Method) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "GET"
+    },
+    "owned2": {
+     "body": "GET"
+    },
+    "plainp": {
+     "body": "GET"
+    },
+    "apik": {
+     "body": "GET"
+    },
+    "allk": {
+     "body": "GET"
+    },
+    "none": {
+     "body": "GET"
+    }
+   },
+   "operation": 52
+  },
+  {
+   "label": "Operation.UrlTemplate",
+   "expression": "context.Operation == null ? \"no Operation\" : Convert.ToString(context.Operation.UrlTemplate) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "/e53"
+    },
+    "owned2": {
+     "body": "/e53"
+    },
+    "plainp": {
+     "body": "/e53"
+    },
+    "apik": {
+     "body": "/e53"
+    },
+    "allk": {
+     "body": "/e53"
+    },
+    "none": {
+     "body": "/e53"
+    }
+   },
+   "operation": 53
+  },
+  {
+   "label": "Workspace.Id",
+   "expression": "context.Workspace == null ? \"no Workspace\" : Convert.ToString(context.Workspace.Id) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "no Workspace"
+    },
+    "owned2": {
+     "body": "no Workspace"
+    },
+    "plainp": {
+     "body": "no Workspace"
+    },
+    "apik": {
+     "body": "no Workspace"
+    },
+    "allk": {
+     "body": "no Workspace"
+    },
+    "none": {
+     "body": "no Workspace"
+    }
+   },
+   "operation": 55
+  },
+  {
+   "label": "Workspace.Name",
+   "expression": "context.Workspace == null ? \"no Workspace\" : Convert.ToString(context.Workspace.Name) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "no Workspace"
+    },
+    "owned2": {
+     "body": "no Workspace"
+    },
+    "plainp": {
+     "body": "no Workspace"
+    },
+    "apik": {
+     "body": "no Workspace"
+    },
+    "allk": {
+     "body": "no Workspace"
+    },
+    "none": {
+     "body": "no Workspace"
+    }
+   },
+   "operation": 56
+  },
+  {
+   "label": "Deployment.Region",
+   "expression": "Convert.ToString(context.Deployment.Region) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "UK South"
+    },
+    "owned2": {
+     "body": "UK South"
+    },
+    "plainp": {
+     "body": "UK South"
+    },
+    "apik": {
+     "body": "UK South"
+    },
+    "allk": {
+     "body": "UK South"
+    },
+    "none": {
+     "body": "UK South"
+    }
+   },
+   "operation": 57
+  },
+  {
+   "label": "Deployment.ServiceName",
+   "expression": "Convert.ToString(context.Deployment.ServiceName) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "apim-example.azure-api.net"
+    },
+    "owned2": {
+     "body": "apim-example.azure-api.net"
+    },
+    "plainp": {
+     "body": "apim-example.azure-api.net"
+    },
+    "apik": {
+     "body": "apim-example.azure-api.net"
+    },
+    "allk": {
+     "body": "apim-example.azure-api.net"
+    },
+    "none": {
+     "body": "apim-example.azure-api.net"
+    }
+   },
+   "operation": 58
+  },
+  {
+   "label": "Deployment.ServiceId",
+   "expression": "Convert.ToString(context.Deployment.ServiceId) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "apim-example"
+    },
+    "owned2": {
+     "body": "apim-example"
+    },
+    "plainp": {
+     "body": "apim-example"
+    },
+    "apik": {
+     "body": "apim-example"
+    },
+    "allk": {
+     "body": "apim-example"
+    },
+    "none": {
+     "body": "apim-example"
+    }
+   },
+   "operation": 59
+  },
+  {
+   "label": "Deployment.GatewayId",
+   "expression": "Convert.ToString(context.Deployment.GatewayId) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "managed"
+    },
+    "owned2": {
+     "body": "managed"
+    },
+    "plainp": {
+     "body": "managed"
+    },
+    "apik": {
+     "body": "managed"
+    },
+    "allk": {
+     "body": "managed"
+    },
+    "none": {
+     "body": "managed"
+    }
+   },
+   "operation": 60
+  },
+  {
+   "label": "Deployment.Certificates.Count",
+   "expression": "Convert.ToString(context.Deployment.Certificates.Count) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "0"
+    },
+    "owned2": {
+     "body": "0"
+    },
+    "plainp": {
+     "body": "0"
+    },
+    "apik": {
+     "body": "0"
+    },
+    "allk": {
+     "body": "0"
+    },
+    "none": {
+     "body": "0"
+    }
+   },
+   "operation": 61
+  },
+  {
+   "label": "Deployment.Gateway.Id",
+   "expression": "Convert.ToString(context.Deployment.Gateway.Id) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "managed"
+    },
+    "owned2": {
+     "body": "managed"
+    },
+    "plainp": {
+     "body": "managed"
+    },
+    "apik": {
+     "body": "managed"
+    },
+    "allk": {
+     "body": "managed"
+    },
+    "none": {
+     "body": "managed"
+    }
+   },
+   "operation": 62
+  },
+  {
+   "label": "Deployment.Gateway.InstanceId",
+   "expression": "Convert.ToString(context.Deployment.Gateway.InstanceId) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "managed"
+    },
+    "owned2": {
+     "body": "managed"
+    },
+    "plainp": {
+     "body": "managed"
+    },
+    "apik": {
+     "body": "managed"
+    },
+    "allk": {
+     "body": "managed"
+    },
+    "none": {
+     "body": "managed"
+    }
+   },
+   "operation": 63
+  },
+  {
+   "label": "Deployment.Gateway.IsManaged",
+   "expression": "Convert.ToString(context.Deployment.Gateway.IsManaged) ?? \"null\"",
+   "replies": {
+    "owned": {
+     "body": "True"
+    },
+    "owned2": {
+     "body": "True"
+    },
+    "plainp": {
+     "body": "True"
+    },
+    "apik": {
+     "body": "True"
+    },
+    "allk": {
+     "body": "True"
+    },
+    "none": {
+     "body": "True"
+    }
+   },
+   "operation": 64
+  },
+  {
+   "label": "null Subscription",
+   "expression": "(context.Subscription == null).ToString()",
+   "replies": {
+    "owned": {
+     "body": "False"
+    },
+    "owned2": {
+     "body": "False"
+    },
+    "plainp": {
+     "body": "False"
+    },
+    "apik": {
+     "body": "False"
+    },
+    "allk": {
+     "body": "False"
+    },
+    "none": {
+     "body": "True"
+    }
+   },
+   "operation": 65
+  },
+  {
+   "label": "null Product",
+   "expression": "(context.Product == null).ToString()",
+   "replies": {
+    "owned": {
+     "body": "False"
+    },
+    "owned2": {
+     "body": "False"
+    },
+    "plainp": {
+     "body": "False"
+    },
+    "apik": {
+     "body": "True"
+    },
+    "allk": {
+     "body": "True"
+    },
+    "none": {
+     "body": "False"
+    }
+   },
+   "operation": 66
+  },
+  {
+   "label": "null User",
+   "expression": "(context.User == null).ToString()",
+   "replies": {
+    "owned": {
+     "body": "False"
+    },
+    "owned2": {
+     "body": "False"
+    },
+    "plainp": {
+     "body": "True"
+    },
+    "apik": {
+     "body": "True"
+    },
+    "allk": {
+     "body": "True"
+    },
+    "none": {
+     "body": "True"
+    }
+   },
+   "operation": 67
+  },
+  {
+   "label": "null Workspace",
+   "expression": "(context.Workspace == null).ToString()",
+   "replies": {
+    "owned": {
+     "body": "True"
+    },
+    "owned2": {
+     "body": "True"
+    },
+    "plainp": {
+     "body": "True"
+    },
+    "apik": {
+     "body": "True"
+    },
+    "allk": {
+     "body": "True"
+    },
+    "none": {
+     "body": "True"
+    }
+   },
+   "operation": 68
+  },
+  {
+   "label": "null LastError",
+   "expression": "(context.LastError == null).ToString()",
+   "replies": {
+    "owned": {
+     "body": "True"
+    },
+    "owned2": {
+     "body": "True"
+    },
+    "plainp": {
+     "body": "True"
+    },
+    "apik": {
+     "body": "True"
+    },
+    "allk": {
+     "body": "True"
+    },
+    "none": {
+     "body": "True"
+    }
+   },
+   "operation": 69
+  },
+  {
+   "label": "null GraphQL",
+   "expression": "(context.GraphQL == null).ToString()",
+   "replies": {
+    "owned": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Specified method is not supported.     at Microsoft.WindowsAzure.ApiManagement.Proxy.Gateway.PipelineContext.get_GraphQL() in C:\\__w\\1\\s\\Proxy\\Gateway.Pipeline.IO\\PipelineContext.cs:line 253|inbound|operation"
+    },
+    "owned2": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Specified method is not supported.     at Microsoft.WindowsAzure.ApiManagement.Proxy.Gateway.PipelineContext.get_GraphQL() in C:\\__w\\1\\s\\Proxy\\Gateway.Pipeline.IO\\PipelineContext.cs:line 253|inbound|operation"
+    },
+    "plainp": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Specified method is not supported.     at Microsoft.WindowsAzure.ApiManagement.Proxy.Gateway.PipelineContext.get_GraphQL() in C:\\__w\\1\\s\\Proxy\\Gateway.Pipeline.IO\\PipelineContext.cs:line 253|inbound|operation"
+    },
+    "apik": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Specified method is not supported.     at Microsoft.WindowsAzure.ApiManagement.Proxy.Gateway.PipelineContext.get_GraphQL() in C:\\__w\\1\\s\\Proxy\\Gateway.Pipeline.IO\\PipelineContext.cs:line 253|inbound|operation"
+    },
+    "allk": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Specified method is not supported.     at Microsoft.WindowsAzure.ApiManagement.Proxy.Gateway.PipelineContext.get_GraphQL() in C:\\__w\\1\\s\\Proxy\\Gateway.Pipeline.IO\\PipelineContext.cs:line 253|inbound|operation"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Specified method is not supported.     at Microsoft.WindowsAzure.ApiManagement.Proxy.Gateway.PipelineContext.get_GraphQL() in C:\\__w\\1\\s\\Proxy\\Gateway.Pipeline.IO\\PipelineContext.cs:line 253|inbound|operation"
+    }
+   },
+   "operation": 70
+  },
+  {
+   "label": "null Api",
+   "expression": "(context.Api == null).ToString()",
+   "replies": {
+    "owned": {
+     "body": "False"
+    },
+    "owned2": {
+     "body": "False"
+    },
+    "plainp": {
+     "body": "False"
+    },
+    "apik": {
+     "body": "False"
+    },
+    "allk": {
+     "body": "False"
+    },
+    "none": {
+     "body": "False"
+    }
+   },
+   "operation": 71
+  },
+  {
+   "label": "null Operation",
+   "expression": "(context.Operation == null).ToString()",
+   "replies": {
+    "owned": {
+     "body": "False"
+    },
+    "owned2": {
+     "body": "False"
+    },
+    "plainp": {
+     "body": "False"
+    },
+    "apik": {
+     "body": "False"
+    },
+    "allk": {
+     "body": "False"
+    },
+    "none": {
+     "body": "False"
+    }
+   },
+   "operation": 72
+  },
+  {
+   "label": "null Response",
+   "expression": "(context.Response == null).ToString()",
+   "replies": {
+    "owned": {
+     "body": "False"
+    },
+    "owned2": {
+     "body": "False"
+    },
+    "plainp": {
+     "body": "False"
+    },
+    "apik": {
+     "body": "False"
+    },
+    "allk": {
+     "body": "False"
+    },
+    "none": {
+     "body": "False"
+    }
+   },
+   "operation": 73
+  },
+  {
+   "label": "null Deployment",
+   "expression": "(context.Deployment == null).ToString()",
+   "replies": {
+    "owned": {
+     "body": "False"
+    },
+    "owned2": {
+     "body": "False"
+    },
+    "plainp": {
+     "body": "False"
+    },
+    "apik": {
+     "body": "False"
+    },
+    "allk": {
+     "body": "False"
+    },
+    "none": {
+     "body": "False"
+    }
+   },
+   "operation": 74
+  },
+  {
+   "label": "raw Subscription.Id",
+   "expression": "context.Subscription.Id",
+   "replies": {
+    "owned": {
+     "body": "demo-owned"
+    },
+    "owned2": {
+     "body": "demo-owned2"
+    },
+    "plainp": {
+     "body": "demo-plainp"
+    },
+    "apik": {
+     "body": "demo-apik"
+    },
+    "allk": {
+     "body": "demo-allk"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    }
+   },
+   "operation": 75
+  },
+  {
+   "label": "raw Subscription.Name",
+   "expression": "context.Subscription.Name",
+   "replies": {
+    "owned": {
+     "body": "demo-owned"
+    },
+    "owned2": {
+     "body": "demo-owned2"
+    },
+    "plainp": {
+     "body": "demo-plainp"
+    },
+    "apik": {
+     "body": "demo-apik"
+    },
+    "allk": {
+     "body": "demo-allk"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    }
+   },
+   "operation": 76
+  },
+  {
+   "label": "raw Product.Name",
+   "expression": "context.Product.Name",
+   "replies": {
+    "owned": {
+     "body": "demo-one"
+    },
+    "owned2": {
+     "body": "demo-one"
+    },
+    "plainp": {
+     "body": "demo-one"
+    },
+    "apik": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "allk": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "none": {
+     "body": "demo-open"
+    }
+   },
+   "operation": 77
+  },
+  {
+   "label": "raw User.Id",
+   "expression": "context.User.Id",
+   "replies": {
+    "owned": {
+     "body": "1"
+    },
+    "owned2": {
+     "body": "1"
+    },
+    "plainp": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "apik": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "allk": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    }
+   },
+   "operation": 78
+  },
+  {
+   "label": "raw User.Email",
+   "expression": "context.User.Email",
+   "replies": {
+    "owned": {
+     "body": "user@example.test"
+    },
+    "owned2": {
+     "body": "user@example.test"
+    },
+    "plainp": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "apik": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "allk": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    }
+   },
+   "operation": 79
+  },
+  {
+   "label": "raw Product.State.ToString()",
+   "expression": "context.Product.State.ToString()",
+   "replies": {
+    "owned": {
+     "body": "Published"
+    },
+    "owned2": {
+     "body": "Published"
+    },
+    "plainp": {
+     "body": "Published"
+    },
+    "apik": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "allk": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "none": {
+     "body": "NotPublished"
+    }
+   },
+   "operation": 80
+  },
+  {
+   "label": "raw Subscription.CreatedDate.ToString(\"o\")",
+   "expression": "context.Subscription.CreatedDate.ToString(\"o\")",
+   "replies": {
+    "owned": {
+     "body": "2026-12-17T09:31:30.6170000Z"
+    },
+    "owned2": {
+     "body": "2026-12-17T09:31:31.4952638Z"
+    },
+    "plainp": {
+     "body": "2026-12-17T09:31:31.7997984Z"
+    },
+    "apik": {
+     "body": "2026-12-17T09:31:32.0966756Z"
+    },
+    "allk": {
+     "body": "2026-12-17T09:31:32.3623023Z"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    }
+   },
+   "operation": 81
+  },
+  {
+   "label": "raw Subscription.CreatedDate.Year.ToString()",
+   "expression": "context.Subscription.CreatedDate.Year.ToString()",
+   "replies": {
+    "owned": {
+     "body": "2026"
+    },
+    "owned2": {
+     "body": "2026"
+    },
+    "plainp": {
+     "body": "2026"
+    },
+    "apik": {
+     "body": "2026"
+    },
+    "allk": {
+     "body": "2026"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    }
+   },
+   "operation": 93
+  },
+  {
+   "label": "raw Subscription.EndDate.HasValue.ToString()",
+   "expression": "context.Subscription.EndDate.HasValue.ToString()",
+   "replies": {
+    "owned": {
+     "body": "False"
+    },
+    "owned2": {
+     "body": "False"
+    },
+    "plainp": {
+     "body": "False"
+    },
+    "apik": {
+     "body": "False"
+    },
+    "allk": {
+     "body": "False"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    }
+   },
+   "operation": 94
+  },
+  {
+   "label": "raw Product.State == ProductState.Published ? \"pub\" : \"not\"",
+   "expression": "context.Product.State == ProductState.Published ? \"pub\" : \"not\"",
+   "replies": {
+    "owned": {
+     "body": "pub"
+    },
+    "owned2": {
+     "body": "pub"
+    },
+    "plainp": {
+     "body": "pub"
+    },
+    "apik": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "allk": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "none": {
+     "body": "not"
+    }
+   },
+   "operation": 95
+  },
+  {
+   "label": "raw User?.Id",
+   "expression": "context.User?.Id",
+   "replies": {
+    "owned": {
+     "body": "1"
+    },
+    "owned2": {
+     "body": "1"
+    },
+    "plainp": {
+     "body": ""
+    },
+    "apik": {
+     "body": ""
+    },
+    "allk": {
+     "body": ""
+    },
+    "none": {
+     "body": ""
+    }
+   },
+   "operation": 96
+  },
+  {
+   "label": "raw Subscription?.Name",
+   "expression": "context.Subscription?.Name",
+   "replies": {
+    "owned": {
+     "body": "demo-owned"
+    },
+    "owned2": {
+     "body": "demo-owned2"
+    },
+    "plainp": {
+     "body": "demo-plainp"
+    },
+    "apik": {
+     "body": "demo-apik"
+    },
+    "allk": {
+     "body": "demo-allk"
+    },
+    "none": {
+     "body": ""
+    }
+   },
+   "operation": 97
+  },
+  {
+   "label": "raw Product?.Name ?? \"none\"",
+   "expression": "context.Product?.Name ?? \"none\"",
+   "replies": {
+    "owned": {
+     "body": "demo-one"
+    },
+    "owned2": {
+     "body": "demo-one"
+    },
+    "plainp": {
+     "body": "demo-one"
+    },
+    "apik": {
+     "body": "none"
+    },
+    "allk": {
+     "body": "none"
+    },
+    "none": {
+     "body": "demo-open"
+    }
+   },
+   "operation": 98
+  },
+  {
+   "label": "raw Tracing.ToString()",
+   "expression": "context.Tracing.ToString()",
+   "replies": {
+    "owned": {
+     "body": "False"
+    },
+    "owned2": {
+     "body": "False"
+    },
+    "plainp": {
+     "body": "False"
+    },
+    "apik": {
+     "body": "False"
+    },
+    "allk": {
+     "body": "False"
+    },
+    "none": {
+     "body": "False"
+    }
+   },
+   "operation": 99
+  },
+  {
+   "label": "raw Elapsed.TotalSeconds > 0 ? \"y\" : \"n\"",
+   "expression": "context.Elapsed.TotalSeconds > 0 ? \"y\" : \"n\"",
+   "replies": {
+    "owned": {
+     "body": "y"
+    },
+    "owned2": {
+     "body": "y"
+    },
+    "plainp": {
+     "body": "y"
+    },
+    "apik": {
+     "body": "y"
+    },
+    "allk": {
+     "body": "y"
+    },
+    "none": {
+     "body": "y"
+    }
+   },
+   "operation": 100
+  },
+  {
+   "label": "raw User.Groups.Select(g => g.Name).Contains(\"Administrators\").ToString()",
+   "expression": "context.User.Groups.Select(g => g.Name).Contains(\"Administrators\").ToString()",
+   "replies": {
+    "owned": {
+     "body": "True"
+    },
+    "owned2": {
+     "body": "True"
+    },
+    "plainp": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "apik": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "allk": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    }
+   },
+   "operation": 102
+  },
+  {
+   "label": "raw Product.Groups.Any(g => g.Name == \"Nope\").ToString()",
+   "expression": "context.Product.Groups.Any(g => g.Name == \"Nope\").ToString()",
+   "replies": {
+    "owned": {
+     "body": "False"
+    },
+    "owned2": {
+     "body": "False"
+    },
+    "plainp": {
+     "body": "False"
+    },
+    "apik": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "allk": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "none": {
+     "body": "False"
+    }
+   },
+   "operation": 103
+  },
+  {
+   "label": "raw Subscription.Key == context.Subscription.PrimaryKey ? \"same\" : \"other\"",
+   "expression": "context.Subscription.Key == context.Subscription.PrimaryKey ? \"same\" : \"other\"",
+   "replies": {
+    "owned": {
+     "body": "same"
+    },
+    "owned2": {
+     "body": "same"
+    },
+    "plainp": {
+     "body": "same"
+    },
+    "apik": {
+     "body": "same"
+    },
+    "allk": {
+     "body": "same"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    }
+   },
+   "operation": 104
+  },
+  {
+   "label": "raw Subscription.Id + context.Product.Id",
+   "expression": "context.Subscription.Id + context.Product.Id",
+   "replies": {
+    "owned": {
+     "body": "demo-owneddemo-one"
+    },
+    "owned2": {
+     "body": "demo-owned2demo-one"
+    },
+    "plainp": {
+     "body": "demo-plainpdemo-one"
+    },
+    "apik": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "allk": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    }
+   },
+   "operation": 105
+  },
+  {
+   "label": "raw User.Identities.Select(i => i.Provider).First()",
+   "expression": "context.User.Identities.Select(i => i.Provider).First()",
+   "replies": {
+    "owned": {
+     "body": "Azure"
+    },
+    "owned2": {
+     "body": "Azure"
+    },
+    "plainp": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "apik": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "allk": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    }
+   },
+   "operation": 106
+  },
+  {
+   "label": "raw Api.IsCurrentRevision ? \"cur\" : \"old\"",
+   "expression": "context.Api.IsCurrentRevision ? \"cur\" : \"old\"",
+   "replies": {
+    "owned": {
+     "body": "cur"
+    },
+    "owned2": {
+     "body": "cur"
+    },
+    "plainp": {
+     "body": "cur"
+    },
+    "apik": {
+     "body": "cur"
+    },
+    "allk": {
+     "body": "cur"
+    },
+    "none": {
+     "body": "cur"
+    }
+   },
+   "operation": 107
+  },
+  {
+   "label": "raw Product.Apis.Any(a => a.Path == \"nope\").ToString()",
+   "expression": "context.Product.Apis.Any(a => a.Path == \"nope\").ToString()",
+   "replies": {
+    "owned": {
+     "body": "False"
+    },
+    "owned2": {
+     "body": "False"
+    },
+    "plainp": {
+     "body": "False"
+    },
+    "apik": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "allk": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    },
+    "none": {
+     "body": "False"
+    }
+   },
+   "operation": 108
+  },
+  {
+   "label": "raw Subscription.PrimaryKey.Length.ToString()",
+   "expression": "context.Subscription.PrimaryKey.Length.ToString()",
+   "replies": {
+    "owned": {
+     "body": "32"
+    },
+    "owned2": {
+     "body": "32"
+    },
+    "plainp": {
+     "body": "32"
+    },
+    "apik": {
+     "body": "32"
+    },
+    "allk": {
+     "body": "32"
+    },
+    "none": {
+     "status": 500,
+     "last error": "set-body|ExpressionValueEvaluationFailure|Expression evaluation failed. Object reference not set to an instance of an object.|inbound|operation"
+    }
+   },
+   "operation": 109
+  }
+ ],
+ "refused": [
+  {
+   "expression": "context.Subscription == null ? \"no Subscription\" : Convert.ToString(context.Subscription.State) ?? \"null\"",
+   "message": "'ISubscription' does not contain a definition for 'State' and no extension method 'State' accepting a first argument of type 'ISubscription' could be found (are you missing a using directive or an assembly reference?)"
+  },
+  {
+   "expression": "context.Subscription == null ? \"no Subscription\" : Convert.ToString(context.Subscription.Scope) ?? \"null\"",
+   "message": "'ISubscription' does not contain a definition for 'Scope' and no extension method 'Scope' accepting a first argument of type 'ISubscription' could be found (are you missing a using directive or an assembly reference?)"
+  },
+  {
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.Description) ?? \"null\"",
+   "message": "'IProduct' does not contain a definition for 'Description' and no extension method 'Description' accepting a first argument of type 'IProduct' could be found (are you missing a using directive or an assembly reference?)"
+  },
+  {
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.SubscriptionLimit) ?? \"null\"",
+   "message": "'IProduct' does not contain a definition for 'SubscriptionLimit' and no extension method 'SubscriptionLimit' accepting a first argument of type 'IProduct' could be found (are you missing a using directive or an assembly reference?)"
+  },
+  {
+   "expression": "context.Product == null ? \"no Product\" : Convert.ToString(context.Product.Terms) ?? \"null\"",
+   "message": "'IProduct' does not contain a definition for 'Terms' and no extension method 'Terms' accepting a first argument of type 'IProduct' could be found (are you missing a using directive or an assembly reference?)"
+  },
+  {
+   "expression": "context.Api == null ? \"no Api\" : Convert.ToString(context.Api.Description) ?? \"null\"",
+   "message": "'IApi' does not contain a definition for 'Description' and no extension method 'Description' accepting a first argument of type 'IApi' could be found (are you missing a using directive or an assembly reference?)"
+  },
+  {
+   "expression": "context.Operation == null ? \"no Operation\" : Convert.ToString(context.Operation.Description) ?? \"null\"",
+   "message": "'IOperation' does not contain a definition for 'Description' and no extension method 'Description' accepting a first argument of type 'IOperation' could be found (are you missing a using directive or an assembly reference?)"
+  },
+  {
+   "expression": "context.Product.ApprovalRequired",
+   "message": "Expression return type 'System.Boolean' is not allowed"
+  },
+  {
+   "expression": "context.Subscription.EndDate",
+   "message": "Expression return type 'System.DateTime' is not allowed"
+  },
+  {
+   "expression": "context.Subscription.StartDate",
+   "message": "Expression return type 'System.DateTime' is not allowed"
+  },
+  {
+   "expression": "context.Product.SubscriptionsLimit",
+   "message": "Expression return type 'System.Int32' is not allowed"
+  },
+  {
+   "expression": "context.User.Groups.Select(g => g.Name)",
+   "message": "Expression return type 'System.Collections.Generic.IEnumerable`1[System.String]' is not allowed"
+  },
+  {
+   "expression": "context.Product",
+   "message": "Expression return type 'Product' is not allowed"
+  },
+  {
+   "expression": "context.Subscription",
+   "message": "Expression return type 'Subscription' is not allowed"
+  },
+  {
+   "expression": "context.User",
+   "message": "Expression return type 'User' is not allowed"
+  },
+  {
+   "expression": "context.Operation",
+   "message": "Expression return type 'Operation' is not allowed"
+  },
+  {
+   "expression": "context.Api",
+   "message": "Expression return type 'Api' is not allowed"
+  },
+  {
+   "expression": "context.Deployment",
+   "message": "Expression return type 'Deployment' is not allowed"
+  },
+  {
+   "expression": "context.Timestamp.Kind.ToString()",
+   "message": "Usage of member 'Kind' of type 'System.DateTime' is not supported within expressions"
+  }
+ ]
+}

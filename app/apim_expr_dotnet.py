@@ -127,6 +127,11 @@ class DateTime(datetime.datetime):
             tzinfo=value.tzinfo,
         )
 
+    @property
+    def Value(self) -> DateTime:
+        """Nullable<DateTime>.Value."""
+        return self
+
     def _shift(self, delta: datetime.timedelta) -> DateTime:
         return DateTime.of(self + delta)
 
