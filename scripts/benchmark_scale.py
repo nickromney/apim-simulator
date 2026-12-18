@@ -1,0 +1,422 @@
+"""Measure how start-up, configuration load, routing and the management API scale with configuration size.
+
+Run with ``uv run --extra dev python scripts/benchmark_scale.py --scenario load --apis 1000``.
+Each scenario prints one JSON object. Configurations are generated in code: ``--apis`` APIs
+with ``--operations`` operations each and a realistic policy document per API (a fragment
+include, a named value, a rate limit, a CORS element and a choose with an expression).
+``--profile PATH`` dumps cProfile stats for the measured section.
+
+Scenarios: import, load, create-app, route-flat, mgmt-list, mgmt-put.
+These measure simulator CPU work with in-memory transports, not Azure performance.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import cProfile
+import json
+import logging
+import os
+import re
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+APP_ROOT = ROOT
+SCENARIOS = ("import", "load", "create-app", "route-flat", "mgmt-list", "mgmt-put")
+FRAGMENTS = 5
+
+
+def _api_policy(index: int) -> str:
+    return (
+        "<policies><inbound><base />"
+        f'<include-fragment fragment-id="common-{index % FRAGMENTS}" />'
+        '<set-header name="x-tenant" exists-action="override"><value>{{region-name}}</value></set-header>'
+        f'<set-header name="x-api" exists-action="override"><value>api-{index}</value></set-header>'
+        '<rate-limit calls="1000" renewal-period="60" />'
+        "<cors><allowed-origins><origin>https://portal.example.test</origin></allowed-origins>"
+        "<allowed-methods><method>GET</method><method>POST</method></allowed-methods></cors>"
+        '<choose><when condition="@(context.Request.Headers.GetValueOrDefault(&quot;x-debug&quot;, &quot;&quot;) == &quot;1&quot;)">'
+        '<set-header name="x-debug-seen" exists-action="override"><value>yes</value></set-header>'
+        "</when></choose></inbound>"
+        "<backend><base /></backend><outbound><base />"
+        '<set-header name="x-served-by" exists-action="override"><value>simulator</value></set-header>'
+        "</outbound><on-error><base /></on-error></policies>"
+    )
+
+
+def _operation_policy(index: int = 0) -> str:
+    return (
+        "<policies><inbound><base />"
+        f'<set-query-parameter name="source" exists-action="override"><value>bench-{index}</value></set-query-parameter>'
+        "</inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>"
+    )
+
+
+def generate_config_dict(apis: int, operations: int) -> dict:
+    """A config document of ``apis`` non-versioned APIs, each with ``operations`` operations."""
+    return {
+        "allow_anonymous": True,
+        "control_plane": {"enabled": True},
+        "named_values": {"region-name": {"value": "local"}},
+        "policy_fragments": {
+            f"common-{n}": (
+                f'<fragment><set-header name="x-fragment-{n}" exists-action="override">'
+                "<value>1</value></set-header></fragment>"
+            )
+            for n in range(FRAGMENTS)
+        },
+        "products": {"starter": {"name": "Starter", "require_subscription": False, "state": "published"}},
+        "apis": {
+            f"api-{i}": {
+                "name": f"API {i}",
+                "path": f"svc{i}",
+                "upstream_base_url": "http://backend.test",
+                "subscription_required": False,
+                "products": ["starter"],
+                "policies_xml": _api_policy(i),
+                "operations": {
+                    f"op-{j}": {
+                        "name": f"Operation {j}",
+                        "method": "GET",
+                        "url_template": f"/resource-{j}/{{id}}",
+                        **({"policies_xml": _operation_policy(i)} if j == 0 else {}),
+                    }
+                    for j in range(operations)
+                },
+            }
+            for i in range(apis)
+        },
+    }
+
+
+def _timed(function, repeats: int):
+    samples = []
+    value = None
+    for _ in range(repeats):
+        start = time.perf_counter()
+        value = function()
+        samples.append(time.perf_counter() - start)
+    return value, samples
+
+
+def _summary(samples: list[float]) -> dict:
+    return {
+        "first_ms": samples[0] * 1000,
+        "median_ms": statistics.median(samples) * 1000,
+        "min_ms": min(samples) * 1000,
+        "max_ms": max(samples) * 1000,
+        "runs": len(samples),
+    }
+
+
+def _profiled(profile_path: Path | None, function):
+    if not profile_path:
+        return function()
+    profile = cProfile.Profile()
+    profile.enable()
+    try:
+        return function()
+    finally:
+        profile.disable()
+        profile.dump_stats(profile_path)
+
+
+def scenario_import(args) -> dict:
+    """Cold import of app.main in a child interpreter; top modules by cumulative time."""
+    runs = []
+    top: list[dict] = []
+    for _ in range(args.repeats):
+        env = {**os.environ, "APIM_CONFIG_PATH": ""}
+        start = time.perf_counter()
+        proc = subprocess.run(
+            [sys.executable, "-X", "importtime", "-c", "import app.main"],
+            cwd=APP_ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        runs.append(time.perf_counter() - start)
+        rows = []
+        for line in proc.stderr.splitlines():
+            match = re.match(r"import time:\s+(\d+) \|\s+(\d+) \| (\s*)(\S+)", line)
+            if match:
+                rows.append(
+                    {"module": match.group(4), "self_us": int(match.group(1)), "cumulative_us": int(match.group(2))}
+                )
+        rows.sort(key=lambda row: row["cumulative_us"], reverse=True)
+        top = rows[:15]
+    bare = []
+    for _ in range(args.repeats):
+        start = time.perf_counter()
+        subprocess.run([sys.executable, "-c", "pass"], check=True)
+        bare.append(time.perf_counter() - start)
+    return {
+        "scenario": "import",
+        "import_app_main_wall": _summary(runs),
+        "bare_interpreter_wall": _summary(bare),
+        "top_by_cumulative": top,
+    }
+
+
+def _write_config_file(apis: int, operations: int) -> str:
+    handle = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+    json.dump(generate_config_dict(apis, operations), handle)
+    handle.close()
+    return handle.name
+
+
+def scenario_load(args) -> dict:
+    from app.config import GatewayConfig, load_config, validate_policy_config
+
+    data = generate_config_dict(args.apis, args.operations)
+    path = _write_config_file(args.apis, args.operations)
+    result: dict = {"scenario": "load", "apis": args.apis, "operations": args.operations}
+    try:
+        validated, samples = _timed(lambda: GatewayConfig.model_validate(data), args.repeats)
+        result["model_validate"] = _summary(samples)
+        _, samples = _timed(lambda: validate_policy_config(validated), args.repeats)
+        result["validate_policy_config"] = _summary(samples)
+        _, samples = _timed(lambda: validated.materialize_routes(), args.repeats)
+        result["materialize_routes"] = _summary(samples)
+        os.environ["APIM_CONFIG_PATH"] = path
+        _, samples = _timed(load_config, args.repeats)
+        result["load_config_total"] = _summary(samples)
+        _profiled(args.profile, load_config)
+    finally:
+        os.environ.pop("APIM_CONFIG_PATH", None)
+        os.unlink(path)
+    return result
+
+
+def scenario_create_app(args) -> dict:
+    from app.config import GatewayConfig
+    from app.main import create_app
+
+    config = GatewayConfig.model_validate(generate_config_dict(args.apis, args.operations))
+    _, samples = _timed(lambda: create_app(config=config.model_copy(deep=True)), args.repeats)
+    _profiled(args.profile, lambda: create_app(config=config.model_copy(deep=True)))
+    return {
+        "scenario": "create-app",
+        "apis": args.apis,
+        "operations": args.operations,
+        "create_app": _summary(samples),
+    }
+
+
+def _request(path: str):
+    from starlette.requests import Request
+
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "headers": [(b"host", b"gateway.test")],
+        "scheme": "http",
+        "server": ("gateway.test", 80),
+        "client": ("127.0.0.1", 1234),
+    }
+    return Request(scope)
+
+
+def scenario_route_flat(args) -> dict:
+    from fastapi.testclient import TestClient
+
+    from app.config import GatewayConfig
+    from app.main import create_app
+
+    config = GatewayConfig.model_validate(generate_config_dict(args.apis, args.operations))
+    app = create_app(config=config)
+    with TestClient(app):  # the lifespan publishes the configuration, as at start-up
+        return _route_flat(args, app)
+
+
+def _route_flat(args, app) -> dict:
+    from app.proxy import resolve_route
+
+    cfg = app.state.gateway_config
+    last = args.apis - 1
+    targets = {
+        "first": "/svc0/resource-0/1",
+        "middle": f"/svc{args.apis // 2}/resource-{args.operations // 2}/1",
+        "last": f"/svc{last}/resource-{args.operations - 1}/1",
+        "miss": "/nowhere/resource-0/1",
+    }
+    out: dict = {
+        "scenario": "route-flat",
+        "apis": args.apis,
+        "operations": args.operations,
+        "routes": len(cfg.routes),
+        "per_request": {},
+    }
+    for name, path in targets.items():
+        request = _request(path)
+        resolved = resolve_route(cfg, request)
+        out["per_request"][name] = {"matched": resolved is not None}
+        # warm
+        for _ in range(3):
+            resolve_route(cfg, request)
+        samples = []
+        for _ in range(args.requests):
+            start = time.perf_counter()
+            resolve_route(cfg, request)
+            samples.append(time.perf_counter() - start)
+        out["per_request"][name]["median_us"] = statistics.median(samples) * 1e6
+        out["per_request"][name]["p95_us"] = sorted(samples)[int(len(samples) * 0.95) - 1] * 1e6
+    _profiled(
+        args.profile,
+        lambda: [resolve_route(cfg, _request(targets["last"])) for _ in range(args.requests)],
+    )
+    return out
+
+
+def _management_headers() -> dict[str, str]:
+    import jwt
+
+    now = int(time.time())
+    payload = {
+        "sub": "operator-1",
+        "iss": "https://local-issuer.example.test",
+        "aud": "apim-management",
+        "iat": now,
+        "exp": now + 7200,
+        "roles": ["contributor"],
+    }
+    token = jwt.encode(payload, "synthetic-local-issuer-signing-key-32-bytes", algorithm="HS256")
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def _timed_calls(client, calls: dict, method: str, repeats: int, *, count_items: bool) -> dict:
+    out: dict = {}
+    for name, (url, payload) in calls.items():
+        response = await client.request(method, url, json=payload)
+        if response.status_code >= 300:
+            out[name] = {"error": response.status_code, "body": response.text[:300]}
+            continue
+        samples = []
+        for _ in range(repeats):
+            start = time.perf_counter()
+            response = await client.request(method, url, json=payload)
+            samples.append(time.perf_counter() - start)
+            assert response.status_code < 300, response.text[:200]
+        out[name] = _summary(samples)
+        if count_items:
+            body = response.json()
+            out[name]["items"] = len(body) if isinstance(body, list) else 1
+    return out
+
+
+async def _profile_calls(client, calls: dict, method: str, path: Path | None) -> None:
+    if not path:
+        return
+    profile = cProfile.Profile()
+    profile.enable()
+    for url, payload in calls.values():
+        await client.request(method, url, json=payload)
+    profile.disable()
+    profile.dump_stats(path)
+
+
+def _list_calls(args) -> dict:
+    base = "/apim/management"
+    urls = {
+        "apis": f"{base}/apis",
+        "operations": f"{base}/operations",
+        "api_operations": f"{base}/apis/api-0/operations",
+        "products": f"{base}/products",
+        "get_one_api": f"{base}/apis/api-{args.apis - 1}",
+    }
+    return {name: (url, None) for name, url in urls.items()}
+
+
+def _put_calls(args) -> dict:
+    base = "/apim/management"
+    api_id = f"api-{args.apis // 2}"
+    api_body = {
+        "name": f"API {args.apis // 2}",
+        "path": f"svc{args.apis // 2}",
+        "upstream_base_url": "http://backend.test",
+        "subscription_required": False,
+        "policies_xml": _api_policy(1),
+    }
+    operation_body = {
+        "name": "Operation 0",
+        "method": "GET",
+        "url_template": "/resource-0/{id}",
+        "policies_xml": _operation_policy(),
+    }
+    return {
+        "put_api": (f"{base}/apis/{api_id}", api_body),
+        "put_api_policy": (f"{base}/policies/api/{api_id}", {"xml": _api_policy(2)}),
+        "put_operation": (f"{base}/apis/{api_id}/operations/op-0", operation_body),
+    }
+
+
+async def _management(args) -> dict:
+    import httpx
+
+    from app.config import GatewayConfig
+    from app.main import create_app
+
+    config = GatewayConfig.model_validate(generate_config_dict(args.apis, args.operations))
+    out: dict = {"scenario": args.scenario, "apis": args.apis, "operations": args.operations}
+    listing = args.scenario == "mgmt-list"
+    calls = _list_calls(args) if listing else _put_calls(args)
+    method = "GET" if listing else "PUT"
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200))) as backend:
+        app = create_app(config=config, http_client=backend)
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://gateway.test", headers=_management_headers()
+            ) as client:
+                out["calls"] = await _timed_calls(client, calls, method, args.repeats, count_items=listing)
+                await _profile_calls(client, calls, method, args.profile)
+    return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scenario", choices=SCENARIOS, required=True)
+    parser.add_argument("--apis", type=int, default=100)
+    parser.add_argument("--operations", type=int, default=10)
+    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--requests", type=int, default=200, help="route-flat requests per probe path")
+    parser.add_argument("--profile", type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--app-root", type=Path, help="Measure the app package under this root (a frozen copy)")
+    args = parser.parse_args()
+    root = (args.app_root or ROOT).resolve()
+    sys.path.insert(0, str(root))
+    import app
+
+    assert Path(app.__file__).resolve().is_relative_to(root), f"{app.__file__} is not under {root}"
+    global APP_ROOT
+    APP_ROOT = root
+    os.environ.setdefault("APIM_CONTROL_PLANE_SIGNING_KEY", "synthetic-local-issuer-signing-key-32-bytes")
+    logging.disable(logging.CRITICAL)
+    if args.scenario == "import":
+        result = scenario_import(args)
+    elif args.scenario == "load":
+        result = scenario_load(args)
+    elif args.scenario == "create-app":
+        result = scenario_create_app(args)
+    elif args.scenario == "route-flat":
+        result = scenario_route_flat(args)
+    else:
+        result = asyncio.run(_management(args))
+    output = json.dumps(result, indent=2) + "\n"
+    if args.output:
+        args.output.write_text(output, encoding="utf-8")
+    print(output, end="")
+
+
+if __name__ == "__main__":
+    main()
