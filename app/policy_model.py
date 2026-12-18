@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-import unicodedata
 from collections.abc import Awaitable, Callable, Iterator, MutableMapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -20,7 +19,9 @@ import httpx
 from fastapi import HTTPException
 
 from app.apim_expr import build_expression_context, evaluate_apim_condition
+from app.apim_expr_dotnet import DOTNET_WHITESPACE
 from app.config import GatewayConfig
+from app.latin1_best_fit import latin1_best_fit
 
 
 @dataclass(frozen=True)
@@ -36,20 +37,21 @@ class ResponseSpec:
 
 
 def sent_header_value(value: str) -> str:
-    """A header value as the gateway writes it: one byte a character.
+    """A header value as the gateway writes it: one byte a character, by .NET's Latin-1 best fit.
 
-    A live gateway sent `G` for `Ġ` and `?` for `あ` and `€`, and a value folded over two lines as one
-    with three spaces (2026-12-17).
+    A live gateway sent `L` for `Ł`, `?` for `€` and a value folded over two lines as one with three
+    spaces (2026-12-17 and 2026-12-18).
     """
+    if blank_header_value(value):
+        # A value of whitespace alone was sent as it was, untrimmed (2026-12-18).
+        return latin1_best_fit(value)
     text = re.sub(r"\r\n(?=[ \t])", "  ", value).strip(" \t")
-    return text if text.isascii() else "".join(_nearest(character) for character in text)
+    return text if text.isascii() else latin1_best_fit(text)
 
 
-def _nearest(character: str) -> str:
-    if ord(character) < 256:
-        return character
-    plain = unicodedata.normalize("NFKD", character)[0]
-    return plain if plain.isascii() else "?"
+def blank_header_value(value: str) -> bool:
+    """True for a value of whitespace alone, which a live gateway did not check and left out of replies (2026-12-18)."""
+    return not value.strip(DOTNET_WHITESPACE)
 
 
 class MultiValueMap(MutableMapping[str, str]):
@@ -122,7 +124,8 @@ class MultiValueMap(MutableMapping[str, str]):
     def as_pairs(self) -> list[tuple[str, str]]:
         return [(name, value) for name, (_, values) in self._values.items() for value in values]
 
-    def as_header_pairs(self) -> list[tuple[str, str]]:
+    def as_header_pairs(self, *, to_caller: bool = False) -> list[tuple[str, str]]:
+        """Each header as sent; `to_caller` leaves out a value of whitespace alone, as a live gateway did (2026-12-18)."""
         separate = {
             "content-type",  # a live gateway sent repeated Content-Type lines apart (2026-12-11)
             "cookie",
@@ -140,10 +143,10 @@ class MultiValueMap(MutableMapping[str, str]):
         }
         pairs: list[tuple[str, str]] = []
         for name, (_, values) in self._values.items():
-            if name.lower() in separate:
-                pairs.extend((name, sent_header_value(value)) for value in values)
-            else:
-                pairs.append((name, sent_header_value(",".join(values))))
+            lines = values if name.lower() in separate else [",".join(values)]
+            pairs.extend(
+                (name, sent_header_value(line)) for line in lines if not (to_caller and blank_header_value(line))
+            )
         return pairs
 
     def copy(self) -> MultiValueMap:

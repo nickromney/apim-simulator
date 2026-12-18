@@ -1,4 +1,4 @@
-"""What a live gateway made of header values from expressions (recorded 2026-12-17)."""
+"""What a live gateway made of header values from expressions (recorded 2026-12-17 and 2026-12-18)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,10 @@ from app.config import GatewayConfig
 from app.main import create_app
 from app.policy import parse_policies_xml
 
-RECORDED = json.loads((Path(__file__).parent / "fixtures" / "azure_header_values_2026-12-17.json").read_text())
+FIXTURES = Path(__file__).parent / "fixtures"
+RECORDED = json.loads((FIXTURES / "azure_header_values_2026-12-17.json").read_text())
+# Characters outside Latin-1 and values of whitespace alone.
+CHARACTERS = json.loads((FIXTURES / "azure_header_characters_2026-12-18.json").read_text())["expressions"]
 VALUE = '@(System.Net.WebUtility.UrlDecode(context.Request.Url.Query.GetValueOrDefault("v","none")))'
 SET = f'<set-header name="x-v" exists-action="override"><value>{VALUE}</value></set-header>'
 SEEN = '@(System.Net.WebUtility.UrlEncode(context.Request.Headers["x-v"][0]))'
@@ -62,7 +65,9 @@ def _get(inbound: str, sent: list[httpx.Request], url: str, *lines: tuple[bytes,
     return asyncio.run(call())
 
 
-@pytest.mark.parametrize("case", RECORDED["expressions"], ids=lambda case: f"{case['where']} {case['value']!a}")
+@pytest.mark.parametrize(
+    "case", RECORDED["expressions"] + CHARACTERS, ids=lambda case: f"{case['where']} {case['value']!a}"
+)
 def test_a_header_value_is_sent_or_refused_as_azure_did(case: dict[str, Any]) -> None:
     sent: list[httpx.Request] = []
     reply = _get(INBOUND[case["where"]], sent, f"/h/x?v={quote(case['value'])}")
@@ -70,13 +75,15 @@ def test_a_header_value_is_sent_or_refused_as_azure_did(case: dict[str, Any]) ->
     assert reply.status_code == case["status"]
     assert (unquote_plus(refusal) if refusal else None) == case.get("last error")
     if "sent" in case:
-        assert dict(sent[0].headers.raw)[b"x-v"].decode("latin-1").strip() == case["sent"]
+        # The recording's backend dropped spaces and tabs before a value, not after it.
+        assert dict(sent[0].headers.raw)[b"x-v"].decode("latin-1").lstrip(" \t") == case["sent"]
     if case["where"] == "to the caller" and case["status"] == 200:
-        assert dict(reply.headers.raw)[b"x-v"].decode("latin-1") == case["answered"]
+        answered = dict(reply.headers.raw).get(b"x-v")
+        assert (answered.decode("latin-1") if answered is not None else None) == case["answered"]
     if "seen" in case:
-        assert [ord(character) for character in unquote_plus(reply.text)] == [
-            int(code) for code in case["seen"].split(",")
-        ]
+        # The policy saw UTF-16 units, so a character outside the Basic Multilingual Plane is two.
+        units = memoryview(unquote_plus(reply.text).encode("utf-16-le", "surrogatepass")).cast("H").tolist()
+        assert units == [int(code) for code in case["seen"].split(",")]
 
 
 @pytest.mark.parametrize("case", RECORDED["literals"], ids=lambda case: ascii(case["xml"]))
@@ -96,3 +103,31 @@ def test_a_header_the_caller_sent_outside_ascii_reaches_the_backend() -> None:
     sent: list[httpx.Request] = []
     assert _get("", sent, "/h/x", (b"x-v", b"\xe9")).status_code == 200
     assert dict(sent[0].headers.raw)[b"x-v"] == b"\xe9"
+
+
+READ_BACK = json.loads((FIXTURES / "azure_header_characters_2026-12-18.json").read_text())["read back"]
+LIST = (
+    '@(context.Request.Headers.ContainsKey("x-v") ? context.Request.Headers["x-v"].Length.ToString() + "|" + '
+    'string.Join("|", context.Request.Headers["x-v"].Select(x => System.Net.WebUtility.UrlEncode("[" + x + "]")))'
+    ' + "|" + System.Net.WebUtility.UrlEncode("[" + context.Request.Headers.GetValueOrDefault("x-v","none") + "]")'
+    ' : "absent")'
+)
+
+
+@pytest.mark.parametrize("case", READ_BACK, ids=lambda case: f"{case['where']} {case['value']!a}")
+def test_a_header_value_reads_back_as_azure_showed_it(case: dict[str, Any]) -> None:
+    returned = f"<return-response>{OK}<set-body>{LIST}</set-body></return-response>"
+    if case["where"] == "set by a policy":
+        reply = _get(SET + returned, [], f"/h/x?v={quote(case['value'])}")
+    else:
+        reply = _get(returned, [], "/h/x", (b"x-v", case["value"].encode("latin-1")))
+    assert reply.status_code == case["status"]
+    if "last error" in case:
+        assert unquote_plus(reply.headers["x-le"]) == case["last error"]
+        return
+    count, *items, joined = reply.text.split("|")
+    assert {
+        "count": int(count),
+        "items": [unquote_plus(item)[1:-1] for item in items],
+        "GetValueOrDefault": unquote_plus(joined)[1:-1],
+    } == case["seen"]

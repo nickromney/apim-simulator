@@ -568,10 +568,17 @@ when the policy is saved.
 
 **Header values.** `set-header` refuses a value with a control character or a line break:
 the call gets the generic 500, with the reason `ExpressionValueValidationFailure`. The
-gateway checks only the low byte of each character, so `∞` and most emoji are refused
-too. Other characters are sent as Latin-1, with `?` for one that has no equivalent.
-`tests/test_live_header_values.py` replays both. Encode such text, for example with
-`System.Net.WebUtility.UrlEncode`, before you put it in a header.
+gateway checks only the low byte of each character, so `Ā`, `–`, `“`, `✓` and most emoji
+are refused too. A value of whitespace alone is not checked. Encode such text, for example
+with `System.Net.WebUtility.UrlEncode`, before you put it in a header.
+
+A value that passes is sent one byte a character, by .NET Framework's Latin-1 best fit:
+`Ł` is sent as `L`, `•` as `.`, and a character with no fit, such as `€`, `あ` or `Ĳ`, as
+`?`. A value of whitespace alone is sent untrimmed, and left out of a reply to the caller.
+
+A policy that reads back a header it set gets the value whole. A header the caller sent is
+split at each comma, quoted or not, and each part is trimmed; a value with no comma is
+left as it came. `tests/test_live_header_values.py` replays all 544 recorded cases.
 
 ## Evidence maintenance rule
 

@@ -167,6 +167,13 @@ replays it.
 characters, set from an expression and written in a policy.
 `tests/test_live_header_values.py` replays it.
 
+`azure_header_characters_2026-12-18.json` holds 153 characters and values of whitespace,
+each sent to the backend, to the caller and to a later policy (`expressions`), and what a
+policy read back from a header it set or the caller sent, with commas and whitespace
+(`read back`). The characters a value was sent as follow the best-fit table of .NET
+Framework's Latin-1 encoder, now in `app/latin1_best_fit.py`.
+`tests/test_live_header_values.py` replays it.
+
 ## To record next
 
 Take each one off this list as it is recorded: replace the matching "not

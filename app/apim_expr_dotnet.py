@@ -22,6 +22,12 @@ EXPRESSION_FAILED = "Expression evaluation failed."
 NULL_REFERENCE = "Object reference not set to an instance of an object."
 
 
+# The characters .NET's char.IsWhiteSpace accepts, which string.Trim() removes.
+DOTNET_WHITESPACE = (
+    "\t\n\v\f\r \x85\xa0\u1680" + "".join(map(chr, range(0x2000, 0x200B))) + "\u2028\u2029\u202f\u205f\u3000"
+)
+
+
 class DotNetError(ValueError):
     """An exception .NET would raise, with the message a live gateway puts in LastError."""
 

@@ -17,7 +17,14 @@ from fastapi import HTTPException
 from app import liquid_template, trace_entries
 from app.apim_expr import is_apim_expression
 from app.policy_errors import GatewayFailure
-from app.policy_model import MultiValueMap, PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec
+from app.policy_model import (
+    MultiValueMap,
+    PolicyNode,
+    PolicyRequest,
+    PolicyRuntime,
+    ResponseSpec,
+    blank_header_value,
+)
 from app.policy_values import (
     _policy_value_or_empty,
     _policy_values,
@@ -61,16 +68,25 @@ def _sync_expression_header(req: PolicyRequest, name: str, values: list[str] | N
     expression_headers = req.variables.get("_request_headers")
     if not isinstance(expression_headers, MultiValueMap) or expression_headers is req.headers:
         return
+    # A value a policy set is read back whole (a live gateway, 2026-12-18).
+    set_by_policy = req.variables.setdefault("_policy_set_headers", set())
     if values is None:
         expression_headers.pop(name, None)
+        set_by_policy.discard(name.lower())
     else:
+        set_by_policy.add(name.lower())
         expression_headers.set_list(name, values)
         # A name a policy brings in is shown as the policy spells it (a live gateway, 2026-12-17).
         req.variables.setdefault("_caller_header_spellings", {}).setdefault(name.lower(), name)
 
 
 def _unusable_header_value(value: str) -> str | None:
-    """What the gateway says of a value no header can hold, by .NET's check of each character's low byte."""
+    """What the gateway says of a value no header can hold, by .NET's check of each character's low byte.
+
+    A value of whitespace alone was not checked (a live gateway, 2026-12-18).
+    """
+    if blank_header_value(value):
+        return None
     folded = re.sub(r"\r\n(?=[ \t])", "", "".join(chr(ord(character) & 0xFF) for character in value))
     if "\r" in folded or "\n" in folded:
         return "Specified value has invalid CRLF characters."

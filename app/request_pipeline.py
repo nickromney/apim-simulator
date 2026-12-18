@@ -86,7 +86,7 @@ from app.policy_errors import (
     response_last_error,
 )
 from app.policy_flow import PENDING_SLOT_RELEASES
-from app.policy_model import abandoned_by_wait
+from app.policy_model import abandoned_by_wait, blank_header_value
 from app.policy_throttling import forget_forwarded_request, note_forwarded_request
 from app.policy_values import apply_pending_response_headers
 from app.proxy import (
@@ -487,8 +487,8 @@ def _live_reply_pairs(pairs: list[tuple[str, str]], *, no_content: bool) -> list
     out: list[tuple[str, str]] = []
     for name, raw in pairs:
         # A policy's value may end in a space, which is not part of a header's value on the wire.
-        lower, value = name.lower(), raw.strip()
-        if not value or (no_content and lower in dropped):
+        lower, value = name.lower(), raw.strip(" \t")
+        if blank_header_value(raw) or (no_content and lower in dropped):
             continue
         if lower in joined and lower not in _SEPARATE_REPLY_LINES:
             index = joined[lower]
@@ -511,7 +511,7 @@ def _response_with_headers(
     if status_code in {204, 304}:
         content = b""  # a live gateway sent no body with these, even one a policy set
     response = Response(content=content, status_code=status_code, media_type=media_type)
-    pairs = headers.as_header_pairs() if isinstance(headers, MultiValueMap) else list(headers.items())
+    pairs = headers.as_header_pairs(to_caller=True) if isinstance(headers, MultiValueMap) else list(headers.items())
     # A HEAD kept both headers, from the backend or a policy, on a 204 and a 304 alike (2026-12-15).
     pairs = _live_reply_pairs(pairs, no_content=status_code in {204, 304} and not head_reply)
     if (
@@ -2078,7 +2078,7 @@ def _uncached_response(
             upstream_response, status_code=status_code, media_type=media_type, body=_no_body() if no_content else None
         )
         pairs = (
-            response_headers.as_header_pairs()
+            response_headers.as_header_pairs(to_caller=True)
             if isinstance(response_headers, MultiValueMap)
             else list(response_headers.items())
         )
