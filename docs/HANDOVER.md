@@ -45,11 +45,6 @@ Known differences from Azure, with no fix started:
   refuses it.
 - `(int)c` on a character of a string fails. Azure gives the character's code.
 
-Inferred, so record these before relying on them:
-
-- Which plain letter a header gets for a character outside Latin-1. Only `Ġ` (sent as `G`),
-  and `あ` and `€` (both sent as `?`), were recorded.
-
 Not yet recorded: policy placement at workspace scope, which needs a tier with workspaces,
 and what **Clone** copies in the portal. Both are under "To record next" in the capture notes.
 

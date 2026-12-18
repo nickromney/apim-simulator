@@ -143,7 +143,8 @@ def test_pool_returns_503_when_all_members_are_open() -> None:
 def test_pool_member_recovers_after_trip_duration() -> None:
     config = _pool_config(
         members=[BackendPoolMemberConfig(backend_id="backend-a")],
-        circuit_breaker=BackendCircuitBreakerConfig(failure_count=1, trip_duration_seconds=0.05),
+        # Long enough that the second call lands inside it on a busy machine.
+        circuit_breaker=BackendCircuitBreakerConfig(failure_count=1, trip_duration_seconds=0.5),
         proxy_max_attempts=1,
     )
     failing: set[str] = {"backend-a"}
@@ -152,7 +153,7 @@ def test_pool_member_recovers_after_trip_duration() -> None:
         assert client.get("/api/health").status_code == 503
 
         failing.clear()
-        time.sleep(0.1)
+        time.sleep(0.6)
         recovered = client.get("/api/health")
         assert recovered.status_code == 200
         assert recovered.json()["host"] == "backend-a"

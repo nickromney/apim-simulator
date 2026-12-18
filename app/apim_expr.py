@@ -32,7 +32,7 @@ from app.apim_expr_context import (
     ExpressionUser,
     members,
 )
-from app.apim_expr_dotnet import NULL_REFERENCE, DateTime, DotNetError, TimeSpan, enumerate_items
+from app.apim_expr_dotnet import DOTNET_WHITESPACE, NULL_REFERENCE, DateTime, DotNetError, TimeSpan, enumerate_items
 from app.apim_expr_graphql import GraphQLValues
 from app.apim_expr_runtime import (
     ALLOWED_FUNCTIONS,
@@ -895,9 +895,12 @@ _UNSPLIT_HEADERS = frozenset(
 _CONNECTION_OPTIONS = frozenset({"close", "keep-alive", "upgrade"})
 
 
-def _header_values(name: str, values: list[str]) -> list[str]:
-    """A header sent as `a, b` is the values a and b.
+def _header_values(name: str, values: list[str], *, set_by_policy: bool = False) -> list[str]:
+    """A header the caller sent as `a, b` is the values a and b.
 
+    A live gateway split the caller's value at every comma, quoted or not, and
+    trimmed each part of whitespace as .NET does; a value with no comma was left
+    as sent, and a value a policy set was neither split nor trimmed (2026-12-18).
     Connection keeps only the options the gateway acts on: a live gateway showed
     `close` for `Connection: close, X-Hop` (2026-12-11).
     """
@@ -905,9 +908,13 @@ def _header_values(name: str, values: list[str]) -> list[str]:
         parts = [part.strip() for value in values for part in str(value).split(",")]
         options = [part for part in parts if part.lower() in _CONNECTION_OPTIONS]
         return options or parts
-    if name.lower() in _UNSPLIT_HEADERS:
+    if set_by_policy or name.lower() in _UNSPLIT_HEADERS:
         return list(values)
-    return [part.strip() for value in values for part in str(value).split(",")]
+    return [
+        part.strip(DOTNET_WHITESPACE) if "," in str(value) else part
+        for value in values
+        for part in str(value).split(",")
+    ]
 
 
 def _header_view(req: PolicyRequest, headers: Any) -> dict[str, list[str]]:
@@ -921,6 +928,8 @@ def _header_view(req: PolicyRequest, headers: Any) -> dict[str, list[str]]:
     values = _as_value_lists(headers)
     spellings = req.variables.get("_caller_header_spellings")
     spellings = spellings if isinstance(spellings, dict) else {}
+    set_by_policy = req.variables.get("_policy_set_headers")
+    set_by_policy = set_by_policy if isinstance(set_by_policy, set) else set()
     caller_sent = req.variables.get("forwarded_for") or req.variables.get("_caller_forwarded_for")
     hidden = set() if caller_sent else {"x-forwarded-for"}
     known: list[tuple[int, str, list[str]]] = []
@@ -931,12 +940,12 @@ def _header_view(req: PolicyRequest, headers: Any) -> dict[str, list[str]]:
             continue
         entry = _KNOWN_ORDER.get(lowered)
         if entry is not None:
-            known.append((entry[0], entry[1], _header_values(name, items)))
+            known.append((entry[0], entry[1], _header_values(name, items, set_by_policy=lowered in set_by_policy)))
         else:
             spelled = spellings.get(lowered) or (
                 name if name != lowered else "-".join(part.capitalize() for part in name.split("-"))
             )
-            rest[spelled] = _header_values(name, items)
+            rest[spelled] = _header_values(name, items, set_by_policy=lowered in set_by_policy)
     return {name: items for _, name, items in sorted(known, key=lambda item: item[0])} | rest
 
 

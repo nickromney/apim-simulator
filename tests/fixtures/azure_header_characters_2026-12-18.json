@@ -1,0 +1,3146 @@
+{
+ "expressions": [
+  {
+   "where": "to the backend",
+   "value": "\u007f",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u007f",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u007f",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0080",
+   "status": 200,
+   "sent": "\u0080"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0080",
+   "status": 200,
+   "answered": "\u0080"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0080",
+   "status": 200,
+   "seen": "128"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0085",
+   "status": 200,
+   "sent": "\u0085"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0085",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0085",
+   "status": 200,
+   "seen": "133"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u009f",
+   "status": 200,
+   "sent": "\u009f"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u009f",
+   "status": 200,
+   "answered": "\u009f"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u009f",
+   "status": 200,
+   "seen": "159"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u00a0",
+   "status": 200,
+   "sent": "\u00a0"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u00a0",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": "\u00a0",
+   "status": 200,
+   "seen": "160"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u00ad",
+   "status": 200,
+   "sent": "\u00ad"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u00ad",
+   "status": 200,
+   "answered": "\u00ad"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u00ad",
+   "status": 200,
+   "seen": "173"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u00ff",
+   "status": 200,
+   "sent": "\u00ff"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u00ff",
+   "status": 200,
+   "answered": "\u00ff"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u00ff",
+   "status": 200,
+   "seen": "255"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0100",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0100",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0100",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0101",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0101",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0101",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0102",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0102",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0102",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0104",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0104",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0104",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0106",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0106",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0106",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0109",
+   "status": 200,
+   "sent": "c"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0109",
+   "status": 200,
+   "answered": "c"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0109",
+   "status": 200,
+   "seen": "265"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u010a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u010a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u010a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u010c",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u010c",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u010c",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u010d",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u010d",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u010d",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid CRLF characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u010e",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u010e",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u010e",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0110",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0110",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0110",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0112",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0112",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0112",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0116",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0116",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0116",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0118",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0118",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0118",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u011a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u011a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u011a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u011e",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u011e",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u011e",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0122",
+   "status": 200,
+   "sent": "G"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0122",
+   "status": 200,
+   "answered": "G"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0122",
+   "status": 200,
+   "seen": "290"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0126",
+   "status": 200,
+   "sent": "H"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0126",
+   "status": 200,
+   "answered": "H"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0126",
+   "status": 200,
+   "seen": "294"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0131",
+   "status": 200,
+   "sent": "i"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0131",
+   "status": 200,
+   "answered": "i"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0131",
+   "status": 200,
+   "seen": "305"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0132",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0132",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0132",
+   "status": 200,
+   "seen": "306"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0139",
+   "status": 200,
+   "sent": "L"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0139",
+   "status": 200,
+   "answered": "L"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0139",
+   "status": 200,
+   "seen": "313"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0141",
+   "status": 200,
+   "sent": "L"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0141",
+   "status": 200,
+   "answered": "L"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0141",
+   "status": 200,
+   "seen": "321"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0142",
+   "status": 200,
+   "sent": "l"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0142",
+   "status": 200,
+   "answered": "l"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0142",
+   "status": 200,
+   "seen": "322"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0143",
+   "status": 200,
+   "sent": "N"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0143",
+   "status": 200,
+   "answered": "N"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0143",
+   "status": 200,
+   "seen": "323"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0147",
+   "status": 200,
+   "sent": "N"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0147",
+   "status": 200,
+   "answered": "N"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0147",
+   "status": 200,
+   "seen": "327"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0150",
+   "status": 200,
+   "sent": "O"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0150",
+   "status": 200,
+   "answered": "O"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0150",
+   "status": 200,
+   "seen": "336"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0152",
+   "status": 200,
+   "sent": "O"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0152",
+   "status": 200,
+   "answered": "O"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0152",
+   "status": 200,
+   "seen": "338"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0153",
+   "status": 200,
+   "sent": "o"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0153",
+   "status": 200,
+   "answered": "o"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0153",
+   "status": 200,
+   "seen": "339"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0158",
+   "status": 200,
+   "sent": "R"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0158",
+   "status": 200,
+   "answered": "R"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0158",
+   "status": 200,
+   "seen": "344"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u015a",
+   "status": 200,
+   "sent": "S"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u015a",
+   "status": 200,
+   "answered": "S"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u015a",
+   "status": 200,
+   "seen": "346"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0160",
+   "status": 200,
+   "sent": "S"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0160",
+   "status": 200,
+   "answered": "S"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0160",
+   "status": 200,
+   "seen": "352"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0161",
+   "status": 200,
+   "sent": "s"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0161",
+   "status": 200,
+   "answered": "s"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0161",
+   "status": 200,
+   "seen": "353"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0162",
+   "status": 200,
+   "sent": "T"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0162",
+   "status": 200,
+   "answered": "T"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0162",
+   "status": 200,
+   "seen": "354"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0164",
+   "status": 200,
+   "sent": "T"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0164",
+   "status": 200,
+   "answered": "T"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0164",
+   "status": 200,
+   "seen": "356"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0168",
+   "status": 200,
+   "sent": "U"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0168",
+   "status": 200,
+   "answered": "U"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0168",
+   "status": 200,
+   "seen": "360"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u016e",
+   "status": 200,
+   "sent": "U"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u016e",
+   "status": 200,
+   "answered": "U"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u016e",
+   "status": 200,
+   "seen": "366"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0170",
+   "status": 200,
+   "sent": "U"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0170",
+   "status": 200,
+   "answered": "U"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0170",
+   "status": 200,
+   "seen": "368"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0178",
+   "status": 200,
+   "sent": "Y"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0178",
+   "status": 200,
+   "answered": "Y"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0178",
+   "status": 200,
+   "seen": "376"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0179",
+   "status": 200,
+   "sent": "Z"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0179",
+   "status": 200,
+   "answered": "Z"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0179",
+   "status": 200,
+   "seen": "377"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u017d",
+   "status": 200,
+   "sent": "Z"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u017d",
+   "status": 200,
+   "answered": "Z"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u017d",
+   "status": 200,
+   "seen": "381"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u017e",
+   "status": 200,
+   "sent": "z"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u017e",
+   "status": 200,
+   "answered": "z"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u017e",
+   "status": 200,
+   "seen": "382"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u017f",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u017f",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u017f",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0180",
+   "status": 200,
+   "sent": "b"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0180",
+   "status": 200,
+   "answered": "b"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0180",
+   "status": 200,
+   "seen": "384"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0192",
+   "status": 200,
+   "sent": "f"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0192",
+   "status": 200,
+   "answered": "f"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0192",
+   "status": 200,
+   "seen": "402"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u01c6",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u01c6",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u01c6",
+   "status": 200,
+   "seen": "454"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u01cd",
+   "status": 200,
+   "sent": "A"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u01cd",
+   "status": 200,
+   "answered": "A"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u01cd",
+   "status": 200,
+   "seen": "461"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0219",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0219",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0219",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0250",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0250",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0250",
+   "status": 200,
+   "seen": "592"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u02bc",
+   "status": 200,
+   "sent": "'"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u02bc",
+   "status": 200,
+   "answered": "'"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u02bc",
+   "status": 200,
+   "seen": "700"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u02c6",
+   "status": 200,
+   "sent": "^"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u02c6",
+   "status": 200,
+   "answered": "^"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u02c6",
+   "status": 200,
+   "seen": "710"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u02dc",
+   "status": 200,
+   "sent": "~"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u02dc",
+   "status": 200,
+   "answered": "~"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u02dc",
+   "status": 200,
+   "seen": "732"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0301",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0301",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0301",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0308",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0308",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0308",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0391",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0391",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0391",
+   "status": 200,
+   "seen": "913"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u03a9",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u03a9",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u03a9",
+   "status": 200,
+   "seen": "937"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u03b1",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u03b1",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u03b1",
+   "status": 200,
+   "seen": "945"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u03bc",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u03bc",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u03bc",
+   "status": 200,
+   "seen": "956"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u03c0",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u03c0",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u03c0",
+   "status": 200,
+   "seen": "960"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0401",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0401",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0401",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0410",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0410",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0410",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0416",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0416",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0416",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u044f",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u044f",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u044f",
+   "status": 200,
+   "seen": "1103"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u05d0",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u05d0",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u05d0",
+   "status": 200,
+   "seen": "1488"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0639",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0639",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0639",
+   "status": 200,
+   "seen": "1593"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2002",
+   "status": 200,
+   "sent": ""
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2002",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2002",
+   "status": 200,
+   "seen": "8194"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2009",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2009",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2009",
+   "status": 200,
+   "seen": "8201"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u200b",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u200b",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u200b",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2010",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2010",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2010",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2013",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2013",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2013",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2014",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2014",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2014",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2018",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2018",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2018",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2019",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2019",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2019",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u201a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u201a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u201a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u201c",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u201c",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u201c",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u201d",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u201d",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u201d",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u201e",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u201e",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u201e",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2020",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2020",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2020",
+   "status": 200,
+   "seen": "8224"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2022",
+   "status": 200,
+   "sent": "."
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2022",
+   "status": 200,
+   "answered": "."
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2022",
+   "status": 200,
+   "seen": "8226"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2026",
+   "status": 200,
+   "sent": "."
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2026",
+   "status": 200,
+   "answered": "."
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2026",
+   "status": 200,
+   "seen": "8230"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2028",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2028",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2028",
+   "status": 200,
+   "seen": "8232"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2030",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2030",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2030",
+   "status": 200,
+   "seen": "8240"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2032",
+   "status": 200,
+   "sent": "'"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2032",
+   "status": 200,
+   "answered": "'"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2032",
+   "status": 200,
+   "seen": "8242"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2039",
+   "status": 200,
+   "sent": "<"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2039",
+   "status": 200,
+   "answered": "<"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2039",
+   "status": 200,
+   "seen": "8249"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u203a",
+   "status": 200,
+   "sent": ">"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u203a",
+   "status": 200,
+   "answered": ">"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u203a",
+   "status": 200,
+   "seen": "8250"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2044",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2044",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2044",
+   "status": 200,
+   "seen": "8260"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u205f",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u205f",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": "\u205f",
+   "status": 200,
+   "seen": "8287"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2060",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2060",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2060",
+   "status": 200,
+   "seen": "8288"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u20a3",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u20a3",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u20a3",
+   "status": 200,
+   "seen": "8355"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u20b9",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u20b9",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u20b9",
+   "status": 200,
+   "seen": "8377"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2103",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2103",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2103",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2113",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2113",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2113",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2122",
+   "status": 200,
+   "sent": "T"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2122",
+   "status": 200,
+   "answered": "T"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2122",
+   "status": 200,
+   "seen": "8482"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2153",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2153",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2153",
+   "status": 200,
+   "seen": "8531"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2163",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2163",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2163",
+   "status": 200,
+   "seen": "8547"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2074",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2074",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2074",
+   "status": 200,
+   "seen": "8308"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2081",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2081",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2081",
+   "status": 200,
+   "seen": "8321"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2190",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2190",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2190",
+   "status": 200,
+   "seen": "8592"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u21d2",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u21d2",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u21d2",
+   "status": 200,
+   "seen": "8658"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2212",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2212",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2212",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2264",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2264",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2264",
+   "status": 200,
+   "seen": "8804"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2500",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2500",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2500",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2588",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2588",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2588",
+   "status": 200,
+   "seen": "9608"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u25cf",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u25cf",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u25cf",
+   "status": 200,
+   "seen": "9679"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2605",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2605",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2605",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2713",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2713",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2713",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u3000",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u3000",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": "\u3000",
+   "status": 200,
+   "seen": "12288"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u4e2d",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u4e2d",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u4e2d",
+   "status": 200,
+   "seen": "20013"
+  },
+  {
+   "where": "to the backend",
+   "value": "\ue000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\ue000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\ue000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\ue041",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\ue041",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\ue041",
+   "status": 200,
+   "seen": "57409"
+  },
+  {
+   "where": "to the backend",
+   "value": "\ufb03",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\ufb03",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\ufb03",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\ufeff",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\ufeff",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\ufeff",
+   "status": 200,
+   "seen": "65279"
+  },
+  {
+   "where": "to the backend",
+   "value": "\uff21",
+   "status": 200,
+   "sent": "A"
+  },
+  {
+   "where": "to the caller",
+   "value": "\uff21",
+   "status": 200,
+   "answered": "A"
+  },
+  {
+   "where": "to a policy",
+   "value": "\uff21",
+   "status": 200,
+   "seen": "65313"
+  },
+  {
+   "where": "to the backend",
+   "value": "\uff76",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\uff76",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\uff76",
+   "status": 200,
+   "seen": "65398"
+  },
+  {
+   "where": "to the backend",
+   "value": "\ufffd",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\ufffd",
+   "status": 200,
+   "answered": "?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\ufffd",
+   "status": 200,
+   "seen": "65533"
+  },
+  {
+   "where": "to the backend",
+   "value": "\ud83d\ude00",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\ud83d\ude00",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\ud83d\ude00",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\ud83d\ude42",
+   "status": 200,
+   "sent": "??"
+  },
+  {
+   "where": "to the caller",
+   "value": "\ud83d\ude42",
+   "status": 200,
+   "answered": "??"
+  },
+  {
+   "where": "to a policy",
+   "value": "\ud83d\ude42",
+   "status": 200,
+   "seen": "55357,56898"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0141\u00f3d\u017a",
+   "status": 200,
+   "sent": "L\u00f3dz"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0141\u00f3d\u017a",
+   "status": 200,
+   "answered": "L\u00f3dz"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0141\u00f3d\u017a",
+   "status": 200,
+   "seen": "321,243,100,378"
+  },
+  {
+   "where": "to the backend",
+   "value": "na\u00efve caf\u00e9",
+   "status": 200,
+   "sent": "na\u00efve caf\u00e9"
+  },
+  {
+   "where": "to the caller",
+   "value": "na\u00efve caf\u00e9",
+   "status": 200,
+   "answered": "na\u00efve caf\u00e9"
+  },
+  {
+   "where": "to a policy",
+   "value": "na\u00efve caf\u00e9",
+   "status": 200,
+   "seen": "110,97,239,118,101,32,99,97,102,233"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0132ssel",
+   "status": 200,
+   "sent": "?ssel"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0132ssel",
+   "status": 200,
+   "answered": "?ssel"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0132ssel",
+   "status": 200,
+   "seen": "306,115,115,101,108"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u201cquoted\u201d",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u201cquoted\u201d",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u201cquoted\u201d",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\u2013b\u2014c\u2026",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\u2013b\u2014c\u2026",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "a\u2013b\u2014c\u2026",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u00a0a\u00a0",
+   "status": 200,
+   "sent": "\u00a0a\u00a0"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u00a0a\u00a0",
+   "status": 200,
+   "answered": "\u00a0a\u00a0"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u00a0a\u00a0",
+   "status": 200,
+   "seen": "160,97,160"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2060a\u2060",
+   "status": 200,
+   "sent": "?a?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2060a\u2060",
+   "status": 200,
+   "answered": "?a?"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2060a\u2060",
+   "status": 200,
+   "seen": "8288,97,8288"
+  },
+  {
+   "where": "to the backend",
+   "value": "e\u0301",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "e\u0301",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "e\u0301",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\ufb03 x",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\ufb03 x",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\ufb03 x",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\u3000b",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\u3000b",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "a\u3000b",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u3000a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u3000a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u3000a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\u3000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\u3000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "a\u3000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u3000a\u3000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u3000a\u3000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u3000a\u3000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\u2002b",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\u2002b",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "a\u2002b",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2002a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2002a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2002a",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\u2002",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\u2002",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "a\u2002",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u3000\u0100",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u3000\u0100",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u3000\u0100",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0100\u3000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0100\u3000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0100\u3000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\u2028b",
+   "status": 200,
+   "sent": "a?b"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\u2028b",
+   "status": 200,
+   "answered": "a?b"
+  },
+  {
+   "where": "to a policy",
+   "value": "a\u2028b",
+   "status": 200,
+   "seen": "97,8232,98"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u2028a",
+   "status": 200,
+   "sent": "?a"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u2028a",
+   "status": 200,
+   "answered": "?a"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u2028a",
+   "status": 200,
+   "seen": "8232,97"
+  },
+  {
+   "where": "to the backend",
+   "value": " \u3000 ",
+   "status": 200,
+   "sent": "? "
+  },
+  {
+   "where": "to the caller",
+   "value": " \u3000 ",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": " \u3000 ",
+   "status": 200,
+   "seen": "32,12288,32"
+  },
+  {
+   "where": "to the backend",
+   "value": "\t\u3000",
+   "status": 200,
+   "sent": "?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\t\u3000",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": "\t\u3000",
+   "status": 200,
+   "seen": "9,12288"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u3000\t",
+   "status": 200,
+   "sent": "?\t"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u3000\t",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": "\u3000\t",
+   "status": 200,
+   "seen": "12288,9"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\u200bb",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\u200bb",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "a\u200bb",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u200ba",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u200ba",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u200ba",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\u0085b",
+   "status": 200,
+   "sent": "a\u0085b"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\u0085b",
+   "status": 200,
+   "answered": "a\u0085b"
+  },
+  {
+   "where": "to a policy",
+   "value": "a\u0085b",
+   "status": 200,
+   "seen": "97,133,98"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u0085a",
+   "status": 200,
+   "sent": "\u0085a"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u0085a",
+   "status": 200,
+   "answered": "\u0085a"
+  },
+  {
+   "where": "to a policy",
+   "value": "\u0085a",
+   "status": 200,
+   "seen": "133,97"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u00a0",
+   "status": 200,
+   "sent": "\u00a0"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u00a0",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": "\u00a0",
+   "status": 200,
+   "seen": "160"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u00a0\u3000",
+   "status": 200,
+   "sent": "\u00a0?"
+  },
+  {
+   "where": "to the caller",
+   "value": "\u00a0\u3000",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": "\u00a0\u3000",
+   "status": 200,
+   "seen": "160,12288"
+  },
+  {
+   "where": "to the backend",
+   "value": "\u3000\u2002",
+   "status": 200,
+   "sent": "? "
+  },
+  {
+   "where": "to the caller",
+   "value": "\u3000\u2002",
+   "status": 200,
+   "answered": null,
+   "reply headers": [
+    "content-length",
+    "date"
+   ]
+  },
+  {
+   "where": "to a policy",
+   "value": "\u3000\u2002",
+   "status": 200,
+   "seen": "12288,8194"
+  },
+  {
+   "where": "to the backend",
+   "value": "a\u3000\u2018",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to the caller",
+   "value": "a\u3000\u2018",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "to a policy",
+   "value": "a\u3000\u2018",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  }
+ ],
+ "read back": [
+  {
+   "where": "set by a policy",
+   "value": "a, b",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     "a, b"
+    ],
+    "GetValueOrDefault": "a, b"
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": "a,b",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     "a,b"
+    ],
+    "GetValueOrDefault": "a,b"
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": "a ,b",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     "a ,b"
+    ],
+    "GetValueOrDefault": "a ,b"
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": " a ",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     " a "
+    ],
+    "GetValueOrDefault": " a "
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": "a,",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     "a,"
+    ],
+    "GetValueOrDefault": "a,"
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": "a, ",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     "a, "
+    ],
+    "GetValueOrDefault": "a, "
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": ",a",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     ",a"
+    ],
+    "GetValueOrDefault": ",a"
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": "a,,b",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     "a,,b"
+    ],
+    "GetValueOrDefault": "a,,b"
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": "a, \u00a0b",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     "a, \u00a0b"
+    ],
+    "GetValueOrDefault": "a, \u00a0b"
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": "\"a, b\"",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     "\"a, b\""
+    ],
+    "GetValueOrDefault": "\"a, b\""
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": "a;b, c",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     "a;b, c"
+    ],
+    "GetValueOrDefault": "a;b, c"
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": "\u00a0a\u00a0,\u00a0b",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     "\u00a0a\u00a0,\u00a0b"
+    ],
+    "GetValueOrDefault": "\u00a0a\u00a0,\u00a0b"
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": " ",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     " "
+    ],
+    "GetValueOrDefault": " "
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": ", ",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     ", "
+    ],
+    "GetValueOrDefault": ", "
+   }
+  },
+  {
+   "where": "set by a policy",
+   "value": "a,\u3000",
+   "status": 500,
+   "last error": "set-header|ExpressionValueValidationFailure|Expression value is invalid. Specified value has invalid Control characters.|inbound|api"
+  },
+  {
+   "where": "sent by the caller",
+   "value": "a, b",
+   "status": 200,
+   "seen": {
+    "count": 2,
+    "items": [
+     "a",
+     "b"
+    ],
+    "GetValueOrDefault": "a,b"
+   }
+  },
+  {
+   "where": "sent by the caller",
+   "value": "a,b",
+   "status": 200,
+   "seen": {
+    "count": 2,
+    "items": [
+     "a",
+     "b"
+    ],
+    "GetValueOrDefault": "a,b"
+   }
+  },
+  {
+   "where": "sent by the caller",
+   "value": "a ,b",
+   "status": 200,
+   "seen": {
+    "count": 2,
+    "items": [
+     "a",
+     "b"
+    ],
+    "GetValueOrDefault": "a,b"
+   }
+  },
+  {
+   "where": "sent by the caller",
+   "value": "a,,b",
+   "status": 200,
+   "seen": {
+    "count": 3,
+    "items": [
+     "a",
+     "",
+     "b"
+    ],
+    "GetValueOrDefault": "a,,b"
+   }
+  },
+  {
+   "where": "sent by the caller",
+   "value": "a,",
+   "status": 200,
+   "seen": {
+    "count": 2,
+    "items": [
+     "a",
+     ""
+    ],
+    "GetValueOrDefault": "a,"
+   }
+  },
+  {
+   "where": "sent by the caller",
+   "value": ",a",
+   "status": 200,
+   "seen": {
+    "count": 2,
+    "items": [
+     "",
+     "a"
+    ],
+    "GetValueOrDefault": ",a"
+   }
+  },
+  {
+   "where": "sent by the caller",
+   "value": "a, \u00a0b",
+   "status": 200,
+   "seen": {
+    "count": 2,
+    "items": [
+     "a",
+     "b"
+    ],
+    "GetValueOrDefault": "a,b"
+   }
+  },
+  {
+   "where": "sent by the caller",
+   "value": "\u00a0a\u00a0",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     "\u00a0a\u00a0"
+    ],
+    "GetValueOrDefault": "\u00a0a\u00a0"
+   }
+  },
+  {
+   "where": "sent by the caller",
+   "value": "a,\u00a0b",
+   "status": 200,
+   "seen": {
+    "count": 2,
+    "items": [
+     "a",
+     "b"
+    ],
+    "GetValueOrDefault": "a,b"
+   }
+  },
+  {
+   "where": "sent by the caller",
+   "value": "\u0085a",
+   "status": 200,
+   "seen": {
+    "count": 1,
+    "items": [
+     "\u0085a"
+    ],
+    "GetValueOrDefault": "\u0085a"
+   }
+  },
+  {
+   "where": "sent by the caller",
+   "value": "\"a, b\"",
+   "status": 200,
+   "seen": {
+    "count": 2,
+    "items": [
+     "\"a",
+     "b\""
+    ],
+    "GetValueOrDefault": "\"a,b\""
+   }
+  }
+ ]
+}
