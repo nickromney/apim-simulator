@@ -36,6 +36,10 @@ class ResponseSpec:
     reason: str | None = None
 
 
+# A line break that folds a value onto the next line.
+_FOLD = re.compile(r"\r\n(?=[ \t])")
+
+
 def sent_header_value(value: str) -> str:
     """A header value as the gateway writes it: one byte a character, by .NET's Latin-1 best fit.
 
@@ -45,13 +49,34 @@ def sent_header_value(value: str) -> str:
     if blank_header_value(value):
         # A value of whitespace alone was sent as it was, untrimmed (2026-12-18).
         return latin1_best_fit(value)
-    text = re.sub(r"\r\n(?=[ \t])", "  ", value).strip(" \t")
+    # Without a CR LF there is no fold to replace, so the pattern is not run.
+    text = (_FOLD.sub("  ", value) if "\r\n" in value else value).strip(" \t")
     return text if text.isascii() else latin1_best_fit(text)
 
 
 def blank_header_value(value: str) -> bool:
     """True for a value of whitespace alone, which a live gateway did not check and left out of replies (2026-12-18)."""
     return not value.strip(DOTNET_WHITESPACE)
+
+
+# Headers sent one line per value rather than comma-joined.
+_SEPARATE_LINES = frozenset(
+    {
+        "content-type",  # a live gateway sent repeated Content-Type lines apart (2026-12-11)
+        "cookie",
+        "date",
+        "expires",
+        "if-modified-since",
+        "if-unmodified-since",
+        "last-modified",
+        "proxy-authenticate",
+        "retry-after",
+        "set-cookie",
+        "user-agent",
+        "warning",
+        "www-authenticate",
+    }
+)
 
 
 class MultiValueMap(MutableMapping[str, str]):
@@ -126,24 +151,9 @@ class MultiValueMap(MutableMapping[str, str]):
 
     def as_header_pairs(self, *, to_caller: bool = False) -> list[tuple[str, str]]:
         """Each header as sent; `to_caller` leaves out a value of whitespace alone, as a live gateway did (2026-12-18)."""
-        separate = {
-            "content-type",  # a live gateway sent repeated Content-Type lines apart (2026-12-11)
-            "cookie",
-            "date",
-            "expires",
-            "if-modified-since",
-            "if-unmodified-since",
-            "last-modified",
-            "proxy-authenticate",
-            "retry-after",
-            "set-cookie",
-            "user-agent",
-            "warning",
-            "www-authenticate",
-        }
         pairs: list[tuple[str, str]] = []
         for name, (_, values) in self._values.items():
-            lines = values if name.lower() in separate else [",".join(values)]
+            lines = values if name.lower() in _SEPARATE_LINES else [",".join(values)]
             pairs.extend(
                 (name, sent_header_value(line)) for line in lines if not (to_caller and blank_header_value(line))
             )
