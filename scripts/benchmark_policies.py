@@ -48,6 +48,21 @@ _XML_BODY = (
 _JSON_RESPONSE = _JSON_BODY
 
 
+_CHAT_BODY = json.dumps(
+    {
+        "messages": [
+            {"role": "system", "content": "You are a careful assistant."},
+            {"role": "user", "content": "Summarise the following text in two sentences. " * 20},
+        ]
+    }
+).encode()
+
+
+def _chat_backend(request: httpx.Request) -> httpx.Response:
+    usage = {"prompt_tokens": 40, "completion_tokens": 12, "total_tokens": 52}
+    return httpx.Response(200, json={"choices": [], "usage": usage})
+
+
 def _policies(inbound: str = "", outbound: str = "", backend: str = "<forward-request />") -> str:
     return (
         f"<policies><inbound>{inbound}</inbound><backend>{backend}</backend>"
@@ -260,6 +275,16 @@ def _build_scenarios() -> dict[str, Scenario]:
             _policies('<find-and-replace from="SKU-" to="item-" />'),
             body=_JSON_BODY,
             note="inbound, ~4 KiB body",
+        ),
+        "llm-token-limit": Scenario(
+            _policies(
+                f'<llm-token-limit counter-key="{key_expr}" tokens-per-minute="1000000000" estimate-prompt-tokens="true" />'
+            ),
+            url="/api/chat/completions",
+            body=_CHAT_BODY,
+            headers={"X-Client": "demo", "Content-Type": "application/json"},
+            backend=_chat_backend,
+            note="estimate-prompt-tokens over a ~1 KiB chat prompt (cl100k_base), usage read from the response",
         ),
         "literal-bundle": Scenario(
             _policies(_literal_bundle()), note="5 set-header, 4 set-query-parameter, 1 rewrite-uri"
