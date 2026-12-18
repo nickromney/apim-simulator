@@ -377,6 +377,10 @@ def _normalise_json_schema(value: Any, *, allow_additional: bool | None, case_in
 
 
 def _normalise_json_value(value: Any, *, case_insensitive: bool) -> Any:
+    if not case_insensitive:
+        # Without case folding this only rebuilt each list and dict as an equal copy. Its one caller hands the
+        # result to a validator that reads it and does not keep it, so the parsed body is passed on as it is.
+        return value
     if isinstance(value, list):
         return [_normalise_json_value(item, case_insensitive=case_insensitive) for item in value]
     if not isinstance(value, dict):
@@ -537,10 +541,14 @@ def _body_violation(violation: SchemaViolation, text: str, case_insensitive: boo
 
 
 _STRING_OR_LAST_COMMA = re.compile(r'"(?:\\.|[^"\\])*"|(?<=[\w"}\]]),(?=\s*})')
+# Only a comma followed by optional white space and a closing brace is ever blanked.
+_COMMA_BEFORE_BRACE = re.compile(r",\s*}")
 
 
 def _readable_json(text: str) -> str:
     """The body with a comma after an object's last property blanked: a live gateway reads past one."""
+    if _COMMA_BEFORE_BRACE.search(text) is None:
+        return text
     return _STRING_OR_LAST_COMMA.sub(lambda match: " " if match.group() == "," else match.group(), text)
 
 
