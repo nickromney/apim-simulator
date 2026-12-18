@@ -84,6 +84,7 @@ async def _measure(scenario: str, requests: int, profile_path: Path | None) -> d
                 if profile:
                     profile.enable()
                 samples = []
+                cpu_start = time.process_time()
                 start = time.perf_counter()
                 for _ in range(requests):
                     request_start = time.perf_counter()
@@ -91,6 +92,7 @@ async def _measure(scenario: str, requests: int, profile_path: Path | None) -> d
                     samples.append(time.perf_counter() - request_start)
                     assert response.status_code == 200 and response.content == payload
                 elapsed = time.perf_counter() - start
+                cpu_elapsed = time.process_time() - cpu_start
                 if profile:
                     profile.disable()
                     profile.dump_stats(profile_path)
@@ -99,6 +101,8 @@ async def _measure(scenario: str, requests: int, profile_path: Path | None) -> d
         "app_file": app_package.__file__,
         "requests": requests,
         "requests_per_second": requests / elapsed,
+        # CPU time is less disturbed than wall time when other processes share the machine.
+        "requests_per_cpu_second": requests / cpu_elapsed,
         "p50_ms": sorted(samples)[len(samples) // 2] * 1000,
         "p95_ms": sorted(samples)[max(0, math.ceil(len(samples) * 0.95) - 1)] * 1000,
     }
@@ -127,13 +131,13 @@ def _compare(args: argparse.Namespace) -> None:
                     command += ["--app-root", root]
                 output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
                 row = json.loads(output.strip().splitlines()[-1])
-                results.setdefault(scenario, {}).setdefault(label, []).append(row["requests_per_second"])
+                results.setdefault(scenario, {}).setdefault(label, []).append(row[args.metric])
     for scenario, by_label in results.items():
         frozen = by_label["frozen"]
         candidate = by_label["candidate"]
         change = statistics.median(candidate) / statistics.median(frozen) - 1
         print(
-            f"{scenario:12} frozen median {statistics.median(frozen):8.1f} req/s "
+            f"{scenario:12} {args.metric} frozen median {statistics.median(frozen):8.1f} "
             f"[{min(frozen):.0f}-{max(frozen):.0f}]  candidate {statistics.median(candidate):8.1f} "
             f"[{min(candidate):.0f}-{max(candidate):.0f}]  change {change:+.1%}"
         )
@@ -158,6 +162,9 @@ def main() -> None:
     parser.add_argument("--app-root", help="Load the app package from this source tree")
     parser.add_argument("--compare", help="Alternate this frozen source tree with the current one")
     parser.add_argument("--rounds", type=int, default=5)
+    parser.add_argument(
+        "--metric", choices=["requests_per_second", "requests_per_cpu_second"], default="requests_per_cpu_second"
+    )
     parser.add_argument("--counts", type=Path, help="Print per-request call counts from a profile")
     parser.add_argument("--top", type=int, default=60)
     args = parser.parse_args()

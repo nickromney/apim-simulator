@@ -92,24 +92,71 @@ def build_outgoing_request(
     adds the caller's address to X-Forwarded-For, also after a policy replaced it
     and also on a send-request (2026-12-11).
     """
-    request = client.build_request(
-        method,
-        url,
-        content=body,
-        headers=httpx.Headers(
-            [(key, value) for key, value in headers.as_header_pairs() if key.lower() != "content-length"],
-            encoding="latin-1",
-        ),
-        params=params,
-        timeout=timeout,
+    sent = httpx.Headers(
+        [(key, value) for key, value in headers.as_header_pairs() if key.lower() != "content-length"],
+        encoding="latin-1",
     )
+    request = _request_without_client_merge(client, method, url, sent, headers, body, timeout, params)
+    merged = request is None
+    if request is None:
+        request = client.build_request(method, url, content=body, headers=sent, params=params, timeout=timeout)
     forwarded_for = request.headers.get("x-forwarded-for", "")
     if caller and forwarded_for.rpartition(",")[2].strip() != caller:
         request.headers["x-forwarded-for"] = f"{forwarded_for},{caller}" if forwarded_for else caller
-    for name in _CLIENT_DEFAULT_HEADERS:
-        if name not in headers:
-            request.headers.pop(name, None)
+    if merged:
+        for name in _CLIENT_DEFAULT_HEADERS:
+            if name not in headers:
+                request.headers.pop(name, None)
     return request
+
+
+def _request_without_client_merge(
+    client: httpx.AsyncClient,
+    method: str,
+    url: str,
+    sent: httpx.Headers,
+    headers: MultiValueMap,
+    body: bytes | None,
+    timeout: httpx.Timeout | float,
+    params: tuple[tuple[str, str], ...] | None,
+) -> httpx.Request | None:
+    """The request `client.build_request` would give, less the client defaults removed after, or None.
+
+    build_request copies the client's header list, removes the names `sent`
+    sets, appends `sent`, and the Request copies that list twice more before
+    the defaults a live gateway does not send are deleted one name at a time.
+    This builds the same list once. It returns None, for the general path,
+    whenever the client would merge anything else: query parameters, cookies,
+    a relative URL against a base URL, or `params` of our own. A non-ASCII
+    header name, or a client header with non-ASCII bytes, also goes the
+    general way, which raises or detects the header encoding as it did.
+    tests/test_outgoing_request_fast_path.py compares the two paths.
+    """
+    if params is not None or client.params or client.cookies:
+        return None
+    client_items = client.headers.raw
+    if not all(name.isascii() and value.isascii() for name, value in client_items):
+        return None
+    sent_items = sent.raw
+    if not all(name.isascii() for name, _ in sent_items):
+        return None
+    target = httpx.URL(url)
+    if target.is_relative_url:
+        return None
+    overridden = {name.lower() for name, _ in sent_items}
+    kept = [
+        (name, value)
+        for name, value in client_items
+        if (lowered := name.lower()) not in overridden
+        and not (lowered.decode("ascii") in _CLIENT_DEFAULT_HEADERS and lowered.decode("ascii") not in headers)
+    ]
+    return httpx.Request(
+        method,
+        target,
+        content=body,
+        headers=kept + sent_items,
+        extensions={"timeout": httpx.Timeout(timeout).as_dict()},
+    )
 
 
 @dataclass(frozen=True)
