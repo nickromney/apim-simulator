@@ -60,7 +60,16 @@ class ExpressionMap(dict[str, Any]):
     def __init__(self, data: dict[str, Any] | None = None, *, dictionary: str = ""):
         super().__init__()
         self.dictionary = dictionary
-        for key, value in (data or {}).items():
+        if not data:
+            return
+        # A plain dict whose keys are all exact strings copies as the loop below
+        # would, in order, without a Python-level step per key: a context copies
+        # every request variable for every evaluation. A subclass may override
+        # items() (context.Variables lists only some), so it takes the loop.
+        if type(data) is dict and set(map(type, data)) <= {str}:
+            dict.update(self, data)
+            return
+        for key, value in data.items():
             self[str(key)] = value
 
     def __getitem__(self, key: str) -> Any:
