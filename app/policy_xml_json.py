@@ -174,6 +174,8 @@ class XmlToJson(PolicyNode):
 
 _NAME_START = re.compile(r"[A-Za-z_:]")
 _NAME_CHAR = re.compile(r"[A-Za-z0-9_.:\-]")
+# A name every character of which is already allowed: the first one a name start, the rest name characters.
+_WHOLE_NAME = re.compile(r"[A-Za-z_:][A-Za-z0-9_.:\-]*")
 
 
 def _xml_name(name: str, options: _JsonToXmlOptions) -> str:
@@ -184,8 +186,13 @@ def _xml_name(name: str, options: _JsonToXmlOptions) -> str:
     """
     if not name:
         return "_"
-    kept = "".join(
-        char if (_NAME_START if index == 0 else _NAME_CHAR).fullmatch(char) else "_" for index, char in enumerate(name)
+    kept = (
+        name
+        if _WHOLE_NAME.fullmatch(name)
+        else "".join(
+            char if (_NAME_START if index == 0 else _NAME_CHAR).fullmatch(char) else "_"
+            for index, char in enumerate(name)
+        )
     )
     return kept if options.separator == ":" else kept.replace(":", "_")
 
@@ -223,7 +230,14 @@ def _dotnet_date(text: str) -> str:
 def _scalar_text(value: Any, options: _JsonToXmlOptions) -> str:
     if isinstance(value, bool):
         return "True" if value else "False"
-    if isinstance(value, str) and options.parse_date and (_ISO_DATE.fullmatch(value) or _EPOCH_DATE.fullmatch(value)):
+    # Both patterns start with a digit (\d) or with a slash: anything else cannot be a date.
+    if (
+        isinstance(value, str)
+        and options.parse_date
+        and value
+        and (value[0].isdigit() or value[0] == "/")
+        and (_ISO_DATE.fullmatch(value) or _EPOCH_DATE.fullmatch(value))
+    ):
         return _dotnet_date(value)
     return "" if value is None else str(value)
 
@@ -257,7 +271,7 @@ class _XmlParts:
 def _split_properties(value: dict[str, Any], options: _JsonToXmlOptions) -> _XmlParts:
     parts = _XmlParts([], {}, [])
     for key, item in value.items():
-        prefix = _namespace_declaration(key, options)
+        prefix = _namespace_declaration(key, options) if options.namespace_prefix else None
         if prefix is not None:
             parts.namespaces[prefix] = _scalar_text(item, options)
         elif options.attribute_block and key == options.attribute_block and isinstance(item, dict):
@@ -282,19 +296,21 @@ def _json_to_xml(name: str, value: Any, options: _JsonToXmlOptions, default_name
     if isinstance(value, list) and value:
         return "".join(_json_to_xml(name, item, options, default_namespace) for item in value)
     tag = _xml_name(name, options)
-    parts = _split_properties(value, options) if isinstance(value, dict) else _XmlParts([], {}, [])
+    if not isinstance(value, dict):
+        # No properties to sort: the only thing an element can gain is the empty default namespace.
+        attrs = ' xmlns=""' if default_namespace and ":" not in tag else ""
+        if value is None:
+            return f"<{tag} {_NIL}{attrs} />"
+        inner = "" if isinstance(value, list) else escape(_scalar_text(value, options))
+        return f"<{tag}{attrs}>{inner}</{tag}>" if inner else f"<{tag}{attrs} />"
+    parts = _split_properties(value, options)
     if ":" not in tag and default_namespace and "" not in parts.namespaces:
         # A name with no prefix is in no namespace, which has to be said inside a default one.
         parts.namespaces[""] = ""
     default_namespace = parts.namespaces.get("", default_namespace)
     written = [*parts.attributes, *_namespace_attributes(tag, parts.namespaces)]
     attrs = "".join(f" {attr}={quoteattr(attr_value)}" for attr, attr_value in written)
-    if value is None:
-        return f"<{tag} {_NIL}{attrs} />"
-    if isinstance(value, (dict, list)):
-        inner = "".join(_json_to_xml(key, item, options, default_namespace) for key, item in parts.children)
-    else:
-        inner = escape(_scalar_text(value, options))
+    inner = "".join(_json_to_xml(key, item, options, default_namespace) for key, item in parts.children)
     return f"<{tag}{attrs}>{inner}</{tag}>" if inner else f"<{tag}{attrs} />"
 
 
