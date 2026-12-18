@@ -15,7 +15,7 @@ from functools import lru_cache
 from types import CodeType
 from typing import Any
 
-from app.apim_expr_runtime import ALLOWED_FUNCTIONS, STATIC_RECEIVERS
+from app.apim_expr_runtime import ALLOWED_FUNCTIONS, BOUND_HELPER_NAMES, STATIC_RECEIVERS, names_loaded
 
 ALLOWED_AST_NODES = (
     ast.Expression,
@@ -1138,3 +1138,13 @@ def compile_expression(expression: str, allowed_names: frozenset[str]) -> CodeTy
     declared = {match.group(1) for match in _OUT_ARGUMENT.finditer(_mask_strings(expression))}
     tree = _validate_ast(translated, set(allowed_names) | declared)
     return compile(tree, "<apim-expression>", "eval")
+
+
+@lru_cache(maxsize=1024)
+def bound_helpers_used(expression: str, allowed_names: frozenset[str]) -> frozenset[str]:
+    """The per-evaluation helpers (`TryGetValue` and the TryParse family) the compiled expression names.
+
+    Keyed as `compile_expression` is, and a pure function of the code it
+    returns, so an evaluation builds only these closures.
+    """
+    return names_loaded(compile_expression(expression, allowed_names)) & BOUND_HELPER_NAMES

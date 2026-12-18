@@ -1161,8 +1161,15 @@ def test_allowed_names_and_the_evaluation_environment_are_the_same_set() -> None
         seen.update(environment)
         return real_eval(code, environment)  # type: ignore[arg-type]
 
+    from app.apim_expr_runtime import BOUND_HELPER_NAMES
+
     with patch("builtins.eval", spy):
         assert _evaluate("@(1)") == 1
+    # The per-evaluation helpers are built only for code that names them.
+    assert set(seen) - {"context", "__builtins__"} == set(ALLOWED_FUNCTIONS) - BOUND_HELPER_NAMES
+    seen.clear()
+    with patch("builtins.eval", spy):
+        _evaluate("@(_try_get_value != null && _try_parse_jwt != null && _try_parse_int32 != _try_parse_int64)")
     assert set(seen) - {"context", "__builtins__"} == set(ALLOWED_FUNCTIONS)
 
 

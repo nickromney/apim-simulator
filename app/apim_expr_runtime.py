@@ -24,6 +24,7 @@ import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from types import CodeType
 from typing import Any, Protocol
 from urllib.parse import quote, quote_plus, unquote, unquote_plus
 
@@ -1512,26 +1513,51 @@ _BOUND_HELPERS: dict[str, Callable[[_Context, _SetOut], object]] = {
 }
 
 ALLOWED_FUNCTIONS: frozenset[str] = frozenset(_SHARED_HELPERS) | frozenset(_BOUND_HELPERS)
+BOUND_HELPER_NAMES: frozenset[str] = frozenset(_BOUND_HELPERS)
+
+# Every evaluation starts from a copy of this; nothing writes to it.
+_BASE_ENVIRONMENT: dict[str, object] = {"context": None, **_SHARED_HELPERS}
 
 
-def build_environment(context: _Context, scope: dict[str, Any]) -> dict[str, object]:
+def names_loaded(code: CodeType) -> frozenset[str]:
+    """Every name the code, or a lambda inside it, can load: a superset of the globals it reads."""
+    names: set[str] = set()
+    pending = [code]
+    while pending:
+        current = pending.pop()
+        names.update(current.co_names)
+        pending.extend(constant for constant in current.co_consts if isinstance(constant, CodeType))
+    return frozenset(names)
+
+
+def build_environment(
+    context: _Context, scope: dict[str, Any], bound: Iterable[str] | None = None
+) -> dict[str, object]:
     """The globals one evaluation runs against: `context`, every declared helper, then the locals in `scope`.
 
     Names live in globals so translated lambda bodies, which are nested scopes,
     resolve the same helpers and locals as the outer expression.
+
+    `bound` names the per-evaluation helpers to build, by default all of them.
+    A caller that knows which names its code loads can leave out the rest: an
+    expression cannot reach a global it does not name.
     """
-    environment: dict[str, object] = {"context": context, **_SHARED_HELPERS}
+    environment = _BASE_ENVIRONMENT.copy()
+    environment["context"] = context
+    wanted = _BOUND_HELPERS.keys() if bound is None else bound
+    if wanted:
 
-    def set_out(target: str, value: object) -> None:
-        # The statement's locals and this evaluation's names both see an out
-        # value, so `TryParse(s, out n) && n > 0` reads it in the same expression.
-        if target.startswith("_"):
-            raise ValueError("out variables cannot start with an underscore")
-        scope[target] = value
-        environment[target] = value
+        def set_out(target: str, value: object) -> None:
+            # The statement's locals and this evaluation's names both see an out
+            # value, so `TryParse(s, out n) && n > 0` reads it in the same expression.
+            if target.startswith("_"):
+                raise ValueError("out variables cannot start with an underscore")
+            scope[target] = value
+            environment[target] = value
 
-    for name, bind in _BOUND_HELPERS.items():
-        environment[name] = bind(context, set_out)
+        for name, bind in _BOUND_HELPERS.items():
+            if name in wanted:
+                environment[name] = bind(context, set_out)
     environment.update(scope)
     environment["__builtins__"] = {}
     return environment

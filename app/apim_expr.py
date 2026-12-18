@@ -72,6 +72,7 @@ from app.apim_expr_translate import (
     # Tests and the cache benchmark reach these as app.apim_expr._compile_expression and ._strip_outer_expression.
     _strip_outer_expression as _strip_outer_expression,
 )
+from app.apim_expr_translate import bound_helpers_used as _bound_helpers_used
 from app.apim_expr_translate import compile_expression as _compile_expression
 
 if TYPE_CHECKING:
@@ -1031,8 +1032,11 @@ def _evaluate_expression(expression: str, context: ExpressionContext, locals_: d
             csharp_text(_evaluate_expression(text, context, locals_)) if is_expression else text
             for text, is_expression in parts
         )
-    code = _compile_expression(stripped, frozenset(locals_ or {}))
-    return eval(code, build_environment(context, locals_ if locals_ is not None else {}))
+    names = frozenset(locals_ or {})
+    code = _compile_expression(stripped, names)
+    return eval(
+        code, build_environment(context, locals_ if locals_ is not None else {}, _bound_helpers_used(stripped, names))
+    )
 
 
 def _run_simple(statement: Simple, context: ExpressionContext, locals_: dict[str, Any]) -> _Returned | None:
