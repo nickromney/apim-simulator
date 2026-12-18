@@ -1196,16 +1196,35 @@ def _validate_graphql_configs(cfg: GatewayConfig) -> None:
                 raise ValueError(f"Invalid GraphQL API at {api_id}: {exc}") from exc
 
 
+# Policy texts whose syntax check passed. The check is a pure function of the text, and a materialised
+# route repeats its API's and operation's text, so a configuration of n operations holds about n copies
+# of each document. Only a pass is kept: a failing text is checked again, and raises again, every time.
+# The set holds the strings the configuration already holds, and is emptied when it reaches its cap.
+_SYNTAX_VALID: set[str] = set()
+_SYNTAX_VALID_CAP = 32768
+
+
+def _check_policy_syntax(xml: str) -> None:
+    """validate_policy_xml_syntax, skipping a text that has already passed."""
+    from app.effective_policy import validate_policy_xml_syntax
+
+    if xml in _SYNTAX_VALID:
+        return
+    validate_policy_xml_syntax(xml)
+    if len(_SYNTAX_VALID) >= _SYNTAX_VALID_CAP:
+        _SYNTAX_VALID.clear()
+    _SYNTAX_VALID.add(xml)
+
+
 def validate_policy_config(cfg: GatewayConfig) -> GatewayConfig:
     """Reject malformed policy documents before the gateway can serve them."""
     from app.config_references import validate_references
-    from app.effective_policy import validate_policy_xml_syntax
     from app.policy_fragments import validate_config_fragments
 
     validate_config_fragments(cfg)
     for location, xml in _policy_xml_entries(cfg):
         try:
-            validate_policy_xml_syntax(xml)
+            _check_policy_syntax(xml)
         except ValueError as exc:
             raise ValueError(f"Invalid policy XML at {location}: {exc}") from exc
     _validate_graphql_configs(cfg)
