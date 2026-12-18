@@ -6,13 +6,15 @@ validation against an uncached run. The failure cases matter as much as the pass
 
 from __future__ import annotations
 
+import copy
 import random
 from typing import Any
 
 import pytest
+from pydantic import BaseModel
 
 import app.config as config_module
-from app.config import GatewayConfig, validate_policy_config
+from app.config import ApiConfig, GatewayConfig, OperationConfig, RouteConfig, validate_policy_config
 
 POLICY = (
     "<policies><inbound><base /><set-header name='x-api' exists-action='override'><value>{n}</value></set-header>"
@@ -54,6 +56,143 @@ def _config(apis: int = 4, operations: int = 3, *, shared_policy: bool = False) 
     )
     cfg.routes = cfg.materialize_routes()
     return cfg
+
+
+def _all_models(cfg: GatewayConfig) -> list[BaseModel]:
+    return [
+        *cfg.routes,
+        *cfg.apis.values(),
+        *(operation for api in cfg.apis.values() for operation in api.operations.values()),
+    ]
+
+
+def _mutable_ids(value: Any) -> set[int]:
+    """The id of every list, dict, set and model reachable from value."""
+    found: set[int] = set()
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, (list, dict, set, BaseModel)):
+            if id(item) in found:
+                continue
+            found.add(id(item))
+        if isinstance(item, BaseModel):
+            stack.extend(item.__dict__.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+        elif isinstance(item, dict):
+            stack.extend(item.values())
+    return found
+
+
+def _children(item: Any, path: str) -> list[tuple[Any, str]]:
+    if isinstance(item, BaseModel):
+        return [(child, f"{path}.{name}") for name, child in item.__dict__.items()]
+    if isinstance(item, list):
+        return [(child, f"{path}[{index}]") for index, child in enumerate(item)]
+    if isinstance(item, dict):
+        return [(child, f"{path}[{key!r}]") for key, child in item.items()]
+    return []
+
+
+def _alias_groups(value: Any) -> set[tuple[str, ...]]:
+    """Which paths hold the very same mutable object: the aliasing a deep copy has to keep."""
+    paths: dict[int, list[str]] = {}
+    stack = [(value, "")]
+    while stack:
+        item, path = stack.pop(0)
+        if isinstance(item, (list, dict, set, BaseModel)):
+            paths.setdefault(id(item), []).append(path)
+            if len(paths[id(item)]) > 1:
+                continue
+        stack.extend(_children(item, path))
+    return {tuple(sorted(group)) for group in paths.values() if len(group) > 1}
+
+
+def _reference_copy(cfg: GatewayConfig, monkeypatch: pytest.MonkeyPatch) -> GatewayConfig:
+    """The deep copy as pydantic makes it, with the three accelerated classes put back to it."""
+    with monkeypatch.context() as patch:
+        for kind in (RouteConfig, OperationConfig, ApiConfig):
+            patch.setattr(kind, "__deepcopy__", BaseModel.__deepcopy__)
+        return cfg.model_copy(deep=True)
+
+
+def _disturb_api(api: ApiConfig, rng: random.Random) -> None:
+    if rng.random() < 0.5:
+        api.subscription_header_names = ["a", "b"]
+    if rng.random() < 0.5:
+        api.gateways = ["managed"]
+    for operation in api.operations.values():
+        if rng.random() < 0.5:
+            operation.products = ["starter"]
+
+
+def _disturb(cfg: GatewayConfig, rng: random.Random) -> None:
+    """Give fields values the generator leaves at their defaults, and alias a list the way materialising does."""
+    for api in cfg.apis.values():
+        _disturb_api(api, rng)
+    for route in cfg.routes:
+        if rng.random() < 0.5:
+            route.methods = ["GET", "POST"]
+        if rng.random() < 0.3:
+            route.products = cfg.apis[route.api_id].products  # the same list object as the API's
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_fast_deep_copy_equals_pydantic_deep_copy(seed: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    rng = random.Random(seed)
+    cfg = _config(rng.randint(1, 5), rng.randint(1, 4))
+    _disturb(cfg, rng)
+    fast = cfg.model_copy(deep=True)
+    reference = _reference_copy(cfg, monkeypatch)
+    assert fast == reference == cfg
+    assert fast.model_dump() == reference.model_dump()
+    assert _alias_groups(fast) == _alias_groups(reference) == _alias_groups(cfg)
+    assert [model.model_fields_set for model in _all_models(fast)] == [
+        model.model_fields_set for model in _all_models(reference)
+    ]
+    assert [list(model.__dict__) for model in _all_models(fast)] == [
+        list(model.__dict__) for model in _all_models(reference)
+    ]
+
+
+def test_deep_copy_shares_no_mutable_object_with_the_source() -> None:
+    cfg = _config()
+    _disturb(cfg, random.Random(3))
+    copied = cfg.model_copy(deep=True)
+    assert not _mutable_ids(cfg) & _mutable_ids(copied)
+
+
+def test_mutating_a_copy_leaves_the_source_alone() -> None:
+    cfg = _config()
+    snapshot = cfg.model_dump()
+    copied = cfg.model_copy(deep=True)
+    copied.apis["api-0"].tags.append("x")
+    copied.apis["api-0"].operations["op-0"].tags.append("x")
+    copied.apis["api-0"].operations["op-0"].name = "renamed"
+    copied.routes[0].products.append("x")
+    copied.routes[0].host_match.append("h")
+    del copied.apis["api-1"]
+    assert cfg.model_dump() == snapshot
+
+
+def test_a_list_held_by_two_fields_stays_one_list_in_the_copy() -> None:
+    cfg = _config()
+    shared = ["a"]
+    cfg.routes[0].products = shared
+    cfg.routes[1].products = shared
+    copied = cfg.model_copy(deep=True)
+    assert copied.routes[0].products is copied.routes[1].products
+    assert copied.routes[0].products is not shared
+
+
+def test_subclass_values_are_not_taken_for_atomic() -> None:
+    class Tagged(str):
+        state: list[int] = []
+
+    route = RouteConfig(name="r", path_prefix="/r", upstream_base_url="http://b.test")
+    route.__dict__["name"] = Tagged("r")
+    assert type(copy.deepcopy(route).__dict__["name"]) is Tagged
 
 
 # --- Policy syntax validation -------------------------------------------------------------------------

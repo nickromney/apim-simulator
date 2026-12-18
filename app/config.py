@@ -5,14 +5,16 @@ import json
 import os
 import re
 from collections.abc import Mapping, Sequence
+from copy import copy, deepcopy
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
+from pydantic_core import PydanticUndefined
 
 from app.certificate_security import TLSCertificateConfig
 from app.control_plane import ControlPlaneConfig, LocalClientConfig, PortalIdentityConfig
@@ -880,7 +882,71 @@ def route_index_generation() -> int:
     return _route_index_generation
 
 
-class RouteConfig(BaseModel):
+# Exact types that deepcopy returns unchanged. An exact-type test, not isinstance: a subclass may carry state.
+_ATOMIC_TYPES = frozenset({str, int, float, bool, type(None), bytes})
+
+
+def _deepcopy_value(value: Any, memo: dict[int, Any]) -> Any:
+    """copy.deepcopy for one field value, without its per-call overhead for the common types.
+
+    A list or dict is registered in `memo` before its items are copied and looked up there first, as
+    copy.deepcopy does, so a list held by two fields (a route and its API) is still one list in the copy.
+    Anything else, a nested model included, goes to copy.deepcopy itself.
+    """
+    kind = type(value)
+    if kind in _ATOMIC_TYPES:
+        return value
+    if kind is list:
+        found = memo.get(id(value))
+        if found is not None:
+            return found
+        items: list[Any] = []
+        memo[id(value)] = items
+        items.extend(item if type(item) in _ATOMIC_TYPES else _deepcopy_value(item, memo) for item in value)
+        return items
+    if kind is dict:
+        found = memo.get(id(value))
+        if found is not None:
+            return found
+        entries: dict[Any, Any] = {}
+        memo[id(value)] = entries
+        for key, item in value.items():
+            entries[_deepcopy_value(key, memo)] = item if type(item) in _ATOMIC_TYPES else _deepcopy_value(item, memo)
+        return entries
+    return deepcopy(value, memo)
+
+
+class _FastDeepCopyModel(BaseModel):
+    """A model whose deep copy equals pydantic's, made without copy.deepcopy's work for each str and None.
+
+    A configuration of n operations holds about n RouteConfig, n OperationConfig and n/10 ApiConfig, each with
+    a dozen mostly-atomic fields, and every management write copies the lot twice.
+    """
+
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        if memo is None:
+            memo = {}
+        cls = type(self)
+        clone = cls.__new__(cls)
+        fields = {
+            name: value if type(value) in _ATOMIC_TYPES else _deepcopy_value(value, memo)
+            for name, value in self.__dict__.items()
+        }
+        object.__setattr__(clone, "__dict__", fields)
+        object.__setattr__(clone, "__pydantic_extra__", deepcopy(self.__pydantic_extra__, memo))
+        object.__setattr__(clone, "__pydantic_fields_set__", copy(self.__pydantic_fields_set__))
+        private = getattr(self, "__pydantic_private__", None)
+        object.__setattr__(
+            clone,
+            "__pydantic_private__",
+            None
+            if private is None
+            else deepcopy({k: v for k, v in private.items() if v is not PydanticUndefined}, memo),
+        )
+        return clone
+
+
+class RouteConfig(_FastDeepCopyModel):
     name: str
     path_prefix: str
     host_match: list[str] = Field(default_factory=list)
@@ -1299,7 +1365,7 @@ def _operation_route(
     )
 
 
-class OperationConfig(BaseModel):
+class OperationConfig(_FastDeepCopyModel):
     name: str
     method: str = "GET"
     url_template: str
@@ -1320,7 +1386,7 @@ class OperationConfig(BaseModel):
     responses: list[OperationResponseMetadataConfig] = Field(default_factory=list)
 
 
-class ApiConfig(BaseModel):
+class ApiConfig(_FastDeepCopyModel):
     name: str
     path: str
     upstream_base_url: str
