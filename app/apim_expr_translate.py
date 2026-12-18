@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from types import CodeType
@@ -1097,15 +1097,38 @@ def translate(source: str) -> Program:
     return Program(statements=tuple(statements))
 
 
-def interpolation_parts(expression: str) -> Iterator[tuple[str, bool]] | None:
+def interpolation_parts(expression: str) -> Iterable[tuple[str, bool]] | None:
     """The pieces of a `$"..."` string as (text, is_expression) pairs, or None for any other expression.
 
-    Lazy on purpose: the holes before an unclosed one are handed over, and so
-    evaluated, before the error is raised.
+    Lazy on purpose where it matters: the holes before an unclosed one are
+    handed over, and so evaluated, before the error is raised. A text that
+    splits whole is split once and reused.
     """
     if not (expression.startswith('$"') and expression.endswith('"')):
         return None
-    return _interpolation_parts(expression[2:-1])
+    split = _split_interpolation(expression)
+    # A text that does not split whole is handed over lazily, so the holes
+    # before its fault still run before the error, as they always have.
+    return split if split is not None else _interpolation_parts(expression[2:-1])
+
+
+@lru_cache(maxsize=1024)
+def _split_interpolation(expression: str) -> tuple[tuple[str, bool], ...] | None:
+    """Every piece of a `$"..."` text, adjacent literal text joined, or None if splitting it fails.
+
+    Pure and keyed by the text. Joining literals changes nothing a caller sees:
+    the pieces are concatenated, and the holes keep their order.
+    """
+    pieces: list[tuple[str, bool]] = []
+    try:
+        for text, is_expression in _interpolation_parts(expression[2:-1]):
+            if not is_expression and pieces and not pieces[-1][1]:
+                pieces[-1] = (pieces[-1][0] + text, False)
+            else:
+                pieces.append((text, is_expression))
+    except Exception:  # noqa: BLE001 - any failure is raised again, in order, by the lazy split
+        return None
+    return tuple(pieces)
 
 
 def _interpolation_parts(text: str) -> Iterator[tuple[str, bool]]:
