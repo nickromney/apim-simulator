@@ -2915,12 +2915,14 @@ def _initial_upstream_headers(
         if name not in _NOT_FORWARDED and name not in INTERNAL_UPSTREAM_HEADERS:
             grouped.setdefault(name, []).append(value_bytes.decode("latin-1"))
     headers = MultiValueMap({name: _forwarded_header_value(name, values) for name, values in grouped.items()})
-    simulated = build_upstream_headers(
-        request, auth, inject_simulator_identity_headers=cfg.inject_simulator_identity_headers
-    )
-    for key, value in simulated.items():
-        if key.lower() not in grouped and key.lower() != "x-forwarded-for" and key.lower() not in _NOT_FORWARDED:
-            headers[key.lower()] = value
+    # Without identity headers this adds nothing: build_upstream_headers then returns the scope's
+    # headers, whose names sanitize_forwarding only ever removes from those received, and
+    # X-Forwarded-For. tests/test_initial_upstream_headers.py compares both ways.
+    if cfg.inject_simulator_identity_headers:
+        simulated = build_upstream_headers(request, auth, inject_simulator_identity_headers=True)
+        for key, value in simulated.items():
+            if key.lower() not in grouped and key.lower() != "x-forwarded-for" and key.lower() not in _NOT_FORWARDED:
+                headers[key.lower()] = value
     if cfg.propagate_simulator_correlation_id and correlation_id:
         headers.setdefault("x-correlation-id", correlation_id)
     return headers
