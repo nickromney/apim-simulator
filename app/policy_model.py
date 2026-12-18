@@ -160,7 +160,16 @@ class MultiValueMap(MutableMapping[str, str]):
         return pairs
 
     def copy(self) -> MultiValueMap:
-        return MultiValueMap(self.as_dict_lists())
+        """An independent map with the same names, spellings, values and order.
+
+        Built from the two dicts directly: each stored spelling is already the
+        only one for its lowered name and each value is already a string, so
+        setting the names one by one would rebuild exactly these.
+        """
+        clone = MultiValueMap.__new__(MultiValueMap)
+        clone._values = {name: (stored, list(values)) for name, (stored, values) in self._values.items()}
+        clone._stored = dict(self._stored)
+        return clone
 
 
 @dataclass(init=False)
