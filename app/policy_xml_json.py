@@ -20,6 +20,7 @@ from typing import Any
 from xml.dom.minidom import Element as DomElement
 from xml.dom.minidom import Node
 from xml.etree.ElementTree import Element
+from xml.parsers import expat
 from xml.sax.saxutils import escape, quoteattr
 
 from defusedxml import minidom
@@ -123,10 +124,143 @@ def _element_to_json(element: DomElement, names: _XmlToJsonNames, always_array: 
     return result
 
 
+class _NeedsMinidom(Exception):
+    """The fast reader met something only the full DOM reader is known to treat the same way."""
+
+
+# A deeper document goes to the recursive reader, whose RecursionError (a skipped "not-xml") depends on the
+# stack it is called from; the fast reader has no recursion to run out of.
+_FAST_MAX_DEPTH = 50
+
+
+class _Frame:
+    """One open element: its attributes and children as `_element_to_json` collects them."""
+
+    __slots__ = ("cdata", "children", "result", "text")
+
+    def __init__(self, result: dict[str, Any]) -> None:
+        self.result = result
+        self.children: dict[str, list[Any]] = {}
+        self.text: str | None = None  # the text node being read
+        self.cdata: str | None = None  # the CDATA node being read
+
+
+def _add_text(frame: _Frame, names: _XmlToJsonNames) -> None:
+    text = frame.text
+    frame.text = None
+    if text is not None and text.strip():
+        frame.children[names.text] = ["".join([*frame.children.get(names.text, []), text]).strip()]
+
+
+def _add_cdata(frame: _Frame, names: _XmlToJsonNames) -> None:
+    data = frame.cdata
+    frame.cdata = None
+    if data is not None:
+        frame.children[names.cdata] = ["".join([*frame.children.get(names.cdata, []), data])]
+
+
+def _close_frame(frame: _Frame, names: _XmlToJsonNames, always_array: bool) -> Any:
+    result, children = frame.result, frame.children
+    if not result and not children:
+        return None
+    if not result and len(children) == 1 and names.text in children:
+        text = children[names.text][0]
+        return {names.text: text} if names.wraps_text else text
+    for name, values in children.items():
+        result[name] = values if always_array or len(values) > 1 else values[0]
+    return result
+
+
+class _FastReader:
+    """Reads a document from expat's events into what `_element_to_json` builds from the DOM.
+
+    It follows what xml.dom.expatbuilder does to the events: adjacent character data is one text node,
+    each CDATA section is its own node, and a comment or processing instruction ends a text node. It
+    raises _NeedsMinidom for anything with a namespace prefix or declaration, a DOCTYPE, or deep nesting.
+    A well-formed document without those reads the same either way.
+    """
+
+    def __init__(self, names: _XmlToJsonNames, always_array: bool) -> None:
+        self.names = names
+        self.always_array = always_array
+        self.stack: list[_Frame] = []
+        self.done: list[tuple[str, Any]] = []
+        self.in_cdata = False
+
+    def read(self, xml: bytes) -> dict[str, Any]:
+        parser = expat.ParserCreate()
+        parser.buffer_text = True
+        parser.ordered_attributes = True
+        parser.specified_attributes = True
+        parser.StartElementHandler = self.start
+        parser.EndElementHandler = self.end
+        parser.CharacterDataHandler = self.characters
+        parser.StartCdataSectionHandler = self.start_cdata
+        parser.EndCdataSectionHandler = self.end_cdata
+        parser.CommentHandler = self.interrupt
+        parser.ProcessingInstructionHandler = self.interrupt
+        parser.StartDoctypeDeclHandler = self.refuse
+        parser.Parse(xml, True)
+        ((tag, value),) = self.done
+        return {tag: [value] if self.always_array else value}
+
+    def start(self, name: str, attributes: list[str]) -> None:
+        if ":" in name or len(self.stack) >= _FAST_MAX_DEPTH:
+            raise _NeedsMinidom
+        result: dict[str, Any] = {}
+        for index in range(0, len(attributes), 2):
+            attribute = attributes[index]
+            if ":" in attribute or attribute.startswith("xmlns"):
+                raise _NeedsMinidom
+            result[self.names.attribute + attribute] = attributes[index + 1]
+        if self.stack:
+            self.interrupt()
+        self.stack.append(_Frame(result))
+
+    def end(self, name: str) -> None:
+        self.interrupt()
+        frame = self.stack.pop()
+        value = _close_frame(frame, self.names, self.always_array)
+        if self.stack:
+            self.stack[-1].children.setdefault(name, []).append(value)
+        else:
+            self.done.append((name, value))
+
+    def characters(self, data: str) -> None:
+        frame = self.stack[-1]
+        if not self.in_cdata:
+            frame.text = data if frame.text is None else frame.text + data
+            return
+        if frame.cdata is None:
+            _add_text(frame, self.names)
+        frame.cdata = data if frame.cdata is None else frame.cdata + data
+
+    def start_cdata(self) -> None:
+        self.in_cdata = True
+
+    def end_cdata(self) -> None:
+        self.in_cdata = False
+        # An empty section makes no node, so text on either side of it stays one node.
+        _add_cdata(self.stack[-1], self.names)
+
+    def interrupt(self, *_ignored: str) -> None:
+        """A node ends here: a child element, a comment, a processing instruction, a section or the element."""
+        if self.stack:
+            _add_text(self.stack[-1], self.names)
+            _add_cdata(self.stack[-1], self.names)
+
+    def refuse(self, *_ignored: Any) -> None:
+        raise _NeedsMinidom
+
+
 def xml_to_json_document(
     xml: bytes, *, kind: str = "direct", always_array_child_elements: bool = False
 ) -> dict[str, Any]:
     names = _JAVASCRIPT_FRIENDLY if kind == "javascript-friendly" else _DIRECT
+    try:
+        return _FastReader(names, always_array_child_elements).read(xml)
+    except Exception:  # noqa: BLE001 - whatever the fast reader cannot vouch for, the DOM reader decides
+        pass
     root = minidom.parseString(xml).documentElement
     value = _element_to_json(root, names, always_array_child_elements)
     return {_json_name(root.tagName): [value] if always_array_child_elements else value}
