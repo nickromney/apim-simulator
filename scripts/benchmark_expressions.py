@@ -16,7 +16,8 @@ workloads, each one POST through a route whose policy is mostly expressions:
 ``git archive`` of an earlier commit): the root goes first on ``sys.path`` and
 the loaded ``app`` package is checked to come from it. ``--compare ROOT``
 alternates fresh processes of this script for that root and for the working
-tree, and prints the median and spread of each.
+tree, and prints the median and spread of each one's CPU time per request
+(process time, which other load on the machine disturbs less than wall time).
 
 The mock backend removes network latency; these numbers are not Azure claims.
 """
@@ -154,7 +155,7 @@ def _measure(workload: str, requests: int, profile_path: Path | None) -> dict:
     def backend(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=request.content, headers={"content-type": "application/json"})
 
-    async def run() -> tuple[float, list[float]]:
+    async def run() -> tuple[float, float, list[float]]:
         async with httpx.AsyncClient(transport=httpx.MockTransport(backend)) as upstream:
             app = create_app(config=cfg, http_client=upstream)
             async with app.router.lifespan_context(app):
@@ -170,18 +171,20 @@ def _measure(workload: str, requests: int, profile_path: Path | None) -> dict:
                         profile.enable()
                     samples = []
                     start = time.perf_counter()
+                    cpu_start = time.process_time()
                     for _ in range(requests):
                         request_start = time.perf_counter()
                         response = await client.request("POST", "/api/echo?page=2", content=payload, headers=headers)
                         samples.append(time.perf_counter() - request_start)
                         assert response.status_code == 200 and response.content == expected_body
                     elapsed = time.perf_counter() - start
+                    cpu = time.process_time() - cpu_start
                     if profile:
                         profile.disable()
                         profile.dump_stats(profile_path)
-        return elapsed, samples
+        return elapsed, cpu, samples
 
-    elapsed, samples = asyncio.run(run())
+    elapsed, cpu, samples = asyncio.run(run())
 
     def percentile(fraction: float) -> float:
         return sorted(samples)[max(0, math.ceil(len(samples) * fraction) - 1)] * 1000
@@ -193,6 +196,8 @@ def _measure(workload: str, requests: int, profile_path: Path | None) -> dict:
         "app": str(Path(app.__file__).resolve().parent.parent),
         "requests": requests,
         "requests_per_second": requests / elapsed,
+        # Process CPU time: steadier than wall time when other work shares the machine.
+        "cpu_us_per_request": cpu / requests * 1e6,
         "p50_ms": percentile(0.50),
         "p95_ms": percentile(0.95),
         "peak_rss_mib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -208,14 +213,16 @@ def _compare(root: Path, workloads: list[str], rounds: int, requests: int) -> di
             for label, extra in (("frozen", ["--app-root", str(root)]), ("candidate", [])):
                 command = [sys.executable, __file__, "--workload", workload, "--requests", str(requests), *extra]
                 output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
-                results[workload][label].append(json.loads(output)["requests_per_second"])
+                results[workload][label].append(json.loads(output)["cpu_us_per_request"])
     summary = {}
     for workload, runs in results.items():
         frozen, candidate = runs["frozen"], runs["candidate"]
         summary[workload] = {
-            "frozen_median_rps": statistics.median(frozen),
-            "candidate_median_rps": statistics.median(candidate),
-            "speedup": statistics.median(candidate) / statistics.median(frozen),
+            "frozen_median_cpu_us": statistics.median(frozen),
+            "candidate_median_cpu_us": statistics.median(candidate),
+            "cpu_ratio": statistics.median(candidate) / statistics.median(frozen),
+            # The fastest run of each is the least disturbed by other load.
+            "best_cpu_ratio": min(candidate) / min(frozen),
             "frozen_range": [min(frozen), max(frozen)],
             "candidate_range": [min(candidate), max(candidate)],
             "runs": runs,
