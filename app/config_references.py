@@ -100,10 +100,26 @@ def _element_references(xml: str, fragment: bool) -> tuple[tuple[str, str], ...]
         found = _scan_elements(parse_policy_xml(f"<fragment>{xml}</fragment>" if fragment else xml))
     except ElementTree.ParseError:
         found = None
+    return _remember(key, found)
+
+
+def _remember(key: tuple[str, bool], found: tuple[tuple[str, str], ...] | None) -> tuple[tuple[str, str], ...] | None:
     if len(_ELEMENT_REFERENCES) >= _ELEMENT_REFERENCES_CAP:
         _ELEMENT_REFERENCES.clear()
     _ELEMENT_REFERENCES[key] = found
     return found
+
+
+def note_parsed_policy(xml: str, root: Any) -> None:
+    """Keep the findings for a policy document that the syntax check has just parsed.
+
+    `root` must be what `parse_policy_xml(xml)` returns, which is what `_element_references` would parse
+    for the same text (not a fragment). The scan only reads the tree, and the syntax check has already
+    refused a text that does not parse, so the two paths agree on every text this is called with.
+    """
+    key = (xml, False)
+    if key not in _ELEMENT_REFERENCES:
+        _remember(key, _scan_elements(root))
 
 
 def forget_references_except(texts: Collection[str]) -> None:

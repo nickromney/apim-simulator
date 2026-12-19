@@ -1289,7 +1289,12 @@ def _check_policy_syntax(xml: str) -> None:
 
     if xml in _SYNTAX_VALID:
         return
-    validate_policy_xml_syntax(xml)
+    root = validate_policy_xml_syntax(xml)
+    if root is not None:
+        # The reference scan that follows reads the same tree: one parse of the text serves both.
+        from app.config_references import note_parsed_policy
+
+        note_parsed_policy(xml, root)
     if len(_SYNTAX_VALID) >= _SYNTAX_VALID_CAP:
         _SYNTAX_VALID.clear()
     _SYNTAX_VALID.add(xml)
