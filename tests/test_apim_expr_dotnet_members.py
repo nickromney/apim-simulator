@@ -56,12 +56,18 @@ def _evaluate(expression: str, request: PolicyRequest | None = None) -> Any:
     return evaluate_apim_expression(expression, build_expression_context(request or _request()))
 
 
-def _gateway(inbound: str, *, body: bytes = b'{"a":1}') -> list[tuple[int, str]]:
-    """The reply to one request untraced and one traced, with on-error returning LastError.Message."""
+_MESSAGE = "@(context.LastError.Message)"
+_SOURCE_REASON_MESSAGE = (
+    "@(context.LastError.Source + &quot;|&quot; + context.LastError.Reason + &quot;|&quot; + context.LastError.Message)"
+)
+
+
+def _gateway(inbound: str, *, body: bytes = b'{"a":1}', on_error: str = _MESSAGE) -> list[tuple[int, str]]:
+    """The reply to one request untraced and one traced, with on-error returning `on_error` (LastError.Message)."""
     policy = (
         f"<policies><inbound>{inbound}</inbound><backend><forward-request /></backend><outbound />"
         '<on-error><return-response><set-status code="500" />'
-        "<set-body>@(context.LastError.Message)</set-body></return-response></on-error></policies>"
+        f"<set-body>{on_error}</set-body></return-response></on-error></policies>"
     )
     cfg = GatewayConfig(
         allow_anonymous=True,
@@ -303,3 +309,51 @@ def test_deployment_object_members_at_the_gateway_traced_or_not() -> None:
     name, _, hash_code = text.partition("|")
     assert (status, name) == (200, _DEPLOYMENT_TYPE)
     assert -(2**31) <= int(hash_code) < 2**31
+
+
+# --- a policy that converts an expression's value keeps the expression's failure -----
+
+_NULL_DEREFERENCE = "context.Product.Name.Length"
+_POP = "context.Variables.pop(&quot;v&quot;)"
+
+
+@pytest.mark.parametrize(
+    ("source", "inbound"),
+    [
+        ("set-status", '<set-status code="@({0})" reason="x" />'),
+        ("rate-limit-by-key", '<rate-limit-by-key calls="@({0})" renewal-period="60" counter-key="k" />'),
+        ("rate-limit-by-key", '<rate-limit-by-key calls="5" renewal-period="@({0})" counter-key="k" />'),
+    ],
+)
+@pytest.mark.parametrize(
+    ("expression", "message"),
+    [
+        # As the frozen gateway (a2fd8ea) reported a null dereference in these attributes.
+        (_NULL_DEREFERENCE, _NULL_REFERENCE),
+        (_POP, "Expression evaluation failed. Unsupported expression member: pop"),
+    ],
+)
+def test_an_integer_attribute_reports_the_expressions_own_failure(
+    source: str, inbound: str, expression: str, message: str
+) -> None:
+    """Only a value that is not a number is "must be an integer"; a failing expression is the expression's failure."""
+    replies = _gateway(inbound.format(expression), on_error=_SOURCE_REASON_MESSAGE)
+    assert replies == [(500, f"{source}|ExpressionValueEvaluationFailure|{message}")] * 2
+
+
+def test_an_integer_attribute_that_is_not_a_number_is_still_refused_as_such() -> None:
+    """The gateway's load check refuses such a policy, so this drives the elements directly."""
+    from fastapi import HTTPException
+
+    from app.policy_transforms import SetStatus
+    from app.policy_values import _validated_policy_int
+
+    request = _request(variables={"v": "x"})
+    with pytest.raises(HTTPException, match="set-status code must be an integer"):
+        SetStatus(code='@(context.Variables["v"])', reason="x").apply(request)
+    with pytest.raises(HTTPException, match="calls must be an integer"):
+        _validated_policy_int('@(context.Variables["v"])', request, None, name="calls", minimum=1)
+    assert (
+        _validated_policy_int('@(context.Variables["n"])', _request(variables={"n": "7"}), None, name="n", minimum=1)
+        == 7
+    )

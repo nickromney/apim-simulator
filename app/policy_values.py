@@ -113,7 +113,11 @@ def _policy_int(
         return int(value)
     if isinstance(value, (int, float)):
         return int(value)
-    resolved = evaluate_policy_value(value, req, runtime)
+    return _resolved_int(evaluate_policy_value(value, req, runtime), default)
+
+
+def _resolved_int(resolved: Any, default: int) -> int:
+    """An evaluated policy value as an int; text that is not a number raises ValueError."""
     if isinstance(resolved, bool):
         return int(resolved)
     if isinstance(resolved, (int, float)):
@@ -132,8 +136,10 @@ def _validated_policy_int(
     name: str,
     minimum: int,
 ) -> int:
+    # The expression's own failure is the policy's; only the conversion is refused here.
+    resolved = evaluate_policy_value(value, req, runtime) if isinstance(value, str) else value
     try:
-        number = _policy_int(value, req, runtime, default=0)
+        number = 0 if value is None else _resolved_int(resolved, 0)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=500, detail=f"{name} must be an integer") from exc
     if number < minimum:
