@@ -176,7 +176,8 @@ class _FastReader:
 
     It follows what xml.dom.expatbuilder does to the events: adjacent character data is one text node,
     each CDATA section is its own node, and a comment or processing instruction ends a text node. It
-    raises _NeedsMinidom for anything with a namespace prefix or declaration, a DOCTYPE, or deep nesting.
+    raises _NeedsMinidom for anything with a namespace prefix or declaration, a DOCTYPE, or deep nesting;
+    _NamespacedFastReader takes the namespaces.
     A well-formed document without those reads the same either way.
     """
 
@@ -253,12 +254,96 @@ class _FastReader:
         raise _NeedsMinidom
 
 
+class _NamespacedFastReader(_FastReader):
+    """The same events from a namespace-aware parser, set up as the DOM's expat builder sets it up.
+
+    A prefixed element is spelled `prefix:local`, as the DOM spells it, and each namespace declaration is an
+    `xmlns` or `xmlns:prefix` attribute placed before the element's own attributes, in declaration order.
+    A parse error is left to the DOM reader, which raises it. This costs more per element than the plain
+    reader, so `xml_to_json_document` uses it only for a document that mentions `xmlns`.
+    """
+
+    def __init__(self, names: _XmlToJsonNames, always_array: bool) -> None:
+        super().__init__(names, always_array)
+        self.declared: list[tuple[str | None, str | None]] = []
+        self.element_names: dict[str, str] = {}
+        self.attribute_names: dict[str, str] = {}
+
+    def read(self, xml: bytes) -> dict[str, Any]:
+        parser = expat.ParserCreate(namespace_separator=" ")
+        parser.namespace_prefixes = True
+        parser.buffer_text = True
+        parser.ordered_attributes = True
+        parser.specified_attributes = True
+        parser.StartElementHandler = self.start
+        parser.EndElementHandler = self.end
+        parser.CharacterDataHandler = self.characters
+        parser.StartCdataSectionHandler = self.start_cdata
+        parser.EndCdataSectionHandler = self.end_cdata
+        parser.CommentHandler = self.interrupt
+        parser.ProcessingInstructionHandler = self.interrupt
+        parser.StartDoctypeDeclHandler = self.refuse
+        parser.StartNamespaceDeclHandler = self.declare
+        parser.Parse(xml, True)
+        ((tag, value),) = self.done
+        return {tag: [value] if self.always_array else value}
+
+    @staticmethod
+    def _json_name(name: str) -> str:
+        """The `_json_name` of the qualified name the DOM builder gives an expat name: "uri local prefix"."""
+        parts = name.split(" ")
+        if len(parts) == 3:
+            return f"{parts[2]}${parts[1]}"
+        if len(parts) == 2:
+            return parts[1]
+        if len(parts) == 1:
+            return name
+        raise _NeedsMinidom
+
+    def declare(self, prefix: str | None, uri: str | None) -> None:
+        self.declared.append((prefix, uri))
+
+    def start(self, name: str, attributes: list[str]) -> None:
+        if len(self.stack) >= _FAST_MAX_DEPTH:
+            raise _NeedsMinidom
+        result: dict[str, Any] = {}
+        prefix_of = self.names.attribute
+        if self.declared:
+            for prefix, uri in self.declared:
+                result[f"{prefix_of}xmlns${prefix}" if prefix else f"{prefix_of}xmlns"] = uri
+            self.declared.clear()
+        attribute_names = self.attribute_names
+        for index in range(0, len(attributes), 2):
+            attribute = attributes[index]
+            key = attribute_names.get(attribute)
+            if key is None:
+                key = attribute_names[attribute] = prefix_of + self._json_name(attribute)
+            result[key] = attributes[index + 1]
+        if self.stack:
+            self.interrupt()
+        self.stack.append(_Frame(result))
+
+    def end(self, name: str) -> None:
+        self.interrupt()
+        frame = self.stack.pop()
+        value = _close_frame(frame, self.names, self.always_array)
+        key = self.element_names.get(name)
+        if key is None:
+            key = self.element_names[name] = self._json_name(name)
+        if self.stack:
+            self.stack[-1].children.setdefault(key, []).append(value)
+        else:
+            self.done.append((key, value))
+
+
 def xml_to_json_document(
     xml: bytes, *, kind: str = "direct", always_array_child_elements: bool = False
 ) -> dict[str, Any]:
     names = _JAVASCRIPT_FRIENDLY if kind == "javascript-friendly" else _DIRECT
     try:
-        return _FastReader(names, always_array_child_elements).read(xml)
+        # A document that never says `xmlns` has no declarations, so a colon in a name is for the DOM reader.
+        reader = _NamespacedFastReader if b"xmlns" in xml else _FastReader
+        return reader(names, always_array_child_elements).read(xml)
     except Exception:  # noqa: BLE001 - whatever the fast reader cannot vouch for, the DOM reader decides
         pass
     root = minidom.parseString(xml).documentElement

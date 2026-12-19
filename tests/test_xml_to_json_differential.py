@@ -1,8 +1,8 @@
 """xml-to-json reads a document the same way through expat events as through the DOM it replaced.
 
 `xml_to_json_document` first reads expat's events directly and gives up (to the minidom reader below)
-for anything it has not been shown to treat identically: namespaces, a DOCTYPE, deep nesting, and any
-error. The reference here is the earlier DOM-only implementation; the generator mixes the node kinds
+for anything it has not been shown to treat identically: a DOCTYPE, deep nesting, and any error.
+(Namespaces are covered by test_xml_to_json_namespaces.py.) The reference here is the earlier DOM-only implementation; the generator mixes the node kinds
 whose boundaries decide the result (text split by comments, CDATA beside text, repeated names) with
 malformed documents, and compares the JSON text, so key order counts.
 """

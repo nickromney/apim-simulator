@@ -46,6 +46,29 @@ _XML_BODY = (
     + "</orders>"
 ).encode()
 _JSON_RESPONSE = _JSON_BODY
+# A SOAP-style envelope: prefixed elements, a default namespace, prefixed attributes and xmlns declarations
+# on the root and on an inner element, as most real XML through a gateway is.
+_SOAP_BODY = (
+    '<?xml version="1.0" encoding="utf-8"?>'
+    '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+    '<soap:Header><wsse:Security xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">'
+    "<wsse:UsernameToken><wsse:Username>demo</wsse:Username></wsse:UsernameToken></wsse:Security></soap:Header>"
+    '<soap:Body><m:GetOrders xmlns:m="http://example.test/orders" xmlns="http://example.test/default">'
+    + "".join(
+        f'<m:Order id="{i}" xsi:type="m:Standard"><Sku>SKU-{i:04d}</Sku><Qty>{i % 7 + 1}</Qty><Note>{"x" * 24}</Note></m:Order>'
+        for i in range(24)
+    )
+    + "</m:GetOrders></soap:Body></soap:Envelope>"
+).encode()
+# About 1 MiB of plain XML, to show how the cost grows with size.
+_XML_LARGE = (
+    "<orders>"
+    + "".join(
+        f'<order id="{i}"><sku>SKU-{i:06d}</sku><qty>{i % 7 + 1}</qty><note>{"x" * 24}</note></order>'
+        for i in range(10000)
+    )
+    + "</orders>"
+).encode()
 
 
 _CHAT_BODY = json.dumps(
@@ -136,6 +159,14 @@ def _json_backend(request: httpx.Request) -> httpx.Response:
 
 def _xml_backend(request: httpx.Request) -> httpx.Response:
     return httpx.Response(200, content=_XML_BODY, headers={"content-type": "application/xml"})
+
+
+def _soap_backend(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, content=_SOAP_BODY, headers={"content-type": "text/xml"})
+
+
+def _xml_large_backend(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, content=_XML_LARGE, headers={"content-type": "application/xml"})
 
 
 def _build_scenarios() -> dict[str, Scenario]:
@@ -270,6 +301,18 @@ def _build_scenarios() -> dict[str, Scenario]:
             backend=_xml_backend,
             check=lambda r: _assert(r.content.startswith(b'{"orders":')),
             note="~4 KiB XML response body",
+        ),
+        "xml-to-json-soap": Scenario(
+            _policies("", '<xml-to-json kind="direct" apply="always" consider-accept-header="false" />'),
+            backend=_soap_backend,
+            check=lambda r: _assert(r.content.startswith(b'{"soap$Envelope":')),
+            note="~4 KiB SOAP envelope: prefixes, default namespace, xmlns declarations",
+        ),
+        "xml-to-json-large": Scenario(
+            _policies("", '<xml-to-json kind="direct" apply="always" consider-accept-header="false" />'),
+            backend=_xml_large_backend,
+            check=lambda r: _assert(r.content.startswith(b'{"orders":')),
+            note="~1 MiB plain XML response body",
         ),
         "find-and-replace": Scenario(
             _policies('<find-and-replace from="SKU-" to="item-" />'),
