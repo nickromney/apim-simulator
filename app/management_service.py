@@ -8,6 +8,7 @@ import logging
 import os
 import secrets
 import tempfile
+import weakref
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -138,6 +139,29 @@ def copy_for_staging(cfg: GatewayConfig) -> GatewayConfig:
     unmaterialised = cfg.model_copy()  # shallow: its own field dict, the same field values
     unmaterialised.routes = [route for route in cfg.routes if route.api_id not in cfg.apis]
     return unmaterialised.model_copy(deep=True)
+
+
+# Deep copies that a management handler made for itself, by id, until a write takes one over.
+_PRIVATE_COPIES: dict[int, weakref.ref[GatewayConfig]] = {}
+
+
+def private_copy_for_write(cfg: GatewayConfig) -> GatewayConfig:
+    """A deep copy of `cfg` that its caller owns outright, and may hand to `persist_or_apply_config`.
+
+    `persist_or_apply_config` copies what it is given so a rejected write leaves the caller's object, and
+    the live configuration, as they were. A copy made here for one handler needs no second copy: nothing else
+    holds it, and the handler hands it over and does not read it again. The write then takes it over, once.
+    """
+    copied = cfg.model_copy(deep=True)
+    key = id(copied)
+    _PRIVATE_COPIES[key] = weakref.ref(copied, lambda _, key=key: _PRIVATE_COPIES.pop(key, None))
+    return copied
+
+
+def _take_over_private_copy(cfg: GatewayConfig) -> bool:
+    """Whether `cfg` came from `private_copy_for_write` and is still unclaimed. Claims it."""
+    reference = _PRIVATE_COPIES.pop(id(cfg), None)
+    return reference is not None and reference() is cfg
 
 
 def _check_open_products(cfg: GatewayConfig, product_ids: set[str], scope: str) -> None:
@@ -402,11 +426,21 @@ class ManagementService:
                 except FileNotFoundError:
                     pass
 
+    @staticmethod
+    def _stage(cfg: GatewayConfig) -> GatewayConfig:
+        """What `copy_for_staging(cfg)` returns, taking `cfg` itself when it is a handler's private copy."""
+        if not _take_over_private_copy(cfg):
+            return copy_for_staging(cfg)
+        if cfg.apis:
+            # The same routes copy_for_staging keeps: the ones `_prepare_config` is not about to rebuild.
+            cfg.routes = [route for route in cfg.routes if route.api_id not in cfg.apis]
+        return cfg
+
     def persist_or_apply_config(self, cfg: GatewayConfig) -> GatewayConfig:
         from app.security_governance import validate_governance_mutation
 
         validate_governance_mutation(self.app.state.gateway_config, cfg)
-        staged = copy_for_staging(cfg)
+        staged = self._stage(cfg)
         try:
             _validate_open_product_associations(staged)
             staged, oidc_verifiers = self._prepare_config(staged)

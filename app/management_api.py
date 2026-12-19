@@ -57,7 +57,7 @@ from app.diagnostic_logging import api_diagnostic_key, validate_diagnostic
 from app.email_notification_management import build_email_notification_router
 from app.management_body import ManagementBody
 from app.management_checks import ManagementRoute, check_if_match
-from app.management_service import ManagementService, owner_from_body
+from app.management_service import ManagementService, owner_from_body, private_copy_for_write
 from app.named_values import mask_each, mask_secret_data
 from app.operation_authoring import build_operation_authoring_router
 from app.policy_inspection import inspect_effective_policy
@@ -432,7 +432,7 @@ def _config_for_management_write(request: Request) -> GatewayConfig:
     """Keep endpoint edits isolated until the service publishes them."""
     cfg: GatewayConfig = request.app.state.gateway_config
     check_if_match(request, cfg)
-    return cfg.model_copy(deep=True)
+    return private_copy_for_write(cfg)
 
 
 def _require_api_owner_write(request: Request, cfg: GatewayConfig, api_id: str, body: Any) -> None:
