@@ -3295,7 +3295,28 @@ class _CallerWatch:
             self._task.cancel()
 
 
+_RAW_NON_ASCII = re.compile(rb"[\x80-\xff]")
+
+
+def escape_raw_query_bytes(request: Request) -> None:
+    """Write raw non-ASCII query bytes as `%XX`, before anything reads the query.
+
+    A live gateway forwarded `?a=é` sent as raw UTF-8 as `?a=%C3%A9`, as it
+    forwarded the escaped form (2026-12-11), so the request is read as if it had
+    been escaped: the forwarded query, expressions, traces and logs all see one
+    spelling. Starlette would otherwise decode the query as UTF-8 for
+    `request.url`, which raises on a byte that is not UTF-8, and as Latin-1 for
+    `request.query_params`, which double-encodes one that is.
+    """
+    raw = request.scope.get("query_string")
+    if raw and not raw.isascii():
+        request.scope["query_string"] = _RAW_NON_ASCII.sub(lambda match: b"%%%02X" % match.group(0)[0], raw)
+        for cached in ("_url", "_query_params"):
+            request.__dict__.pop(cached, None)
+
+
 async def execute_gateway_request(request: Request) -> Response:
+    escape_raw_query_bytes(request)
     cfg: GatewayConfig = request.app.state.gateway_config
     admitted = await _admit_or_answer(request, cfg)
     if isinstance(admitted, Response):

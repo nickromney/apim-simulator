@@ -1013,7 +1013,7 @@
     "host": "backend.test",
     "method": "GET",
     "scheme": "http",
-    "url": "/a//b/%41%2F?q=a%20b&plus=a+b&bare&x=%25zz&caf%C3%83%C2%A9=1&"
+    "url": "/a//b/%41%2F?q=a%20b&plus=a+b&bare&x=%25zz&caf%C3%A9=1&"
    }
   ],
   "monitoring": {
@@ -2274,7 +2274,7 @@
     "host": "backend.test",
     "method": "GET",
     "scheme": "http",
-    "url": "/a//b/%41%2F?q=a%20b&plus=a+b&bare&x=%25zz&caf%C3%83%C2%A9=1&"
+    "url": "/a//b/%41%2F?q=a%20b&plus=a+b&bare&x=%25zz&caf%C3%A9=1&"
    }
   ],
   "monitoring": {
@@ -4079,7 +4079,7 @@
     "host": "backend.test",
     "method": "GET",
     "scheme": "http",
-    "url": "/a//b/%41%2F?q=a%20b&plus=a+b&bare&x=%25zz&caf%C3%83%C2%A9=1&"
+    "url": "/a//b/%41%2F?q=a%20b&plus=a+b&bare&x=%25zz&caf%C3%A9=1&"
    }
   ],
   "monitoring": {
