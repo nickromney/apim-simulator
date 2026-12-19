@@ -6,7 +6,9 @@ with ``--operations`` operations each and a realistic policy document per API (a
 include, a named value, a rate limit, a CORS element and a choose with an expression).
 ``--profile PATH`` dumps cProfile stats for the measured section.
 
-Scenarios: import, load, create-app, route-flat, mgmt-list, mgmt-put.
+Scenarios: import, load, create-app, route-flat, request-scale, mgmt-list, mgmt-put.
+``request-scale`` sends whole gateway requests with a subscription key; ``--subscriptions``,
+``--named-values`` and ``--products`` set the sizes of those tables.
 These measure simulator CPU work with in-memory transports, not Azure performance.
 """
 
@@ -30,7 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 APP_ROOT = ROOT
 CPU_CLOCK = True
-SCENARIOS = ("import", "load", "create-app", "route-flat", "mgmt-list", "mgmt-put")
+SCENARIOS = ("import", "load", "create-app", "route-flat", "request-scale", "mgmt-list", "mgmt-put")
 FRAGMENTS = 5
 
 
@@ -316,6 +318,108 @@ def _route_flat(args, app) -> dict:
     return out
 
 
+def generate_request_config_dict(args) -> dict:
+    """`generate_config_dict` plus products, subscriptions and named values at the requested sizes.
+
+    Every API requires a subscription and sits in one of ``--products`` products; subscription
+    ``n`` is scoped to product ``n % products``. Each API policy reads the last named value, so a
+    lookup by display name walks the whole table.
+    """
+    data = generate_config_dict(args.apis, args.operations)
+    products = max(1, args.products)
+    data["allow_anonymous"] = True
+    data["products"] = {
+        f"product-{p}": {"name": f"Product {p}", "require_subscription": True, "state": "published"}
+        for p in range(products)
+    }
+    last_value = f"value-{args.named_values - 1}" if args.named_values else "region-name"
+    data["named_values"] = {"region-name": {"value": "local"}} | {
+        f"nv-{n}": {"value": f"v{n}", "display_name": f"value-{n}"} for n in range(args.named_values)
+    }
+    for i, api in enumerate(data["apis"].values()):
+        api["subscription_required"] = True
+        api["products"] = [f"product-{i % products}"]
+        api["policies_xml"] = api["policies_xml"].replace("{{region-name}}", "{{" + last_value + "}}")
+    data["subscription"] = {
+        "required": True,
+        "subscriptions": {
+            f"sub-{n}": {
+                "id": f"sub-{n}",
+                "name": f"Subscription {n}",
+                "keys": {"primary": f"key-{n:06d}-p", "secondary": f"key-{n:06d}-s"},
+                "products": [f"product-{n % products}"],
+            }
+            for n in range(args.subscriptions)
+        },
+    }
+    return data
+
+
+async def _request_scale(args) -> dict:
+    """Whole gateway requests over raw ASGI against a configuration of the requested sizes."""
+    import httpx
+
+    from app.config import GatewayConfig
+    from app.main import create_app
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from benchmark_gateway_pipeline import _RawClient
+
+    config = GatewayConfig.model_validate(generate_request_config_dict(args))
+    products = max(1, args.products)
+    last_api = args.apis - 1
+    # The last subscription's key is the worst case for a scan; it must be in the last API's product.
+    # With fewer subscriptions than products there may be none: then the last one is sent, and refused.
+    last_sub = max(
+        (n for n in range(args.subscriptions) if n % products == last_api % products),
+        default=max(args.subscriptions - 1, 0),
+    )
+    probes = {
+        "last-api-last-key": (f"/svc{last_api}/resource-{args.operations - 1}/1", f"key-{last_sub:06d}-s"),
+        "first-api-first-key": ("/svc0/resource-0/1", "key-000000-p"),
+        "wrong-key": (f"/svc{last_api}/resource-0/1", "no-such-key"),
+    }
+    out: dict = {
+        "scenario": "request-scale",
+        "apis": args.apis,
+        "operations": args.operations,
+        "subscriptions": args.subscriptions,
+        "named_values": args.named_values,
+        "products": products,
+        "per_request": {},
+    }
+
+    def backend(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"ok")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(backend)) as backend_client:
+        app = create_app(config=config, http_client=backend_client)
+        async with app.router.lifespan_context(app):
+            client = _RawClient(app)
+            for name, (path, key) in probes.items():
+                headers = [("Ocp-Apim-Subscription-Key", key)]
+                response = await client.request("GET", path, content=b"", headers=headers)
+                out["per_request"][name] = {"status": response.status_code}
+                for _ in range(5):
+                    await client.request("GET", path, content=b"", headers=headers)
+                samples = []
+                for _ in range(args.requests):
+                    start = _clock()
+                    await client.request("GET", path, content=b"", headers=headers)
+                    samples.append(_clock() - start)
+                out["per_request"][name]["median_us"] = statistics.median(samples) * 1e6
+                out["per_request"][name]["min_us"] = min(samples) * 1e6
+            if args.profile:
+                path, key = probes[args.profile_probe]
+                profile = cProfile.Profile()
+                profile.enable()
+                for _ in range(args.requests):
+                    await client.request("GET", path, content=b"", headers=[("Ocp-Apim-Subscription-Key", key)])
+                profile.disable()
+                profile.dump_stats(args.profile)
+    return out
+
+
 def _management_headers() -> dict[str, str]:
     import jwt
 
@@ -427,7 +531,16 @@ def main() -> None:
     parser.add_argument("--operations", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--requests", type=int, default=200, help="route-flat requests per probe path")
+    parser.add_argument("--subscriptions", type=int, default=100, help="request-scale subscriptions")
+    parser.add_argument("--named-values", type=int, default=100, help="request-scale named values")
+    parser.add_argument("--products", type=int, default=10, help="request-scale products")
     parser.add_argument("--profile", type=Path)
+    parser.add_argument(
+        "--profile-probe",
+        choices=["last-api-last-key", "first-api-first-key", "wrong-key"],
+        default="last-api-last-key",
+        help="request-scale probe that --profile records",
+    )
     parser.add_argument("--output", type=Path)
     parser.add_argument("--wall", action="store_true", help="Time with the wall clock instead of process CPU time")
     parser.add_argument("--app-root", type=Path, help="Measure the app package under this root (a frozen copy)")
@@ -450,6 +563,8 @@ def main() -> None:
         result = scenario_create_app(args)
     elif args.scenario == "route-flat":
         result = scenario_route_flat(args)
+    elif args.scenario == "request-scale":
+        result = asyncio.run(_request_scale(args))
     else:
         result = asyncio.run(_management(args))
     output = json.dumps(result, indent=2) + "\n"

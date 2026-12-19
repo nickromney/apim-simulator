@@ -45,3 +45,41 @@ def test_management_scenarios_get_a_success_for_every_call(scenario: str) -> Non
     result = _run("--scenario", scenario, "--apis", "3", "--operations", "2")
     assert result["calls"]
     assert all("error" not in call for call in result["calls"].values()), result["calls"]
+
+
+def test_request_scale_answers_a_valid_key_and_refuses_a_wrong_one() -> None:
+    result = _run(
+        "--scenario",
+        "request-scale",
+        "--apis",
+        "4",
+        "--operations",
+        "2",
+        "--subscriptions",
+        "20",
+        "--named-values",
+        "5",
+        "--products",
+        "3",
+    )
+    statuses = {name: probe["status"] for name, probe in result["per_request"].items()}
+    assert statuses == {"last-api-last-key": 200, "first-api-first-key": 200, "wrong-key": 401}
+
+
+def test_request_scale_runs_with_fewer_subscriptions_than_products() -> None:
+    result = _run(
+        "--scenario",
+        "request-scale",
+        "--apis",
+        "10",
+        "--operations",
+        "1",
+        "--subscriptions",
+        "1",
+        "--named-values",
+        "1",
+        "--products",
+        "8",
+    )
+    assert result["per_request"]["first-api-first-key"]["status"] == 200
+    assert result["per_request"]["wrong-key"]["status"] == 401
