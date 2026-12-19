@@ -39,8 +39,9 @@ def build_security_recovery_router(*, require_management_plane):
         # resource configuration comes from another gateway backup.
         candidate.service.region = request.app.state.gateway_config.service.region
         validate_recovery_security(request.app.state.gateway_config, candidate)
-        require_management_plane().persist_or_apply_config(candidate)
-        return {"status": "restored", "apis": len(candidate.apis), "routes": len(candidate.routes)}
+        published = require_management_plane().persist_or_apply_config(candidate)
+        # Publishing rebuilds the routes from the APIs: report what is live, not the snapshot's list.
+        return {"status": "restored", "apis": len(published.apis), "routes": len(published.routes)}
 
     return router
 
