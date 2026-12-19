@@ -177,6 +177,20 @@ def _fill_token_window(app: Any) -> None:
     app.state.rate_limit_store["llm-token-limit:demo"] = [[now - 59.0 + i * 0.01, 52.0] for i in range(6000)]
 
 
+def _fill_rate_window(app: Any) -> None:
+    """One counter key that took 100 requests a second for the whole 300 s renewal period (30,000 entries)."""
+    now = time.time()
+    app.state.rate_limit_store["rate-limit-by-key:demo"] = [now - 299.0 + i * 0.01 for i in range(29000)]
+
+
+def _fill_distinct_keys(app: Any) -> None:
+    """50,000 counter keys, each with one call in the window: a long tail of clients."""
+    now = time.time()
+    store = app.state.rate_limit_store
+    for i in range(50000):
+        store[f"rate-limit-by-key:client-{i}"] = [now - 10.0]
+
+
 def _build_scenarios() -> dict[str, Scenario]:
     rsa_jwks, rsa_token = _rsa_material()
     hs_key = base64.b64encode(_HS_SECRET).decode()
@@ -254,6 +268,17 @@ def _build_scenarios() -> dict[str, Scenario]:
             _policies(f'<rate-limit-by-key calls="100000000" renewal-period="300" counter-key="{key_expr}" />'),
             vary=lambda i: {"X-Client": f"client-{i % 5000}"},
             note="5000 distinct keys",
+        ),
+        "rate-limit-by-key-hot-window": Scenario(
+            _policies(f'<rate-limit-by-key calls="100000000" renewal-period="300" counter-key="{key_expr}" />'),
+            setup=_fill_rate_window,
+            note="one hot key with 29,000 calls already in the 300 s window",
+        ),
+        "rate-limit-by-key-50k-keys": Scenario(
+            _policies(f'<rate-limit-by-key calls="100000000" renewal-period="300" counter-key="{key_expr}" />'),
+            vary=lambda i: {"X-Client": f"client-{i % 50000}"},
+            setup=_fill_distinct_keys,
+            note="50,000 counter keys already in the store, requests walk through them",
         ),
         "quota-by-key": Scenario(
             _policies(f'<quota-by-key calls="100000000" renewal-period="3600" counter-key="{key_expr}" />'),
