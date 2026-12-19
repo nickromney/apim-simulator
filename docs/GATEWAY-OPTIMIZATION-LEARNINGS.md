@@ -161,7 +161,8 @@ against a frozen copy with `--app-root`, and read CPU time (the default) rather
 than wall time. A configuration of n operations holds n materialised routes, so
 10,000 routes is the realistic upper size.
 
-- Every management write deep-copies the whole configuration twice. The copy,
+- A management write used to deep-copy the whole configuration twice (the handler's copy,
+  then the service's staging copy); the next section covers the second. The copy,
   not validation, was most of a write. The configuration models inherit from
   `_FastDeepCopyModel`; a new model in `app/config.py` must too
   (`tests/test_config_scale.py` fails otherwise). It treats only exact `str`,
@@ -184,12 +185,50 @@ than wall time. A configuration of n operations holds n materialised routes, so
   unconstrained so it still raises from `match()`. What remains per request is
   the identity check in `_RouteIndex.is_current`, linear in routes (about 7 ns
   each).
+- Materialising a route through pydantic's validator is faster than a Python
+  check of each value followed by filling the instance in directly (41 ms against
+  35 ms for 10,000 routes, measured in separate processes). Do not replace
+  `RouteConfig(...)` in `_operation_route` with a hand-built instance.
+- `_routing_references` yields its references from one loop. It made four
+  generators per API and per operation, 44,000 for 1,000 APIs.
 - `import yaml` waits for a YAML import document. The next section covers the
   rest of start-up.
 
 Transfer check: compare each lever with the code it replaced on randomised
 configurations that include edits between calls, and count calls
 (`tests/test_flat_routing_index.py` counts `RouteConfig.match` calls).
+
+## A handler's private copy is staged without a second copy
+
+`_config_for_management_write` in `app/management_api.py` copies the live
+configuration for one handler, and `persist_or_apply_config` then copied it
+again so a rejected write could not touch what the handler held. The copy made
+by `private_copy_for_write` is registered by identity (weakly, so the registry
+cannot outgrow the copies in flight), and the write takes that object over once
+(`ManagementService._stage`), keeping only the routes `copy_for_staging` keeps.
+Anything not made by `private_copy_for_write`, the live configuration included,
+is still copied.
+
+Keep these properties when adding a write path:
+
+- The handler must not read or edit its copy after handing it to the write. The
+  write rebuilds routes and revisions on it, and on a rejected write it is half
+  built. Every `persist_or_apply_config` caller built on `_config_for_management_write`
+  was checked for a use of the name after the call (an AST walk of `app/`, no
+  hits); a new one needs the same check. Reading the result, `updated`, is what
+  handlers do.
+- Do not put an object from the live configuration, or one kept by a cache,
+  into the private copy without copying it. The staging copy used to cut that
+  link; now the published configuration is the handler's object.
+  `tests/test_private_write_copy.py` checks that no mutable object is shared
+  between the configuration a write replaced and the one it published, and
+  running the whole suite with that check wrapped around every write (1,486
+  writes, 1,257 through this path) found none.
+
+Transfer check: replay randomised write sequences, rejected ones and in-place
+edits between writes included, in separate processes against a frozen tree and
+compare the digest of every model field after each step. A copy that is
+shallow, or a write that takes over the live object, fails it at once.
 
 ## Start-up work waits for its first use
 
@@ -210,6 +249,10 @@ fresh interpreter and fails if one of these is loaded early again.
   second application in the same process cannot see the first one's
   configuration. A handler that closes over an application object breaks that;
   `tests/test_shared_management_router.py` interleaves two applications.
+- The OpenAPI and OpenTofu importers (`app/openapi_import.py`,
+  `app/terraform_import.py`) load when an import request first needs one.
+  `tests/test_lazy_import_modules.py` fails if `app/management_service.py`
+  imports them at module level again.
 - Validation parses each policy text once and hands the tree to the syntax,
   reference and effective-policy checks. A check that needs the text again
   should take the tree.
