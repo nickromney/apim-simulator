@@ -1,0 +1,3590 @@
+{
+ "named-values/01-static": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Greeting",
+      "hello"
+     ],
+     [
+      "X-Fragment",
+      "hello-frag"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/named/item",
+   "reason": "upstream_response",
+   "route": "named",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "named-values/02-static-again": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Greeting",
+      "hello"
+     ],
+     [
+      "X-Fragment",
+      "hello-frag"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/named/item",
+   "reason": "upstream_response",
+   "route": "named",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "named-values/03-env-override": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Greeting",
+      "from-env"
+     ],
+     [
+      "X-Fragment",
+      "from-env-frag"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/named/item",
+   "reason": "upstream_response",
+   "route": "named",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "named-values/04-env-override-changed": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Greeting",
+      "changed-env"
+     ],
+     [
+      "X-Fragment",
+      "changed-env-frag"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/named/item",
+   "reason": "upstream_response",
+   "route": "named",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "named-values/05-env-unset": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Greeting",
+      "hello"
+     ],
+     [
+      "X-Fragment",
+      "hello-frag"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/named/item",
+   "reason": "upstream_response",
+   "route": "named",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "named-values/06-unused-override": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Greeting",
+      "hello"
+     ],
+     [
+      "X-Fragment",
+      "hello-frag"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/named/item",
+   "reason": "upstream_response",
+   "route": "named",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "named-values/07-edited-in-place": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Greeting",
+      "hello"
+     ],
+     [
+      "X-Fragment",
+      "hello-frag"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/named/item",
+   "reason": "upstream_response",
+   "route": "named",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "named-values/08-replaced": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Greeting",
+      "hello"
+     ],
+     [
+      "X-Fragment",
+      "hello-frag"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/named/item",
+   "reason": "upstream_response",
+   "route": "named",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "named-values/09-fragment-added": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Greeting",
+      "new"
+     ],
+     [
+      "X-Fragment",
+      "new-frag"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/named/item",
+   "reason": "upstream_response",
+   "route": "named",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "named-values/10-fragment-edited": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Greeting",
+      "new"
+     ],
+     [
+      "X-Fragment",
+      "second"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/named/item",
+   "reason": "upstream_response",
+   "route": "named",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "named-values/11-display-name": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Greeting",
+      "by-display"
+     ],
+     [
+      "X-Fragment",
+      "second"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/named/item",
+   "reason": "upstream_response",
+   "route": "named",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "named-values/12-display-name-env": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Greeting",
+      "env-shown"
+     ],
+     [
+      "X-Fragment",
+      "second"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/named/item",
+   "reason": "upstream_response",
+   "route": "named",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/01-cache-miss": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/cache/item?version=1"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/cache/item",
+   "reason": "upstream_response",
+   "route": "cache",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "expires",
+     "<date>"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/02-cache-hit": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/cache/item",
+   "reason": "upstream_response",
+   "route": "cache",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "expires",
+     "<date>"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/03-cache-other-key": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/cache/item?version=2"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/cache/item",
+   "reason": "upstream_response",
+   "route": "cache",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "expires",
+     "<date>"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/04-cache-hit-again": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/cache/item",
+   "reason": "upstream_response",
+   "route": "cache",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "cache-control",
+     "no-store, must-revalidate, no-cache"
+    ],
+    [
+     "expires",
+     "<date>"
+    ],
+    [
+     "pragma",
+     "no-cache"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/05-cache-post-not-cached": {
+  "backend": [
+   {
+    "body_length": 1,
+    "body_sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "Content-Length",
+      "1"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "POST",
+    "scheme": "http",
+    "url": "/cache/item?version=1"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/cache/item",
+   "reason": "upstream_response",
+   "route": "cache",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 1,
+   "body_sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "1"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/06-preflight-allowed": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "OPTIONS",
+   "path": "/cors/item",
+   "reason": null,
+   "route": null,
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 0,
+   "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "headers": [
+    [
+     "access-control-allow-origin",
+     "http://app.example.test"
+    ],
+    [
+     "access-control-allow-methods",
+     "POST"
+    ],
+    [
+     "access-control-allow-headers",
+     "content-type"
+    ],
+    [
+     "access-control-max-age",
+     "300"
+    ],
+    [
+     "content-length",
+     "0"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/07-preflight-other-origin": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "OPTIONS",
+   "path": "/cors/item",
+   "reason": null,
+   "route": null,
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 0,
+   "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "headers": [
+    [
+     "content-length",
+     "0"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/08-preflight-method-refused": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "OPTIONS",
+   "path": "/cors/item",
+   "reason": null,
+   "route": null,
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 0,
+   "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "headers": [
+    [
+     "content-length",
+     "0"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/09-preflight-header-refused": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "OPTIONS",
+   "path": "/cors/item",
+   "reason": null,
+   "route": null,
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 0,
+   "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "headers": [
+    [
+     "content-length",
+     "0"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/10-preflight-no-route": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "OPTIONS",
+   "path": "/nowhere/item",
+   "reason": "no_route",
+   "route": null,
+   "status_code": 404,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 54,
+   "body_sha256": "3494d22a0b9ae1678a72df5841b7a6ec60e75499b91341f9763a556d6b8cb1f9",
+   "headers": [
+    [
+     "content-length",
+     "54"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 404
+  }
+ },
+ "policies/11-preflight-plain-route": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "origin",
+      "http://app.example.test"
+     ],
+     [
+      "access-control-request-method",
+      "GET"
+     ],
+     [
+      "access-control-request-headers",
+      "content-type"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "OPTIONS",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "OPTIONS",
+   "path": "/api/item",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/12-cors-simple": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "origin",
+      "http://app.example.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/cors/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/cors/item",
+   "reason": "upstream_response",
+   "route": "cors",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "access-control-allow-origin",
+     "http://app.example.test"
+    ],
+    [
+     "access-control-expose-headers",
+     "x-backend"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/13-cors-simple-other-origin": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/cors/item",
+   "reason": "policy_inbound_short_circuit",
+   "route": "cors",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 0,
+   "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "headers": [
+    [
+     "content-length",
+     "0"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/14-options-not-preflight": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "origin",
+      "http://app.example.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "OPTIONS",
+    "scheme": "http",
+    "url": "/cors/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "OPTIONS",
+   "path": "/cors/item",
+   "reason": "upstream_response",
+   "route": "cors",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "access-control-allow-origin",
+     "http://app.example.test"
+    ],
+    [
+     "access-control-expose-headers",
+     "x-backend"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/15-patch": {
+  "backend": [
+   {
+    "body_length": 7,
+    "body_sha256": "d7017ebcd65455e76e953d5b42fa96c3df28c7c3b616c7f069ed930fb4fae5fd",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "Content-Length",
+      "7"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "PATCH",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "PATCH",
+   "path": "/api/item",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 7,
+   "body_sha256": "d7017ebcd65455e76e953d5b42fa96c3df28c7c3b616c7f069ed930fb4fae5fd",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "7"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/16-options-plain": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "OPTIONS",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "OPTIONS",
+   "path": "/api/item",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/17-return-response": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/ret/item",
+   "reason": "policy_inbound_short_circuit",
+   "route": "ret",
+   "status_code": 201,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 11,
+   "body_sha256": "4062edaf750fb8074e7e83e0c9028c94e32468a8b6f1614774328ef045150f93",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-two",
+     "a,b"
+    ],
+    [
+     "content-length",
+     "11"
+    ]
+   ],
+   "status": 201
+  }
+ },
+ "policies/18-return-response-head": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "HEAD",
+   "path": "/ret/item",
+   "reason": "policy_inbound_short_circuit",
+   "route": "ret",
+   "status_code": 201,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 11,
+   "body_sha256": "4062edaf750fb8074e7e83e0c9028c94e32468a8b6f1614774328ef045150f93",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-two",
+     "a,b"
+    ],
+    [
+     "content-length",
+     "11"
+    ]
+   ],
+   "status": 201
+  }
+ },
+ "policies/19-mock-response": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/mock/item",
+   "reason": "policy_inbound_short_circuit",
+   "route": "mock",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 0,
+   "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "headers": [
+    [
+     "content-length",
+     "0"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/20-rate-1": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/rl/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/rl/item",
+   "reason": "upstream_response",
+   "route": "rl",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/21-rate-2": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/rl/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/rl/item",
+   "reason": "upstream_response",
+   "route": "rl",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/22-rate-3-refused": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/rl/item",
+   "reason": "policy_on_error_override",
+   "route": "rl",
+   "status_code": 429,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 85,
+   "body_sha256": "f9b19c6305ca10e2db131ce421f00005beca1d5b4f6d9ebbae21be2b13695361",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "retry-after",
+     "<n>"
+    ],
+    [
+     "content-length",
+     "85"
+    ]
+   ],
+   "status": 429
+  }
+ },
+ "policies/23-quota-post": {
+  "backend": [
+   {
+    "body_length": 10,
+    "body_sha256": "84d89877f0d4041efb6bf91a16f0248f2fd573e6af05c19f96bedb9f882f7882",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "Content-Length",
+      "10"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "POST",
+    "scheme": "http",
+    "url": "/quota/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/quota/item",
+   "reason": "upstream_response",
+   "route": "quota",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "quota": [],
+  "reply": {
+   "body_length": 10,
+   "body_sha256": "84d89877f0d4041efb6bf91a16f0248f2fd573e6af05c19f96bedb9f882f7882",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "10"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/24-quota-get": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-extra",
+      "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/quota/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/quota/item",
+   "reason": "upstream_response",
+   "route": "quota",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "quota": [],
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/25-quota-by-key-a": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-client",
+      "a"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/qk/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/qk/item",
+   "reason": "upstream_response",
+   "route": "qk",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "quota": [
+   [
+    "quota-by-key:a",
+    {
+     "bandwidth": 235,
+     "count": 1
+    }
+   ]
+  ],
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/26-quota-by-key-a-post": {
+  "backend": [
+   {
+    "body_length": 3,
+    "body_sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-client",
+      "a"
+     ],
+     [
+      "Content-Length",
+      "3"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "POST",
+    "scheme": "http",
+    "url": "/qk/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/qk/item",
+   "reason": "upstream_response",
+   "route": "qk",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "quota": [
+   [
+    "quota-by-key:a",
+    {
+     "bandwidth": 496,
+     "count": 2
+    }
+   ]
+  ],
+  "reply": {
+   "body_length": 3,
+   "body_sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "3"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/27-quota-by-key-b": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-client",
+      "b"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/qk/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/qk/item",
+   "reason": "upstream_response",
+   "route": "qk",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "quota": [
+   [
+    "quota-by-key:a",
+    {
+     "bandwidth": 496,
+     "count": 2
+    }
+   ],
+   [
+    "quota-by-key:b",
+    {
+     "bandwidth": 235,
+     "count": 1
+    }
+   ]
+  ],
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/28-tls-pool-backend": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "pinned.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "pinned.test",
+    "method": "GET",
+    "scheme": "https",
+    "url": "/base/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/tls/item",
+   "reason": "upstream_response",
+   "route": "tls",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/29-tls-pool-backend-again": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "pinned.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "pinned.test",
+    "method": "GET",
+    "scheme": "https",
+    "url": "/base/item?q=1"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/tls/item",
+   "reason": "upstream_response",
+   "route": "tls",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/30-tls-pool-backend-edited": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "other.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "other.test",
+    "method": "GET",
+    "scheme": "https",
+    "url": "/x/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/tls/item",
+   "reason": "upstream_response",
+   "route": "tls",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "policies/31-governed-http-backend": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/item",
+   "reason": null,
+   "route": "plain",
+   "status_code": 403,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 92,
+   "body_sha256": "20468f7e308d804719d28e1d038962df18ab4170a51d39bff779f3c9ee955e51",
+   "headers": [
+    [
+     "content-length",
+     "92"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 403
+  }
+ },
+ "policies/32-governed-pool-backend": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/tls/item",
+   "reason": null,
+   "route": "tls",
+   "status_code": 403,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 92,
+   "body_sha256": "20468f7e308d804719d28e1d038962df18ab4170a51d39bff779f3c9ee955e51",
+   "headers": [
+    [
+     "content-length",
+     "92"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 403
+  }
+ },
+ "policies/33-ungoverned-http-backend": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/item",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/01-no-key": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": "missing_subscription",
+   "route": "Echo:get",
+   "status_code": 401,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 152,
+   "body_sha256": "c90468927fb778dd15b9da44a4dfec94fa8544d9746a59183f1bd413f87ac52a",
+   "headers": [
+    [
+     "www-authenticate",
+     "AzureApiManagementKey realm=\"http://gateway.test/echo\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\""
+    ],
+    [
+     "content-length",
+     "152"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 401
+  }
+ },
+ "subscriptions/02-primary-key": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "ocp-apim-subscription-key",
+      "key-one"
+     ],
+     [
+      "X-Sub",
+      "sub-one/SUB-ONE"
+     ],
+     [
+      "X-User",
+      "user-1/one@example.test"
+     ],
+     [
+      "X-Product",
+      "starter"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": "echo",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": "upstream_response",
+   "route": "Echo:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/03-secondary-key": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "ocp-apim-subscription-key",
+      "key-one-2"
+     ],
+     [
+      "X-Sub",
+      "sub-one/SUB-ONE"
+     ],
+     [
+      "X-User",
+      "user-1/one@example.test"
+     ],
+     [
+      "X-Product",
+      "starter"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": "echo",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": "upstream_response",
+   "route": "Echo:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/04-query-key": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Sub",
+      "sub-one/SUB-ONE"
+     ],
+     [
+      "X-User",
+      "user-1/one@example.test"
+     ],
+     [
+      "X-Product",
+      "starter"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo/item?subscription-key=key-one"
+   }
+  ],
+  "monitoring": {
+   "api_id": "echo",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": "upstream_response",
+   "route": "Echo:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/05-wrong-key": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": null,
+   "route": "Echo:get",
+   "status_code": 401,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 143,
+   "body_sha256": "f5ca18fbac30a6080c8d590062d1e5b3d0c7f507df2b141503e896b02949f920",
+   "headers": [
+    [
+     "www-authenticate",
+     "AzureApiManagementKey realm=\"http://gateway.test/echo\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\""
+    ],
+    [
+     "content-length",
+     "143"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 401
+  }
+ },
+ "subscriptions/06-empty-key": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": null,
+   "route": "Echo:get",
+   "status_code": 401,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 143,
+   "body_sha256": "f5ca18fbac30a6080c8d590062d1e5b3d0c7f507df2b141503e896b02949f920",
+   "headers": [
+    [
+     "www-authenticate",
+     "AzureApiManagementKey realm=\"http://gateway.test/echo\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\""
+    ],
+    [
+     "content-length",
+     "143"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 401
+  }
+ },
+ "subscriptions/07-suspended-key": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": null,
+   "route": "Echo:get",
+   "status_code": 401,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 143,
+   "body_sha256": "f5ca18fbac30a6080c8d590062d1e5b3d0c7f507df2b141503e896b02949f920",
+   "headers": [
+    [
+     "www-authenticate",
+     "AzureApiManagementKey realm=\"http://gateway.test/echo\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\""
+    ],
+    [
+     "content-length",
+     "143"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 401
+  }
+ },
+ "subscriptions/08-api-scoped-key": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "ocp-apim-subscription-key",
+      "key-api"
+     ],
+     [
+      "X-Sub",
+      "sub-api/SUB-API"
+     ],
+     [
+      "X-User",
+      "none"
+     ],
+     [
+      "X-Product",
+      "none"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": "echo",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": "upstream_response",
+   "route": "Echo:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/09-all-apis-key": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "ocp-apim-subscription-key",
+      "key-all"
+     ],
+     [
+      "X-Sub",
+      "sub-all/SUB-ALL"
+     ],
+     [
+      "X-User",
+      "none"
+     ],
+     [
+      "X-Product",
+      "none"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": "echo",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": "upstream_response",
+   "route": "Echo:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/10-legacy-key": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": "missing_subscription",
+   "route": "Echo:get",
+   "status_code": 401,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 143,
+   "body_sha256": "f5ca18fbac30a6080c8d590062d1e5b3d0c7f507df2b141503e896b02949f920",
+   "headers": [
+    [
+     "www-authenticate",
+     "AzureApiManagementKey realm=\"http://gateway.test/echo\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\""
+    ],
+    [
+     "content-length",
+     "143"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 401
+  }
+ },
+ "subscriptions/11-open-product-no-key": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "X-Sub",
+      "none"
+     ],
+     [
+      "X-User",
+      "none"
+     ],
+     [
+      "X-Product",
+      "open"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/free/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": "free",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/free/item",
+   "reason": "upstream_response",
+   "route": "Free:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/12-open-product-key": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "ocp-apim-subscription-key",
+      "key-free"
+     ],
+     [
+      "X-Sub",
+      "sub-free/SUB-FREE"
+     ],
+     [
+      "X-User",
+      "none"
+     ],
+     [
+      "X-Product",
+      "open"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/free/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": "free",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/free/item",
+   "reason": "upstream_response",
+   "route": "Free:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/13-open-product-wrong-key": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "ocp-apim-subscription-key",
+      "nope"
+     ],
+     [
+      "X-Sub",
+      "none"
+     ],
+     [
+      "X-User",
+      "none"
+     ],
+     [
+      "X-Product",
+      "open"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/free/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": "free",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/free/item",
+   "reason": "upstream_response",
+   "route": "Free:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/14-open-product-other-key": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "ocp-apim-subscription-key",
+      "key-one"
+     ],
+     [
+      "X-Sub",
+      "sub-one/SUB-ONE"
+     ],
+     [
+      "X-User",
+      "user-1/one@example.test"
+     ],
+     [
+      "X-Product",
+      "open"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/free/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": "free",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/free/item",
+   "reason": "upstream_response",
+   "route": "Free:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/15-two-keys": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "ocp-apim-subscription-key",
+      "key-one,key-api"
+     ],
+     [
+      "X-Sub",
+      "sub-one/SUB-ONE"
+     ],
+     [
+      "X-User",
+      "user-1/one@example.test"
+     ],
+     [
+      "X-Product",
+      "starter"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": "echo",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": "upstream_response",
+   "route": "Echo:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/16-primary-key-suspended": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": null,
+   "route": "Echo:get",
+   "status_code": 401,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 143,
+   "body_sha256": "f5ca18fbac30a6080c8d590062d1e5b3d0c7f507df2b141503e896b02949f920",
+   "headers": [
+    [
+     "www-authenticate",
+     "AzureApiManagementKey realm=\"http://gateway.test/echo\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\""
+    ],
+    [
+     "content-length",
+     "143"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 401
+  }
+ },
+ "subscriptions/17-reactivated-key": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "ocp-apim-subscription-key",
+      "key-two"
+     ],
+     [
+      "X-Sub",
+      "sub-two/SUB-TWO"
+     ],
+     [
+      "X-User",
+      "none"
+     ],
+     [
+      "X-Product",
+      "starter"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": "echo",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": "upstream_response",
+   "route": "Echo:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/18-old-key-after-regenerate": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": null,
+   "route": "Echo:get",
+   "status_code": 401,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 143,
+   "body_sha256": "f5ca18fbac30a6080c8d590062d1e5b3d0c7f507df2b141503e896b02949f920",
+   "headers": [
+    [
+     "www-authenticate",
+     "AzureApiManagementKey realm=\"http://gateway.test/echo\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\""
+    ],
+    [
+     "content-length",
+     "143"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 401
+  }
+ },
+ "subscriptions/19-new-key-after-regenerate": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "ocp-apim-subscription-key",
+      "key-new"
+     ],
+     [
+      "X-Sub",
+      "sub-two/SUB-TWO"
+     ],
+     [
+      "X-User",
+      "none"
+     ],
+     [
+      "X-Product",
+      "starter"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": "echo",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": "upstream_response",
+   "route": "Echo:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/20-late-key": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "ocp-apim-subscription-key",
+      "key-late"
+     ],
+     [
+      "X-Sub",
+      "sub-late/LATE"
+     ],
+     [
+      "X-User",
+      "none"
+     ],
+     [
+      "X-Product",
+      "starter"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo/item"
+   }
+  ],
+  "monitoring": {
+   "api_id": "echo",
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": "upstream_response",
+   "route": "Echo:get",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "subscriptions/21-dropped-key": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": null,
+   "route": "Echo:get",
+   "status_code": 401,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 143,
+   "body_sha256": "f5ca18fbac30a6080c8d590062d1e5b3d0c7f507df2b141503e896b02949f920",
+   "headers": [
+    [
+     "www-authenticate",
+     "AzureApiManagementKey realm=\"http://gateway.test/echo\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\""
+    ],
+    [
+     "content-length",
+     "143"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 401
+  }
+ },
+ "subscriptions/22-reactivated-key-after-group-edit": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/echo/item",
+   "reason": null,
+   "route": "Echo:get",
+   "status_code": 401,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 143,
+   "body_sha256": "f5ca18fbac30a6080c8d590062d1e5b3d0c7f507df2b141503e896b02949f920",
+   "headers": [
+    [
+     "www-authenticate",
+     "AzureApiManagementKey realm=\"http://gateway.test/echo\",name=\"Ocp-Apim-Subscription-Key\",type=\"header\""
+    ],
+    [
+     "content-length",
+     "143"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 401
+  }
+ },
+ "subscriptions/23-preflight-with-query-key": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "OPTIONS",
+   "path": "/echo/item",
+   "reason": "no_route",
+   "route": null,
+   "status_code": 404,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 54,
+   "body_sha256": "3494d22a0b9ae1678a72df5841b7a6ec60e75499b91341f9763a556d6b8cb1f9",
+   "headers": [
+    [
+     "content-length",
+     "54"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 404
+  }
+ }
+}
