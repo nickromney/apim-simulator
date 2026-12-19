@@ -120,7 +120,7 @@ def _accelerated_models() -> list[type[BaseModel]]:
 
 
 def _reference_copy(cfg: GatewayConfig, monkeypatch: pytest.MonkeyPatch) -> GatewayConfig:
-    """The deep copy as pydantic makes it, with the three accelerated classes put back to it."""
+    """The deep copy as pydantic makes it, with every accelerated class put back to it."""
     with monkeypatch.context() as patch:
         for kind in _accelerated_models():
             patch.setattr(kind, "__deepcopy__", BaseModel.__deepcopy__)
@@ -412,3 +412,18 @@ def test_management_writes_answer_and_publish_as_they_did_with_a_full_copy(monke
     statuses = [entry[2] for entry in new[:-2]]
     assert 400 in statuses and statuses.count(200) >= 8  # the broken policy is refused, the rest are saved
     assert new == old
+
+
+def test_a_text_edited_away_is_not_kept_by_either_policy_cache() -> None:
+    import app.config_references as references
+
+    references._ELEMENT_REFERENCES.clear()
+    cfg = _config(3, 2)
+    for n in range(40):  # forty edits of one document, as a script driving the management API makes
+        cfg.apis["api-0"].policies_xml = POLICY.format(n=1000 + n)
+        cfg.routes = cfg.materialize_routes()
+        assert _validation_outcome(cfg) is None
+    held = {xml for _, xml in config_module._policy_xml_entries(cfg)}
+    assert config_module._SYNTAX_VALID == held
+    assert {text for text, _ in references._ELEMENT_REFERENCES} <= held | set(cfg.policy_fragments.values())
+    assert POLICY.format(n=1000) not in config_module._SYNTAX_VALID

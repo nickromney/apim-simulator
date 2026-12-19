@@ -110,14 +110,27 @@ def generate_config_dict(apis: int, operations: int) -> dict:
     }
 
 
-def _timed(function, repeats: int):
+def _timed(function, repeats: int, before=None):
+    """Time `function` `repeats` times. `before` runs untimed ahead of each sample and its result is passed in."""
     samples = []
     value = None
     for _ in range(repeats):
+        prepared = before() if before is not None else None
         start = _clock()
-        value = function()
+        value = function() if before is None else function(prepared)
         samples.append(_clock() - start)
     return value, samples
+
+
+def _forget_policy_texts() -> None:
+    """Empty the per-text policy caches, where the source has them, so a sample measures a first validation."""
+    import app.config as config
+    import app.config_references as references
+
+    for module, name in ((config, "_SYNTAX_VALID"), (references, "_ELEMENT_REFERENCES")):
+        cache = getattr(module, name, None)
+        if cache is not None:
+            cache.clear()
 
 
 def _summary(samples: list[float]) -> dict:
@@ -196,12 +209,16 @@ def scenario_load(args) -> dict:
     try:
         validated, samples = _timed(lambda: GatewayConfig.model_validate(data), args.repeats)
         result["model_validate"] = _summary(samples)
+        # Cold is what start-up pays: nothing kept from an earlier validation. Warm is what a
+        # management write pays, when nearly every text has been seen before.
+        _, samples = _timed(lambda _: validate_policy_config(validated), args.repeats, before=_forget_policy_texts)
+        result["validate_policy_config_cold"] = _summary(samples)
         _, samples = _timed(lambda: validate_policy_config(validated), args.repeats)
         result["validate_policy_config"] = _summary(samples)
         _, samples = _timed(lambda: validated.materialize_routes(), args.repeats)
         result["materialize_routes"] = _summary(samples)
         os.environ["APIM_CONFIG_PATH"] = path
-        _, samples = _timed(load_config, args.repeats)
+        _, samples = _timed(lambda _: load_config(), args.repeats, before=_forget_policy_texts)
         result["load_config_total"] = _summary(samples)
         _profiled(args.profile, load_config)
     finally:
@@ -215,7 +232,13 @@ def scenario_create_app(args) -> dict:
     from app.main import create_app
 
     config = GatewayConfig.model_validate(generate_config_dict(args.apis, args.operations))
-    _, samples = _timed(lambda: create_app(config=config.model_copy(deep=True)), args.repeats)
+
+    def fresh_config():
+        # The copy is made outside the timed call, and the caches are emptied, as at a real start-up.
+        _forget_policy_texts()
+        return config.model_copy(deep=True)
+
+    _, samples = _timed(lambda copied: create_app(config=copied), args.repeats, before=fresh_config)
     _profiled(args.profile, lambda: create_app(config=config.model_copy(deep=True)))
     return {
         "scenario": "create-app",

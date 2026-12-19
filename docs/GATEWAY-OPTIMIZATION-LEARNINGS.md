@@ -162,7 +162,7 @@ than wall time. A configuration of n operations holds n materialised routes, so
 10,000 routes is the realistic upper size.
 
 - Every management write deep-copies the whole configuration twice. The copy,
-  not validation, was 90% of a write. The configuration models inherit from
+  not validation, was most of a write. The configuration models inherit from
   `_FastDeepCopyModel`; a new model in `app/config.py` must too
   (`tests/test_config_scale.py` fails otherwise). It treats only exact `str`,
   `int`, `float`, `bool`, `None` and `bytes` as atomic, and keeps the memo that
@@ -170,10 +170,13 @@ than wall time. A configuration of n operations holds n materialised routes, so
 - `persist_or_apply_config` copies without the routes `_prepare_config` will
   rebuild (`copy_for_staging`). It keeps routes whose API is not in `apis`,
   because `_validate_open_product_associations` reads them before the rebuild.
-- Policy syntax and policy references are functions of the text, and a
-  materialised route repeats its API's text. Both are kept per text
-  (`_SYNTAX_VALID`, `_ELEMENT_REFERENCES`), emptied at a cap. Only passes are
-  kept for syntax. References keep raw attribute values: turning one into an ID
+- Policy syntax and policy references are functions of the text. A management
+  write validates every text again, and a materialised route repeats its API's
+  text. Both are kept per text (`_SYNTAX_VALID`, `_ELEMENT_REFERENCES`). This
+  helps the second and later validations, not the first one at start-up. After
+  a configuration passes, both are cut back to its texts, so they are bounded
+  by the configuration and not by how many edits the process has seen. Only
+  passes are kept for syntax. References keep raw attribute values: turning one into an ID
   reads named values, which are live configuration, so that stays per call.
 - Unversioned routes are filed in a trie by their literal leading segments
   (`_literal_leading_segments` in `app/proxy.py`), the same superset pre-filter

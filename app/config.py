@@ -1277,7 +1277,8 @@ def _validate_graphql_configs(cfg: GatewayConfig) -> None:
 # Policy texts whose syntax check passed. The check is a pure function of the text, and a materialised
 # route repeats its API's and operation's text, so a configuration of n operations holds about n copies
 # of each document. Only a pass is kept: a failing text is checked again, and raises again, every time.
-# The set holds the strings the configuration already holds, and is emptied when it reaches its cap.
+# After a configuration passes, the set is cut back to that configuration's texts, so an edited document's
+# earlier texts are not kept; within one validation it is emptied when it reaches its cap.
 _SYNTAX_VALID: set[str] = set()
 _SYNTAX_VALID_CAP = 32768
 
@@ -1296,21 +1297,27 @@ def _check_policy_syntax(xml: str) -> None:
 
 def validate_policy_config(cfg: GatewayConfig) -> GatewayConfig:
     """Reject malformed policy documents before the gateway can serve them."""
-    from app.config_references import validate_references
+    from app.config_references import forget_references_except, validate_references
     from app.policy_fragments import validate_config_fragments
 
     validate_config_fragments(cfg)
+    texts: set[str] = set()
     for location, xml in _policy_xml_entries(cfg):
         try:
             _check_policy_syntax(xml)
         except ValueError as exc:
             raise ValueError(f"Invalid policy XML at {location}: {exc}") from exc
+        texts.add(xml)
     _validate_graphql_configs(cfg)
     validate_references(cfg)
 
     from app.workspaces import validate_workspace_isolation
 
     validate_workspace_isolation(cfg)
+    # Both caches are keyed by policy text. Keeping only this configuration's texts bounds them by the
+    # configuration's own size, however many edits a long-running process has seen.
+    _SYNTAX_VALID.intersection_update(texts)
+    forget_references_except(texts.union(cfg.policy_fragments.values()))
     return cfg
 
 

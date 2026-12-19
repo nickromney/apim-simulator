@@ -10,7 +10,7 @@ A new referring field or policy attribute is added here once.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -68,7 +68,8 @@ def _literal_id(value: str, cfg: GatewayConfig) -> str | None:
 # What a policy text says about other resources is a function of the text alone: the elements it holds and
 # the raw attribute values on them. Only turning those values into IDs reads the configuration (named values).
 # Parsing is what costs, and a management write walks every document again, so the raw findings are kept per
-# text. A tuple of str is immutable. The dict is emptied when it reaches its cap.
+# text. A tuple of str is immutable. The dict is cut back to the configuration's texts after each validation
+# (forget_references_except), and emptied if it reaches its cap before then.
 _ELEMENT_REFERENCES: dict[tuple[str, bool], tuple[tuple[str, str], ...] | None] = {}
 _ELEMENT_REFERENCES_CAP = 16384
 
@@ -103,6 +104,12 @@ def _element_references(xml: str, fragment: bool) -> tuple[tuple[str, str], ...]
         _ELEMENT_REFERENCES.clear()
     _ELEMENT_REFERENCES[key] = found
     return found
+
+
+def forget_references_except(texts: Collection[str]) -> None:
+    """Drop the findings kept for any text that is not one of `texts`."""
+    for key in [key for key in _ELEMENT_REFERENCES if key[0] not in texts]:
+        del _ELEMENT_REFERENCES[key]
 
 
 def policy_references(xml: str, cfg: GatewayConfig, *, fragment: bool = False) -> list[tuple[str, str]]:
