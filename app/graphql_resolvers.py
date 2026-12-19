@@ -55,7 +55,6 @@ def _require_description(resolver: GraphQLResolverConfig) -> None:
 
 def build_graphql_management_router(*, require_management_plane: Callable[[], Any]) -> APIRouter:  # noqa: C901 - route declarations; see docs/complexity.md
     from app.config import OperationConfig
-    from app.graphql_schema import load_schema, parsed_schema
     from app.security import require_management_access
 
     router = APIRouter()
@@ -76,6 +75,8 @@ def build_graphql_management_router(*, require_management_plane: Callable[[], An
 
     @router.put("/apim/management/apis/{api_id}/graphql")
     async def import_schema(request: Request, api_id: str, body: GraphQLApiConfig) -> dict[str, Any]:
+        from app.graphql_schema import parsed_schema
+
         cfg, api = api_config(request, api_id)
         if api.graphql is not None and parsed_schema(body.schema_document) is None:
             # The service answers 200 and keeps the schema it has.
@@ -99,6 +100,8 @@ def build_graphql_management_router(*, require_management_plane: Callable[[], An
 
     @router.get("/apim/management/apis/{api_id}/resolvers")
     async def list_resolvers(request: Request, api_id: str) -> list[dict[str, Any]]:
+        from app.graphql_schema import load_schema
+
         _, api = api_config(request, api_id)
         if api.graphql is None:
             raise HTTPException(status_code=404, detail="GraphQL schema not found")
