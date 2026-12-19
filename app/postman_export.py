@@ -29,7 +29,8 @@ def redact_collection(collection: dict[str, Any], config: GatewayConfig) -> dict
             secrets.update(value if isinstance(value, list) else [value])
     secrets.update(secret_named_value_map(config).values())
     patterns = [
-        re.compile((r"(?<!\w)" + re.escape(value) + r"(?!\w)") if len(value) < 8 else re.escape(value))
+        # In any letter case: a secret can be copied into a description or a default folded.
+        re.compile((r"(?<!\w)" + re.escape(value) + r"(?!\w)") if len(value) < 8 else re.escape(value), re.IGNORECASE)
         for value in sorted((value for value in secrets if value), key=len, reverse=True)
     ]
     result = deepcopy(collection)

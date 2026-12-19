@@ -220,3 +220,25 @@ def test_short_credentials_do_not_corrupt_collection_structure_or_public_routes(
     assert request["url"]["raw"] == "{{base_url}}/widgets/:id?mode=save&region=eu"
     assert request["description"] == "test title; secret token: [redacted]"
     assert {"key": "Content-Type", "value": "application/json"} in request["header"]
+
+
+def test_endpoint_redacts_a_configured_secret_in_another_letter_case():
+    value = api()
+    value.operations["save"].description = "SYNTHETIC-CLIENT-SECRET synthetic-NAMED tok (TOK)"
+    cfg = GatewayConfig(
+        control_plane=ControlPlaneConfig(
+            enabled=True, local_clients={"c": LocalClientConfig(secret="Synthetic-Client-Secret")}
+        ),
+        named_values={
+            "secret": NamedValueConfig(value="Synthetic-Named", secret=True),
+            "short": NamedValueConfig(value="Tok", secret=True),
+        },
+        apis={"widgets": value},
+    )
+    with client(cfg) as http:
+        result = http.get("/apim/management/apis/widgets/export?format=postman", headers=OPERATOR)
+    assert result.status_code == 200
+    folded = result.text.casefold()
+    assert "synthetic-client-secret" not in folded and "synthetic-named" not in folded
+    # A short secret is replaced as a whole word only, in any case.
+    assert "[redacted] [redacted] [redacted] ([redacted])" in result.text

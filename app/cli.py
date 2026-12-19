@@ -562,8 +562,8 @@ async def _dispatch(args: argparse.Namespace, client: httpx.AsyncClient) -> http
 
 def _redact_credentials(value: str, args: argparse.Namespace) -> str:
     for secret in (args.client_secret, args.bearer_token):
-        if secret:
-            value = value.replace(secret, "[redacted]")
+        if secret:  # in any letter case: a server may echo a credential folded
+            value = re.sub(re.escape(secret), "[redacted]", value, flags=re.IGNORECASE)
     return value
 
 
