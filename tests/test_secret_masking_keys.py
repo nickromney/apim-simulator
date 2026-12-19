@@ -7,6 +7,7 @@ leaves them alone (`test_secret_masking_walk.py`). The keyed walk is for answers
 from __future__ import annotations
 
 import random
+import re
 from typing import Any
 
 import pytest
@@ -30,7 +31,7 @@ def _reference(value: Any, secrets: tuple[str, ...]) -> Any:
 
     def redact(text: str) -> str:
         for secret in secrets:
-            text = text.replace(secret, SECRET_MASK)
+            text = re.sub(re.escape(secret), SECRET_MASK, text, flags=re.IGNORECASE)
         return text
 
     def walk(item: Any) -> Any:
@@ -191,3 +192,21 @@ def test_a_model_field_name_that_holds_a_secret_is_not_renamed_by_a_projection()
         written = client.put("/apim/management/apis/chat", headers=OPERATOR, json=read.json())
         assert read.status_code == 200 and "***_version_set" not in read.text
         assert written.status_code == 200, written.text
+
+
+@pytest.mark.parametrize("seen", ["TopSecret-9", "topsecret-9", "TOPSECRET-9", "tOPsECRET-9"])
+def test_a_secret_is_masked_in_any_letter_case(seen: str) -> None:
+    """A host name is lower-cased before it is recorded, so a secret can come back in another case."""
+    cfg = _cfg("TopSecret-9")
+    payload = {"host": f"{seen}.example.test", f"by-{seen}": [f"a {seen} b", {"deep": seen}], "plain": "topsecret"}
+    assert named_values.mask_secret_data(payload, cfg) == {
+        "host": "***.example.test",
+        f"by-{seen}": ["a *** b", {"deep": "***"}],
+        "plain": "topsecret",
+    }
+    assert named_values.mask_secret_data(payload, cfg, keys=True) == {
+        "host": "***.example.test",
+        "by-***": ["a *** b", {"deep": "***"}],
+        "plain": "topsecret",
+    }
+    assert named_values.mask_secret_text(f"x {seen} y", cfg) == "x *** y"

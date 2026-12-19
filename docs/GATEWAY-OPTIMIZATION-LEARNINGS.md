@@ -294,6 +294,14 @@ A new management or monitoring answer must go through `mask_secret_data`, with t
 when it is read: `tests/test_management_secret_sweep.py` calls every GET route of every router with each
 role and fails if a secret named value is in a body or header.
 
+A secret is masked in any letter case, because a value can be recorded in
+another case than it was stored in (a host name is lower-cased). `_redact` is
+the walk's deepest frame, so the case-blind check is written out in it and the
+patterns are compiled at the walk's entry: a helper call from `_redact`, or a
+compile there, takes levels off the nesting a traced body can have. A text
+shorter than every secret is skipped, and an ASCII text is lower-cased and
+searched with `in`; only other texts reach the case-blind regular expression.
+
 ## Per-request scans over configuration need a bound
 
 Three request-path costs grew with configuration size and none showed in the

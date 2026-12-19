@@ -23,7 +23,7 @@ import app.named_values as named_values
 from app.config import GatewayConfig
 from app.main import create_app
 
-PLAIN = "sweep-plain-7qx1"  # a secret named value (lower case: a host name is folded to it)
+PLAIN = "Sweep-Plain-7Qx1"  # a secret named value (mixed case: a host name is folded to lower case)
 VAULT = "sweep-vault-3Lm9"  # Key Vault-backed, read from the vault
 OVERRIDDEN = "sweep-override-8Rt4"  # a secret whose environment variable replaces the stored value
 OVERRIDDEN_STORED = "sweep-stored-5Zp2"  # what the configuration holds under it
@@ -206,7 +206,8 @@ def _send_traffic(client: TestClient) -> str | None:
 
 def _leaks(response: httpx.Response) -> list[str]:
     text = response.text + "\n" + "\n".join(f"{k}: {v}" for k, v in response.headers.items())
-    return [secret for secret in SECRETS if secret in text]
+    folded = text.casefold()  # a secret is a secret in any letter case
+    return [secret for secret in SECRETS if secret.casefold() in folded]
 
 
 # Routes whose answer is the text an operator authored, which the console reads and PUTs back: it is not

@@ -349,19 +349,89 @@ def _cannot_be_secret(entry: Any) -> bool:
 
 
 def mask_secret_text(value: str, config: GatewayConfig) -> str:
-    out = value
-    for secret in secret_named_value_map(config).values():
-        out = out.replace(secret, SECRET_MASK)
-    return out
+    secrets = tuple(secret_named_value_map(config).values())
+    return _redact(value, secrets) if secrets else value
 
 
 _ATOMS = frozenset({int, float, bool, type(None)})
 
 
-def _redact(text: str, secrets: tuple[str, ...]) -> str:
-    for secret in secrets:
-        text = text.replace(secret, SECRET_MASK)
-    return text
+_WHOLE = slice(None)
+_SecretPatterns = tuple[
+    tuple[str, ...], int, tuple[str, ...] | None, Callable[[str], Any], tuple[Callable[[str, str], str], ...]
+]
+_secret_patterns_held: _SecretPatterns | None = None
+
+
+def _secret_patterns(secrets: tuple[str, ...]) -> _SecretPatterns:
+    """What `_redact` needs for `secrets`: the shortest length, the lower-cased secrets when all are ASCII,
+    one search for any of them in any letter case, and one substitution for each, in their order.
+
+    Held for the tuple a walk passes down, by identity, so a walk compiles once. A secret can come back in
+    another case than it was stored in: a host name is lower-cased before it is recorded, for one.
+    """
+    global _secret_patterns_held
+    held = _secret_patterns_held
+    if held is None or held[0] is not secrets:
+        escaped = [re.escape(secret) for secret in secrets]
+        held = _secret_patterns_held = (
+            secrets,
+            min(map(len, secrets), default=0),
+            tuple(secret.lower() for secret in secrets) if all(secret.isascii() for secret in secrets) else None,
+            re.compile("|".join(escaped), re.IGNORECASE).search,
+            tuple(re.compile(one, re.IGNORECASE).sub for one in escaped),
+        )
+    return held
+
+
+def _holds_secret(text: str, secrets: tuple[str, ...]) -> bool:
+    """Whether `text` holds one of `secrets` in any letter case. `secrets` must not be empty.
+
+    A text shorter than every secret cannot (a match in another case has the secret's length). An ASCII
+    text is searched lower-cased for each lower-cased secret, which finds what the case-blind search finds
+    and costs less; anything else goes to that search.
+    """
+    _, shortest, lowered, search, _ = _secret_patterns(secrets)
+    if len(text) < shortest:
+        return False
+    if lowered is None or not text.isascii():
+        return search(text) is not None
+    folded = text.lower()
+    for secret in lowered:
+        if secret in folded:
+            return True
+    return False
+
+
+def _redact(text: str, secrets: tuple[str, ...]) -> str:  # noqa: C901 - the walk's deepest frame: a helper would cost a nesting level
+    """`text` with each secret replaced, whatever its letter case, one secret after another in their order.
+
+    Most texts hold no secret, so they are ruled out first, by the rule of `_holds_secret`, and returned as
+    they are. That rule is written out here and the patterns are read where the walk's entry left them: this
+    is the walk's deepest frame, and a call from it would take a level off the nesting a walk can reach.
+    """
+    if not secrets:
+        return text
+    held = _secret_patterns_held
+    if held is None or held[0] is not secrets:  # another thread's walk came between; the entry had set it
+        held = _secret_patterns(secrets)
+    if len(text) >= held[1]:
+        lowered = held[2]
+        found = False
+        if lowered is None or not text.isascii():
+            found = held[3](text) is not None
+        else:
+            folded = text.lower()
+            for secret in lowered:
+                if secret in folded:
+                    found = True
+                    break
+        if found:
+            for substitute in held[4]:
+                text = substitute(SECRET_MASK, text)
+            return text
+    # A str subclass (a str enum, say) leaves as a plain str, as it does when something is replaced.
+    return text if type(text) is str else str.__getitem__(text, _WHOLE)
 
 
 def _masked_copy(item: Any, secrets: tuple[str, ...]) -> Any:
@@ -433,24 +503,16 @@ def _masked_leaf(item: Any, secrets: tuple[str, ...]) -> Any:
 _KEY_MEMO_LIMIT = 4096
 
 
-def _finds_nothing(text: str) -> None:
-    return None
-
-
 _SCAN_KEYS_FROM = 24
-_key_memo_held: tuple[tuple[str, ...], dict[str, str], Callable[[str], Any]] | None = None
+_key_memo_held: tuple[tuple[str, ...], dict[str, str]] | None = None
 
 
-def _key_memo(secrets: tuple[str, ...]) -> tuple[tuple[str, ...], dict[str, str], Callable[[str], Any]]:
-    """The memo for this walk's secrets, with a search that says whether a text holds any of them.
-
-    Replacing one secret after another can only change a text that holds one of them to begin with, so
-    searching first gives what `_redact` gives and costs one scan and not one for each secret.
-    """
+def _key_memo(secrets: tuple[str, ...]) -> tuple[tuple[str, ...], dict[str, str]]:
+    """The memo for this walk's secrets."""
     global _key_memo_held
     held = _key_memo_held
     if held is None or held[0] is not secrets:
-        held = _key_memo_held = (secrets, {}, re.compile("|".join(map(re.escape, secrets))).search)
+        held = _key_memo_held = (secrets, {})
     return held
 
 
@@ -482,14 +544,13 @@ def _keyed_dict(item: dict[Any, Any], secrets: tuple[str, ...]) -> dict[str, Any
     """
     copy: dict[str, Any] = {}
     memo: dict[str, str] | None = None
-    search: Callable[[str], Any] = _finds_nothing
     if secrets:
-        _, memo, search = _key_memo(secrets)
+        _, memo = _key_memo(secrets)
         if len(item) > _SCAN_KEYS_FROM and type(item) is dict:
             # A big dict is mostly keys that came up once, so one scan of them all beats a lookup for each.
             # Only an exact dict: a subclass may iterate something other than the keys `items()` gives.
             try:
-                if search("\n".join(item.keys())) is None:
+                if not _holds_secret("\n".join(item.keys()), secrets):
                     memo = None  # no key holds a secret: an exact str key is copied as it is
             except TypeError:  # a key that is not a str
                 pass
@@ -504,13 +565,13 @@ def _keyed_dict(item: dict[Any, Any], secrets: tuple[str, ...]) -> dict[str, Any
             if memo is not None:
                 masked_key = memo.get(key)
                 if masked_key is None:
-                    masked_key = _redact(key, secrets) if search(key) else key
+                    masked_key = _redact(key, secrets)
                     if len(memo) < _KEY_MEMO_LIMIT:
                         memo[key] = masked_key
                 key = masked_key
         else:  # not memoised: 1, True and 1.0 are one key to a dict and three different texts
             key = str(key)
-            if search(key):
+            if secrets:
                 key = _redact(key, secrets)
         copy[key] = child
     return copy
@@ -537,7 +598,9 @@ def mask_secret_data(value: Any, config: GatewayConfig, *, keys: bool = False) -
     where keys are data (a path, a header, a dimension name) and the answer is not written back.
     """
     copy = _keyed_copy if keys else _masked_copy
-    return copy(value, tuple(secret_named_value_map(config).values()))
+    secrets = tuple(secret_named_value_map(config).values())
+    _secret_patterns(secrets)  # compiled here, at the top, and not from the walk's deepest frame
+    return copy(value, secrets)
 
 
 def mask_each(payloads: Iterable[Any], config: GatewayConfig, *, keys: bool = False) -> list[Any]:
@@ -552,5 +615,6 @@ def mask_each(payloads: Iterable[Any], config: GatewayConfig, *, keys: bool = Fa
     for payload in payloads:
         if secrets is None:
             secrets = tuple(secret_named_value_map(config).values())
+        _secret_patterns(secrets)  # again for each payload: another walk may have run in between
         out.append(copy(payload, secrets))
     return out

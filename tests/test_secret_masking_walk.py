@@ -12,6 +12,7 @@ from __future__ import annotations
 import collections
 import enum
 import random
+import re
 from typing import Any
 
 import pytest
@@ -28,7 +29,7 @@ from app.management_body import SECRET_MASK
 def _reference(value: Any, secrets: dict[str, str]) -> Any:
     def redact(text: str) -> str:
         for secret in secrets.values():
-            text = text.replace(secret, SECRET_MASK)
+            text = re.sub(re.escape(secret), SECRET_MASK, text, flags=re.IGNORECASE)
         return text
 
     def walk(item):
