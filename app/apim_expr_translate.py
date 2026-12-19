@@ -276,6 +276,39 @@ def _translate_literals(translated: str) -> str:
     return _NUMBER_MEMBER.sub(r"(\1).", translated)
 
 
+_MEMBER_RENAMES: tuple[tuple[str, str], ...] = (
+    ("context.Request.Body", "context.request.body"),
+    ("context.Request.Headers.GetValueOrDefault", "context.request.headers_get"),
+    ("context.Request.Headers", "context.request.headers"),
+    ("request.Headers.GetValueOrDefault", "request.headers_get"),
+    ("context.Request.Url.Query.GetValueOrDefault", "context.request.query_get"),
+    ("context.Request.Url.Query", "context.request.query"),
+    ("context.Request.MatchedParameters.GetValueOrDefault", "context.request.matched_parameters_get"),
+    ("context.Request.MatchedParameters", "context.request.matched_parameters"),
+    ("context.Request.OriginalUrl.Host", "context.request.original_host"),
+    ("context.Request.OriginalUrl", "context.request.original_url"),
+    ("context.Request.IpAddress", "context.request.ip_address"),
+    ("context.Request.Url.Path", "context.request.path"),
+    ("context.Request.Url", "context.request.url"),
+    ("context.Request.Method", "context.request.method"),
+    ("context.Response.Body", "context.response.body"),
+    ("context.Response.Headers.GetValueOrDefault", "context.response.headers_get"),
+    ("context.Response.Headers", "context.response.headers"),
+    ("context.Response.StatusCode", "context.response.status_code"),
+    ("context.Variables.GetValueOrDefault", "context.variables_get"),
+    ("context.Variables", "context.variables"),
+    (".Split(", ".split("),
+    (".Last()", "[-1]"),
+)
+# The lower-case members the renames above, and the typed GetValueOrDefault
+# rewrite in _translate_code_fragment, write. Every .NET member is PascalCase,
+# so any other lower-case member an expression names is Python's (`pop`,
+# `clear`) or the simulator's own, and is read by `_csharp_member`.
+_RENAMED_MEMBERS: frozenset[str] = frozenset(
+    member for _, target in _MEMBER_RENAMES for member in re.findall(r"\.([a-z]\w*)", target)
+) | {"variables_get_as"}
+
+
 def _translate_code_fragment(fragment: str) -> str:
     # A cast to a value type or string is checked when it runs; other casts only satisfy the compiler.
     # `**` binds as a C# cast does: tighter than any binary operator, looser than member access.
@@ -352,31 +385,7 @@ def _translate_code_fragment(fragment: str) -> str:
     # a comparison, so `a == !b` has no spelling with `not`. Python's ~ binds as
     # ! does; the AST transformer turns it into a negation.
     translated = re.sub(r"!(?!=)", "~", translated)
-    replacements = (
-        ("context.Request.Body", "context.request.body"),
-        ("context.Request.Headers.GetValueOrDefault", "context.request.headers_get"),
-        ("context.Request.Headers", "context.request.headers"),
-        ("request.Headers.GetValueOrDefault", "request.headers_get"),
-        ("context.Request.Url.Query.GetValueOrDefault", "context.request.query_get"),
-        ("context.Request.Url.Query", "context.request.query"),
-        ("context.Request.MatchedParameters.GetValueOrDefault", "context.request.matched_parameters_get"),
-        ("context.Request.MatchedParameters", "context.request.matched_parameters"),
-        ("context.Request.OriginalUrl.Host", "context.request.original_host"),
-        ("context.Request.OriginalUrl", "context.request.original_url"),
-        ("context.Request.IpAddress", "context.request.ip_address"),
-        ("context.Request.Url.Path", "context.request.path"),
-        ("context.Request.Url", "context.request.url"),
-        ("context.Request.Method", "context.request.method"),
-        ("context.Response.Body", "context.response.body"),
-        ("context.Response.Headers.GetValueOrDefault", "context.response.headers_get"),
-        ("context.Response.Headers", "context.response.headers"),
-        ("context.Response.StatusCode", "context.response.status_code"),
-        ("context.Variables.GetValueOrDefault", "context.variables_get"),
-        ("context.Variables", "context.variables"),
-        (".Split(", ".split("),
-        (".Last()", "[-1]"),
-    )
-    for source, target in replacements:
+    for source, target in _MEMBER_RENAMES:
         # Whole member names only: context.Request.Url.Query must not rewrite Url.QueryString.
         translated = re.sub(re.escape(source) + (r"(?!\w)" if source[-1].isalnum() else ""), target, translated)
     return translated.strip()
@@ -576,6 +585,16 @@ class _CSharpAstTransformer(ast.NodeTransformer):
                 ast.Call(
                     func=ast.Name(id="_csharp_null_attr", ctx=ast.Load()),
                     args=[node.value, ast.Constant(member)],
+                    keywords=[],
+                ),
+                node,
+            )
+        if node.attr[:1].islower() and node.attr not in _RENAMED_MEMBERS:
+            # Written by the expression, not by a rename: no .NET type has it.
+            return ast.copy_location(
+                ast.Call(
+                    func=ast.Name(id="_csharp_member", ctx=ast.Load()),
+                    args=[node.value, ast.Constant(node.attr)],
                     keywords=[],
                 ),
                 node,

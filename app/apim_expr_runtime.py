@@ -449,6 +449,18 @@ def _new_anonymous(*members: tuple[str, Any]) -> _AnonymousObject:
     return _AnonymousObject(members)
 
 
+def _csharp_member(value: Any, member: str) -> Any:
+    """value.member for a lower-case member, which only an anonymous object can have.
+
+    Every .NET member is PascalCase. Any other lower-case member is Python's
+    (`pop`, `clear`, `update` on a dict or list) or the simulator's own, which a
+    live gateway would refuse to compile, so it is refused rather than run.
+    """
+    if isinstance(value, _AnonymousObject) and member in value:
+        return value[member]
+    raise ValueError(f"Unsupported expression member: {member}")
+
+
 def _jtoken_select(value: Any, path: str) -> Any:
     return walk_path(value, path)
 
@@ -899,6 +911,8 @@ def _csharp_null_attr(value: Any, member: str) -> Any:
         return None
     if member in {"Length", "Count"}:
         return _csharp_length(value)
+    if member[:1].islower():
+        return _csharp_member(value, member)
     return getattr(value, member)
 
 
@@ -935,6 +949,8 @@ def _csharp_null_call(value: Any, member: str, *args: Any) -> Any:
     }.get(member)
     if helper is not None:
         return helper(value, *args)
+    if member[:1].islower():
+        return _csharp_member(value, member)(*args)
     return getattr(value, _NULL_CONDITIONAL_ALIASES.get(member, member))(*args)
 
 
@@ -1451,6 +1467,7 @@ _SHARED_HELPERS: dict[str, object] = {
     "_csharp_add": _csharp_add,
     "_csharp_coalesce": _csharp_coalesce,
     "_csharp_null_attr": _csharp_null_attr,
+    "_csharp_member": _csharp_member,
     "_csharp_has_value": _csharp_has_value,
     "_csharp_null_call": _csharp_null_call,
     "_csharp_substring": _csharp_substring,
