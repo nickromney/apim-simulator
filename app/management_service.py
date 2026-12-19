@@ -126,6 +126,20 @@ def _apply_revision_definition(api: ApiConfig, definition: dict[str, Any]) -> No
             setattr(api, field_name, getattr(validated, field_name))
 
 
+def copy_for_staging(cfg: GatewayConfig) -> GatewayConfig:
+    """A deep copy that leaves out the routes materialised from APIs.
+
+    `_prepare_config` rebuilds `routes` from `apis` whenever there are any, so those routes are about to
+    be replaced; they were two thirds of the copy. A route whose API is not in `cfg.apis` (hand-authored,
+    or left behind by an API this write removed) is kept: `_validate_open_product_associations` reads it.
+    """
+    if not cfg.apis:
+        return cfg.model_copy(deep=True)
+    unmaterialised = cfg.model_copy()  # shallow: its own field dict, the same field values
+    unmaterialised.routes = [route for route in cfg.routes if route.api_id not in cfg.apis]
+    return unmaterialised.model_copy(deep=True)
+
+
 def _check_open_products(cfg: GatewayConfig, product_ids: set[str], scope: str) -> None:
     open_products = sorted(
         product_id
@@ -348,7 +362,7 @@ class ManagementService:
 
     def remember_baseline(self, cfg: GatewayConfig) -> None:
         """Keep a private copy of the tenant document the process started with."""
-        self._baseline = cfg.model_copy(deep=True)
+        self._baseline = copy_for_staging(cfg)
 
     def reset_to_baseline(self) -> GatewayConfig:
         """Put the start-of-process tenant document back, as a management write would.
@@ -392,7 +406,7 @@ class ManagementService:
         from app.security_governance import validate_governance_mutation
 
         validate_governance_mutation(self.app.state.gateway_config, cfg)
-        staged = cfg.model_copy(deep=True)
+        staged = copy_for_staging(cfg)
         try:
             _validate_open_product_associations(staged)
             staged, oidc_verifiers = self._prepare_config(staged)

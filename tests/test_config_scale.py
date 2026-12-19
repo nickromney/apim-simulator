@@ -14,7 +14,7 @@ import pytest
 from pydantic import BaseModel
 
 import app.config as config_module
-from app.config import ApiConfig, GatewayConfig, OperationConfig, RouteConfig, validate_policy_config
+from app.config import ApiConfig, GatewayConfig, RouteConfig, validate_policy_config
 
 POLICY = (
     "<policies><inbound><base /><set-header name='x-api' exists-action='override'><value>{n}</value></set-header>"
@@ -109,15 +109,31 @@ def _alias_groups(value: Any) -> set[tuple[str, ...]]:
     return {tuple(sorted(group)) for group in paths.values() if len(group) > 1}
 
 
+def _accelerated_models() -> list[type[BaseModel]]:
+    found: list[type[BaseModel]] = []
+    pending = list(config_module._FastDeepCopyModel.__subclasses__())
+    while pending:
+        kind = pending.pop()
+        found.append(kind)
+        pending.extend(kind.__subclasses__())
+    return found
+
+
 def _reference_copy(cfg: GatewayConfig, monkeypatch: pytest.MonkeyPatch) -> GatewayConfig:
     """The deep copy as pydantic makes it, with the three accelerated classes put back to it."""
     with monkeypatch.context() as patch:
-        for kind in (RouteConfig, OperationConfig, ApiConfig):
+        for kind in _accelerated_models():
             patch.setattr(kind, "__deepcopy__", BaseModel.__deepcopy__)
         return cfg.model_copy(deep=True)
 
 
 def _disturb_api(api: ApiConfig, rng: random.Random) -> None:
+    if rng.random() < 0.7:  # a revision carries a nested snapshot of the API, as a management write leaves it
+        api.revisions = {
+            "1": config_module.ApiRevisionConfig(
+                revision="1", is_current=True, definition=api.model_dump(exclude={"revisions", "releases"})
+            )
+        }
     if rng.random() < 0.5:
         api.subscription_header_names = ["a", "b"]
     if rng.random() < 0.5:
@@ -154,6 +170,18 @@ def test_fast_deep_copy_equals_pydantic_deep_copy(seed: int, monkeypatch: pytest
     assert [list(model.__dict__) for model in _all_models(fast)] == [
         list(model.__dict__) for model in _all_models(reference)
     ]
+
+
+def test_every_model_in_the_configuration_module_copies_itself() -> None:
+    plain = [
+        kind.__name__
+        for kind in vars(config_module).values()
+        if isinstance(kind, type)
+        and issubclass(kind, BaseModel)
+        and kind.__module__ == "app.config"
+        and kind.__deepcopy__ is BaseModel.__deepcopy__
+    ]
+    assert plain == []
 
 
 def test_deep_copy_shares_no_mutable_object_with_the_source() -> None:
@@ -285,3 +313,102 @@ def test_the_cache_is_emptied_at_its_cap_and_an_evicted_text_is_checked_again(mo
     cfg.routes = cfg.materialize_routes()
     assert _validation_outcome(cfg) == _uncached_outcome(cfg, monkeypatch)
     assert "api-0" in (_validation_outcome(cfg) or "")
+
+
+# --- Staging a write without the routes that are about to be rebuilt -----------------------------------
+
+
+def _stale(cfg: GatewayConfig) -> GatewayConfig:
+    """A config as a handler leaves it after deleting an API: its routes are still in the table."""
+    del cfg.apis["api-1"]
+    return cfg
+
+
+def test_staging_copy_keeps_only_routes_that_no_api_derives() -> None:
+    from app.management_service import copy_for_staging
+
+    cfg = _config(3, 2)
+    handmade = RouteConfig(name="handmade", path_prefix="/handmade", upstream_base_url="http://b.test")
+    cfg.routes.append(handmade)
+    _stale(cfg)  # api-1's two routes now belong to no API
+    staged = copy_for_staging(cfg)
+    assert [route.name for route in staged.routes] == [
+        route.name for route in cfg.routes if route.api_id not in cfg.apis
+    ]
+    assert {route.api_id for route in staged.routes} == {"api-1", None}
+    assert staged.model_dump(exclude={"routes"}) == cfg.model_dump(exclude={"routes"})
+    assert all(route is not original for route in staged.routes for original in cfg.routes)
+
+
+def test_staging_copy_does_not_touch_its_source() -> None:
+    from app.management_service import copy_for_staging
+
+    cfg = _config(3, 2)
+    routes = cfg.routes
+    before = cfg.model_dump()
+    staged = copy_for_staging(cfg)
+    staged.apis["api-0"].tags.append("x")
+    assert cfg.routes is routes
+    assert cfg.model_dump() == before
+
+
+def test_staging_copy_of_a_config_without_apis_is_a_full_copy() -> None:
+    from app.management_service import copy_for_staging
+
+    cfg = GatewayConfig(
+        routes=[RouteConfig(name="legacy", path_prefix="/legacy", upstream_base_url="http://b.test")],
+    )
+    staged = copy_for_staging(cfg)
+    assert staged == cfg
+    assert staged.routes[0] is not cfg.routes[0]
+
+
+def _drive(monkeypatch: pytest.MonkeyPatch, *, staging: Any) -> list[Any]:
+    """The same sequence of management calls, recorded as (status, body) plus the published config."""
+    import httpx
+    from fastapi.testclient import TestClient
+    from management_auth import OPERATOR
+
+    import app.management_service as management_service
+    from app.control_plane import ControlPlaneConfig
+    from app.main import create_app
+
+    monkeypatch.setattr(management_service, "copy_for_staging", staging)
+    cfg = _config(3, 2)
+    cfg.control_plane = ControlPlaneConfig(enabled=True)
+    cfg.routes = []
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(lambda _request: httpx.Response(200)))
+    base = "/apim/management"
+    steps: list[tuple[str, str, dict[str, Any] | None]] = [
+        ("PUT", f"{base}/apis/new", {"name": "New", "path": "new", "upstream_base_url": "http://b.test"}),
+        ("PUT", f"{base}/apis/new/operations/o1", {"name": "O1", "method": "GET", "url_template": "/x/{id}"}),
+        ("PUT", f"{base}/products/open", {"name": "Open", "require_subscription": False}),
+        ("PUT", f"{base}/products/open/apis/new", {}),
+        ("PUT", f"{base}/products/open/apis/api-0", {}),
+        ("PUT", f"{base}/policies/api/new", {"xml": POLICY.format(n="new")}),
+        ("PUT", f"{base}/policies/api/new", {"xml": BROKEN}),
+        ("PUT", f"{base}/apis/api-1", {"name": "API 1", "path": "svc0", "upstream_base_url": "http://b.test"}),
+        ("DELETE", f"{base}/products/open", None),
+        ("DELETE", f"{base}/apis/api-1", None),
+        ("PUT", f"{base}/apis/api-1/operations/o1", {"name": "O1", "url_template": "/x"}),
+        ("POST", f"{base}/reset", None),
+    ]
+    recorded: list[Any] = []
+    with TestClient(create_app(config=cfg, http_client=upstream)) as client:
+        for method, url, body in steps:
+            response = client.request(method, url, json=body, headers=OPERATOR)
+            recorded.append((method, url, response.status_code, response.json()))
+        published = client.app.state.gateway_config  # ty: ignore[unresolved-attribute] -- set by the lifespan
+        recorded.append(published.model_dump())
+        recorded.append([route.model_dump() for route in published.routes])
+    return recorded
+
+
+def test_management_writes_answer_and_publish_as_they_did_with_a_full_copy(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.management_service import copy_for_staging
+
+    new = _drive(monkeypatch, staging=copy_for_staging)
+    old = _drive(monkeypatch, staging=lambda cfg: cfg.model_copy(deep=True))
+    statuses = [entry[2] for entry in new[:-2]]
+    assert 400 in statuses and statuses.count(200) >= 8  # the broken policy is refused, the rest are saved
+    assert new == old
