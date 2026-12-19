@@ -1137,6 +1137,12 @@ def _named_values_are_dynamic(cfg: GatewayConfig) -> bool:
     return not names.isdisjoint(environ)
 
 
+# Parsed documents kept per configuration. A configuration is replaced (and the
+# cache with it) on every publish, but a policy text edited in place between
+# requests never is, so entries are bounded here instead of by edit count.
+POLICY_CACHE_ENTRIES = 1024
+
+
 def _policy_document_stack(
     cfg: GatewayConfig, route: Any, effective_product_id: str, policy_cache: dict[Any, Any]
 ) -> list[Any]:
@@ -1166,6 +1172,13 @@ def _policy_document_stack(
         if cached is not None:
             return cached
         doc = parse_policies_xml(xml, policy_fragments=cfg.policy_fragments, gateway_config=cfg)
+        if len(policy_cache) >= POLICY_CACHE_ENTRIES:
+            # Oldest insertion goes first: a hit stays a plain dict read, and
+            # a miss pays one pop. Another request may have emptied the dict.
+            try:
+                policy_cache.pop(next(iter(policy_cache)), None)
+            except (StopIteration, RuntimeError):
+                pass
         policy_cache[cache_key] = doc
         return doc
 
