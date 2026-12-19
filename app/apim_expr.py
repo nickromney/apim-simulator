@@ -983,16 +983,12 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
         Product=members(ExpressionProduct, req.variables.get("_expression_product")),
         Deployment=None
         if in_resolver
-        else _ExpressionDeployment(
-            Region=str(req.variables.get("location") or "local"),
-            GatewayId=str(req.variables.get("gateway_id") or "managed"),
-            ServiceId=str(req.variables.get("service_id") or "apim-simulator"),
-            ServiceName=str(req.variables.get("service_name") or "apim-simulator") + ".azure-api.net",
-            Gateway=_ExpressionGateway(
-                Id=str(req.variables.get("gateway_id") or "managed"),
-                InstanceId=str(req.variables.get("gateway_id") or "managed"),
-                IsManaged=req.variables.get("gateway_is_managed", True) is not False,
-            ),
+        else _deployment(
+            str(req.variables.get("location") or "local"),
+            str(req.variables.get("gateway_id") or "managed"),
+            str(req.variables.get("service_id") or "apim-simulator"),
+            str(req.variables.get("service_name") or "apim-simulator"),
+            req.variables.get("gateway_is_managed", True) is not False,
         ),
         Workspace=_ExpressionWorkspace(**req.variables["_expression_workspace"])
         if req.variables.get("_expression_workspace")
@@ -1015,6 +1011,20 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
         )
         if isinstance(error, dict)
         else None,
+    )
+
+
+@lru_cache(maxsize=256)
+def _deployment(
+    region: str, gateway_id: str, service_id: str, service_name: str, managed: bool
+) -> _ExpressionDeployment:
+    """context.Deployment for these values. Every part is an immutable string or bool, so one object serves them all."""
+    return _ExpressionDeployment(
+        Region=region,
+        GatewayId=gateway_id,
+        ServiceId=service_id,
+        ServiceName=service_name + ".azure-api.net",
+        Gateway=_ExpressionGateway(Id=gateway_id, InstanceId=gateway_id, IsManaged=managed),
     )
 
 
