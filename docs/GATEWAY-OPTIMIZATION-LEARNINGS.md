@@ -275,6 +275,17 @@ depth and turned a traced 200 into a 500 for a deeply nested body.
 
 Use `mask_each` for a list of records; it reads the secrets once for the list.
 
+Dict keys are masked as values are. Two keys that are equal once masked become one entry: it keeps the
+place of the first and the value of the last. A key costs one memo lookup (`_key_memo`, rebuilt for each
+walk, so a field name seen before is answered at once), and a dict over `_SCAN_KEYS_FROM` keys is scanned
+once as a whole instead. Neither adds a frame. Against the walk that left keys alone, on 100 listed
+operations, a 2,000-key dict, a 500-path map and a 300-deep nest, masking costs 25%, 15-30%, 35% and 35%
+more CPU; a lookup per key is the floor, because a key costs about as much as the lookup.
+
+A new management or monitoring answer must go through `mask_secret_data`, with the configuration in force
+when it is read: `tests/test_management_secret_sweep.py` calls every GET route of every router with each
+role and fails if a secret named value is in a body or header.
+
 ## Per-request scans over configuration need a bound
 
 Three request-path costs grew with configuration size and none showed in the

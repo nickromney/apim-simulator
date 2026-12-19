@@ -37,7 +37,7 @@ def _reference(value: Any, secrets: dict[str, str]) -> Any:
         if isinstance(item, bytes):
             return redact(item.decode("utf-8", errors="replace"))
         if isinstance(item, dict):
-            return {str(key): walk(child) for key, child in item.items()}
+            return {redact(str(key)): walk(child) for key, child in item.items()}
         if isinstance(item, list):
             return [walk(child) for child in item]
         return item
@@ -163,10 +163,42 @@ def test_every_kind_of_leaf_is_masked_or_kept_as_it_was() -> None:
     assert masked[index["2.5"]] == 2.5 and masked[index["None"]] is None and masked[index["True"]] is True
 
 
-def test_a_secret_in_a_dict_key_is_not_masked_as_before() -> None:
-    """Keys are made str but never redacted. Kept: changing it would change every projection."""
-    cfg = _cfg("S1")
-    assert named_values.mask_secret_data({"a-S1": "b-S1"}, cfg) == {"a-S1": "b-***"}
+def test_a_secret_in_a_dict_key_is_masked_like_one_in_a_value() -> None:
+    cfg = _cfg("S1", "S2")
+    assert named_values.mask_secret_data({"a-S1": "b-S1", 7: {"S2": 1}}, cfg) == {"a-***": "b-***", "7": {"***": 1}}
+
+
+def test_keys_that_are_one_once_masked_share_the_place_of_the_first_and_the_value_of_the_last() -> None:
+    cfg = _cfg("S1", "S2")
+    masked = named_values.mask_secret_data({"first": 1, "x-S1": 2, "mid": 3, "x-S2": 4, "x-***": 5}, cfg)
+    assert masked == {"first": 1, "x-***": 5, "mid": 3}
+    assert list(masked) == ["first", "x-***", "mid"]
+
+
+@pytest.mark.parametrize("size", [3, 24, 25, 300])
+@pytest.mark.parametrize("where", ["none", "first", "last", "non-str"])
+def test_a_secret_in_a_key_is_found_in_a_small_dict_and_in_a_big_one(size: int, where: str) -> None:
+    cfg = _cfg("S1", "S2")
+    keys: list[Any] = [f"key-{i}" for i in range(size)]
+    if where == "first":
+        keys[0] = "head-S1"
+    elif where == "last":
+        keys[-1] = "S2-tail"
+    elif where == "non-str":
+        keys[-1] = LoudStr("loud-S1")
+    payload = {key: i for i, key in enumerate(keys)}
+    for _ in range(2):  # the second walk answers from what the first remembered
+        assert _same(
+            named_values.mask_secret_data(payload, cfg), _reference(payload, named_values.secret_named_value_map(cfg))
+        )
+    assert not any("S1" in key or "S2" in key for key in named_values.mask_secret_data(payload, cfg))
+
+
+def test_what_one_walk_remembers_about_keys_is_not_used_for_other_secrets() -> None:
+    payload = {"a-S1": 1, "b-S2": 2}
+    assert named_values.mask_secret_data(payload, _cfg("S1")) == {"a-***": 1, "b-S2": 2}
+    assert named_values.mask_secret_data(payload, _cfg("S2")) == {"a-S1": 1, "b-***": 2}
+    assert named_values.mask_secret_data(payload, _cfg()) == payload
 
 
 def test_no_secrets_still_copies_and_converts() -> None:

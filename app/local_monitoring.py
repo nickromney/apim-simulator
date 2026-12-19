@@ -266,6 +266,17 @@ class MonitoringStore:
         }
 
 
+def _masked(request: Request, payload: Any) -> Any:
+    """The answer with each secret named value, wherever request data or configuration put it, replaced.
+
+    Monitoring keeps what callers sent (paths, header and query names, error text), and a caller can send
+    a secret it learned elsewhere, so every answer is masked as it is read, with the values in force then.
+    """
+    from app.named_values import mask_secret_data
+
+    return mask_secret_data(payload, request.app.state.gateway_config)
+
+
 def build_monitoring_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - route registration
     from app.security import require_management_access
 
@@ -274,7 +285,7 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
     @router.get("/apim/management/monitoring/metrics")
     async def metrics(request: Request) -> dict[str, Any]:
         require_management_access(request)
-        return request.app.state.monitoring_store.metrics()
+        return _masked(request, request.app.state.monitoring_store.metrics())
 
     @router.get("/apim/management/monitoring/requests")
     async def recent_requests(request: Request, limit: int = 100) -> dict[str, Any]:
@@ -282,7 +293,7 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
         require_management_access(request)
         requests = request.app.state.monitoring_store.requests
         newest_first = [requests[index] for index in range(len(requests) - 1, -1, -1)[: max(1, min(limit, 500))]]
-        return {"items": newest_first}
+        return _masked(request, {"items": newest_first})
 
     @router.get("/apim/management/monitoring/gateway-logs")
     async def gateway_log_rows(
@@ -291,7 +302,9 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
         """Calls as Azure's ApiManagementGatewayLogs names them, newest first."""
         require_management_access(request)
         rows, truncated = request.app.state.monitoring_store.logs_since(time.time() - timespan)
-        return {"items": [row for _, row in reversed(rows[-limit:])], "total": len(rows), "truncated": truncated}
+        return _masked(
+            request, {"items": [row for _, row in reversed(rows[-limit:])], "total": len(rows), "truncated": truncated}
+        )
 
     @router.get("/apim/management/monitoring/analytics")
     async def analytics(request: Request, timespan: Timespan = 3600) -> dict[str, Any]:
@@ -300,7 +313,9 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
         start = gateway_logs.bucket_starts(now, timespan)[0]
         rows, truncated = request.app.state.monitoring_store.logs_since(start)
         cfg = request.app.state.gateway_config
-        return {**gateway_logs.analytics(rows, cfg, now=now, timespan=timespan), "truncated": truncated}
+        return _masked(
+            request, {**gateway_logs.analytics(rows, cfg, now=now, timespan=timespan), "truncated": truncated}
+        )
 
     @router.get("/apim/management/monitoring/metric-series")
     async def metric_series(
@@ -320,17 +335,17 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
         series = gateway_logs.metric_series(
             rows, metric=metric, aggregation=aggregation, split_by=split_by, now=now, timespan=timespan
         )
-        return {**series, "truncated": truncated}
+        return _masked(request, {**series, "truncated": truncated})
 
     @router.get("/apim/management/monitoring/activity-logs")
     async def activities(request: Request) -> dict[str, Any]:
         require_management_access(request)
-        return {"items": list(request.app.state.monitoring_store.activity_logs)}
+        return _masked(request, {"items": list(request.app.state.monitoring_store.activity_logs)})
 
     @router.get("/apim/management/monitoring/resource-logs")
     async def resource_logs(request: Request) -> dict[str, Any]:
         require_management_access(request)
-        return {"items": list(request.app.state.monitoring_store.resource_logs)}
+        return _masked(request, {"items": list(request.app.state.monitoring_store.resource_logs)})
 
     @router.get("/apim/management/monitoring/telemetry")
     async def telemetry(request: Request, api_id: str | None = None, destination: str | None = None) -> dict[str, Any]:
@@ -341,7 +356,7 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
             if (api_id is None or item.get("api_id") == api_id)
             and (destination is None or item.get("destination") == destination)
         ]
-        return {"items": items}
+        return _masked(request, {"items": items})
 
     @router.delete("/apim/management/monitoring/telemetry")
     async def clear_telemetry(request: Request) -> dict[str, bool]:
@@ -360,7 +375,7 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
     @router.get("/apim/management/monitoring/diagnostic-settings")
     async def get_diagnostics(request: Request) -> dict[str, Any]:
         require_management_access(request)
-        return request.app.state.gateway_config.monitoring.diagnostics.model_dump(mode="json")
+        return _masked(request, request.app.state.gateway_config.monitoring.diagnostics.model_dump(mode="json"))
 
     @router.put("/apim/management/monitoring/alert-rules/{rule_id}")
     async def alert_rule(rule_id: str, body: AlertRule, request: Request) -> dict[str, Any]:
@@ -376,7 +391,7 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
         require_management_access(request)
         store = request.app.state.monitoring_store
         store.evaluate(request.app.state.gateway_config.monitoring.alert_rules)
-        return {"items": list(store.alerts), "firing_rules": sorted(store.fired_rules)}
+        return _masked(request, {"items": list(store.alerts), "firing_rules": sorted(store.fired_rules)})
 
     @router.delete("/apim/management/monitoring/alert-rules/{rule_id}")
     async def delete_rule(rule_id: str, request: Request) -> dict[str, bool]:

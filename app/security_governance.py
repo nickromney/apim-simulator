@@ -232,9 +232,15 @@ def build_security_governance_router(*, require_management_plane: Callable) -> A
         require_management_access(request)
         sink = getattr(request.app.state, "security_audit_sink", None)
         observed = sink.observed_paths() if sink else {}
-        return {
-            "findings": security_posture(request.app.state.gateway_config, observed),
-            "observation": "retained local requests, not proof of lifetime disuse",
-        }
+        from app.named_values import mask_secret_data
+
+        cfg = request.app.state.gateway_config
+        return mask_secret_data(
+            {
+                "findings": security_posture(cfg, observed),
+                "observation": "retained local requests, not proof of lifetime disuse",
+            },
+            cfg,
+        )
 
     return router
