@@ -595,6 +595,28 @@ class _ObservabilityMiddleware:
         )
 
 
+class _CookiesReadOnlyWhenSet(httpx.Cookies):
+    """The gateway client's cookies, read from a reply only when the reply sets one.
+
+    httpx hands every reply to the jar, building a urllib request and an email
+    message of all its headers first. The gateway's jar keeps nothing (see
+    without_cookie_jar), and with no Set-Cookie or Set-Cookie2 header the jar
+    has nothing to look at, so that work is skipped for such a reply.
+    tests/test_gateway_client_cookies.py compares the two.
+    """
+
+    def extract_cookies(self, response: httpx.Response) -> None:
+        headers = response.headers
+        if "set-cookie" in headers or "set-cookie2" in headers:
+            super().extract_cookies(response)
+
+
+def _skip_cookie_reading(client: httpx.AsyncClient) -> httpx.AsyncClient:
+    """Keep the client's jar, and its policy, behind `_CookiesReadOnlyWhenSet`."""
+    client._cookies = _CookiesReadOnlyWhenSet(client.cookies.jar)  # noqa: SLF001 - httpx's cookies setter copies into a plain Cookies
+    return client
+
+
 def _initialize_http_clients(app, http_client):
     from app.certificate_security import TLSClientPool
     from app.egress_security import EgressTransport, without_cookie_jar
@@ -607,14 +629,16 @@ def _initialize_http_clients(app, http_client):
     transport = httpx.AsyncHTTPTransport() if owns_client else http_client._transport
     guarded_transport = EgressTransport(transport, provider)
     if owns_client:
-        app.state.http_client = without_cookie_jar(
-            httpx.AsyncClient(timeout=httpx.Timeout(30.0), transport=guarded_transport, trust_env=False)
+        app.state.http_client = _skip_cookie_reading(
+            without_cookie_jar(
+                httpx.AsyncClient(timeout=httpx.Timeout(30.0), transport=guarded_transport, trust_env=False)
+            )
         )
     else:
         app.state.original_http_transport = http_client._transport
         app.state.original_http_mounts = dict(http_client._mounts)
         http_client._transport = guarded_transport
-        without_cookie_jar(http_client)
+        _skip_cookie_reading(without_cookie_jar(http_client))
         http_client._mounts = {
             pattern: EgressTransport(mounted, provider) if mounted else None
             for pattern, mounted in http_client._mounts.items()
