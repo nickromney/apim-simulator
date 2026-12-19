@@ -149,7 +149,8 @@ class SecurityMonitoringMiddleware:
             sink = getattr(scope["app"].state, "security_audit_sink", None)
             if initial_sink and initial_sink.settings.enabled and scope["path"].startswith("/apim/"):
                 sink = initial_sink
-            if sink:
+            # A disabled sink records nothing, so the event is not worked out for it.
+            if sink and sink.settings.enabled:
                 _record_request(sink, scope, status)
 
 
