@@ -357,3 +357,56 @@ def test_an_integer_attribute_that_is_not_a_number_is_still_refused_as_such() ->
         _validated_policy_int('@(context.Variables["n"])', _request(variables={"n": "7"}), None, name="n", minimum=1)
         == 7
     )
+
+
+# --- only the translator's own renames may be lower-case ------------------------
+
+
+@pytest.mark.parametrize(
+    ("expression", "member"),
+    [
+        ("@(context.request)", "request"),
+        ("@(context.variables_get_as)", "variables_get_as"),
+        ('@(context.Request.headers_get("x-key"))', "headers_get"),
+        ('@(context.Variables["v"].split)', "split"),
+        ("@(context.variables)", "variables"),
+        ("@(context.Request.Url.path)", "path"),
+    ],
+)
+def test_a_rename_target_written_by_the_expression_is_refused(expression: str, member: str) -> None:
+    with pytest.raises(ValueError, match=f"^Unsupported expression member: {member}$"):
+        _evaluate(expression)
+
+
+@pytest.mark.parametrize(
+    "expression",
+    ["@(context.__renamed_request)", '@(context.Variables["v"].__renamed_split(","))', "@(__renamed_x)"],
+)
+def test_the_rename_marker_cannot_be_written(expression: str) -> None:
+    with pytest.raises(ValueError, match="^Private expression members are not accessible$"):
+        _evaluate(expression)
+
+
+def test_the_rename_marker_inside_a_string_is_text() -> None:
+    assert _evaluate('@("context.__renamed_request")') == "context.__renamed_request"
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ("@{ var o = new { path = 1 }; return o.path; }", 1),
+        ('@{ var o = new { body = "b" }; return o.body; }', "b"),
+        ('@{ var o = new { url = "u", split = 2 }; return o.url + o.split; }', "u2"),
+        ("@{ var o = new { headers = 3 }; return o.headers + context.Request.Headers.Count; }", 5),
+    ],
+)
+def test_an_anonymous_member_named_like_a_rename_still_works(expression: str, expected: Any) -> None:
+    assert _evaluate(expression) == expected
+
+
+def test_the_renamed_members_still_work() -> None:
+    assert _evaluate('@(context.Variables.GetValueOrDefault<string>("v"))') == "x"
+    assert _evaluate('@(context.Request.Headers.GetValueOrDefault("x-key", "") + context.Request.Url.Path)') == (
+        "demo/items"
+    )
+    assert _evaluate("@(\"a,b\".Split(',')[1] + context.Request.Method)") == "bPOST"

@@ -300,13 +300,15 @@ _MEMBER_RENAMES: tuple[tuple[str, str], ...] = (
     (".Split(", ".split("),
     (".Last()", "[-1]"),
 )
-# The lower-case members the renames above, and the typed GetValueOrDefault
-# rewrite in _translate_code_fragment, write. Every .NET member is PascalCase,
-# so any other lower-case member an expression names is Python's (`pop`,
-# `clear`) or the simulator's own, and is read by `_csharp_member`.
-_RENAMED_MEMBERS: frozenset[str] = frozenset(
-    member for _, target in _MEMBER_RENAMES for member in re.findall(r"\.([a-z]\w*)", target)
-) | {"variables_get_as"}
+# Every .NET member is PascalCase, so a lower-case member is Python's (`pop`,
+# `clear`), the simulator's own, or an anonymous object's, and the AST
+# transformer reads it with `_csharp_member`. The lower-case members the
+# renames write are marked with this prefix so they alone are read directly;
+# compile_expression refuses an expression that writes the prefix itself.
+_RENAMED = "__renamed_"
+_MARKED_RENAMES: tuple[tuple[str, str], ...] = tuple(
+    (source, re.sub(r"\.(?=[a-z])", f".{_RENAMED}", target)) for source, target in _MEMBER_RENAMES
+)
 
 
 def _translate_code_fragment(fragment: str) -> str:
@@ -347,7 +349,7 @@ def _translate_code_fragment(fragment: str) -> str:
     # The written type decides whether a stored value of another type is refused.
     translated = re.sub(
         r"\bcontext\.Variables\.GetValueOrDefault<(?:System\.)?([A-Za-z]\w*)>\(\s*",
-        r'context.variables_get_as("\1", ',
+        rf'context.{_RENAMED}variables_get_as("\1", ',
         translated,
     )
     translated = re.sub(
@@ -385,7 +387,7 @@ def _translate_code_fragment(fragment: str) -> str:
     # a comparison, so `a == !b` has no spelling with `not`. Python's ~ binds as
     # ! does; the AST transformer turns it into a negation.
     translated = re.sub(r"!(?!=)", "~", translated)
-    for source, target in _MEMBER_RENAMES:
+    for source, target in _MARKED_RENAMES:
         # Whole member names only: context.Request.Url.Query must not rewrite Url.QueryString.
         translated = re.sub(re.escape(source) + (r"(?!\w)" if source[-1].isalnum() else ""), target, translated)
     return translated.strip()
@@ -589,7 +591,10 @@ class _CSharpAstTransformer(ast.NodeTransformer):
                 ),
                 node,
             )
-        if node.attr[:1].islower() and node.attr not in _RENAMED_MEMBERS:
+        if node.attr.startswith(_RENAMED):
+            node.attr = node.attr.removeprefix(_RENAMED)
+            return node
+        if node.attr[:1].islower():
             # Written by the expression, not by a rename: no .NET type has it.
             return ast.copy_location(
                 ast.Call(
@@ -1175,6 +1180,9 @@ def compile_expression(expression: str, allowed_names: frozenset[str]) -> CodeTy
     Request data and local values never enter the cache: each evaluation still
     builds its own environment and performs all runtime effects.
     """
+    if _RENAMED in _mask_strings(expression):
+        # Only a rename may write the marker; a written one is a private member.
+        raise ValueError("Private expression members are not accessible")
     translated = _translate_expression(expression)
     # `out int n` declares n for the rest of the expression.
     declared = {match.group(1) for match in _OUT_ARGUMENT.finditer(_mask_strings(expression))}
