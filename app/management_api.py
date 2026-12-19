@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import base64
 import logging
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from contextvars import ContextVar
 from typing import Annotated, Any, Literal
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -1937,7 +1939,9 @@ def _build_imports_router(*, require_management_plane: Callable[[], ManagementSe
     return router
 
 
-def build_management_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:
+def build_management_router(
+    *, require_management_plane: Callable[[], ManagementService], dependencies: Sequence[Any] | None = None
+) -> APIRouter:
     """Compose the management plane from one router per resource area.
 
     Order matters and is asserted by tests/test_app_composition.py: these
@@ -1960,5 +1964,51 @@ def build_management_router(*, require_management_plane: Callable[[], Management
         _build_workspaces_router,
         _build_imports_router,
     ):
-        router.include_router(build(require_management_plane=require_management_plane))
+        router.include_router(build(require_management_plane=require_management_plane), dependencies=dependencies)
+    return router
+
+
+_CURRENT_MANAGEMENT_PLANE: ContextVar[ManagementService | None] = ContextVar("apim_management_plane", default=None)
+_SHARED_ROUTER_LOCK = threading.Lock()
+_shared_router: APIRouter | None = None
+
+
+def _current_management_plane() -> ManagementService:
+    """The management service of the app handling this request, bound by `_bind_management_plane`."""
+    manager = _CURRENT_MANAGEMENT_PLANE.get()
+    if manager is None:
+        raise HTTPException(status_code=500, detail="Management service not initialized")
+    return manager
+
+
+async def _bind_management_plane(request: Request) -> None:
+    """Name the app's management service for the handler that runs next in this request's task.
+
+    Async on purpose: a sync dependency would run in a thread with a copy of the context and the
+    handler would never see the value. The handler's own thread (for a sync handler) copies the
+    context after this has run.
+    """
+    _CURRENT_MANAGEMENT_PLANE.set(getattr(request.app.state, "management_plane", None))
+
+
+def shared_management_router() -> APIRouter:
+    """One management router for the whole process, built on first use.
+
+    A router built per app cost about half of `create_app`: FastAPI makes a pydantic type adapter
+    for every route's parameters and response, and builds them again when the router is included.
+    Nothing in the router belongs to an app. The one thing its handlers took from the app, the
+    management service, is bound per request by a dependency (`_bind_management_plane`), which
+    reads it from `request.app.state`, so two apps in one process stay separate.
+    """
+    global _shared_router
+    router = _shared_router
+    if router is None:
+        with _SHARED_ROUTER_LOCK:
+            router = _shared_router
+            if router is None:
+                router = build_management_router(
+                    require_management_plane=_current_management_plane,
+                    dependencies=[Depends(_bind_management_plane)],
+                )
+                _shared_router = router
     return router

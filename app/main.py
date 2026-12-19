@@ -33,7 +33,7 @@ from app.graphql_resolvers import build_graphql_management_router
 from app.landing_page import render_landing_page, wants_html
 from app.local_api_center import build_api_center_router
 from app.local_monitoring import build_monitoring_router
-from app.management_api import build_management_router
+from app.management_api import shared_management_router
 from app.management_service import ManagementService
 from app.messaging_management import build_logger_authoring_router
 from app.openapi_export import build_openapi_export_router
@@ -870,6 +870,7 @@ def create_app(
         serialize_gateway_config=_serialize_gateway_config,
         build_oidc_verifiers=_build_oidc_verifiers,
     )
+    app.state.management_plane = management_plane
     management_plane.remember_baseline(gateway_config)
     app.state.telemetry = telemetry
     app.state.gateway_metrics = _get_gateway_metrics(telemetry)
@@ -888,7 +889,7 @@ def create_app(
         app.add_middleware(_SelfHostedReadOnlyMiddleware)
 
     app.include_router(_build_gateway_router(require_management_plane=_require_management_plane))
-    app.include_router(build_management_router(require_management_plane=_require_management_plane))
+    app.include_router(shared_management_router())
     app.include_router(build_debug_router(require_management_plane=_require_management_plane))
     app.include_router(build_fault_router(require_management_plane=_require_management_plane))
     app.include_router(build_reset_router(require_management_plane=_require_management_plane))
