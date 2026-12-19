@@ -21,7 +21,7 @@ import re
 import sys
 import time
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from types import CodeType
@@ -1531,7 +1531,7 @@ def names_loaded(code: CodeType) -> frozenset[str]:
 
 
 def build_environment(
-    context: _Context, scope: dict[str, Any], bound: Iterable[str] | None = None
+    context: _Context, scope: dict[str, Any], bound: Collection[str] | None = None
 ) -> dict[str, object]:
     """The globals one evaluation runs against: `context`, every declared helper, then the locals in `scope`.
 
@@ -1544,7 +1544,7 @@ def build_environment(
     """
     environment = _BASE_ENVIRONMENT.copy()
     environment["context"] = context
-    wanted = _BOUND_HELPERS.keys() if bound is None else bound
+    wanted: Collection[str] = _BOUND_HELPERS.keys() if bound is None else bound
     if wanted:
 
         def set_out(target: str, value: object) -> None:
