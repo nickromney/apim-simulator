@@ -273,23 +273,86 @@ def mask_secret_text(value: str, config: GatewayConfig) -> str:
     return out
 
 
-def mask_secret_data(value: Any, config: GatewayConfig) -> Any:
-    secrets = secret_named_value_map(config)
+_ATOMS = frozenset({int, float, bool, type(None)})
 
-    def redact(text: str) -> str:
-        for secret in secrets.values():
-            text = text.replace(secret, SECRET_MASK)
-        return text
 
-    def walk(item):
-        if isinstance(item, str):
-            return redact(item)
-        if isinstance(item, bytes):
-            return redact(item.decode("utf-8", errors="replace"))
-        if isinstance(item, dict):
-            return {str(key): walk(child) for key, child in item.items()}
-        if isinstance(item, list):
-            return [walk(child) for child in item]
+def _redact(text: str, secrets: tuple[str, ...]) -> str:
+    for secret in secrets:
+        text = text.replace(secret, SECRET_MASK)
+    return text
+
+
+def _masked_copy(item: Any, secrets: tuple[str, ...]) -> Any:
+    """A copy of `item` with each secret replaced, built from exact types by lookup and not by isinstance.
+
+    A projection holds a few thousand plain nodes per hundred operations, and `isinstance` against four
+    types for every one of them was most of a management listing. Anything that is not an exact str, dict,
+    list or atom (bytes, a subclass, a tuple, a set) goes to `_masked_other`, the original per-node rules.
+    """
+    kind = type(item)
+    if kind is str:
+        return _redact(item, secrets) if secrets else item
+    if kind is dict:
+        return _masked_dict(item, secrets)
+    if kind is list:
+        return _masked_list(item, secrets)
+    if kind in _ATOMS:
         return item
+    return _masked_other(item, secrets)
 
-    return walk(value)
+
+def _masked_dict(item: dict[Any, Any], secrets: tuple[str, ...]) -> dict[str, Any]:
+    copy: dict[str, Any] = {}
+    for key, child in item.items():
+        child_kind = type(child)
+        if child_kind is str:
+            if secrets:
+                child = _redact(child, secrets)
+        elif child_kind not in _ATOMS:
+            child = _masked_copy(child, secrets)
+        copy[key if type(key) is str else str(key)] = child
+    return copy
+
+
+def _masked_list(item: list[Any], secrets: tuple[str, ...]) -> list[Any]:
+    out: list[Any] = []
+    for child in item:
+        child_kind = type(child)
+        if child_kind is str:
+            if secrets:
+                child = _redact(child, secrets)
+        elif child_kind not in _ATOMS:
+            child = _masked_copy(child, secrets)
+        out.append(child)
+    return out
+
+
+def _masked_other(item: Any, secrets: tuple[str, ...]) -> Any:
+    if isinstance(item, str):
+        return _redact(item, secrets)
+    if isinstance(item, bytes):
+        return _redact(item.decode("utf-8", errors="replace"), secrets)
+    if isinstance(item, dict):
+        return {str(key): _masked_copy(child, secrets) for key, child in item.items()}
+    if isinstance(item, list):
+        return [_masked_copy(child, secrets) for child in item]
+    return item
+
+
+def mask_secret_data(value: Any, config: GatewayConfig) -> Any:
+    return _masked_copy(value, tuple(secret_named_value_map(config).values()))
+
+
+def mask_each(payloads: Iterable[Any], config: GatewayConfig) -> list[Any]:
+    """`[mask_secret_data(payload, config) for payload in payloads]` with one read of the secrets.
+
+    `payloads` is consumed lazily and the secrets are read after the first payload exists, which is when
+    the first `mask_secret_data` call would have read them. An empty iterable reads none.
+    """
+    out: list[Any] = []
+    secrets: tuple[str, ...] | None = None
+    for payload in payloads:
+        if secrets is None:
+            secrets = tuple(secret_named_value_map(config).values())
+        out.append(_masked_copy(payload, secrets))
+    return out
