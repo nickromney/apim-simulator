@@ -357,3 +357,30 @@ def test_the_listings_do_mask_the_planted_secret_in_the_text_they_return() -> No
     assert "/apim/management/products" in masked_in
     assert "/apim/management/users" in masked_in or "/apim/management/groups" in masked_in
     assert all(SECRET not in text for _, text in everywhere.values())
+
+
+class _Mapping(dict):
+    """A dict subclass, as the expression runtime's JObject is."""
+
+
+@pytest.mark.parametrize("container", ["dict", "list", "subclass", "mixed"])
+def test_the_walk_goes_as_deep_as_the_one_it_replaced(container: str) -> None:
+    # A traced JObject variable can be nested nearly as deep as the recursion limit. The reference walk
+    # spends one frame on each level, so anything it can copy the new walk must copy too.
+    def nest(depth: int) -> Any:
+        value: Any = "the S3CRET leaf"
+        for level in range(depth):
+            kind = container if container != "mixed" else ("dict", "list", "subclass")[level % 3]
+            value = [value] if kind == "list" else _Mapping(k=value) if kind == "subclass" else {"k": value}
+        return value
+
+    secrets = {"n": "S3CRET"}
+    deepest = 0
+    for depth in range(100, 1200, 10):
+        try:
+            expected = _reference(nest(depth), secrets)
+        except RecursionError:
+            break
+        deepest = depth
+        assert named_values._masked_copy(nest(depth), tuple(secrets.values())) == expected
+    assert deepest >= 400  # the loop reached depths where a second frame for each level would overflow

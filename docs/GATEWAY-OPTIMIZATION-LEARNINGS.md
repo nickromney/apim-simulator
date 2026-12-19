@@ -184,12 +184,77 @@ than wall time. A configuration of n operations holds n materialised routes, so
   unconstrained so it still raises from `match()`. What remains per request is
   the identity check in `_RouteIndex.is_current`, linear in routes (about 7 ns
   each).
-- `import yaml` waits for a YAML import document. Start-up still pays
-  OpenTelemetry, FastAPI, GraphQL and the creation of the process app.
+- `import yaml` waits for a YAML import document. The next section covers the
+  rest of start-up.
 
 Transfer check: compare each lever with the code it replaced on randomised
 configurations that include edits between calls, and count calls
 (`tests/test_flat_routing_index.py` counts `RouteConfig.match` calls).
+
+## Start-up work waits for its first use
+
+Importing `app.main` and building an application were most of a short test
+and a visible part of a container start. `tests/test_lazy_imports.py` runs a
+fresh interpreter and fails if one of these is loaded early again.
+
+- The OpenTelemetry SDK and exporters load in `app/telemetry.py` when
+  telemetry is configured, and `graphql` loads in `app/graphql_resolvers.py`
+  when a resolver or a schema is first used. An import at module level in
+  either file undoes this.
+- `app.main:app` is built by the module's `__getattr__` on first read, which
+  is what uvicorn does. An `AttributeError` raised while building it is
+  re-raised as a `RuntimeError`; left alone, Python reports it as "module has
+  no attribute app" and the cause is lost.
+- The management router is built once per process. Its handlers reach the
+  application they are serving through a `ContextVar` set per request, so a
+  second application in the same process cannot see the first one's
+  configuration. A handler that closes over an application object breaks that;
+  `tests/test_shared_management_router.py` interleaves two applications.
+- Validation parses each policy text once and hands the tree to the syntax,
+  reference and effective-policy checks. A check that needs the text again
+  should take the tree.
+- `GatewayConfig.__deepcopy__` pauses the cyclic collector for the copy. The
+  copy allocates enough containers to trigger several full collections that
+  can free nothing.
+
+## Secret masking walks one frame per level
+
+`mask_secret_data` in `app/named_values.py` copies a JSON-like value with the
+named-value secrets redacted. It runs on trace output, so its depth limit is
+the depth of body a traced request can carry. Keep one Python frame per
+nesting level: the dispatch function `_masker` returns the copier and the
+caller calls it, so dispatch adds no depth. Two frames per level halved the
+depth and turned a traced 200 into a 500 for a deeply nested body.
+`tests/test_secret_masking_walk.py` holds the depth to the walk it replaced.
+
+Use `mask_each` for a list of records; it reads the secrets once for the list.
+
+## Per-request scans over configuration need a bound
+
+Three request-path costs grew with configuration size and none showed in the
+three original benchmarks, which use a handful of subscriptions and named
+values. `scripts/golden_pipeline_extended.py` holds their outputs.
+
+- `authenticate_request` looked the subscription key up once per scope it
+  tried. The search result is kept in a `ContextVar` for the length of one
+  call, never across requests, because subscriptions are live configuration.
+- Whether named values are dynamic depends on each value's override variable
+  name. The names are a function of the identifiers and are kept for the last
+  16 sets of identifiers. The entries and the environment are still read on
+  every request, so an edit or a newly set variable counts on the next one.
+- `MonitoringStore` keeps running totals and finds a window's start with
+  `bisect`. An alert rule over a day of records was a scan of the day on every
+  request.
+
+## A profile overstates functions made of many small calls
+
+cProfile charges a fixed cost per call, so a function that makes thirty tiny
+calls looks several times more expensive than it is. Two levers chosen from
+the profile alone, a precompiled plan for literal policy attributes and a
+cache of element names, measured about 1% of CPU in separate processes and
+were not applied. Confirm a profile's ranking with CPU time against a frozen
+copy before writing the lever, and prefer call counts to cumulative time when
+comparing two versions.
 
 ## A differential oracle can share the bug under test
 

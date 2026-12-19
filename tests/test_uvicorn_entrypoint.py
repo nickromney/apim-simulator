@@ -9,6 +9,7 @@ import sys
 import time
 
 import httpx
+import pytest
 
 
 def _free_port() -> int:
@@ -49,3 +50,20 @@ def test_uvicorn_serves_the_process_app_built_on_first_read() -> None:
         except subprocess.TimeoutExpired:
             server.kill()
             server.wait()
+
+
+def test_an_attribute_error_while_building_the_app_is_not_reported_as_a_missing_attribute(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.main as main
+
+    def broken() -> None:
+        raise AttributeError("'list' object has no attribute 'get'")
+
+    monkeypatch.delitem(vars(main), "app", raising=False)
+    monkeypatch.setattr(main, "_create_process_app", broken)
+    with pytest.raises(RuntimeError, match="'list' object has no attribute 'get'") as raised:
+        _ = main.app
+    assert isinstance(raised.value.__cause__, AttributeError)
+    with pytest.raises(RuntimeError):  # hasattr must not answer False and hide the failure
+        hasattr(main, "app")

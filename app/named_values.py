@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -287,18 +287,27 @@ def _masked_copy(item: Any, secrets: tuple[str, ...]) -> Any:
 
     A projection holds a few thousand plain nodes per hundred operations, and `isinstance` against four
     types for every one of them was most of a management listing. Anything that is not an exact str, dict,
-    list or atom (bytes, a subclass, a tuple, a set) goes to `_masked_other`, the original per-node rules.
+    list or atom (bytes, a subclass, a tuple, a set) is sorted by `isinstance`, the original per-node rules.
+
+    `_masked_dict` and `_masked_list` call each other directly, one Python frame for each level of nesting
+    as the walk they replace had: a traced JObject can be nested nearly as deep as the recursion limit.
     """
     kind = type(item)
     if kind is str:
         return _redact(item, secrets) if secrets else item
-    if kind is dict:
-        return _masked_dict(item, secrets)
-    if kind is list:
-        return _masked_list(item, secrets)
     if kind in _ATOMS:
         return item
-    return _masked_other(item, secrets)
+    return _masker(item)(item, secrets)
+
+
+def _masker(item: Any) -> Callable[[Any, tuple[str, ...]], Any]:
+    """Which of the three functions below copies `item`. It returns before that one is called, so adds no depth."""
+    kind = type(item)
+    if kind is dict or (kind is not list and isinstance(item, dict)):
+        return _masked_dict
+    if kind is list or isinstance(item, list):
+        return _masked_list
+    return _masked_leaf
 
 
 def _masked_dict(item: dict[Any, Any], secrets: tuple[str, ...]) -> dict[str, Any]:
@@ -309,7 +318,7 @@ def _masked_dict(item: dict[Any, Any], secrets: tuple[str, ...]) -> dict[str, An
             if secrets:
                 child = _redact(child, secrets)
         elif child_kind not in _ATOMS:
-            child = _masked_copy(child, secrets)
+            child = _masker(child)(child, secrets)
         copy[key if type(key) is str else str(key)] = child
     return copy
 
@@ -322,20 +331,17 @@ def _masked_list(item: list[Any], secrets: tuple[str, ...]) -> list[Any]:
             if secrets:
                 child = _redact(child, secrets)
         elif child_kind not in _ATOMS:
-            child = _masked_copy(child, secrets)
+            child = _masker(child)(child, secrets)
         out.append(child)
     return out
 
 
-def _masked_other(item: Any, secrets: tuple[str, ...]) -> Any:
+def _masked_leaf(item: Any, secrets: tuple[str, ...]) -> Any:
+    """A value that holds no children: a str subclass or bytes is redacted, anything else is returned as it is."""
     if isinstance(item, str):
         return _redact(item, secrets)
     if isinstance(item, bytes):
         return _redact(item.decode("utf-8", errors="replace"), secrets)
-    if isinstance(item, dict):
-        return {str(key): _masked_copy(child, secrets) for key, child in item.items()}
-    if isinstance(item, list):
-        return [_masked_copy(child, secrets) for child in item]
     return item
 
 

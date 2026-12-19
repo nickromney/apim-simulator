@@ -955,5 +955,10 @@ def __getattr__(name: str) -> Any:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     with _PROCESS_APP_LOCK:
         if "app" not in globals():
-            globals()["app"] = _create_process_app()
+            try:
+                globals()["app"] = _create_process_app()
+            except AttributeError as exc:
+                # An AttributeError leaving a module __getattr__ reads as "no such attribute": uvicorn
+                # would report that app.main has no app and hide what went wrong in the configuration.
+                raise RuntimeError(f"Building app.main:app failed: {exc}") from exc
     return globals()["app"]
