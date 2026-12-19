@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from types import CodeType
 from typing import Any
 
-from app.apim_expr_runtime import ALLOWED_FUNCTIONS, STATIC_RECEIVERS
+from app.apim_expr_runtime import ALLOWED_FUNCTIONS, BOUND_HELPER_NAMES, STATIC_RECEIVERS, names_loaded
 
 ALLOWED_AST_NODES = (
     ast.Expression,
@@ -276,6 +276,41 @@ def _translate_literals(translated: str) -> str:
     return _NUMBER_MEMBER.sub(r"(\1).", translated)
 
 
+_MEMBER_RENAMES: tuple[tuple[str, str], ...] = (
+    ("context.Request.Body", "context.request.body"),
+    ("context.Request.Headers.GetValueOrDefault", "context.request.headers_get"),
+    ("context.Request.Headers", "context.request.headers"),
+    ("request.Headers.GetValueOrDefault", "request.headers_get"),
+    ("context.Request.Url.Query.GetValueOrDefault", "context.request.query_get"),
+    ("context.Request.Url.Query", "context.request.query"),
+    ("context.Request.MatchedParameters.GetValueOrDefault", "context.request.matched_parameters_get"),
+    ("context.Request.MatchedParameters", "context.request.matched_parameters"),
+    ("context.Request.OriginalUrl.Host", "context.request.original_host"),
+    ("context.Request.OriginalUrl", "context.request.original_url"),
+    ("context.Request.IpAddress", "context.request.ip_address"),
+    ("context.Request.Url.Path", "context.request.path"),
+    ("context.Request.Url", "context.request.url"),
+    ("context.Request.Method", "context.request.method"),
+    ("context.Response.Body", "context.response.body"),
+    ("context.Response.Headers.GetValueOrDefault", "context.response.headers_get"),
+    ("context.Response.Headers", "context.response.headers"),
+    ("context.Response.StatusCode", "context.response.status_code"),
+    ("context.Variables.GetValueOrDefault", "context.variables_get"),
+    ("context.Variables", "context.variables"),
+    (".Split(", ".split("),
+    (".Last()", "[-1]"),
+)
+# Every .NET member is PascalCase, so a lower-case member is Python's (`pop`,
+# `clear`), the simulator's own, or an anonymous object's, and the AST
+# transformer reads it with `_csharp_member`. The lower-case members the
+# renames write are marked with this prefix so they alone are read directly;
+# compile_expression refuses an expression that writes the prefix itself.
+_RENAMED = "__renamed_"
+_MARKED_RENAMES: tuple[tuple[str, str], ...] = tuple(
+    (source, re.sub(r"\.(?=[a-z])", f".{_RENAMED}", target)) for source, target in _MEMBER_RENAMES
+)
+
+
 def _translate_code_fragment(fragment: str) -> str:
     # A cast to a value type or string is checked when it runs; other casts only satisfy the compiler.
     # `**` binds as a C# cast does: tighter than any binary operator, looser than member access.
@@ -314,7 +349,7 @@ def _translate_code_fragment(fragment: str) -> str:
     # The written type decides whether a stored value of another type is refused.
     translated = re.sub(
         r"\bcontext\.Variables\.GetValueOrDefault<(?:System\.)?([A-Za-z]\w*)>\(\s*",
-        r'context.variables_get_as("\1", ',
+        rf'context.{_RENAMED}variables_get_as("\1", ',
         translated,
     )
     translated = re.sub(
@@ -352,31 +387,7 @@ def _translate_code_fragment(fragment: str) -> str:
     # a comparison, so `a == !b` has no spelling with `not`. Python's ~ binds as
     # ! does; the AST transformer turns it into a negation.
     translated = re.sub(r"!(?!=)", "~", translated)
-    replacements = (
-        ("context.Request.Body", "context.request.body"),
-        ("context.Request.Headers.GetValueOrDefault", "context.request.headers_get"),
-        ("context.Request.Headers", "context.request.headers"),
-        ("request.Headers.GetValueOrDefault", "request.headers_get"),
-        ("context.Request.Url.Query.GetValueOrDefault", "context.request.query_get"),
-        ("context.Request.Url.Query", "context.request.query"),
-        ("context.Request.MatchedParameters.GetValueOrDefault", "context.request.matched_parameters_get"),
-        ("context.Request.MatchedParameters", "context.request.matched_parameters"),
-        ("context.Request.OriginalUrl.Host", "context.request.original_host"),
-        ("context.Request.OriginalUrl", "context.request.original_url"),
-        ("context.Request.IpAddress", "context.request.ip_address"),
-        ("context.Request.Url.Path", "context.request.path"),
-        ("context.Request.Url", "context.request.url"),
-        ("context.Request.Method", "context.request.method"),
-        ("context.Response.Body", "context.response.body"),
-        ("context.Response.Headers.GetValueOrDefault", "context.response.headers_get"),
-        ("context.Response.Headers", "context.response.headers"),
-        ("context.Response.StatusCode", "context.response.status_code"),
-        ("context.Variables.GetValueOrDefault", "context.variables_get"),
-        ("context.Variables", "context.variables"),
-        (".Split(", ".split("),
-        (".Last()", "[-1]"),
-    )
-    for source, target in replacements:
+    for source, target in _MARKED_RENAMES:
         # Whole member names only: context.Request.Url.Query must not rewrite Url.QueryString.
         translated = re.sub(re.escape(source) + (r"(?!\w)" if source[-1].isalnum() else ""), target, translated)
     return translated.strip()
@@ -576,6 +587,19 @@ class _CSharpAstTransformer(ast.NodeTransformer):
                 ast.Call(
                     func=ast.Name(id="_csharp_null_attr", ctx=ast.Load()),
                     args=[node.value, ast.Constant(member)],
+                    keywords=[],
+                ),
+                node,
+            )
+        if node.attr.startswith(_RENAMED):
+            node.attr = node.attr.removeprefix(_RENAMED)
+            return node
+        if node.attr[:1].islower():
+            # Written by the expression, not by a rename: no .NET type has it.
+            return ast.copy_location(
+                ast.Call(
+                    func=ast.Name(id="_csharp_member", ctx=ast.Load()),
+                    args=[node.value, ast.Constant(node.attr)],
                     keywords=[],
                 ),
                 node,
@@ -1097,15 +1121,38 @@ def translate(source: str) -> Program:
     return Program(statements=tuple(statements))
 
 
-def interpolation_parts(expression: str) -> Iterator[tuple[str, bool]] | None:
+def interpolation_parts(expression: str) -> Iterable[tuple[str, bool]] | None:
     """The pieces of a `$"..."` string as (text, is_expression) pairs, or None for any other expression.
 
-    Lazy on purpose: the holes before an unclosed one are handed over, and so
-    evaluated, before the error is raised.
+    Lazy on purpose where it matters: the holes before an unclosed one are
+    handed over, and so evaluated, before the error is raised. A text that
+    splits whole is split once and reused.
     """
     if not (expression.startswith('$"') and expression.endswith('"')):
         return None
-    return _interpolation_parts(expression[2:-1])
+    split = _split_interpolation(expression)
+    # A text that does not split whole is handed over lazily, so the holes
+    # before its fault still run before the error, as they always have.
+    return split if split is not None else _interpolation_parts(expression[2:-1])
+
+
+@lru_cache(maxsize=1024)
+def _split_interpolation(expression: str) -> tuple[tuple[str, bool], ...] | None:
+    """Every piece of a `$"..."` text, adjacent literal text joined, or None if splitting it fails.
+
+    Pure and keyed by the text. Joining literals changes nothing a caller sees:
+    the pieces are concatenated, and the holes keep their order.
+    """
+    pieces: list[tuple[str, bool]] = []
+    try:
+        for text, is_expression in _interpolation_parts(expression[2:-1]):
+            if not is_expression and pieces and not pieces[-1][1]:
+                pieces[-1] = (pieces[-1][0] + text, False)
+            else:
+                pieces.append((text, is_expression))
+    except Exception:  # noqa: BLE001 - any failure is raised again, in order, by the lazy split
+        return None
+    return tuple(pieces)
 
 
 def _interpolation_parts(text: str) -> Iterator[tuple[str, bool]]:
@@ -1133,8 +1180,21 @@ def compile_expression(expression: str, allowed_names: frozenset[str]) -> CodeTy
     Request data and local values never enter the cache: each evaluation still
     builds its own environment and performs all runtime effects.
     """
+    if _RENAMED in _mask_strings(expression):
+        # Only a rename may write the marker; a written one is a private member.
+        raise ValueError("Private expression members are not accessible")
     translated = _translate_expression(expression)
     # `out int n` declares n for the rest of the expression.
     declared = {match.group(1) for match in _OUT_ARGUMENT.finditer(_mask_strings(expression))}
     tree = _validate_ast(translated, set(allowed_names) | declared)
     return compile(tree, "<apim-expression>", "eval")
+
+
+@lru_cache(maxsize=1024)
+def bound_helpers_used(expression: str, allowed_names: frozenset[str]) -> frozenset[str]:
+    """The per-evaluation helpers (`TryGetValue` and the TryParse family) the compiled expression names.
+
+    Keyed as `compile_expression` is, and a pure function of the code it
+    returns, so an evaluation builds only these closures.
+    """
+    return names_loaded(compile_expression(expression, allowed_names)) & BOUND_HELPER_NAMES

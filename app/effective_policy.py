@@ -31,9 +31,12 @@ def _parsed_policy_root(xml: str) -> Any:
     return parsed
 
 
-def validate_policy_xml_syntax(xml: str) -> None:
-    """Reject malformed or wrongly rooted policy XML during config loading."""
-    _parsed_policy_root(xml)
+def validate_policy_xml_syntax(xml: str) -> Any:
+    """Reject malformed or wrongly rooted policy XML during config loading.
+
+    Returns the parsed root so a caller that also needs the tree does not parse the text again.
+    """
+    return _parsed_policy_root(xml)
 
 
 def _validate_direct_base(section: Any) -> None:

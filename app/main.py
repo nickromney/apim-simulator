@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -32,7 +33,7 @@ from app.graphql_resolvers import build_graphql_management_router
 from app.landing_page import render_landing_page, wants_html
 from app.local_api_center import build_api_center_router
 from app.local_monitoring import build_monitoring_router
-from app.management_api import build_management_router
+from app.management_api import shared_management_router
 from app.management_service import ManagementService
 from app.messaging_management import build_logger_authoring_router
 from app.openapi_export import build_openapi_export_router
@@ -47,6 +48,7 @@ from app.request_pipeline import (
     APIM_TRACE_REQUESTED_ATTR,
     APIM_UPSTREAM_ATTEMPTS_ATTR,
     cached_gateway_response,
+    escape_raw_query_bytes,
     execute_gateway_request,
 )
 from app.runtime_reset import build_reset_router, install_runtime_stores
@@ -445,6 +447,8 @@ async def _serve_api_call(request: Request) -> Response:
     # A request line with raw non-ASCII bytes got an empty 400 from a live gateway (2026-12-11).
     if any(byte > 0x7F for byte in request.scope.get("raw_path") or b""):
         return Response(status_code=400)
+    # The preflight answer reads the URL before the pipeline does.
+    escape_raw_query_bytes(request)
     preflight = await answer_preflight(request)
     if preflight is not None:
         return preflight
@@ -595,6 +599,28 @@ class _ObservabilityMiddleware:
         )
 
 
+class _CookiesReadOnlyWhenSet(httpx.Cookies):
+    """The gateway client's cookies, read from a reply only when the reply sets one.
+
+    httpx hands every reply to the jar, building a urllib request and an email
+    message of all its headers first. The gateway's jar keeps nothing (see
+    without_cookie_jar), and with no Set-Cookie or Set-Cookie2 header the jar
+    has nothing to look at, so that work is skipped for such a reply.
+    tests/test_gateway_client_cookies.py compares the two.
+    """
+
+    def extract_cookies(self, response: httpx.Response) -> None:
+        headers = response.headers
+        if "set-cookie" in headers or "set-cookie2" in headers:
+            super().extract_cookies(response)
+
+
+def _skip_cookie_reading(client: httpx.AsyncClient) -> httpx.AsyncClient:
+    """Keep the client's jar, and its policy, behind `_CookiesReadOnlyWhenSet`."""
+    client._cookies = _CookiesReadOnlyWhenSet(client.cookies.jar)  # noqa: SLF001 - httpx's cookies setter copies into a plain Cookies
+    return client
+
+
 def _initialize_http_clients(app, http_client):
     from app.certificate_security import TLSClientPool
     from app.egress_security import EgressTransport, without_cookie_jar
@@ -607,14 +633,16 @@ def _initialize_http_clients(app, http_client):
     transport = httpx.AsyncHTTPTransport() if owns_client else http_client._transport
     guarded_transport = EgressTransport(transport, provider)
     if owns_client:
-        app.state.http_client = without_cookie_jar(
-            httpx.AsyncClient(timeout=httpx.Timeout(30.0), transport=guarded_transport, trust_env=False)
+        app.state.http_client = _skip_cookie_reading(
+            without_cookie_jar(
+                httpx.AsyncClient(timeout=httpx.Timeout(30.0), transport=guarded_transport, trust_env=False)
+            )
         )
     else:
         app.state.original_http_transport = http_client._transport
         app.state.original_http_mounts = dict(http_client._mounts)
         http_client._transport = guarded_transport
-        without_cookie_jar(http_client)
+        _skip_cookie_reading(without_cookie_jar(http_client))
         http_client._mounts = {
             pattern: EgressTransport(mounted, provider) if mounted else None
             for pattern, mounted in http_client._mounts.items()
@@ -845,6 +873,7 @@ def create_app(
         serialize_gateway_config=_serialize_gateway_config,
         build_oidc_verifiers=_build_oidc_verifiers,
     )
+    app.state.management_plane = management_plane
     management_plane.remember_baseline(gateway_config)
     app.state.telemetry = telemetry
     app.state.gateway_metrics = _get_gateway_metrics(telemetry)
@@ -863,7 +892,7 @@ def create_app(
         app.add_middleware(_SelfHostedReadOnlyMiddleware)
 
     app.include_router(_build_gateway_router(require_management_plane=_require_management_plane))
-    app.include_router(build_management_router(require_management_plane=_require_management_plane))
+    app.include_router(shared_management_router())
     app.include_router(build_debug_router(require_management_plane=_require_management_plane))
     app.include_router(build_fault_router(require_management_plane=_require_management_plane))
     app.include_router(build_reset_router(require_management_plane=_require_management_plane))
@@ -914,4 +943,25 @@ def _create_process_app() -> FastAPI:
     return create_app()
 
 
-app = _create_process_app()
+_PROCESS_APP_LOCK = threading.Lock()
+
+
+def __getattr__(name: str) -> Any:
+    """`app.main:app`, the app uvicorn serves, is built when it is first read.
+
+    Importing this module for `create_app` (every test, every embedder) used to
+    build a whole gateway from the environment as a side effect. A bad
+    configuration still stops `uvicorn app.main:app` before it listens, because
+    uvicorn reads the attribute while loading.
+    """
+    if name != "app":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    with _PROCESS_APP_LOCK:
+        if "app" not in globals():
+            try:
+                globals()["app"] = _create_process_app()
+            except AttributeError as exc:
+                # An AttributeError leaving a module __getattr__ reads as "no such attribute": uvicorn
+                # would report that app.main has no app and hide what went wrong in the configuration.
+                raise RuntimeError(f"Building app.main:app failed: {exc}") from exc
+    return globals()["app"]

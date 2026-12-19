@@ -8,6 +8,7 @@ import logging
 import os
 import secrets
 import tempfile
+import weakref
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -63,14 +64,12 @@ from app.management_checks import (
     refuse,
 )
 from app.named_values import validate_named_value_references
-from app.openapi_import import parse_api_import
 from app.policy import parse_policies_xml
 from app.policy_catalogue import cors_refusal, crowded_backend_refusal, schema_refusal, scope_refusal, section_refusal
 from app.policy_format import as_azure_returns
 from app.policy_rawxml import parse_policy_xml
 from app.resource_secrets import BACKEND_SECRETS, restore_secrets
 from app.security import OIDCVerifier
-from app.terraform_import import import_from_tofu_show_json
 
 _REVISION_METADATA_FIELDS = {"revisions", "releases"}
 _NONCURRENT_REVISION_IMMUTABLE_FIELDS = {"name", "path", "protocols", "api_version", "version_description"}
@@ -124,6 +123,43 @@ def _apply_revision_definition(api: ApiConfig, definition: dict[str, Any]) -> No
         # The API, not a revision of it, belongs to a workspace.
         if field_name not in _REVISION_METADATA_FIELDS | {"workspace"}:
             setattr(api, field_name, getattr(validated, field_name))
+
+
+def copy_for_staging(cfg: GatewayConfig) -> GatewayConfig:
+    """A deep copy that leaves out the routes materialised from APIs.
+
+    `_prepare_config` rebuilds `routes` from `apis` whenever there are any, so those routes are about to
+    be replaced; they were two thirds of the copy. A route whose API is not in `cfg.apis` (hand-authored,
+    or left behind by an API this write removed) is kept: `_validate_open_product_associations` reads it.
+    """
+    if not cfg.apis:
+        return cfg.model_copy(deep=True)
+    unmaterialised = cfg.model_copy()  # shallow: its own field dict, the same field values
+    unmaterialised.routes = [route for route in cfg.routes if route.api_id not in cfg.apis]
+    return unmaterialised.model_copy(deep=True)
+
+
+# Deep copies that a management handler made for itself, by id, until a write takes one over.
+_PRIVATE_COPIES: dict[int, weakref.ref[GatewayConfig]] = {}
+
+
+def private_copy_for_write(cfg: GatewayConfig) -> GatewayConfig:
+    """A deep copy of `cfg` that its caller owns outright, and may hand to `persist_or_apply_config`.
+
+    `persist_or_apply_config` copies what it is given so a rejected write leaves the caller's object, and
+    the live configuration, as they were. A copy made here for one handler needs no second copy: nothing else
+    holds it, and the handler hands it over and does not read it again. The write then takes it over, once.
+    """
+    copied = cfg.model_copy(deep=True)
+    key = id(copied)
+    _PRIVATE_COPIES[key] = weakref.ref(copied, lambda _, key=key: _PRIVATE_COPIES.pop(key, None))
+    return copied
+
+
+def _take_over_private_copy(cfg: GatewayConfig) -> bool:
+    """Whether `cfg` came from `private_copy_for_write` and is still unclaimed. Claims it."""
+    reference = _PRIVATE_COPIES.pop(id(cfg), None)
+    return reference is not None and reference() is cfg
 
 
 def _check_open_products(cfg: GatewayConfig, product_ids: set[str], scope: str) -> None:
@@ -348,7 +384,7 @@ class ManagementService:
 
     def remember_baseline(self, cfg: GatewayConfig) -> None:
         """Keep a private copy of the tenant document the process started with."""
-        self._baseline = cfg.model_copy(deep=True)
+        self._baseline = copy_for_staging(cfg)
 
     def reset_to_baseline(self) -> GatewayConfig:
         """Put the start-of-process tenant document back, as a management write would.
@@ -388,11 +424,21 @@ class ManagementService:
                 except FileNotFoundError:
                     pass
 
+    @staticmethod
+    def _stage(cfg: GatewayConfig) -> GatewayConfig:
+        """What `copy_for_staging(cfg)` returns, taking `cfg` itself when it is a handler's private copy."""
+        if not _take_over_private_copy(cfg):
+            return copy_for_staging(cfg)
+        if cfg.apis:
+            # The same routes copy_for_staging keeps: the ones `_prepare_config` is not about to rebuild.
+            cfg.routes = [route for route in cfg.routes if route.api_id not in cfg.apis]
+        return cfg
+
     def persist_or_apply_config(self, cfg: GatewayConfig) -> GatewayConfig:
         from app.security_governance import validate_governance_mutation
 
         validate_governance_mutation(self.app.state.gateway_config, cfg)
-        staged = cfg.model_copy(deep=True)
+        staged = self._stage(cfg)
         try:
             _validate_open_product_associations(staged)
             staged, oidc_verifiers = self._prepare_config(staged)
@@ -931,6 +977,8 @@ class ManagementService:
     ) -> tuple[GatewayConfig, Any]:
         self.require_api_authoring_mode(cfg)
         self.validate_policy_xml(cfg, body.policies_xml)
+        from app.openapi_import import parse_api_import
+
         try:
             imported = parse_api_import(
                 content_format=body.content_format,
@@ -1535,6 +1583,8 @@ class ManagementService:
         return self.persist_or_apply_config(cfg)
 
     def import_tofu_show(self, current: GatewayConfig, tf: dict[str, Any]) -> Any:
+        from app.terraform_import import import_from_tofu_show_json
+
         try:
             result = import_from_tofu_show_json(tf)
         except ValueError as exc:

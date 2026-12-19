@@ -226,8 +226,10 @@ class SetStatus(PolicyNode):
     reason: str
 
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
+        # The expression's own failure is the policy's; only the conversion is refused here.
+        code = render_policy_value(self.code, req, runtime)
         try:
-            status = int(render_policy_value(self.code, req, runtime))
+            status = int(code)
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=500, detail="set-status code must be an integer") from exc
         if not 100 <= status <= 599:

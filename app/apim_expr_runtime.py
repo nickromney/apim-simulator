@@ -21,9 +21,10 @@ import re
 import sys
 import time
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from types import CodeType
 from typing import Any, Protocol
 from urllib.parse import quote, quote_plus, unquote, unquote_plus
 
@@ -60,7 +61,16 @@ class ExpressionMap(dict[str, Any]):
     def __init__(self, data: dict[str, Any] | None = None, *, dictionary: str = ""):
         super().__init__()
         self.dictionary = dictionary
-        for key, value in (data or {}).items():
+        if not data:
+            return
+        # A plain dict whose keys are all exact strings copies as the loop below
+        # would, in order, without a Python-level step per key: a context copies
+        # every request variable for every evaluation. A subclass may override
+        # items() (context.Variables lists only some), so it takes the loop.
+        if type(data) is dict and set(map(type, data)) <= {str}:
+            dict.update(self, data)
+            return
+        for key, value in data.items():
             self[str(key)] = value
 
     def __getitem__(self, key: str) -> Any:
@@ -437,6 +447,18 @@ class _AnonymousObject(dict):
 
 def _new_anonymous(*members: tuple[str, Any]) -> _AnonymousObject:
     return _AnonymousObject(members)
+
+
+def _csharp_member(value: Any, member: str) -> Any:
+    """value.member for a lower-case member, which only an anonymous object can have.
+
+    Every .NET member is PascalCase. Any other lower-case member is Python's
+    (`pop`, `clear`, `update` on a dict or list) or the simulator's own, which a
+    live gateway would refuse to compile, so it is refused rather than run.
+    """
+    if isinstance(value, _AnonymousObject) and member in value:
+        return value[member]
+    raise ValueError(f"Unsupported expression member: {member}")
 
 
 def _jtoken_select(value: Any, path: str) -> Any:
@@ -889,6 +911,8 @@ def _csharp_null_attr(value: Any, member: str) -> Any:
         return None
     if member in {"Length", "Count"}:
         return _csharp_length(value)
+    if member[:1].islower():
+        return _csharp_member(value, member)
     return getattr(value, member)
 
 
@@ -925,6 +949,8 @@ def _csharp_null_call(value: Any, member: str, *args: Any) -> Any:
     }.get(member)
     if helper is not None:
         return helper(value, *args)
+    if member[:1].islower():
+        return _csharp_member(value, member)(*args)
     return getattr(value, _NULL_CONDITIONAL_ALIASES.get(member, member))(*args)
 
 
@@ -1441,6 +1467,7 @@ _SHARED_HELPERS: dict[str, object] = {
     "_csharp_add": _csharp_add,
     "_csharp_coalesce": _csharp_coalesce,
     "_csharp_null_attr": _csharp_null_attr,
+    "_csharp_member": _csharp_member,
     "_csharp_has_value": _csharp_has_value,
     "_csharp_null_call": _csharp_null_call,
     "_csharp_substring": _csharp_substring,
@@ -1503,26 +1530,51 @@ _BOUND_HELPERS: dict[str, Callable[[_Context, _SetOut], object]] = {
 }
 
 ALLOWED_FUNCTIONS: frozenset[str] = frozenset(_SHARED_HELPERS) | frozenset(_BOUND_HELPERS)
+BOUND_HELPER_NAMES: frozenset[str] = frozenset(_BOUND_HELPERS)
+
+# Every evaluation starts from a copy of this; nothing writes to it.
+_BASE_ENVIRONMENT: dict[str, object] = {"context": None, **_SHARED_HELPERS}
 
 
-def build_environment(context: _Context, scope: dict[str, Any]) -> dict[str, object]:
+def names_loaded(code: CodeType) -> frozenset[str]:
+    """Every name the code, or a lambda inside it, can load: a superset of the globals it reads."""
+    names: set[str] = set()
+    pending = [code]
+    while pending:
+        current = pending.pop()
+        names.update(current.co_names)
+        pending.extend(constant for constant in current.co_consts if isinstance(constant, CodeType))
+    return frozenset(names)
+
+
+def build_environment(
+    context: _Context, scope: dict[str, Any], bound: Collection[str] | None = None
+) -> dict[str, object]:
     """The globals one evaluation runs against: `context`, every declared helper, then the locals in `scope`.
 
     Names live in globals so translated lambda bodies, which are nested scopes,
     resolve the same helpers and locals as the outer expression.
+
+    `bound` names the per-evaluation helpers to build, by default all of them.
+    A caller that knows which names its code loads can leave out the rest: an
+    expression cannot reach a global it does not name.
     """
-    environment: dict[str, object] = {"context": context, **_SHARED_HELPERS}
+    environment = _BASE_ENVIRONMENT.copy()
+    environment["context"] = context
+    wanted: Collection[str] = _BOUND_HELPERS.keys() if bound is None else bound
+    if wanted:
 
-    def set_out(target: str, value: object) -> None:
-        # The statement's locals and this evaluation's names both see an out
-        # value, so `TryParse(s, out n) && n > 0` reads it in the same expression.
-        if target.startswith("_"):
-            raise ValueError("out variables cannot start with an underscore")
-        scope[target] = value
-        environment[target] = value
+        def set_out(target: str, value: object) -> None:
+            # The statement's locals and this evaluation's names both see an out
+            # value, so `TryParse(s, out n) && n > 0` reads it in the same expression.
+            if target.startswith("_"):
+                raise ValueError("out variables cannot start with an underscore")
+            scope[target] = value
+            environment[target] = value
 
-    for name, bind in _BOUND_HELPERS.items():
-        environment[name] = bind(context, set_out)
+        for name, bind in _BOUND_HELPERS.items():
+            if name in wanted:
+                environment[name] = bind(context, set_out)
     environment.update(scope)
     environment["__builtins__"] = {}
     return environment

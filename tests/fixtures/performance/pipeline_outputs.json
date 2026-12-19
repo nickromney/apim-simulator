@@ -1,0 +1,4401 @@
+{
+ "buffered/backend-500": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo?status=500"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 500,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 500
+  }
+ },
+ "buffered/backend-cookies": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo?set-cookie=1"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "set-cookie",
+     "session=abc; Path=/"
+    ],
+    [
+     "set-cookie",
+     "other=1"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/backend-empty": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo?empty=1"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 0,
+   "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "headers": [
+    [
+     "content-length",
+     "0"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/delete": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "DELETE",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "DELETE",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/dot-segments": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/b/c"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/a/../b/./c",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/duplicates-and-lists": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "cookie",
+      "a=1; b=2"
+     ],
+     [
+      "x-list",
+      "a,b,c"
+     ],
+     [
+      "accept",
+      "text/plain,application/json"
+     ],
+     [
+      "authorization",
+      "Bearer a, b"
+     ],
+     [
+      "user-agent",
+      "ua-one,ua-two"
+     ],
+     [
+      "content-type",
+      "text/plain,text/html"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/forwarded-for-already-caller": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "10.1.1.1,127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/forwarding": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "203.0.113.7,127.0.0.1"
+     ],
+     [
+      "x-forwarded-host",
+      "public.example"
+     ],
+     [
+      "x-forwarded-proto",
+      "https"
+     ],
+     [
+      "x-hop",
+      "drop?"
+     ],
+     [
+      "te",
+      "trailers"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/get": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo?page=2"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/head": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "HEAD",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "HEAD",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/latin1-and-blank": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-latin",
+      "caf\u00e9"
+     ],
+     [
+      "x-utf8",
+      "na\u00c3\u00afve"
+     ],
+     [
+      "x-empty",
+      ""
+     ],
+     [
+      "x-space",
+      ""
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/no-correlation": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "corr-<id>",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/no-route": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/nowhere",
+   "reason": "no_route",
+   "route": null,
+   "status_code": 404,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 54,
+   "body_sha256": "3494d22a0b9ae1678a72df5841b7a6ec60e75499b91341f9763a556d6b8cb1f9",
+   "headers": [
+    [
+     "content-length",
+     "54"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 404
+  }
+ },
+ "buffered/policy": {
+  "backend": [
+   {
+    "body_length": 7,
+    "body_sha256": "239f59ed55e737c77147cf55ad0c1b030b6d7ee748a7426952f9b852d5a935e5",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-two",
+      "zero,one,two"
+     ],
+     [
+      "X-Policy-Added",
+      "L\u00f3dz ?"
+     ],
+     [
+      "Content-Length",
+      "7"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "POST",
+    "scheme": "http",
+    "url": "/base/echo?keep=1&added=a%20b/c"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/policy/echo",
+   "reason": "upstream_response",
+   "route": "policy",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 7,
+   "body_sha256": "239f59ed55e737c77147cf55ad0c1b030b6d7ee748a7426952f9b852d5a935e5",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "7"
+    ],
+    [
+     "x-out",
+     "done"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/post-16k": {
+  "backend": [
+   {
+    "body_length": 16384,
+    "body_sha256": "f0017088231d8ef47a7c9c7361703446f1f37efe73a128c2beb2cda9c68ae894",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "content-type",
+      "application/json"
+     ],
+     [
+      "Content-Length",
+      "16384"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "POST",
+    "scheme": "http",
+    "url": "/orders"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/api/orders",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 16384,
+   "body_sha256": "f0017088231d8ef47a7c9c7361703446f1f37efe73a128c2beb2cda9c68ae894",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "16384"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/post-small": {
+  "backend": [
+   {
+    "body_length": 19,
+    "body_sha256": "9b2d43affbf49a367028df2e1414f84c0e099ac98c3d54a8a80157fd7771af25",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "Content-Length",
+      "19"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "POST",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 19,
+   "body_sha256": "9b2d43affbf49a367028df2e1414f84c0e099ac98c3d54a8a80157fd7771af25",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "19"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/put-empty": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "Content-Length",
+      "0"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "PUT",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "PUT",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/query-and-path": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/a//b/%41%2F?q=a%20b&plus=a+b&bare&x=%25zz&caf%C3%A9=1&"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/a//b/%41%2F",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/spellings": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-mixed-case",
+      "1"
+     ],
+     [
+      "accept-encoding",
+      "gzip"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "buffered/thirty-headers": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-custom-00",
+      "value-0"
+     ],
+     [
+      "x-custom-01",
+      "value-1"
+     ],
+     [
+      "x-custom-02",
+      "value-2"
+     ],
+     [
+      "x-custom-03",
+      "value-3"
+     ],
+     [
+      "x-custom-04",
+      "value-4"
+     ],
+     [
+      "x-custom-05",
+      "value-5"
+     ],
+     [
+      "x-custom-06",
+      "value-6"
+     ],
+     [
+      "x-custom-07",
+      "value-7"
+     ],
+     [
+      "x-custom-08",
+      "value-8"
+     ],
+     [
+      "x-custom-09",
+      "value-9"
+     ],
+     [
+      "x-custom-10",
+      "value-10"
+     ],
+     [
+      "x-custom-11",
+      "value-11"
+     ],
+     [
+      "x-custom-12",
+      "value-12"
+     ],
+     [
+      "x-custom-13",
+      "value-13"
+     ],
+     [
+      "x-custom-14",
+      "value-14"
+     ],
+     [
+      "x-custom-15",
+      "value-15"
+     ],
+     [
+      "x-custom-16",
+      "value-16"
+     ],
+     [
+      "x-custom-17",
+      "value-17"
+     ],
+     [
+      "x-custom-18",
+      "value-18"
+     ],
+     [
+      "x-custom-19",
+      "value-19"
+     ],
+     [
+      "x-custom-20",
+      "value-20"
+     ],
+     [
+      "x-custom-21",
+      "value-21"
+     ],
+     [
+      "x-custom-22",
+      "value-22"
+     ],
+     [
+      "x-custom-23",
+      "value-23"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/backend-500": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo?status=500"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 500,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 500
+  }
+ },
+ "default/backend-cookies": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo?set-cookie=1"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "set-cookie",
+     "session=abc; Path=/"
+    ],
+    [
+     "set-cookie",
+     "other=1"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/backend-empty": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo?empty=1"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 0,
+   "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "headers": [
+    [
+     "content-length",
+     "0"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/delete": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "DELETE",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "DELETE",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/dot-segments": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/b/c"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/a/../b/./c",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/duplicates-and-lists": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "cookie",
+      "a=1; b=2"
+     ],
+     [
+      "x-list",
+      "a,b,c"
+     ],
+     [
+      "accept",
+      "text/plain,application/json"
+     ],
+     [
+      "authorization",
+      "Bearer a, b"
+     ],
+     [
+      "user-agent",
+      "ua-one,ua-two"
+     ],
+     [
+      "content-type",
+      "text/plain,text/html"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/forwarded-for-already-caller": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "10.1.1.1,127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/forwarding": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "203.0.113.7,127.0.0.1"
+     ],
+     [
+      "x-forwarded-host",
+      "public.example"
+     ],
+     [
+      "x-forwarded-proto",
+      "https"
+     ],
+     [
+      "x-hop",
+      "drop?"
+     ],
+     [
+      "te",
+      "trailers"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/get": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo?page=2"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/head": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "HEAD",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "HEAD",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/latin1-and-blank": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-latin",
+      "caf\u00e9"
+     ],
+     [
+      "x-utf8",
+      "na\u00c3\u00afve"
+     ],
+     [
+      "x-empty",
+      ""
+     ],
+     [
+      "x-space",
+      ""
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/no-correlation": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "corr-<id>",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/no-route": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/nowhere",
+   "reason": "no_route",
+   "route": null,
+   "status_code": 404,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 54,
+   "body_sha256": "3494d22a0b9ae1678a72df5841b7a6ec60e75499b91341f9763a556d6b8cb1f9",
+   "headers": [
+    [
+     "content-length",
+     "54"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ]
+   ],
+   "status": 404
+  }
+ },
+ "default/policy": {
+  "backend": [
+   {
+    "body_length": 7,
+    "body_sha256": "239f59ed55e737c77147cf55ad0c1b030b6d7ee748a7426952f9b852d5a935e5",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-two",
+      "zero,one,two"
+     ],
+     [
+      "X-Policy-Added",
+      "L\u00f3dz ?"
+     ],
+     [
+      "Content-Length",
+      "7"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "POST",
+    "scheme": "http",
+    "url": "/base/echo?keep=1&added=a%20b/c"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/policy/echo",
+   "reason": "upstream_response",
+   "route": "policy",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 7,
+   "body_sha256": "239f59ed55e737c77147cf55ad0c1b030b6d7ee748a7426952f9b852d5a935e5",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "7"
+    ],
+    [
+     "x-out",
+     "done"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/post-16k": {
+  "backend": [
+   {
+    "body_length": 16384,
+    "body_sha256": "f0017088231d8ef47a7c9c7361703446f1f37efe73a128c2beb2cda9c68ae894",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "content-type",
+      "application/json"
+     ],
+     [
+      "Content-Length",
+      "16384"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "POST",
+    "scheme": "http",
+    "url": "/orders"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/api/orders",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 16384,
+   "body_sha256": "f0017088231d8ef47a7c9c7361703446f1f37efe73a128c2beb2cda9c68ae894",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "16384"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/post-small": {
+  "backend": [
+   {
+    "body_length": 19,
+    "body_sha256": "9b2d43affbf49a367028df2e1414f84c0e099ac98c3d54a8a80157fd7771af25",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "Content-Length",
+      "19"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "POST",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 19,
+   "body_sha256": "9b2d43affbf49a367028df2e1414f84c0e099ac98c3d54a8a80157fd7771af25",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "19"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/put-empty": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "Content-Length",
+      "0"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "PUT",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "PUT",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/query-and-path": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/a//b/%41%2F?q=a%20b&plus=a+b&bare&x=%25zz&caf%C3%A9=1&"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/a//b/%41%2F",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/spellings": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-mixed-case",
+      "1"
+     ],
+     [
+      "accept-encoding",
+      "gzip"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "default/thirty-headers": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-custom-00",
+      "value-0"
+     ],
+     [
+      "x-custom-01",
+      "value-1"
+     ],
+     [
+      "x-custom-02",
+      "value-2"
+     ],
+     [
+      "x-custom-03",
+      "value-3"
+     ],
+     [
+      "x-custom-04",
+      "value-4"
+     ],
+     [
+      "x-custom-05",
+      "value-5"
+     ],
+     [
+      "x-custom-06",
+      "value-6"
+     ],
+     [
+      "x-custom-07",
+      "value-7"
+     ],
+     [
+      "x-custom-08",
+      "value-8"
+     ],
+     [
+      "x-custom-09",
+      "value-9"
+     ],
+     [
+      "x-custom-10",
+      "value-10"
+     ],
+     [
+      "x-custom-11",
+      "value-11"
+     ],
+     [
+      "x-custom-12",
+      "value-12"
+     ],
+     [
+      "x-custom-13",
+      "value-13"
+     ],
+     [
+      "x-custom-14",
+      "value-14"
+     ],
+     [
+      "x-custom-15",
+      "value-15"
+     ],
+     [
+      "x-custom-16",
+      "value-16"
+     ],
+     [
+      "x-custom-17",
+      "value-17"
+     ],
+     [
+      "x-custom-18",
+      "value-18"
+     ],
+     [
+      "x-custom-19",
+      "value-19"
+     ],
+     [
+      "x-custom-20",
+      "value-20"
+     ],
+     [
+      "x-custom-21",
+      "value-21"
+     ],
+     [
+      "x-custom-22",
+      "value-22"
+     ],
+     [
+      "x-custom-23",
+      "value-23"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/backend-500": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo?status=500"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 500,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 500
+  }
+ },
+ "simulator-headers/backend-cookies": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo?set-cookie=1"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "set-cookie",
+     "session=abc; Path=/"
+    ],
+    [
+     "set-cookie",
+     "other=1"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/backend-empty": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo?empty=1"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 0,
+   "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "headers": [
+    [
+     "content-length",
+     "0"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/delete": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "DELETE",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "DELETE",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/dot-segments": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/b/c"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/a/../b/./c",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/duplicates-and-lists": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "cookie",
+      "a=1; b=2"
+     ],
+     [
+      "x-list",
+      "a,b,c"
+     ],
+     [
+      "accept",
+      "text/plain,application/json"
+     ],
+     [
+      "authorization",
+      "Bearer a, b"
+     ],
+     [
+      "user-agent",
+      "ua-one,ua-two"
+     ],
+     [
+      "content-type",
+      "text/plain,text/html"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/forwarded-for-already-caller": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "10.1.1.1,127.0.0.1"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/forwarding": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-forwarded-for",
+      "203.0.113.7,127.0.0.1"
+     ],
+     [
+      "x-forwarded-host",
+      "public.example"
+     ],
+     [
+      "x-forwarded-proto",
+      "https"
+     ],
+     [
+      "x-hop",
+      "drop?"
+     ],
+     [
+      "te",
+      "trailers"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/get": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo?page=2"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/head": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "HEAD",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "HEAD",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/latin1-and-blank": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-latin",
+      "caf\u00e9"
+     ],
+     [
+      "x-utf8",
+      "na\u00c3\u00afve"
+     ],
+     [
+      "x-empty",
+      ""
+     ],
+     [
+      "x-space",
+      ""
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/no-correlation": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-correlation-id",
+      "corr-<id>"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "corr-<id>",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "corr-<id>"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/no-route": {
+  "backend": [],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/nowhere",
+   "reason": "no_route",
+   "route": null,
+   "status_code": 404,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 54,
+   "body_sha256": "3494d22a0b9ae1678a72df5841b7a6ec60e75499b91341f9763a556d6b8cb1f9",
+   "headers": [
+    [
+     "content-length",
+     "54"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 404
+  }
+ },
+ "simulator-headers/policy": {
+  "backend": [
+   {
+    "body_length": 7,
+    "body_sha256": "239f59ed55e737c77147cf55ad0c1b030b6d7ee748a7426952f9b852d5a935e5",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-two",
+      "zero,one,two"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "X-Policy-Added",
+      "L\u00f3dz ?"
+     ],
+     [
+      "Content-Length",
+      "7"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "POST",
+    "scheme": "http",
+    "url": "/base/echo?keep=1&added=a%20b/c"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/policy/echo",
+   "reason": "upstream_response",
+   "route": "policy",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 7,
+   "body_sha256": "239f59ed55e737c77147cf55ad0c1b030b6d7ee748a7426952f9b852d5a935e5",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "7"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ],
+    [
+     "x-out",
+     "done"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/post-16k": {
+  "backend": [
+   {
+    "body_length": 16384,
+    "body_sha256": "f0017088231d8ef47a7c9c7361703446f1f37efe73a128c2beb2cda9c68ae894",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "content-type",
+      "application/json"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "Content-Length",
+      "16384"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "POST",
+    "scheme": "http",
+    "url": "/orders"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/api/orders",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 16384,
+   "body_sha256": "f0017088231d8ef47a7c9c7361703446f1f37efe73a128c2beb2cda9c68ae894",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "16384"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/post-small": {
+  "backend": [
+   {
+    "body_length": 19,
+    "body_sha256": "9b2d43affbf49a367028df2e1414f84c0e099ac98c3d54a8a80157fd7771af25",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "Content-Length",
+      "19"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "POST",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "POST",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 19,
+   "body_sha256": "9b2d43affbf49a367028df2e1414f84c0e099ac98c3d54a8a80157fd7771af25",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "19"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/put-empty": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "Content-Length",
+      "0"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "PUT",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "PUT",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/query-and-path": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/a//b/%41%2F?q=a%20b&plus=a+b&bare&x=%25zz&caf%C3%A9=1&"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/a//b/%41%2F",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/spellings": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-mixed-case",
+      "1"
+     ],
+     [
+      "accept-encoding",
+      "gzip"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "simulator-headers/thirty-headers": {
+  "backend": [
+   {
+    "body_length": 0,
+    "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "headers": [
+     [
+      "Host",
+      "backend.test"
+     ],
+     [
+      "x-correlation-id",
+      "golden"
+     ],
+     [
+      "x-custom-00",
+      "value-0"
+     ],
+     [
+      "x-custom-01",
+      "value-1"
+     ],
+     [
+      "x-custom-02",
+      "value-2"
+     ],
+     [
+      "x-custom-03",
+      "value-3"
+     ],
+     [
+      "x-custom-04",
+      "value-4"
+     ],
+     [
+      "x-custom-05",
+      "value-5"
+     ],
+     [
+      "x-custom-06",
+      "value-6"
+     ],
+     [
+      "x-custom-07",
+      "value-7"
+     ],
+     [
+      "x-custom-08",
+      "value-8"
+     ],
+     [
+      "x-custom-09",
+      "value-9"
+     ],
+     [
+      "x-custom-10",
+      "value-10"
+     ],
+     [
+      "x-custom-11",
+      "value-11"
+     ],
+     [
+      "x-custom-12",
+      "value-12"
+     ],
+     [
+      "x-custom-13",
+      "value-13"
+     ],
+     [
+      "x-custom-14",
+      "value-14"
+     ],
+     [
+      "x-custom-15",
+      "value-15"
+     ],
+     [
+      "x-custom-16",
+      "value-16"
+     ],
+     [
+      "x-custom-17",
+      "value-17"
+     ],
+     [
+      "x-custom-18",
+      "value-18"
+     ],
+     [
+      "x-custom-19",
+      "value-19"
+     ],
+     [
+      "x-custom-20",
+      "value-20"
+     ],
+     [
+      "x-custom-21",
+      "value-21"
+     ],
+     [
+      "x-custom-22",
+      "value-22"
+     ],
+     [
+      "x-custom-23",
+      "value-23"
+     ],
+     [
+      "x-apim-user-object-id",
+      "anon-demo"
+     ],
+     [
+      "x-apim-user-email",
+      "demo@dev.test"
+     ],
+     [
+      "x-apim-user-name",
+      "Demo User"
+     ],
+     [
+      "x-apim-auth-method",
+      "oidc"
+     ],
+     [
+      "x-ms-client-principal",
+      "eyJhdXRoX3R5cCI6ICJvYXV0aDIiLCAibmFtZV90eXAiOiAiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiLCAicm9sZV90eXAiOiAiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIiwgImNsYWltcyI6IFt7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciIsICJ2YWwiOiAiYW5vbi1kZW1vIn0sIHsidHlwIjogImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiLCAidmFsIjogIkRlbW8gVXNlciJ9LCB7InR5cCI6ICJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiLCAidmFsIjogImRlbW9AZGV2LnRlc3QifSwgeyJ0eXAiOiAicHJlZmVycmVkX3VzZXJuYW1lIiwgInZhbCI6ICJkZW1vQGRldi50ZXN0In1dfQ=="
+     ],
+     [
+      "x-ms-client-principal-name",
+      "demo@dev.test"
+     ],
+     [
+      "x-forwarded-for",
+      "127.0.0.1"
+     ]
+    ],
+    "host": "backend.test",
+    "method": "GET",
+    "scheme": "http",
+    "url": "/echo"
+   }
+  ],
+  "monitoring": {
+   "api_id": null,
+   "correlation_id": "golden",
+   "method": "GET",
+   "path": "/api/echo",
+   "reason": "upstream_response",
+   "route": "plain",
+   "status_code": 200,
+   "trace_id": null
+  },
+  "reply": {
+   "body_length": 2,
+   "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "headers": [
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-backend",
+     "one,two"
+    ],
+    [
+     "content-length",
+     "2"
+    ],
+    [
+     "x-apim-simulator",
+     "apim-simulator"
+    ],
+    [
+     "x-correlation-id",
+     "golden"
+    ]
+   ],
+   "status": 200
+  }
+ }
+}

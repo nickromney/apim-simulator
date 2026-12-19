@@ -1256,3 +1256,15 @@ def test_reset_and_fault_commands(tmp_path: Path, capsys: pytest.CaptureFixture[
         assert json.loads(capsys.readouterr().out) == {"deleted": True, "rules": 1}
         assert main([*base, "faults"], transport=transport) == 0
         assert json.loads(capsys.readouterr().out) == {"seed": None, "rules": []}
+
+
+def test_inspect_redacts_a_credential_echoed_in_another_letter_case(capsys: pytest.CaptureFixture[str]) -> None:
+    secret = "Aa-Bb-Aa-Bb"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"detail": [secret.lower()], secret.upper(): "denied"})
+
+    assert main(["--bearer-token", secret, "inspect"], transport=httpx.MockTransport(handler)) == 1
+    output = capsys.readouterr().out
+    assert secret.casefold() not in output.casefold()
+    assert json.loads(output)["observations"]["status"]["body"] == {"detail": ["[redacted]"], "[redacted]": "denied"}

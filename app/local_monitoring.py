@@ -44,6 +44,10 @@ class MonitoringConfig(BaseModel):
     alert_rules: dict[str, AlertRule] = Field(default_factory=dict)
 
 
+# The metrics alert rules count, by their place in MonitoringStore's running totals.
+_TOTALLED = {"requests": 0, "failed_requests": 1}
+
+
 class MonitoringStore:
     """Bounded per-process observations, retained across configuration edits."""
 
@@ -64,22 +68,68 @@ class MonitoringStore:
         # One-second buckets retain the longest supported rule window.
         self.request_buckets: dict[int, Counter[str]] = {}
         self.bucket_seconds: deque[int] = deque()
+        # Running totals of the counted metrics, one per bucket in bucket_seconds order: everything
+        # counted up to and including that bucket since _totals_base, the totals before the first
+        # kept bucket. A window's count is then two lookups, not a walk over its buckets.
+        self._totals: deque[tuple[int, int]] = deque()
+        self._totals_base: tuple[int, int] = (0, 0)
+        self._totals_current = True
 
     def _prune_buckets(self, now: float) -> None:
         cutoff = int(now) - 86400
         while self.bucket_seconds and self.bucket_seconds[0] < cutoff:
             del self.request_buckets[self.bucket_seconds.popleft()]
+            if self._totals_current and self._totals:
+                self._totals_base = self._totals.popleft()
+
+    def _rebuild_totals(self) -> None:
+        """Recount from the buckets: after a bucket other than the newest changed, or the buckets were set directly."""
+        requests = failed = 0
+        self._totals = deque()
+        for second in self.bucket_seconds:
+            counts = self.request_buckets[second]
+            requests += counts["requests"]
+            failed += counts["failed_requests"]
+            self._totals.append((requests, failed))
+        self._totals_base = (0, 0)
+        self._totals_current = True
+
+    def _count_into_totals(self, second: int, *, created: bool, failed: bool) -> None:
+        """Keep the running totals in step with one request counted in `second`'s bucket.
+
+        Usually that is the newest bucket, and only its total changes. After the
+        clock steps back it can be an older one: its total and every later one
+        go up, as many as the buckets newer than it, no more than the walk over
+        those buckets cost. Totals that no longer line up with the buckets (set
+        directly, as tests do) are recounted when a window is next asked for.
+        """
+        if not self._totals_current:
+            return
+        seconds = self.bucket_seconds
+        if len(self._totals) != len(seconds) - (1 if created else 0):
+            self._totals_current = False
+            return
+        index = len(seconds) - 1 if second == seconds[-1] else bisect_left(seconds, second)
+        if created:
+            self._totals.insert(index, self._totals[index - 1] if index else self._totals_base)
+        add_failed = 1 if failed else 0
+        for position in range(index, len(self._totals)):
+            requests, failures = self._totals[position]
+            self._totals[position] = (requests + 1, failures + add_failed)
 
     def _count_window(self, metric: str, *, now: float, window_seconds: int) -> int:
-        # bucket_seconds is sorted, so stop at the first second below the cutoff
-        # instead of scanning a day of buckets for every rule on every request.
+        """Requests (or failed requests) counted in buckets from `int(now) - window_seconds` on, later ones included."""
         cutoff = int(now) - window_seconds
-        total = 0
-        for second in reversed(self.bucket_seconds):
-            if second < cutoff:
-                break
-            total += self.request_buckets[second][metric]
-        return total
+        if metric not in _TOTALLED:
+            return sum(self.request_buckets[second][metric] for second in self.bucket_seconds if second >= cutoff)
+        if not self._totals_current or len(self._totals) != len(self.bucket_seconds):
+            self._rebuild_totals()
+        if not self.bucket_seconds:
+            return 0
+        position = _TOTALLED[metric]
+        first = bisect_left(self.bucket_seconds, cutoff)
+        before = self._totals[first - 1] if first else self._totals_base
+        return self._totals[-1][position] - before[position]
 
     def evaluate(self, rules: dict[str, AlertRule]) -> None:
         now = time.time()
@@ -146,16 +196,18 @@ class MonitoringStore:
         self.status_counts[str(status_code)] += 1
         self.total_duration_ms += event["duration_ms"]
         second = int(event["timestamp"])
-        if second not in self.request_buckets:
+        created = second not in self.request_buckets
+        if created:
             self.request_buckets[second] = Counter()
             if not self.bucket_seconds or second > self.bucket_seconds[-1]:
                 self.bucket_seconds.append(second)
             else:
-                # The clock stepped back: keep the seconds sorted for the bounded walk.
+                # The clock stepped back: keep the seconds sorted for the window lookups.
                 self.bucket_seconds.insert(bisect_left(self.bucket_seconds, second), second)
         self.request_buckets[second]["requests"] += 1
         if status_code >= 400:
             self.request_buckets[second]["failed_requests"] += 1
+        self._count_into_totals(second, created=created, failed=status_code >= 400)
         settings = request.app.state.gateway_config.monitoring
         diagnostic = settings.diagnostics
         # Stable local sampling; logging never reads or consumes request bodies.
@@ -214,6 +266,18 @@ class MonitoringStore:
         }
 
 
+def _masked(request: Request, payload: Any, *, keys: bool = True) -> Any:
+    """The answer with each secret named value, wherever request data or configuration put it, replaced.
+
+    Monitoring keeps what callers sent (paths, header and query names, error text), and a caller can send
+    a secret it learned elsewhere, so every answer is masked as it is read, with the values in force then. Keys are data here (paths, header
+    and dimension names), so they are masked too.
+    """
+    from app.named_values import mask_secret_data
+
+    return mask_secret_data(payload, request.app.state.gateway_config, keys=keys)
+
+
 def build_monitoring_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - route registration
     from app.security import require_management_access
 
@@ -222,7 +286,7 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
     @router.get("/apim/management/monitoring/metrics")
     async def metrics(request: Request) -> dict[str, Any]:
         require_management_access(request)
-        return request.app.state.monitoring_store.metrics()
+        return _masked(request, request.app.state.monitoring_store.metrics())
 
     @router.get("/apim/management/monitoring/requests")
     async def recent_requests(request: Request, limit: int = 100) -> dict[str, Any]:
@@ -230,7 +294,7 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
         require_management_access(request)
         requests = request.app.state.monitoring_store.requests
         newest_first = [requests[index] for index in range(len(requests) - 1, -1, -1)[: max(1, min(limit, 500))]]
-        return {"items": newest_first}
+        return _masked(request, {"items": newest_first})
 
     @router.get("/apim/management/monitoring/gateway-logs")
     async def gateway_log_rows(
@@ -239,7 +303,9 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
         """Calls as Azure's ApiManagementGatewayLogs names them, newest first."""
         require_management_access(request)
         rows, truncated = request.app.state.monitoring_store.logs_since(time.time() - timespan)
-        return {"items": [row for _, row in reversed(rows[-limit:])], "total": len(rows), "truncated": truncated}
+        return _masked(
+            request, {"items": [row for _, row in reversed(rows[-limit:])], "total": len(rows), "truncated": truncated}
+        )
 
     @router.get("/apim/management/monitoring/analytics")
     async def analytics(request: Request, timespan: Timespan = 3600) -> dict[str, Any]:
@@ -248,7 +314,9 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
         start = gateway_logs.bucket_starts(now, timespan)[0]
         rows, truncated = request.app.state.monitoring_store.logs_since(start)
         cfg = request.app.state.gateway_config
-        return {**gateway_logs.analytics(rows, cfg, now=now, timespan=timespan), "truncated": truncated}
+        return _masked(
+            request, {**gateway_logs.analytics(rows, cfg, now=now, timespan=timespan), "truncated": truncated}
+        )
 
     @router.get("/apim/management/monitoring/metric-series")
     async def metric_series(
@@ -268,17 +336,17 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
         series = gateway_logs.metric_series(
             rows, metric=metric, aggregation=aggregation, split_by=split_by, now=now, timespan=timespan
         )
-        return {**series, "truncated": truncated}
+        return _masked(request, {**series, "truncated": truncated})
 
     @router.get("/apim/management/monitoring/activity-logs")
     async def activities(request: Request) -> dict[str, Any]:
         require_management_access(request)
-        return {"items": list(request.app.state.monitoring_store.activity_logs)}
+        return _masked(request, {"items": list(request.app.state.monitoring_store.activity_logs)})
 
     @router.get("/apim/management/monitoring/resource-logs")
     async def resource_logs(request: Request) -> dict[str, Any]:
         require_management_access(request)
-        return {"items": list(request.app.state.monitoring_store.resource_logs)}
+        return _masked(request, {"items": list(request.app.state.monitoring_store.resource_logs)})
 
     @router.get("/apim/management/monitoring/telemetry")
     async def telemetry(request: Request, api_id: str | None = None, destination: str | None = None) -> dict[str, Any]:
@@ -289,7 +357,7 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
             if (api_id is None or item.get("api_id") == api_id)
             and (destination is None or item.get("destination") == destination)
         ]
-        return {"items": items}
+        return _masked(request, {"items": items})
 
     @router.delete("/apim/management/monitoring/telemetry")
     async def clear_telemetry(request: Request) -> dict[str, bool]:
@@ -308,7 +376,10 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
     @router.get("/apim/management/monitoring/diagnostic-settings")
     async def get_diagnostics(request: Request) -> dict[str, Any]:
         require_management_access(request)
-        return request.app.state.gateway_config.monitoring.diagnostics.model_dump(mode="json")
+        # Settings, not records: a PUT takes this answer back, so its field names are not masked.
+        return _masked(
+            request, request.app.state.gateway_config.monitoring.diagnostics.model_dump(mode="json"), keys=False
+        )
 
     @router.put("/apim/management/monitoring/alert-rules/{rule_id}")
     async def alert_rule(rule_id: str, body: AlertRule, request: Request) -> dict[str, Any]:
@@ -324,7 +395,7 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
         require_management_access(request)
         store = request.app.state.monitoring_store
         store.evaluate(request.app.state.gateway_config.monitoring.alert_rules)
-        return {"items": list(store.alerts), "firing_rules": sorted(store.fired_rules)}
+        return _masked(request, {"items": list(store.alerts), "firing_rules": sorted(store.fired_rules)})
 
     @router.delete("/apim/management/monitoring/alert-rules/{rule_id}")
     async def delete_rule(rule_id: str, request: Request) -> dict[str, bool]:

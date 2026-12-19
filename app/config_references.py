@@ -10,7 +10,7 @@ A new referring field or policy attribute is added here once.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -65,6 +65,69 @@ def _literal_id(value: str, cfg: GatewayConfig) -> str | None:
     return resolved.strip() if resolved else None  # key-vault values are not read at load
 
 
+# What a policy text says about other resources is a function of the text alone: the elements it holds and
+# the raw attribute values on them. Only turning those values into IDs reads the configuration (named values).
+# Parsing is what costs, and a management write walks every document again, so the raw findings are kept per
+# text. A tuple of str is immutable. The dict is cut back to the configuration's texts after each validation
+# (forget_references_except), and emptied if it reaches its cap before then.
+_ELEMENT_REFERENCES: dict[tuple[str, bool], tuple[tuple[str, str], ...] | None] = {}
+_ELEMENT_REFERENCES_CAP = 16384
+
+
+def _scan_elements(root: Any) -> tuple[tuple[str, str], ...]:
+    found: list[tuple[str, str]] = []
+    for element in root.iter():
+        if element.tag == "include-fragment":
+            found.append(("fragment", element.get("fragment-id", "")))
+            continue
+        if schema_id := element.attrib.get("schema-id", ""):
+            found.append(("schema", schema_id))
+        attribute = backend_attribute(element.tag)
+        if attribute is not None and (backend_id := element.attrib.get(attribute, "")):
+            found.append(("backend", backend_id))
+    return tuple(found)
+
+
+def _element_references(xml: str, fragment: bool) -> tuple[tuple[str, str], ...] | None:
+    """(what, raw value) for each fragment include, schema-id and backend attribute, in element order.
+
+    None when the text does not parse: those errors are reported by the policy validators.
+    """
+    key = (xml, fragment)
+    if key in _ELEMENT_REFERENCES:
+        return _ELEMENT_REFERENCES[key]
+    try:
+        found = _scan_elements(parse_policy_xml(f"<fragment>{xml}</fragment>" if fragment else xml))
+    except ElementTree.ParseError:
+        found = None
+    return _remember(key, found)
+
+
+def _remember(key: tuple[str, bool], found: tuple[tuple[str, str], ...] | None) -> tuple[tuple[str, str], ...] | None:
+    if len(_ELEMENT_REFERENCES) >= _ELEMENT_REFERENCES_CAP:
+        _ELEMENT_REFERENCES.clear()
+    _ELEMENT_REFERENCES[key] = found
+    return found
+
+
+def note_parsed_policy(xml: str, root: Any) -> None:
+    """Keep the findings for a policy document that the syntax check has just parsed.
+
+    `root` must be what `parse_policy_xml(xml)` returns, which is what `_element_references` would parse
+    for the same text (not a fragment). The scan only reads the tree, and the syntax check has already
+    refused a text that does not parse, so the two paths agree on every text this is called with.
+    """
+    key = (xml, False)
+    if key not in _ELEMENT_REFERENCES:
+        _remember(key, _scan_elements(root))
+
+
+def forget_references_except(texts: Collection[str]) -> None:
+    """Drop the findings kept for any text that is not one of `texts`."""
+    for key in [key for key in _ELEMENT_REFERENCES if key[0] not in texts]:
+        del _ELEMENT_REFERENCES[key]
+
+
 def policy_references(xml: str, cfg: GatewayConfig, *, fragment: bool = False) -> list[tuple[str, str]]:
     """(kind, target) for each resource one policy document or fragment names.
 
@@ -74,23 +137,11 @@ def policy_references(xml: str, cfg: GatewayConfig, *, fragment: bool = False) -
     found: list[tuple[str, str]] = []
     for name in named_value_references(xml):
         found.append(("named_value", _find_named_value(cfg, name)[0]))
-    try:
-        root = parse_policy_xml(f"<fragment>{xml}</fragment>" if fragment else xml)
-    except ElementTree.ParseError:
-        return found  # syntax errors are reported by the policy validators
-    for element in root.iter():
-        if element.tag == "include-fragment":
-            found.append(("policy_fragment", resolve_named_values_in_text(element.get("fragment-id", ""), cfg)))
-            continue
-        schema_id = _literal_id(element.attrib.get("schema-id", ""), cfg)
-        if schema_id:
-            found.append(("global_schema", schema_id))
-        attribute = backend_attribute(element.tag)
-        if attribute is None:
-            continue
-        backend_id = _literal_id(element.attrib.get(attribute, ""), cfg)
-        if backend_id:
-            found.append(("backend", backend_id))
+    for what, raw in _element_references(xml, fragment) or ():
+        if what == "fragment":
+            found.append(("policy_fragment", resolve_named_values_in_text(raw, cfg)))
+        elif target := _literal_id(raw, cfg):
+            found.append(("global_schema" if what == "schema" else "backend", target))
     return found
 
 
@@ -132,16 +183,23 @@ def _each(source: str, kind: str, targets: Iterable[str | None]) -> Iterator[Ref
     return (Reference(source, kind, target) for target in targets if target)
 
 
-def _routing_references(cfg: GatewayConfig) -> Iterator[Reference]:
+def _routing_references(cfg: GatewayConfig) -> Iterator[Reference]:  # noqa: C901 - one branch per field, written out so no generator is made per field
     """Fields on APIs, operations and hand-authored routes."""
     for api_id, api in cfg.apis.items():
         owners: list[tuple[str, Any]] = [(f"API {api_id}", api)]
         owners.extend((f"operation {api_id}:{key}", operation) for key, operation in api.operations.items())
         for source, owner in owners:
-            yield from _each(source, "backend", [owner.backend])
-            yield from _each(source, "api_version_set", [owner.api_version_set])
-            yield from _each(source, "product", owner.products or [])
-            yield from _each(source, "tag", owner.tags)
+            # What `_each` yields for each field in turn, without a generator for every one of ten thousand owners.
+            if owner.backend:
+                yield Reference(source, "backend", owner.backend)
+            if owner.api_version_set:
+                yield Reference(source, "api_version_set", owner.api_version_set)
+            for target in owner.products or ():
+                if target:
+                    yield Reference(source, "product", target)
+            for target in owner.tags:
+                if target:
+                    yield Reference(source, "tag", target)
     for route in cfg.routes:
         if _is_hand_authored(route, cfg):
             source = f"route {route.name}"

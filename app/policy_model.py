@@ -36,6 +36,10 @@ class ResponseSpec:
     reason: str | None = None
 
 
+# A line break that folds a value onto the next line.
+_FOLD = re.compile(r"\r\n(?=[ \t])")
+
+
 def sent_header_value(value: str) -> str:
     """A header value as the gateway writes it: one byte a character, by .NET's Latin-1 best fit.
 
@@ -45,13 +49,34 @@ def sent_header_value(value: str) -> str:
     if blank_header_value(value):
         # A value of whitespace alone was sent as it was, untrimmed (2026-12-18).
         return latin1_best_fit(value)
-    text = re.sub(r"\r\n(?=[ \t])", "  ", value).strip(" \t")
+    # Without a CR LF there is no fold to replace, so the pattern is not run.
+    text = (_FOLD.sub("  ", value) if "\r\n" in value else value).strip(" \t")
     return text if text.isascii() else latin1_best_fit(text)
 
 
 def blank_header_value(value: str) -> bool:
     """True for a value of whitespace alone, which a live gateway did not check and left out of replies (2026-12-18)."""
     return not value.strip(DOTNET_WHITESPACE)
+
+
+# Headers sent one line per value rather than comma-joined.
+_SEPARATE_LINES = frozenset(
+    {
+        "content-type",  # a live gateway sent repeated Content-Type lines apart (2026-12-11)
+        "cookie",
+        "date",
+        "expires",
+        "if-modified-since",
+        "if-unmodified-since",
+        "last-modified",
+        "proxy-authenticate",
+        "retry-after",
+        "set-cookie",
+        "user-agent",
+        "warning",
+        "www-authenticate",
+    }
+)
 
 
 class MultiValueMap(MutableMapping[str, str]):
@@ -65,34 +90,46 @@ class MultiValueMap(MutableMapping[str, str]):
 
     def __init__(self, values: MutableMapping[str, Any] | dict[str, Any] | None = None):
         self._values: dict[str, tuple[str, list[str]]] = {}
-        # Lowered name -> the spelling it is stored under. __setitem__ and
-        # __delitem__ are the only writers of either dict; keep it that way.
+        # Lowered name -> the spelling it is stored under. __setitem__,
+        # __delitem__ and clear are the only writers of either dict; keep it that way.
         self._stored: dict[str, str] = {}
         for key, value in (values or {}).items():
             self[key] = value
 
+    # Every lookup lowers `str(key)`; an exact str is its own str(), so the call is skipped for one.
+    # These methods are on every request's path, so each spells the lookup out rather than calling
+    # _stored_key.
+
     def _stored_key(self, key: str) -> str | None:
-        return self._stored.get(str(key).lower())
+        return self._stored.get(key.lower() if type(key) is str else str(key).lower())
 
     def __getitem__(self, key: str) -> str:
-        stored = self._stored_key(key)
+        stored = self._stored.get(key.lower() if type(key) is str else str(key).lower())
         if stored is None:
             raise KeyError(key)
         return ",".join(self._values[stored][1])
 
     def __setitem__(self, key: str, value: Any) -> None:
-        name = str(key)
-        stored = self._stored_key(name) or name
+        name = key if type(key) is str else str(key)
+        lowered = name.lower()
+        stored = self._stored.get(lowered) or name
         values = value if isinstance(value, (list, tuple)) else [value]
         self._values[stored] = (stored, [str(item) for item in values])
-        self._stored[stored.lower()] = stored
+        # `stored` is filed under its own lowered spelling, which is `lowered`.
+        self._stored[lowered] = stored
 
     def __delitem__(self, key: str) -> None:
-        stored = self._stored_key(key)
+        lowered = key.lower() if type(key) is str else str(key).lower()
+        stored = self._stored.get(lowered)
         if stored is None:
             raise KeyError(key)
         del self._values[stored]
-        del self._stored[stored.lower()]
+        del self._stored[lowered]
+
+    def clear(self) -> None:
+        """Every name at once. MutableMapping's clear pops them one by one, reading each joined value, to the same end."""
+        self._values.clear()
+        self._stored.clear()
 
     def __iter__(self) -> Iterator[str]:
         return iter(self._values)
@@ -110,7 +147,7 @@ class MultiValueMap(MutableMapping[str, str]):
     def get_list(self, key: str, default: None) -> list[str] | None: ...
 
     def get_list(self, key: str, default: list[str] | None = None) -> list[str] | None:
-        stored = self._stored_key(key)
+        stored = self._stored.get(key.lower() if type(key) is str else str(key).lower())
         if stored is None:
             return default
         return list(self._values[stored][1])
@@ -126,31 +163,25 @@ class MultiValueMap(MutableMapping[str, str]):
 
     def as_header_pairs(self, *, to_caller: bool = False) -> list[tuple[str, str]]:
         """Each header as sent; `to_caller` leaves out a value of whitespace alone, as a live gateway did (2026-12-18)."""
-        separate = {
-            "content-type",  # a live gateway sent repeated Content-Type lines apart (2026-12-11)
-            "cookie",
-            "date",
-            "expires",
-            "if-modified-since",
-            "if-unmodified-since",
-            "last-modified",
-            "proxy-authenticate",
-            "retry-after",
-            "set-cookie",
-            "user-agent",
-            "warning",
-            "www-authenticate",
-        }
         pairs: list[tuple[str, str]] = []
         for name, (_, values) in self._values.items():
-            lines = values if name.lower() in separate else [",".join(values)]
+            lines = values if name.lower() in _SEPARATE_LINES else [",".join(values)]
             pairs.extend(
                 (name, sent_header_value(line)) for line in lines if not (to_caller and blank_header_value(line))
             )
         return pairs
 
     def copy(self) -> MultiValueMap:
-        return MultiValueMap(self.as_dict_lists())
+        """An independent map with the same names, spellings, values and order.
+
+        Built from the two dicts directly: each stored spelling is already the
+        only one for its lowered name and each value is already a string, so
+        setting the names one by one would rebuild exactly these.
+        """
+        clone = MultiValueMap.__new__(MultiValueMap)
+        clone._values = {name: (stored, list(values)) for name, (stored, values) in self._values.items()}
+        clone._stored = dict(self._stored)
+        return clone
 
 
 @dataclass(init=False)

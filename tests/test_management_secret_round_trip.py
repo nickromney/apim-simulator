@@ -20,6 +20,11 @@ from app.resource_secrets import BACKEND_SECRETS, LOGGER_SECRETS, mask_secrets, 
 
 HEADERS = OPERATOR
 BASE = "<policies><inbound><base /></inbound></policies>"
+# Authored text that holds the text of a secret named value: a read must give it back as written, in the
+# layout a read returns.
+LITERAL = as_azure_returns(
+    '<policies><inbound><base /><set-header name="x-a" exists-action="override"><value>s3cret</value></set-header></inbound></policies>'
+)
 BACKEND_URL = "https://user:pw@b.test/x?sig=abc&plain="
 
 
@@ -99,7 +104,7 @@ def _config() -> GatewayConfig:
                     "api_version_set": "v",
                     "api_version": "1",
                     "description": "desc",
-                    "policies_xml": BASE,
+                    "policies_xml": LITERAL,
                     "operations": {
                         "post": {
                             "name": "post",
@@ -139,6 +144,8 @@ def _stored(app: Any) -> dict[str, Any]:
         "apis/chat",
         "apis/chat/operations/post",
         "policy-fragments/frag",
+        # Authored text, which the console reads and writes back: not masked, plain or effective.
+        "policies/api/chat",
     ],
 )
 def test_get_then_put_of_the_same_body_changes_nothing(path: str) -> None:
@@ -152,6 +159,13 @@ def test_get_then_put_of_the_same_body_changes_nothing(path: str) -> None:
     assert read.status_code == 200, read.text
     assert written.status_code == 200, written.text
     assert after == before
+
+
+def test_the_effective_policy_is_authored_text_too() -> None:
+    with TestClient(create_app(config=_config())) as client:
+        text = client.get("/apim/management/policies/api/chat?effective=true", headers=HEADERS).text
+
+    assert "s3cret" in text and "***" not in text
 
 
 def test_backend_get_never_shows_a_secret() -> None:

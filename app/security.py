@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -15,6 +16,8 @@ from app.config import (
     ClientCertificateMode,
     GatewayConfig,
     RouteConfig,
+    Subscription,
+    SubscriptionConfig,
     SubscriptionIdentity,
     SubscriptionScope,
     SubscriptionState,
@@ -206,10 +209,42 @@ def sent_subscription_key(request: Request, config: GatewayConfig, route: RouteC
     return None
 
 
+# The subscriptions found by key while one call is authenticated: the subscriptions searched and what each key found.
+_KEYS_FOUND: ContextVar[tuple[SubscriptionConfig, dict[str, Subscription | None]] | None] = ContextVar(
+    "apim_subscription_keys_found", default=None
+)
+
+
+def _subscription_by_key(config: GatewayConfig, key: str) -> Subscription | None:
+    """`lookup_subscription_by_key`, searched once per key while a call is authenticated.
+
+    Authenticating one call asks for the same key's subscription up to six
+    times, and each search walks every subscription. Nothing can change the
+    configuration in between: `authenticate_request` is synchronous. Outside
+    it, or for other subscriptions than those it searched, every call searches.
+    """
+    found = _KEYS_FOUND.get()
+    if found is None or found[0] is not config.subscription:
+        return config.subscription.lookup_subscription_by_key(key)
+    subscriptions, by_key = found
+    if key not in by_key:
+        by_key[key] = subscriptions.lookup_subscription_by_key(key)
+    return by_key[key]
+
+
+def _identity_by_key(config: GatewayConfig, key: str) -> SubscriptionIdentity | None:
+    """`SubscriptionConfig.lookup_identity_by_key`, with the subscription search shared as above."""
+    identity = config.subscription.keys.get(key)
+    if identity is not None:
+        return identity
+    sub = _subscription_by_key(config, key)
+    return sub.identity() if sub is not None else None
+
+
 def _require_active_subscription(
     request: Request, config: GatewayConfig, route: RouteConfig | None, provided_key: str
 ) -> None:
-    sub = config.subscription.lookup_subscription_by_key(provided_key)
+    sub = _subscription_by_key(config, provided_key)
     if sub is None:
         return
     if sub.state != SubscriptionState.Active:
@@ -245,7 +280,7 @@ def validate_subscription_key(
 
     _require_active_subscription(request, config, route, provided)
 
-    identity = config.subscription.lookup_identity_by_key(provided)
+    identity = _identity_by_key(config, provided)
     if identity is None:
         raise subscription_key_error(request, config, route, missing=False)
     return identity
@@ -262,7 +297,7 @@ def get_subscription_identity_optional(
         return None
 
     _require_active_subscription(request, config, route, provided)
-    identity = config.subscription.lookup_identity_by_key(provided)
+    identity = _identity_by_key(config, provided)
     if identity is None:
         raise subscription_key_error(request, config, route, missing=False)
     return identity
@@ -278,7 +313,7 @@ def get_subscription_products_optional(
         return []
 
     _require_active_subscription(request, config, route, provided)
-    sub = config.subscription.lookup_subscription_by_key(provided)
+    sub = _subscription_by_key(config, provided)
     return sub.products if sub is not None else []
 
 
@@ -292,10 +327,10 @@ def require_subscription_products(
         raise subscription_key_error(request, config, route, missing=True)
 
     _require_active_subscription(request, config, route, provided)
-    sub = config.subscription.lookup_subscription_by_key(provided)
+    sub = _subscription_by_key(config, provided)
     if sub is None:
         # Back-compat: key->identity mode has no products.
-        if config.subscription.lookup_identity_by_key(provided) is not None:
+        if _identity_by_key(config, provided) is not None:
             return []
         raise subscription_key_error(request, config, route, missing=False)
     return sub.products
@@ -310,7 +345,7 @@ def _subscription_scope_optional(
     if not provided:
         return None, None
     _require_active_subscription(request, config, route, provided)
-    sub = config.subscription.lookup_subscription_by_key(provided)
+    sub = _subscription_by_key(config, provided)
     if sub is None:
         return None, None
     return sub.scope_kind, sub.api_id
@@ -417,6 +452,16 @@ def authenticate_request(
     request: Request, config: GatewayConfig, oidc_verifiers: dict[str, OIDCVerifier], route: RouteConfig | None = None
 ) -> AuthContext:
     """Establish who is calling, from a subscription key and a bearer token."""
+    searched = _KEYS_FOUND.set((config.subscription, {}))
+    try:
+        return _authenticate(request, config, oidc_verifiers, route)
+    finally:
+        _KEYS_FOUND.reset(searched)
+
+
+def _authenticate(
+    request: Request, config: GatewayConfig, oidc_verifiers: dict[str, OIDCVerifier], route: RouteConfig | None
+) -> AuthContext:
     if config.allow_anonymous:
         return _anonymous_context(request, config, route)
 

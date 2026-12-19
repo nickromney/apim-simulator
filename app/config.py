@@ -1,18 +1,22 @@
 from __future__ import annotations
 
 import datetime
+import gc
 import json
 import os
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
+from pydantic_core import PydanticUndefined
 
 from app.certificate_security import TLSCertificateConfig
 from app.control_plane import ControlPlaneConfig, LocalClientConfig, PortalIdentityConfig
@@ -34,13 +38,113 @@ from app.workload_identity import WorkloadIdentityConfig
 DEFAULT_GLOBAL_POLICY_XML = "<policies><backend><forward-request /></backend></policies>"
 
 
+# Exact types that deepcopy returns unchanged. An exact-type test, not isinstance: a subclass may carry state.
+_ATOMIC_TYPES = frozenset({str, int, float, bool, type(None), bytes})
+
+
+def _deepcopy_list(value: list[Any], memo: dict[int, Any]) -> list[Any]:
+    found = memo.get(id(value))
+    if found is not None:
+        return found
+    items: list[Any] = []
+    memo[id(value)] = items
+    append = items.append
+    for item in value:
+        append(item if type(item) in _ATOMIC_TYPES else _deepcopy_value(item, memo))
+    return items
+
+
+def _deepcopy_dict(value: dict[Any, Any], memo: dict[int, Any]) -> dict[Any, Any]:
+    found = memo.get(id(value))
+    if found is not None:
+        return found
+    entries: dict[Any, Any] = {}
+    memo[id(value)] = entries
+    for key, item in value.items():
+        if type(key) not in _ATOMIC_TYPES:
+            key = _deepcopy_value(key, memo)
+        entries[key] = item if type(item) in _ATOMIC_TYPES else _deepcopy_value(item, memo)
+    return entries
+
+
+def _deepcopy_value(value: Any, memo: dict[int, Any]) -> Any:
+    """copy.deepcopy for one field value, without its per-call overhead for the common types.
+
+    A list or dict is registered in `memo` before its items are copied and looked up there first, as
+    copy.deepcopy does, so a list held by two fields (a route and its API) is still one list in the copy.
+    Anything else, a nested model included, goes to copy.deepcopy itself.
+    """
+    kind = type(value)
+    if kind in _ATOMIC_TYPES:
+        return value
+    if kind is list:
+        return _deepcopy_list(value, memo)
+    if kind is dict:
+        return _deepcopy_dict(value, memo)
+    return deepcopy(value, memo)
+
+
+@contextmanager
+def collection_paused() -> Generator[None]:
+    """Hold off the cyclic garbage collector while one large structure is built or copied.
+
+    A copy of a 1,000-API configuration allocates several hundred thousand containers. The collector runs
+    after every couple of thousand of them, and about every hundredth run is a full pass over everything the
+    process holds, the configuration being copied among it: roughly half of the copy's time. The copy makes
+    no reference cycles of its own, so nothing is left uncollected that a later pass will not find. The
+    collector is put back only if it was on when this started; a thread that finds it already off leaves it
+    off for whoever turned it off.
+    """
+    was_enabled = gc.isenabled()
+    if was_enabled:
+        gc.disable()
+    try:
+        yield
+    finally:
+        if was_enabled:
+            gc.enable()
+
+
+class _FastDeepCopyModel(BaseModel):
+    """A model whose deep copy equals pydantic's, made without copy.deepcopy's work for each str and None.
+
+    A configuration of n operations holds about n RouteConfig, n OperationConfig and n/10 ApiConfig, each with
+    a dozen mostly-atomic fields, and every management write copies the lot twice.
+    """
+
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        if memo is None:
+            memo = {}
+        cls = type(self)
+        clone = cls.__new__(cls)
+        source = self.__dict__
+        fields = source.copy()
+        for name, value in source.items():
+            if type(value) not in _ATOMIC_TYPES:
+                fields[name] = _deepcopy_value(value, memo)
+        object.__setattr__(clone, "__dict__", fields)
+        # copy.deepcopy(None) and copy.copy(set) return what these do, without a call through its dispatch.
+        extra = self.__pydantic_extra__
+        object.__setattr__(clone, "__pydantic_extra__", None if extra is None else deepcopy(extra, memo))
+        object.__setattr__(clone, "__pydantic_fields_set__", self.__pydantic_fields_set__.copy())
+        private = getattr(self, "__pydantic_private__", None)
+        object.__setattr__(
+            clone,
+            "__pydantic_private__",
+            None
+            if private is None
+            else deepcopy({k: v for k, v in private.items() if v is not PydanticUndefined}, memo),
+        )
+        return clone
+
+
 class ApiVersioningScheme(StrEnum):
     Header = "Header"
     Query = "Query"
     Segment = "Segment"
 
 
-class ApiVersionSetConfig(BaseModel):
+class ApiVersionSetConfig(_FastDeepCopyModel):
     # Mirrors the ARM shape for Microsoft.ApiManagement/service/api-version-sets.
     # https://learn.microsoft.com/en-us/azure/templates/microsoft.apimanagement/service/api-version-sets
     display_name: str
@@ -56,7 +160,7 @@ class ApiVersionSetConfig(BaseModel):
             raise ValueError("version_query_name is required when versioning_scheme=Query")
 
 
-class ServiceMetadataConfig(BaseModel):
+class ServiceMetadataConfig(_FastDeepCopyModel):
     name: str = "apim-simulator"
     display_name: str = "Local APIM Simulator"
     region: str = "local"
@@ -65,14 +169,14 @@ class ServiceMetadataConfig(BaseModel):
     hostname_configurations: list[ServiceHostnameConfiguration] = Field(default_factory=list)
 
 
-class ServiceHostnameConfiguration(BaseModel):
+class ServiceHostnameConfiguration(_FastDeepCopyModel):
     type: str
     host_name: str
     negotiate_client_certificate: bool = False
     default_ssl_binding: bool = False
 
 
-class HeaderCondition(BaseModel):
+class HeaderCondition(_FastDeepCopyModel):
     header: str
     starts_with: str | None = None
     equals: str | None = None
@@ -88,12 +192,12 @@ class HeaderCondition(BaseModel):
         return False
 
 
-class SubscriptionIdentity(BaseModel):
+class SubscriptionIdentity(_FastDeepCopyModel):
     id: str
     name: str
 
 
-class SubscriptionKeyPair(BaseModel):
+class SubscriptionKeyPair(_FastDeepCopyModel):
     primary: str
     secondary: str
 
@@ -114,7 +218,7 @@ class SubscriptionScope(StrEnum):
     Service = "service"
 
 
-class Subscription(BaseModel):
+class Subscription(_FastDeepCopyModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
@@ -181,7 +285,7 @@ class Subscription(BaseModel):
         return SubscriptionIdentity(id=self.id, name=self.name)
 
 
-class SubscriptionConfig(BaseModel):
+class SubscriptionConfig(_FastDeepCopyModel):
     model_config = ConfigDict(extra="forbid")
 
     required: bool = True
@@ -217,7 +321,7 @@ class SubscriptionConfig(BaseModel):
         return sub.identity() if sub is not None else None
 
 
-class OIDCConfig(BaseModel):
+class OIDCConfig(_FastDeepCopyModel):
     issuer: str
     audience: str
     jwks_uri: str | None = None
@@ -225,23 +329,23 @@ class OIDCConfig(BaseModel):
     ca_file: str | None = None
 
 
-class PortalConfig(BaseModel):
+class PortalConfig(_FastDeepCopyModel):
     enabled: bool = False
     user_header: str = "X-Apim-Portal-User"
     identity: PortalIdentityConfig = Field(default_factory=PortalIdentityConfig)
 
 
-class NotificationRecipientConfig(BaseModel):
+class NotificationRecipientConfig(_FastDeepCopyModel):
     emails: list[str] = Field(default_factory=list)
     users: list[str] = Field(default_factory=list)
 
 
-class EmailTemplateConfig(BaseModel):
+class EmailTemplateConfig(_FastDeepCopyModel):
     subject: str
     body: str
 
 
-class EmailSettingsConfig(BaseModel):
+class EmailSettingsConfig(_FastDeepCopyModel):
     administrator_email: str | None = None
     organization_name: str = "Local APIM Simulator"
     originating_email: str = "no-reply@localhost"
@@ -261,7 +365,7 @@ class ClientCertificateMode(StrEnum):
     Required = "required"
 
 
-class TrustedClientCertificateConfig(BaseModel):
+class TrustedClientCertificateConfig(_FastDeepCopyModel):
     """A trusted client CA or leaf certificate for mTLS validation."""
 
     name: str
@@ -270,7 +374,7 @@ class TrustedClientCertificateConfig(BaseModel):
     thumbprint: str | None = None
 
 
-class ClientCertificateConfig(BaseModel):
+class ClientCertificateConfig(_FastDeepCopyModel):
     """Client certificate (mTLS) settings for the gateway.
 
     Maps to Azure APIM settings:
@@ -301,13 +405,13 @@ class ClientCertificateConfig(BaseModel):
     cert_header: str = "X-Client-Cert"
 
 
-class RouteAuthzConfig(BaseModel):
+class RouteAuthzConfig(_FastDeepCopyModel):
     required_scopes: list[str] = Field(default_factory=list)
     required_roles: list[str] = Field(default_factory=list)
     required_claims: dict[str, str] = Field(default_factory=dict)
 
 
-class OperationExampleConfig(BaseModel):
+class OperationExampleConfig(_FastDeepCopyModel):
     name: str
     summary: str | None = None
     description: str | None = None
@@ -316,7 +420,7 @@ class OperationExampleConfig(BaseModel):
     value_format: Literal["auto", "json"] = Field(default="auto", repr=False, exclude_if=lambda value: value == "auto")
 
 
-class OperationParameterConfig(BaseModel):
+class OperationParameterConfig(_FastDeepCopyModel):
     name: str
     required: bool
     type: str
@@ -328,7 +432,7 @@ class OperationParameterConfig(BaseModel):
     type_name: str | None = None
 
 
-class OperationRepresentationConfig(BaseModel):
+class OperationRepresentationConfig(_FastDeepCopyModel):
     content_type: str
     form_parameters: list[OperationParameterConfig] = Field(default_factory=list)
     examples: list[OperationExampleConfig] = Field(default_factory=list)
@@ -336,28 +440,28 @@ class OperationRepresentationConfig(BaseModel):
     type_name: str | None = None
 
 
-class OperationRequestMetadataConfig(BaseModel):
+class OperationRequestMetadataConfig(_FastDeepCopyModel):
     description: str | None = None
     headers: list[OperationParameterConfig] = Field(default_factory=list)
     query_parameters: list[OperationParameterConfig] = Field(default_factory=list)
     representations: list[OperationRepresentationConfig] = Field(default_factory=list)
 
 
-class OperationResponseMetadataConfig(BaseModel):
+class OperationResponseMetadataConfig(_FastDeepCopyModel):
     status_code: int | Literal["default"]
     description: str | None = None
     headers: list[OperationParameterConfig] = Field(default_factory=list)
     representations: list[OperationRepresentationConfig] = Field(default_factory=list)
 
 
-class ApiSchemaConfig(BaseModel):
+class ApiSchemaConfig(_FastDeepCopyModel):
     content_type: str
     value: str | None = None
     definitions: dict[str, Any] = Field(default_factory=dict)
     components: dict[str, Any] = Field(default_factory=dict)
 
 
-class GlobalSchemaConfig(BaseModel):
+class GlobalSchemaConfig(_FastDeepCopyModel):
     """A service-level schema (APIM's /schemas collection).
 
     validate-content names these with schema-id; the whole document is the schema,
@@ -369,7 +473,7 @@ class GlobalSchemaConfig(BaseModel):
     description: str | None = None
 
 
-class ApiRevisionConfig(BaseModel):
+class ApiRevisionConfig(_FastDeepCopyModel):
     revision: str
     description: str | None = None
     is_current: bool | None = None
@@ -381,19 +485,19 @@ class ApiRevisionConfig(BaseModel):
     definition: dict[str, Any] = Field(default_factory=dict)
 
 
-class ApiReleaseConfig(BaseModel):
+class ApiReleaseConfig(_FastDeepCopyModel):
     name: str
     api_id: str | None = None
     notes: str | None = None
     revision: str | None = None
 
 
-class KeyVaultNamedValueConfig(BaseModel):
+class KeyVaultNamedValueConfig(_FastDeepCopyModel):
     secret_id: str
     identity_client_id: str | None = None
 
 
-class NamedValueConfig(BaseModel):
+class NamedValueConfig(_FastDeepCopyModel):
     display_name: str | None = Field(default=None, min_length=1)
     value: str | None = None
     secret: bool = False
@@ -401,19 +505,19 @@ class NamedValueConfig(BaseModel):
     workspace: str | None = Field(default=None, exclude_if=lambda value: value is None, repr=False)
 
 
-class LoggerApplicationInsightsConfig(BaseModel):
+class LoggerApplicationInsightsConfig(_FastDeepCopyModel):
     connection_string: str | None = None
     instrumentation_key: str | None = None
 
 
-class LoggerEventHubConfig(BaseModel):
+class LoggerEventHubConfig(_FastDeepCopyModel):
     name: str
     connection_string: str | None = None
     endpoint_uri: str | None = None
     user_assigned_identity_client_id: str | None = None
 
 
-class LoggerConfig(BaseModel):
+class LoggerConfig(_FastDeepCopyModel):
     logger_type: str = "custom"
     description: str | None = None
     buffered: bool = True
@@ -422,23 +526,23 @@ class LoggerConfig(BaseModel):
     eventhub: LoggerEventHubConfig | None = None
 
 
-class DiagnosticMaskingRuleConfig(BaseModel):
+class DiagnosticMaskingRuleConfig(_FastDeepCopyModel):
     mode: str
     value: str
 
 
-class DiagnosticDataMaskingConfig(BaseModel):
+class DiagnosticDataMaskingConfig(_FastDeepCopyModel):
     query_params: list[DiagnosticMaskingRuleConfig] = Field(default_factory=list)
     headers: list[DiagnosticMaskingRuleConfig] = Field(default_factory=list)
 
 
-class DiagnosticHttpMessageConfig(BaseModel):
+class DiagnosticHttpMessageConfig(_FastDeepCopyModel):
     body_bytes: int | None = None
     headers_to_log: list[str] = Field(default_factory=list)
     data_masking: DiagnosticDataMaskingConfig | None = None
 
 
-class DiagnosticConfig(BaseModel):
+class DiagnosticConfig(_FastDeepCopyModel):
     identifier: str
     logger_id: str | None = None
     always_log_errors: bool | None = None
@@ -455,12 +559,12 @@ class DiagnosticConfig(BaseModel):
     api_id: str | None = None
 
 
-class UserIdentityConfig(BaseModel):
+class UserIdentityConfig(_FastDeepCopyModel):
     provider: str
     id: str
 
 
-class UserConfig(BaseModel):
+class UserConfig(_FastDeepCopyModel):
     id: str
     email: str | None = None
     name: str | None = None
@@ -476,7 +580,7 @@ class UserConfig(BaseModel):
     identities: list[UserIdentityConfig] = Field(default_factory=list, exclude_if=lambda value: not value, repr=False)
 
 
-class GroupConfig(BaseModel):
+class GroupConfig(_FastDeepCopyModel):
     id: str
     name: str
     description: str | None = None
@@ -485,7 +589,7 @@ class GroupConfig(BaseModel):
     users: list[str] = Field(default_factory=list)
 
 
-class TagConfig(BaseModel):
+class TagConfig(_FastDeepCopyModel):
     display_name: str
 
 
@@ -494,7 +598,7 @@ class ProductState(StrEnum):
     NotPublished = "not_published"
 
 
-class ProductConfig(BaseModel):
+class ProductConfig(_FastDeepCopyModel):
     name: str
     description: str | None = None
     # Azure defaults new products to notPublished; config-authored products
@@ -516,7 +620,7 @@ class ProductConfig(BaseModel):
         return self
 
 
-class BackendPoolMemberConfig(BaseModel):
+class BackendPoolMemberConfig(_FastDeepCopyModel):
     # Mirrors Microsoft.ApiManagement/service/backends pool.services entries.
     backend_id: str
     weight: int = 1
@@ -531,7 +635,7 @@ class BackendPoolMemberConfig(BaseModel):
         return value
 
 
-class BackendCodeRange(BaseModel):
+class BackendCodeRange(_FastDeepCopyModel):
     """Inclusive HTTP status range used by a backend failure condition."""
 
     min: int
@@ -554,7 +658,7 @@ def _duration_seconds(value: Any) -> Any:
     )
 
 
-class BackendSessionIdConfig(BaseModel):
+class BackendSessionIdConfig(_FastDeepCopyModel):
     """Cookie source used for backend-pool session awareness."""
 
     source: str = "Cookie"
@@ -567,7 +671,7 @@ class BackendSessionIdConfig(BaseModel):
         return self
 
 
-class BackendSessionAffinityConfig(BaseModel):
+class BackendSessionAffinityConfig(_FastDeepCopyModel):
     """APIM's pool sessionAffinity.sessionId configuration."""
 
     session_id: BackendSessionIdConfig
@@ -580,7 +684,7 @@ class BackendSessionAffinityConfig(BaseModel):
         return value
 
 
-class BackendCircuitBreakerConfig(BaseModel):
+class BackendCircuitBreakerConfig(_FastDeepCopyModel):
     # The rule's name, which an open circuit's error gives.
     name: str | None = None
     # Adapted from the ARM backend circuitBreaker.rules shape: trip after
@@ -633,7 +737,7 @@ class BackendCircuitBreakerConfig(BaseModel):
         return mapped
 
 
-class BackendConfig(BaseModel):
+class BackendConfig(_FastDeepCopyModel):
     url: str = ""
     description: str | None = None
     type: str = "single"  # single|pool
@@ -880,7 +984,7 @@ def route_index_generation() -> int:
     return _route_index_generation
 
 
-class RouteConfig(BaseModel):
+class RouteConfig(_FastDeepCopyModel):
     name: str
     path_prefix: str
     host_match: list[str] = Field(default_factory=list)
@@ -985,11 +1089,11 @@ class RouteConfig(BaseModel):
 MANAGED_GATEWAY_ID = "managed"
 
 
-class GatewayLocationConfig(BaseModel):
+class GatewayLocationConfig(_FastDeepCopyModel):
     name: str
 
 
-class GatewayResourceConfig(BaseModel):
+class GatewayResourceConfig(_FastDeepCopyModel):
     """A managed or self-hosted gateway resource.
 
     ``access_token`` is accepted from authored configuration but is never
@@ -1006,7 +1110,7 @@ class GatewayResourceConfig(BaseModel):
     access_token_expires_at: str | None = None
 
 
-class WorkspaceGatewayConfig(BaseModel):
+class WorkspaceGatewayConfig(_FastDeepCopyModel):
     """A dedicated workspace gateway, told apart from the managed gateway by Host.
 
     Azure gives each workspace gateway its own hostname
@@ -1027,7 +1131,7 @@ class WorkspaceGatewayConfig(BaseModel):
         return list(self.host_names) or [f"{gateway_id}.gateway.localhost"]
 
 
-class WorkspaceConfig(BaseModel):
+class WorkspaceConfig(_FastDeepCopyModel):
     """A team-owned slice of the service, as in APIM Premium and v2 workspaces.
 
     Resources join a workspace through their own ``workspace`` field. Policy
@@ -1046,7 +1150,7 @@ class WorkspaceConfig(BaseModel):
     policy_fragments: list[str] = Field(default_factory=list)
 
 
-class GatewayConfig(BaseModel):
+class GatewayConfig(_FastDeepCopyModel):
     schema_version: int = 1
     service: ServiceMetadataConfig = Field(default_factory=ServiceMetadataConfig)
     allowed_origins: list[str] = Field(default_factory=lambda: [http_url("localhost:8000")])
@@ -1114,6 +1218,10 @@ class GatewayConfig(BaseModel):
     workspace_gateways: dict[str, WorkspaceGatewayConfig] = Field(
         default_factory=dict, exclude_if=lambda value: not value, repr=False
     )
+
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        with collection_paused():
+            return super().__deepcopy__(memo)
 
     def materialize_routes(self) -> list[RouteConfig]:
         """Flatten the API catalogue into the flat route table the gateway matches.
@@ -1196,24 +1304,55 @@ def _validate_graphql_configs(cfg: GatewayConfig) -> None:
                 raise ValueError(f"Invalid GraphQL API at {api_id}: {exc}") from exc
 
 
+# Policy texts whose syntax check passed. The check is a pure function of the text, and a materialised
+# route repeats its API's and operation's text, so a configuration of n operations holds about n copies
+# of each document. Only a pass is kept: a failing text is checked again, and raises again, every time.
+# After a configuration passes, the set is cut back to that configuration's texts, so an edited document's
+# earlier texts are not kept; within one validation it is emptied when it reaches its cap.
+_SYNTAX_VALID: set[str] = set()
+_SYNTAX_VALID_CAP = 32768
+
+
+def _check_policy_syntax(xml: str) -> None:
+    """validate_policy_xml_syntax, skipping a text that has already passed."""
+    from app.effective_policy import validate_policy_xml_syntax
+
+    if xml in _SYNTAX_VALID:
+        return
+    root = validate_policy_xml_syntax(xml)
+    if root is not None:
+        # The reference scan that follows reads the same tree: one parse of the text serves both.
+        from app.config_references import note_parsed_policy
+
+        note_parsed_policy(xml, root)
+    if len(_SYNTAX_VALID) >= _SYNTAX_VALID_CAP:
+        _SYNTAX_VALID.clear()
+    _SYNTAX_VALID.add(xml)
+
+
 def validate_policy_config(cfg: GatewayConfig) -> GatewayConfig:
     """Reject malformed policy documents before the gateway can serve them."""
-    from app.config_references import validate_references
-    from app.effective_policy import validate_policy_xml_syntax
+    from app.config_references import forget_references_except, validate_references
     from app.policy_fragments import validate_config_fragments
 
     validate_config_fragments(cfg)
+    texts: set[str] = set()
     for location, xml in _policy_xml_entries(cfg):
         try:
-            validate_policy_xml_syntax(xml)
+            _check_policy_syntax(xml)
         except ValueError as exc:
             raise ValueError(f"Invalid policy XML at {location}: {exc}") from exc
+        texts.add(xml)
     _validate_graphql_configs(cfg)
     validate_references(cfg)
 
     from app.workspaces import validate_workspace_isolation
 
     validate_workspace_isolation(cfg)
+    # Both caches are keyed by policy text. Keeping only this configuration's texts bounds them by the
+    # configuration's own size, however many edits a long-running process has seen.
+    _SYNTAX_VALID.intersection_update(texts)
+    forget_references_except(texts.union(cfg.policy_fragments.values()))
     return cfg
 
 
@@ -1280,7 +1419,7 @@ def _operation_route(
     )
 
 
-class OperationConfig(BaseModel):
+class OperationConfig(_FastDeepCopyModel):
     name: str
     method: str = "GET"
     url_template: str
@@ -1301,7 +1440,7 @@ class OperationConfig(BaseModel):
     responses: list[OperationResponseMetadataConfig] = Field(default_factory=list)
 
 
-class ApiConfig(BaseModel):
+class ApiConfig(_FastDeepCopyModel):
     name: str
     path: str
     upstream_base_url: str

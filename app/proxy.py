@@ -3,6 +3,7 @@ from __future__ import annotations
 import heapq
 import operator
 import re
+import threading
 from collections.abc import Iterable, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
@@ -186,6 +187,65 @@ class _VersionBucket:
         return (route for _, route in merged)
 
 
+class _TrieNode:
+    """Routes whose literal leading segments end here, and the nodes one literal segment deeper."""
+
+    __slots__ = ("children", "routes")
+
+    def __init__(self) -> None:
+        self.routes: list[_IndexedRoute] = []
+        self.children: dict[str, _TrieNode] = {}
+
+
+def _literal_leading_segments(route: RouteConfig) -> tuple[str, ...]:
+    """Casefolded segments a path must start with for this unversioned route to match it.
+
+    Mirrors RouteConfig.match: an operation route matches the API prefix then the template path,
+    segment by segment, and a segment that is a template parameter or wildcard matches anything,
+    so only the literals before the first one constrain the path. A hand-authored route matches
+    its prefix segments literally. A template that cannot be split is left unconstrained: it is
+    offered every request, and raises from match() as it always did.
+    """
+    if route.url_template is None:
+        return tuple(segment.casefold() for segment in _path_segments(route.path_prefix))
+    try:
+        template_path = _template_parts(route.url_template)[0]
+    except ValueError:
+        return ()
+    literals: list[str] = []
+    for segment in _path_segments(route.api_path_prefix or route.path_prefix) + _path_segments(template_path):
+        if _template_parameter(segment) is not None:
+            break
+        literals.append(segment.casefold())
+    return tuple(literals)
+
+
+def _build_trie(entries: Iterable[_IndexedRoute]) -> _TrieNode:
+    root = _TrieNode()
+    for entry in entries:
+        node = root
+        for segment in _literal_leading_segments(entry[1]):
+            node = node.children.setdefault(segment, _TrieNode())
+        node.routes.append(entry)
+    return root
+
+
+def _trie_candidates(root: _TrieNode, upstream_path: str) -> Iterable[_IndexedRoute]:
+    """The routes that can match the path, in declaration order: those stored along its segments."""
+    node = root
+    lists = [node.routes] if node.routes else []
+    for segment in _path_segments(upstream_path):
+        child = node.children.get(segment.casefold())
+        if child is None:
+            break
+        node = child
+        if node.routes:
+            lists.append(node.routes)
+    if not lists:
+        return ()
+    return lists[0] if len(lists) == 1 else heapq.merge(*lists, key=_DECLARATION_ORDER)
+
+
 @dataclass(frozen=True)
 class _RouteIndex:
     """A declaration-ordered superset pre-filter over one routes list.
@@ -198,7 +258,7 @@ class _RouteIndex:
     generation: int
     routes: list[RouteConfig]
     snapshot: tuple[RouteConfig, ...]
-    unversioned: tuple[_IndexedRoute, ...]
+    unversioned: _TrieNode
     version_groups: tuple[tuple[_IndexedRoute, ...], ...]
     exact: dict[tuple[str, str | None], _VersionBucket]
     folded: dict[tuple[str, str], _VersionBucket]
@@ -264,7 +324,7 @@ def _build_route_index(routes: list[RouteConfig], generation: int) -> _RouteInde
         generation=generation,
         routes=routes,
         snapshot=tuple(routes),
-        unversioned=tuple(unversioned),
+        unversioned=_build_trie(unversioned),
         version_groups=tuple(tuple(group) for group in groups.values()),
         exact={key: _bucket(entries) for key, entries in exact.items()},
         folded={key: _bucket(entries) for key, entries in folded.items()},
@@ -273,8 +333,13 @@ def _build_route_index(routes: list[RouteConfig], generation: int) -> _RouteInde
 
 # Keyed by id(routes); each index keeps a strong reference to its list so the
 # id cannot be reused while the entry exists. Bounded so replaced configs age out.
+# A hit is one dict read and takes no lock. A miss builds outside the lock, then
+# files the index and evicts under it: two threads that each picked the oldest key
+# would otherwise both delete it (KeyError), and `next(iter(d))` while another
+# thread inserts raises "dictionary changed size during iteration".
 _ROUTE_INDEX_CACHE_SIZE = 8
 _route_indexes: dict[int, _RouteIndex] = {}
+_route_indexes_lock = threading.Lock()
 
 
 def _route_index(routes: list[RouteConfig]) -> _RouteIndex:
@@ -283,10 +348,11 @@ def _route_index(routes: list[RouteConfig]) -> _RouteIndex:
     if index is not None and index.is_current(routes):
         return index
     index = _build_route_index(routes, route_index_generation())
-    _route_indexes.pop(key, None)
-    _route_indexes[key] = index
-    while len(_route_indexes) > _ROUTE_INDEX_CACHE_SIZE:
-        del _route_indexes[next(iter(_route_indexes))]
+    with _route_indexes_lock:
+        _route_indexes.pop(key, None)
+        _route_indexes[key] = index
+        while len(_route_indexes) > _ROUTE_INDEX_CACHE_SIZE:
+            del _route_indexes[next(iter(_route_indexes))]
     return index
 
 
@@ -642,7 +708,7 @@ def _indexed_route_candidates(
     candidates: list[tuple[RouteMatch, int, ResolvedRoute]] = []
     # Unversioned routes never read or write the version cache.
     no_version_cache: dict[tuple[str, str], tuple[RouteMatch, ResolvedRoute] | None] = {}
-    for route_index, route in index.unversioned:
+    for route_index, route in _trie_candidates(index.unversioned, path):
         candidate = _resolve_route_candidate(
             config,
             request,

@@ -7,26 +7,17 @@ import sys
 from contextvars import ContextVar, Token
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 from fastapi import FastAPI
-from opentelemetry import logs as otel_logs
 from opentelemetry import metrics, trace
-from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
-from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
-from opentelemetry.instrumentation.logging import LoggingInstrumentor
-from opentelemetry.instrumentation.logging.handler import LoggingHandler
-from opentelemetry.sdk.logs import LoggerProvider
-from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
-from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
-from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+if TYPE_CHECKING:
+    from opentelemetry.sdk.logs import LoggerProvider
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider
 
 _CORRELATION_ID: ContextVar[str | None] = ContextVar("correlation_id", default=None)
 _LOGGING_INSTRUMENTED = False
@@ -172,6 +163,7 @@ def _configure_logging_instrumentor(tracer_provider: TracerProvider | None) -> N
     global _LOGGING_INSTRUMENTED
     if _LOGGING_INSTRUMENTED:
         return
+    from opentelemetry.instrumentation.logging import LoggingInstrumentor
 
     def _log_hook(span: Any, record: logging.LogRecord) -> None:
         if span is None or not span.is_recording():
@@ -247,6 +239,8 @@ def _configure_named_logger(
     if logger_provider is not None and not any(
         getattr(handler, "_apim_otel_handler", False) for handler in logger.handlers
     ):
+        from opentelemetry.instrumentation.logging.handler import LoggingHandler
+
         otel_handler = LoggingHandler(level=logging.NOTSET, logger_provider=logger_provider)
         otel_handler._apim_otel_handler = True  # ty: ignore[missing-attribute]  # ad-hoc marker on third-party handler
         logger.addHandler(otel_handler)
@@ -255,6 +249,8 @@ def _configure_named_logger(
 
 
 def _build_resource(*, service_name: str, service_version: str) -> Resource:
+    from opentelemetry.sdk.resources import Resource
+
     resource_attributes: dict[str, Any] = {
         "service.name": os.getenv("OTEL_SERVICE_NAME", service_name),
         "service.version": service_version,
@@ -283,6 +279,20 @@ def configure_observability(*, service_name: str, service_version: str) -> Obser
             meter_provider = shared_runtime.meter_provider
             logger_provider = shared_runtime.logger_provider
         else:
+            # Everything the exporters need is imported here and not at start-up: a gateway with no
+            # collector configured never loads the SDK, the OTLP exporters or protobuf. A broken
+            # install still fails at start-up when an endpoint is set, because this runs then.
+            from opentelemetry import logs as otel_logs
+            from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
+            from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+            from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+            from opentelemetry.sdk.logs import LoggerProvider
+            from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
+            from opentelemetry.sdk.metrics import MeterProvider
+            from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+            from opentelemetry.sdk.trace import TracerProvider
+            from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
             resource = _build_resource(service_name=service_name, service_version=service_version)
 
             tracer_provider = TracerProvider(resource=resource)
@@ -300,7 +310,10 @@ def configure_observability(*, service_name: str, service_version: str) -> Obser
             logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
             otel_logs.set_logger_provider(logger_provider)
 
-    _configure_logging_instrumentor(tracer_provider)
+    if enabled:
+        # With no tracer provider no span is ever recording, so the hook the instrumentor installs
+        # on the log record factory returns before it changes a record: skip it (and its import).
+        _configure_logging_instrumentor(tracer_provider)
     log_level = _logging_level()
     logger = _configure_named_logger(
         logger_name=service_name,
@@ -335,6 +348,8 @@ def configure_observability(*, service_name: str, service_version: str) -> Obser
 def instrument_fastapi_app(app: FastAPI, telemetry: ObservabilityRuntime) -> None:
     if not telemetry.enabled or getattr(app.state, "_otel_fastapi_instrumented", False):
         return
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
     FastAPIInstrumentor.instrument_app(
         app,
         tracer_provider=telemetry.tracer_provider,
@@ -347,6 +362,8 @@ def instrument_fastapi_app(app: FastAPI, telemetry: ObservabilityRuntime) -> Non
 def instrument_httpx_client(client: httpx.AsyncClient | httpx.Client, telemetry: ObservabilityRuntime) -> None:
     if not telemetry.enabled or getattr(client, "_otel_httpx_instrumented", False):
         return
+    from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
+
     HTTPXClientInstrumentor.instrument_client(
         client,
         tracer_provider=telemetry.tracer_provider,

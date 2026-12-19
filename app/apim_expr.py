@@ -72,6 +72,7 @@ from app.apim_expr_translate import (
     # Tests and the cache benchmark reach these as app.apim_expr._compile_expression and ._strip_outer_expression.
     _strip_outer_expression as _strip_outer_expression,
 )
+from app.apim_expr_translate import bound_helpers_used as _bound_helpers_used
 from app.apim_expr_translate import compile_expression as _compile_expression
 
 if TYPE_CHECKING:
@@ -196,6 +197,19 @@ class _ExpressionDeployment:
     @property
     def Certificates(self) -> dict[str, Any]:
         return {}
+
+    def __str__(self) -> str:
+        """It does not override ToString, so .NET gives its type's full name.
+
+        The name is the one a live gateway gave in "Expression return type
+        'Deployment' is not allowed" (2026-12-17), in the namespace it showed for
+        context.GraphQL's objects; the full name itself has not been recorded.
+        """
+        return "Microsoft.WindowsAzure.ApiManagement.Proxy.Gateway.Context.Deployment"
+
+    def GetHashCode(self) -> int:
+        """An Int32, the same for the same object, as object.GetHashCode gives."""
+        return hash(self) & 0x7FFFFFFF
 
 
 @dataclass(frozen=True)
@@ -904,17 +918,21 @@ def _header_values(name: str, values: list[str], *, set_by_policy: bool = False)
     Connection keeps only the options the gateway acts on: a live gateway showed
     `close` for `Connection: close, X-Hop` (2026-12-11).
     """
-    if name.lower() == "connection":
+    lowered = name.lower()
+    if lowered == "connection":
         parts = [part.strip() for value in values for part in str(value).split(",")]
         options = [part for part in parts if part.lower() in _CONNECTION_OPTIONS]
         return options or parts
-    if set_by_policy or name.lower() in _UNSPLIT_HEADERS:
+    if set_by_policy or lowered in _UNSPLIT_HEADERS:
         return list(values)
-    return [
-        part.strip(DOTNET_WHITESPACE) if "," in str(value) else part
-        for value in values
-        for part in str(value).split(",")
-    ]
+    split: list[str] = []
+    for value in values:
+        text = str(value)
+        if "," in text:
+            split.extend([part.strip(DOTNET_WHITESPACE) for part in text.split(",")])
+        else:
+            split.append(text)
+    return split
 
 
 def _header_view(req: PolicyRequest, headers: Any) -> dict[str, list[str]]:
@@ -978,16 +996,12 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
         Product=members(ExpressionProduct, req.variables.get("_expression_product")),
         Deployment=None
         if in_resolver
-        else _ExpressionDeployment(
-            Region=str(req.variables.get("location") or "local"),
-            GatewayId=str(req.variables.get("gateway_id") or "managed"),
-            ServiceId=str(req.variables.get("service_id") or "apim-simulator"),
-            ServiceName=str(req.variables.get("service_name") or "apim-simulator") + ".azure-api.net",
-            Gateway=_ExpressionGateway(
-                Id=str(req.variables.get("gateway_id") or "managed"),
-                InstanceId=str(req.variables.get("gateway_id") or "managed"),
-                IsManaged=req.variables.get("gateway_is_managed", True) is not False,
-            ),
+        else _deployment(
+            str(req.variables.get("location") or "local"),
+            str(req.variables.get("gateway_id") or "managed"),
+            str(req.variables.get("service_id") or "apim-simulator"),
+            str(req.variables.get("service_name") or "apim-simulator"),
+            req.variables.get("gateway_is_managed", True) is not False,
         ),
         Workspace=_ExpressionWorkspace(**req.variables["_expression_workspace"])
         if req.variables.get("_expression_workspace")
@@ -1013,6 +1027,20 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
     )
 
 
+@lru_cache(maxsize=256)
+def _deployment(
+    region: str, gateway_id: str, service_id: str, service_name: str, managed: bool
+) -> _ExpressionDeployment:
+    """context.Deployment for these values. Every part is an immutable string or bool, so one object serves them all."""
+    return _ExpressionDeployment(
+        Region=region,
+        GatewayId=gateway_id,
+        ServiceId=service_id,
+        ServiceName=service_name + ".azure-api.net",
+        Gateway=_ExpressionGateway(Id=gateway_id, InstanceId=gateway_id, IsManaged=managed),
+    )
+
+
 def _error_text(values: Any, name: str) -> str | None:
     """A LastError property a live gateway can leave null: null stays null, absent is empty."""
     return None if name in values and values[name] is None else str(values.get(name) or "")
@@ -1031,8 +1059,11 @@ def _evaluate_expression(expression: str, context: ExpressionContext, locals_: d
             csharp_text(_evaluate_expression(text, context, locals_)) if is_expression else text
             for text, is_expression in parts
         )
-    code = _compile_expression(stripped, frozenset(locals_ or {}))
-    return eval(code, build_environment(context, locals_ if locals_ is not None else {}))
+    names = frozenset(locals_ or {})
+    code = _compile_expression(stripped, names)
+    return eval(
+        code, build_environment(context, locals_ if locals_ is not None else {}, _bound_helpers_used(stripped, names))
+    )
 
 
 def _run_simple(statement: Simple, context: ExpressionContext, locals_: dict[str, Any]) -> _Returned | None:
@@ -1181,13 +1212,17 @@ def _dotnet_failure(exc: Exception) -> DotNetError | None:
         return DotNetError("Index was outside the bounds of the array.")
     if isinstance(exc, ZeroDivisionError):
         return DotNetError("Attempted to divide by zero.")
+    if isinstance(exc, AttributeError) and exc.name is not None and exc.obj is None:
+        # A member read or called on null, such as a body a read without
+        # preserveContent left behind for the next expression.
+        return DotNetError(NULL_REFERENCE)
     return None
 
 
 def evaluate_apim_expression(expression: str, context: ExpressionContext) -> Any:
     try:
         return run_program(translate(expression), context)
-    except (MissingKey, IndexError, ZeroDivisionError) as exc:
+    except (MissingKey, IndexError, ZeroDivisionError, AttributeError) as exc:
         failure = _dotnet_failure(exc)
         if failure is None:
             raise

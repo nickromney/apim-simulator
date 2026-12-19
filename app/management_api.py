@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import base64
 import logging
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
+from contextvars import ContextVar
 from typing import Annotated, Any, Literal
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -55,8 +57,8 @@ from app.diagnostic_logging import api_diagnostic_key, validate_diagnostic
 from app.email_notification_management import build_email_notification_router
 from app.management_body import ManagementBody
 from app.management_checks import ManagementRoute, check_if_match
-from app.management_service import ManagementService, owner_from_body
-from app.named_values import mask_secret_data
+from app.management_service import ManagementService, owner_from_body, private_copy_for_write
+from app.named_values import mask_each, mask_secret_data
 from app.operation_authoring import build_operation_authoring_router
 from app.policy_inspection import inspect_effective_policy
 from app.portal import (
@@ -417,11 +419,20 @@ def _masked(cfg: GatewayConfig, payload: Any) -> Any:
     return mask_secret_data(payload, cfg)
 
 
+def _masked_each(cfg: GatewayConfig, payloads: Iterable[Any]) -> list[Any]:
+    """`[_masked(cfg, payload) for payload in payloads]`, finding the secrets once instead of for each payload.
+
+    The secrets are read after the first payload is built, as the first `_masked` call did, and not at all
+    for an empty list. A listing does not change the configuration, so every payload sees the same secrets.
+    """
+    return mask_each(payloads, cfg)
+
+
 def _config_for_management_write(request: Request) -> GatewayConfig:
     """Keep endpoint edits isolated until the service publishes them."""
     cfg: GatewayConfig = request.app.state.gateway_config
     check_if_match(request, cfg)
-    return cfg.model_copy(deep=True)
+    return private_copy_for_write(cfg)
 
 
 def _require_api_owner_write(request: Request, cfg: GatewayConfig, api_id: str, body: Any) -> None:
@@ -659,11 +670,14 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
     async def list_apis(request: Request) -> list[dict[str, Any]]:
         grants = require_management_access(request, api_collection=True)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [
-            _masked(cfg, project_api(cfg, api_id, api))
-            for api_id, api in cfg.apis.items()
-            if api_visible_in_collection(grants, api_id, control_plane_with_owned_apis(cfg))
-        ]
+        return _masked_each(
+            cfg,
+            (
+                project_api(cfg, api_id, api)
+                for api_id, api in cfg.apis.items()
+                if api_visible_in_collection(grants, api_id, control_plane_with_owned_apis(cfg))
+            ),
+        )
 
     @router.get("/apim/management/apis/{api_id}")
     async def get_api(api_id: str, request: Request) -> dict[str, Any]:
@@ -743,41 +757,49 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
     async def list_operations(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        operations: list[dict[str, Any]] = []
-        for api_id, api in cfg.apis.items():
-            for operation_id, operation in api.operations.items():
-                operations.append(_masked(cfg, project_operation(cfg, api_id, operation_id, operation)))
-        return operations
+        return _masked_each(
+            cfg,
+            (
+                project_operation(cfg, api_id, operation_id, operation)
+                for api_id, api in cfg.apis.items()
+                for operation_id, operation in api.operations.items()
+            ),
+        )
 
     @router.get("/apim/management/apis/{api_id}/operations")
     async def list_api_operations(api_id: str, request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         api = _get_api_or_404(cfg, api_id)
-        return [
-            _masked(cfg, project_operation(cfg, api_id, operation_id, operation))
-            for operation_id, operation in api.operations.items()
-        ]
+        return _masked_each(
+            cfg,
+            (
+                project_operation(cfg, api_id, operation_id, operation)
+                for operation_id, operation in api.operations.items()
+            ),
+        )
 
     @router.get("/apim/management/apis/{api_id}/schemas")
     async def list_api_schemas(api_id: str, request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         api = _get_api_or_404(cfg, api_id)
-        return [
-            _masked(cfg, project_api_schema(cfg, api_id, schema_id, schema))
-            for schema_id, schema in api.schemas.items()
-        ]
+        return _masked_each(
+            cfg, (project_api_schema(cfg, api_id, schema_id, schema) for schema_id, schema in api.schemas.items())
+        )
 
     @router.get("/apim/management/apis/{api_id}/revisions")
     async def list_api_revisions(api_id: str, request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         api = _get_api_or_404(cfg, api_id)
-        return [
-            _masked(cfg, project_api_revision(cfg, api_id, revision_id, revision))
-            for revision_id, revision in api.revisions.items()
-        ]
+        return _masked_each(
+            cfg,
+            (
+                project_api_revision(cfg, api_id, revision_id, revision)
+                for revision_id, revision in api.revisions.items()
+            ),
+        )
 
     @router.get("/apim/management/apis/{api_id}/revisions/{revision_id}")
     async def get_api_revision(api_id: str, revision_id: str, request: Request) -> dict[str, Any]:
@@ -813,10 +835,9 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         api = _get_api_or_404(cfg, api_id)
-        return [
-            _masked(cfg, project_api_release(cfg, api_id, release_id, release))
-            for release_id, release in api.releases.items()
-        ]
+        return _masked_each(
+            cfg, (project_api_release(cfg, api_id, release_id, release) for release_id, release in api.releases.items())
+        )
 
     @router.get("/apim/management/apis/{api_id}/releases/{release_id}")
     async def get_api_release(api_id: str, release_id: str, request: Request) -> dict[str, Any]:
@@ -852,9 +873,9 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         api = _get_api_or_404(cfg, api_id)
-        return [
-            _masked(cfg, project_api_tag_link(cfg, api_id, tag_id, _get_tag_or_404(cfg, tag_id))) for tag_id in api.tags
-        ]
+        return _masked_each(
+            cfg, (project_api_tag_link(cfg, api_id, tag_id, _get_tag_or_404(cfg, tag_id)) for tag_id in api.tags)
+        )
 
     @router.get("/apim/management/apis/{api_id}/tags/{tag_id}")
     async def get_api_tag(api_id: str, tag_id: str, request: Request) -> dict[str, Any]:
@@ -898,10 +919,13 @@ def _build_apis_router(*, require_management_plane: Callable[[], ManagementServi
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         operation = _get_operation_or_404(cfg, api_id, operation_id)
-        return [
-            _masked(cfg, project_operation_tag_link(cfg, api_id, operation_id, tag_id, _get_tag_or_404(cfg, tag_id)))
-            for tag_id in operation.tags
-        ]
+        return _masked_each(
+            cfg,
+            (
+                project_operation_tag_link(cfg, api_id, operation_id, tag_id, _get_tag_or_404(cfg, tag_id))
+                for tag_id in operation.tags
+            ),
+        )
 
     @router.get("/apim/management/apis/{api_id}/operations/{operation_id}/tags/{tag_id}")
     async def get_api_operation_tag(api_id: str, operation_id: str, tag_id: str, request: Request) -> dict[str, Any]:
@@ -1117,7 +1141,9 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
     async def list_products(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [_masked(cfg, project_product(cfg, product_id, product)) for product_id, product in cfg.products.items()]
+        return _masked_each(
+            cfg, (project_product(cfg, product_id, product) for product_id, product in cfg.products.items())
+        )
 
     @router.get("/apim/management/products/{product_id}")
     async def get_product(product_id: str, request: Request) -> dict[str, Any]:
@@ -1205,10 +1231,13 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         product = _get_product_or_404(cfg, product_id)
-        return [
-            _masked(cfg, project_product_group_link(cfg, product_id, group_id, _get_group_or_404(cfg, group_id)))
-            for group_id in product.groups
-        ]
+        return _masked_each(
+            cfg,
+            (
+                project_product_group_link(cfg, product_id, group_id, _get_group_or_404(cfg, group_id))
+                for group_id in product.groups
+            ),
+        )
 
     @router.get("/apim/management/products/{product_id}/groups/{group_id}")
     async def get_product_group(product_id: str, group_id: str, request: Request) -> dict[str, Any]:
@@ -1238,10 +1267,13 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         product = _get_product_or_404(cfg, product_id)
-        return [
-            _masked(cfg, project_product_tag_link(cfg, product_id, tag_id, _get_tag_or_404(cfg, tag_id)))
-            for tag_id in product.tags
-        ]
+        return _masked_each(
+            cfg,
+            (
+                project_product_tag_link(cfg, product_id, tag_id, _get_tag_or_404(cfg, tag_id))
+                for tag_id in product.tags
+            ),
+        )
 
     @router.get("/apim/management/products/{product_id}/tags/{tag_id}")
     async def get_product_tag(product_id: str, tag_id: str, request: Request) -> dict[str, Any]:
@@ -1270,7 +1302,7 @@ def _build_products_router(*, require_management_plane: Callable[[], ManagementS
     async def list_tags(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [_masked(cfg, project_tag(cfg, tag_id, tag)) for tag_id, tag in cfg.tags.items()]
+        return _masked_each(cfg, (project_tag(cfg, tag_id, tag) for tag_id, tag in cfg.tags.items()))
 
     @router.get("/apim/management/tags/{tag_id}")
     async def get_tag(tag_id: str, request: Request) -> dict[str, Any]:
@@ -1305,10 +1337,13 @@ def _build_subscriptions_router(*, require_management_plane: Callable[[], Manage
     async def list_subscriptions(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [
-            _masked(cfg, project_subscription(cfg, config_key, subscription))
-            for config_key, subscription in cfg.subscription.subscriptions.items()
-        ]
+        return _masked_each(
+            cfg,
+            (
+                project_subscription(cfg, config_key, subscription)
+                for config_key, subscription in cfg.subscription.subscriptions.items()
+            ),
+        )
 
     @router.get("/apim/management/subscriptions/{subscription_id}")
     async def get_subscription(subscription_id: str, request: Request) -> dict[str, Any]:
@@ -1488,7 +1523,9 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
     async def list_backends(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [_masked(cfg, project_backend(cfg, backend_id, backend)) for backend_id, backend in cfg.backends.items()]
+        return _masked_each(
+            cfg, (project_backend(cfg, backend_id, backend) for backend_id, backend in cfg.backends.items())
+        )
 
     @router.get("/apim/management/backends/{backend_id}")
     async def get_backend(backend_id: str, request: Request) -> dict[str, Any]:
@@ -1516,10 +1553,13 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
     async def list_named_values(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [
-            _masked(cfg, project_named_value(cfg, named_value_id, named_value))
-            for named_value_id, named_value in cfg.named_values.items()
-        ]
+        return _masked_each(
+            cfg,
+            (
+                project_named_value(cfg, named_value_id, named_value)
+                for named_value_id, named_value in cfg.named_values.items()
+            ),
+        )
 
     @router.get("/apim/management/named-values/{named_value_id}")
     async def get_named_value(named_value_id: str, request: Request) -> dict[str, Any]:
@@ -1532,7 +1572,7 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
     async def list_loggers(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [_masked(cfg, project_logger(cfg, logger_id, logger)) for logger_id, logger in cfg.loggers.items()]
+        return _masked_each(cfg, (project_logger(cfg, logger_id, logger) for logger_id, logger in cfg.loggers.items()))
 
     @router.get("/apim/management/loggers/{logger_id}")
     async def get_logger(logger_id: str, request: Request) -> dict[str, Any]:
@@ -1545,10 +1585,13 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
     async def list_diagnostics(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [
-            _masked(cfg, project_diagnostic(cfg, diagnostic_id, diagnostic))
-            for diagnostic_id, diagnostic in cfg.diagnostics.items()
-        ]
+        return _masked_each(
+            cfg,
+            (
+                project_diagnostic(cfg, diagnostic_id, diagnostic)
+                for diagnostic_id, diagnostic in cfg.diagnostics.items()
+            ),
+        )
 
     @router.get("/apim/management/diagnostics/{diagnostic_id}")
     async def get_diagnostic(diagnostic_id: str, request: Request) -> dict[str, Any]:
@@ -1572,11 +1615,14 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         _get_api_or_404(cfg, api_id)
-        return [
-            _masked(cfg, project_diagnostic(cfg, key, diagnostic))
-            for key, diagnostic in cfg.diagnostics.items()
-            if diagnostic.api_id == api_id
-        ]
+        return _masked_each(
+            cfg,
+            (
+                project_diagnostic(cfg, key, diagnostic)
+                for key, diagnostic in cfg.diagnostics.items()
+                if diagnostic.api_id == api_id
+            ),
+        )
 
     @router.get("/apim/management/apis/{api_id}/diagnostics/{diagnostic_id}")
     async def get_api_diagnostic(api_id: str, diagnostic_id: str, request: Request) -> dict[str, Any]:
@@ -1613,10 +1659,9 @@ def _build_infrastructure_router(*, require_management_plane: Callable[[], Manag
     async def list_global_schemas(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [
-            _masked(cfg, project_global_schema(cfg, schema_id, schema))
-            for schema_id, schema in cfg.global_schemas.items()
-        ]
+        return _masked_each(
+            cfg, (project_global_schema(cfg, schema_id, schema) for schema_id, schema in cfg.global_schemas.items())
+        )
 
     @router.get("/apim/management/schemas/{schema_id}")
     async def get_global_schema(schema_id: str, request: Request) -> dict[str, Any]:
@@ -1659,10 +1704,13 @@ def _build_versioning_router(*, require_management_plane: Callable[[], Managemen
     async def list_api_version_sets(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [
-            _masked(cfg, project_api_version_set(cfg, version_set_id, version_set))
-            for version_set_id, version_set in cfg.api_version_sets.items()
-        ]
+        return _masked_each(
+            cfg,
+            (
+                project_api_version_set(cfg, version_set_id, version_set)
+                for version_set_id, version_set in cfg.api_version_sets.items()
+            ),
+        )
 
     @router.get("/apim/management/api-version-sets/{version_set_id}")
     async def get_api_version_set(version_set_id: str, request: Request) -> dict[str, Any]:
@@ -1696,10 +1744,9 @@ def _build_versioning_router(*, require_management_plane: Callable[[], Managemen
     async def list_policy_fragments(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [
-            _masked(cfg, project_policy_fragment(cfg, fragment_id, xml))
-            for fragment_id, xml in cfg.policy_fragments.items()
-        ]
+        return _masked_each(
+            cfg, (project_policy_fragment(cfg, fragment_id, xml) for fragment_id, xml in cfg.policy_fragments.items())
+        )
 
     @router.get("/apim/management/policy-fragments/{fragment_id}")
     async def get_policy_fragment(fragment_id: str, request: Request) -> dict[str, Any]:
@@ -1822,7 +1869,7 @@ def _build_identity_router(*, require_management_plane: Callable[[], ManagementS
     async def list_users(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [_masked(cfg, project_user(cfg, user_id, user)) for user_id, user in cfg.users.items()]
+        return _masked_each(cfg, (project_user(cfg, user_id, user) for user_id, user in cfg.users.items()))
 
     @router.get("/apim/management/users/{user_id}")
     async def get_user(user_id: str, request: Request) -> dict[str, Any]:
@@ -1850,17 +1897,20 @@ def _build_identity_router(*, require_management_plane: Callable[[], ManagementS
     async def list_groups(request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
-        return [_masked(cfg, project_group(cfg, group_id, group)) for group_id, group in cfg.groups.items()]
+        return _masked_each(cfg, (project_group(cfg, group_id, group) for group_id, group in cfg.groups.items()))
 
     @router.get("/apim/management/groups/{group_id}/users")
     async def list_group_users(group_id: str, request: Request) -> list[dict[str, Any]]:
         require_management_access(request)
         cfg: GatewayConfig = request.app.state.gateway_config
         group = _get_group_or_404(cfg, group_id)
-        return [
-            _masked(cfg, project_group_user_link(cfg, group_id, user_id, _get_user_or_404(cfg, user_id)))
-            for user_id in group.users
-        ]
+        return _masked_each(
+            cfg,
+            (
+                project_group_user_link(cfg, group_id, user_id, _get_user_or_404(cfg, user_id))
+                for user_id in group.users
+            ),
+        )
 
     @router.get("/apim/management/groups/{group_id}/users/{user_id}")
     async def get_group_user(group_id: str, user_id: str, request: Request) -> dict[str, Any]:
@@ -1937,7 +1987,9 @@ def _build_imports_router(*, require_management_plane: Callable[[], ManagementSe
     return router
 
 
-def build_management_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:
+def build_management_router(
+    *, require_management_plane: Callable[[], ManagementService], dependencies: Sequence[Any] | None = None
+) -> APIRouter:
     """Compose the management plane from one router per resource area.
 
     Order matters and is asserted by tests/test_app_composition.py: these
@@ -1960,5 +2012,51 @@ def build_management_router(*, require_management_plane: Callable[[], Management
         _build_workspaces_router,
         _build_imports_router,
     ):
-        router.include_router(build(require_management_plane=require_management_plane))
+        router.include_router(build(require_management_plane=require_management_plane), dependencies=dependencies)
+    return router
+
+
+_CURRENT_MANAGEMENT_PLANE: ContextVar[ManagementService | None] = ContextVar("apim_management_plane", default=None)
+_SHARED_ROUTER_LOCK = threading.Lock()
+_shared_router: APIRouter | None = None
+
+
+def _current_management_plane() -> ManagementService:
+    """The management service of the app handling this request, bound by `_bind_management_plane`."""
+    manager = _CURRENT_MANAGEMENT_PLANE.get()
+    if manager is None:
+        raise HTTPException(status_code=500, detail="Management service not initialized")
+    return manager
+
+
+async def _bind_management_plane(request: Request) -> None:
+    """Name the app's management service for the handler that runs next in this request's task.
+
+    Async on purpose: a sync dependency would run in a thread with a copy of the context and the
+    handler would never see the value. The handler's own thread (for a sync handler) copies the
+    context after this has run.
+    """
+    _CURRENT_MANAGEMENT_PLANE.set(getattr(request.app.state, "management_plane", None))
+
+
+def shared_management_router() -> APIRouter:
+    """One management router for the whole process, built on first use.
+
+    A router built per app cost about half of `create_app`: FastAPI makes a pydantic type adapter
+    for every route's parameters and response, and builds them again when the router is included.
+    Nothing in the router belongs to an app. The one thing its handlers took from the app, the
+    management service, is bound per request by a dependency (`_bind_management_plane`), which
+    reads it from `request.app.state`, so two apps in one process stay separate.
+    """
+    global _shared_router
+    router = _shared_router
+    if router is None:
+        with _SHARED_ROUTER_LOCK:
+            router = _shared_router
+            if router is None:
+                router = build_management_router(
+                    require_management_plane=_current_management_plane,
+                    dependencies=[Depends(_bind_management_plane)],
+                )
+                _shared_router = router
     return router

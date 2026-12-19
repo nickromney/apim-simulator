@@ -153,6 +153,234 @@ path on randomised configs, mutate each indexed field and the list between
 requests, and include nested prefixes that tie across sub-lists. See
 `tests/test_routing_index.py`.
 
+## Configuration size has its own costs
+
+`scripts/benchmark_scale.py` measures load, `create_app`, per-request routing and
+the management API at 10, 100 and 1,000 APIs of ten operations each. Run it
+against a frozen copy with `--app-root`, and read CPU time (the default) rather
+than wall time. A configuration of n operations holds n materialised routes, so
+10,000 routes is the realistic upper size.
+
+- A write through `app/management_api.py` used to deep-copy the whole
+  configuration twice (the handler's copy, then the service's staging copy);
+  the next section covers the second. Routers that make their own
+  `model_copy(deep=True)` still copy twice. The copy,
+  not validation, was most of a write. The configuration models inherit from
+  `_FastDeepCopyModel`; a new model in `app/config.py` must too
+  (`tests/test_config_scale.py` fails otherwise). It treats only exact `str`,
+  `int`, `float`, `bool`, `None` and `bytes` as atomic, and keeps the memo that
+  makes a list held by a route and its API one list in the copy.
+- `persist_or_apply_config` copies without the routes `_prepare_config` will
+  rebuild (`copy_for_staging`). It keeps routes whose API is not in `apis`,
+  because `_validate_open_product_associations` reads them before the rebuild.
+- Policy syntax and policy references are functions of the text. A management
+  write validates every text again, and a materialised route repeats its API's
+  text. Both are kept per text (`_SYNTAX_VALID`, `_ELEMENT_REFERENCES`). This
+  helps the second and later validations, not the first one at start-up. After
+  a configuration passes, both are cut back to its texts, so they are bounded
+  by the configuration and not by how many edits the process has seen. Only
+  passes are kept for syntax. References keep raw attribute values: turning one into an ID
+  reads named values, which are live configuration, so that stays per call.
+- Unversioned routes are filed in a trie by their literal leading segments
+  (`_literal_leading_segments` in `app/proxy.py`), the same superset pre-filter
+  rule as the version buckets. A template that cannot be split is left
+  unconstrained so it still raises from `match()`. What remains per request is
+  the identity check in `_RouteIndex.is_current`, linear in routes (about 7 ns
+  each).
+- Materialising a route through pydantic's validator is faster than a Python
+  check of each value followed by filling the instance in directly (about 36 ms
+  for the validator against 44 ms hand-built, for 10,000 routes, measured in
+  separate processes). Do not replace
+  `RouteConfig(...)` in `_operation_route` with a hand-built instance.
+- `_routing_references` yields its references from one loop. It made four
+  generators per API and per operation, 44,000 for 1,000 APIs.
+- `import yaml` waits for a YAML import document. The next section covers the
+  rest of start-up.
+
+Transfer check: compare each lever with the code it replaced on randomised
+configurations that include edits between calls, and count calls
+(`tests/test_flat_routing_index.py` counts `RouteConfig.match` calls).
+
+## A handler's private copy is staged without a second copy
+
+`_config_for_management_write` in `app/management_api.py` copies the live
+configuration for one handler, and `persist_or_apply_config` then copied it
+again so a rejected write could not touch what the handler held. The copy made
+by `private_copy_for_write` is registered by identity (weakly, so the registry
+cannot outgrow the copies in flight), and the write takes that object over once
+(`ManagementService._stage`), keeping only the routes `copy_for_staging` keeps.
+Anything not made by `private_copy_for_write`, the live configuration included,
+is still copied.
+
+Keep these properties when adding a write path:
+
+- The handler must not read or edit its copy after handing it to the write. The
+  write rebuilds routes and revisions on it, and on a rejected write it is half
+  built. Every `persist_or_apply_config` caller built on `_config_for_management_write`
+  was checked for a use of the name after the call (an AST walk of `app/`, no
+  hits); a new one needs the same check. Reading the result, `updated`, is what
+  handlers do.
+- Do not put an object from the live configuration, or one kept by a cache,
+  into the private copy without copying it. The staging copy used to cut that
+  link; now the published configuration is the handler's object.
+  `tests/test_private_write_copy.py` checks that no mutable object is shared
+  between the configuration a write replaced and the one it published, and
+  running the whole suite with that check wrapped around every write (1,486
+  writes, 1,257 through this path) found none.
+
+Transfer check: replay randomised write sequences, rejected ones and in-place
+edits between writes included, in separate processes against a frozen tree and
+compare the digest of every model field after each step. A copy that is
+shallow, or a write that takes over the live object, fails it at once.
+
+## Start-up work waits for its first use
+
+Importing `app.main` and building an application were most of a short test
+and a visible part of a container start. `tests/test_lazy_imports.py` runs a
+fresh interpreter and fails if one of these is loaded early again.
+
+- The OpenTelemetry SDK and exporters load in `app/telemetry.py` when
+  telemetry is configured, and `graphql` loads in `app/graphql_resolvers.py`
+  when a resolver or a schema is first used. An import at module level in
+  either file undoes this.
+- `app.main:app` is built by the module's `__getattr__` on first read, which
+  is what uvicorn does. An `AttributeError` raised while building it is
+  re-raised as a `RuntimeError`; left alone, Python reports it as "module has
+  no attribute app" and the cause is lost.
+- The management router is built once per process. Its handlers reach the
+  application they are serving through a `ContextVar` set per request, so a
+  second application in the same process cannot see the first one's
+  configuration. A handler that closes over an application object breaks that;
+  `tests/test_shared_management_router.py` interleaves two applications.
+- The OpenAPI and OpenTofu importers (`app/openapi_import.py`,
+  `app/terraform_import.py`) load when an import request first needs one.
+  `tests/test_lazy_import_modules.py` fails if `app/management_service.py`
+  imports them at module level again.
+- Validation parses each policy text once and hands the tree to the syntax,
+  reference and effective-policy checks. A check that needs the text again
+  should take the tree.
+- `GatewayConfig.__deepcopy__` pauses the cyclic collector for the copy. The
+  copy allocates enough containers to trigger several full collections that
+  can free nothing.
+
+## Secret masking walks one frame per level
+
+`mask_secret_data` in `app/named_values.py` copies a JSON-like value with the
+named-value secrets redacted. It runs on trace output, so its depth limit is
+the depth of body a traced request can carry. Keep one Python frame per
+nesting level: the dispatch function `_masker` returns the copier and the
+caller calls it, so dispatch adds no depth. Two frames per level halved the
+depth and turned a traced 200 into a 500 for a deeply nested body.
+`tests/test_secret_masking_walk.py` holds the depth to the walk it replaced.
+
+Use `mask_each` for a list of records; it reads the secrets once for the list.
+
+Dict keys are not masked by default: a projection's keys are model field names, a PUT writes the answer
+back, and a field called `api_version_set` with a secret `api` would be renamed (a console PUT then got 422).
+Ask for keys with `keys=True` (`_keyed_copy`, the same walk with its own dict and list copiers, still one
+frame per level) only where keys are data and the answer is not written back: the API export, the
+monitoring GETs and the security posture. Two keys equal once masked become one entry: it keeps the place of
+the first and the value of the last. A key costs a memo lookup (`_key_memo`, rebuilt for each walk), and an
+exact `dict` over `_SCAN_KEYS_FROM` keys is scanned once as a whole (a subclass may iterate something other
+than its keys, so it takes the per-key path). Against the default walk, which is the code it was before,
+keyed masking costs about 27% (100 listed operations), 13% (2,000-key dict), 39% (500-path map) and 38% (a
+300-deep nest) more CPU; the default and a traced request are within noise of it.
+
+The policies GET is not masked, plain or `effective`: it is authored text that the console reads and PUTs
+back, so a mask in it would be stored, and `{{name}}` references are not resolved in it. The repo's handling
+of a literal secret in an export is to refuse it, not to mask the read.
+
+A new management or monitoring answer must go through `mask_secret_data`, with the configuration in force
+when it is read: `tests/test_management_secret_sweep.py` calls every GET route of every router with each
+role and fails if a secret named value is in a body or header.
+
+A secret is masked in any letter case, because a value can be recorded in
+another case than it was stored in (a host name is lower-cased). `_redact` is
+the walk's deepest frame, so the case-blind check is written out in it and the
+patterns are compiled at the walk's entry: a helper call from `_redact`, or a
+compile there, takes levels off the nesting a traced body can have. A text
+shorter than every secret is skipped, and an ASCII text is lower-cased and
+searched with `in`; only other texts reach the case-blind regular expression.
+
+## Per-request scans over configuration need a bound
+
+Three request-path costs grew with configuration size and none showed in the
+three original benchmarks, which use a handful of subscriptions and named
+values. `scripts/golden_pipeline_extended.py` holds their outputs.
+
+- `authenticate_request` looked the subscription key up once per scope it
+  tried. The search result is kept in a `ContextVar` for the length of one
+  call, never across requests, because subscriptions are live configuration.
+- Whether named values are dynamic depends on each value's override variable
+  name. The names are a function of the identifiers and are kept for the last
+  16 sets of identifiers. The entries and the environment are still read on
+  every request, so an edit or a newly set variable counts on the next one.
+- `MonitoringStore` keeps running totals and finds a window's start with
+  `bisect`. An alert rule over a day of records was a scan of the day on every
+  request.
+
+## A shortcut over live configuration must never cost more than its scan
+
+`scripts/benchmark_scale.py --scenario request-scale` sends whole keyed requests
+against 1,000 APIs, 5,000 subscriptions, 1,000 named values and 500 products.
+
+- An index for `SubscriptionConfig.lookup_subscription_by_key` and
+  `find_by_id` was built, reviewed as correct and not kept. Staying right
+  against in-place edits took an assignment hook on two models, an identity
+  snapshot of the table, a position hint so that a key near the top was not
+  slower than its scan, and weak references so a dropped configuration was
+  released: about 230 lines for 40% of a request at 5,000 subscriptions and
+  nothing below a few hundred. Both lookups are still scans.
+- `secret_named_value_map` runs for every error row and traced request. A value
+  that is neither secret nor Key Vault-backed can never be in it, so from 32
+  values up it is not resolved; inside a request a `_DeferredResolution` keeps
+  the fields and one copy of the environment, so a later read in the same
+  request still sees the value as it was when the map ran. A later call in the
+  same request skips a value it finds deferred; resolving it again made five
+  calls in one request slower than the eager code.
+- `_RouteIndex.is_current` still walks every route. No cheaper check found was
+  as strong: comparing the list with `==` and counting `RouteConfig.__eq__`
+  calls would be 16 times cheaper, but a monkeypatched `__eq__` or a subclass
+  overriding it could hide a replaced route.
+
+Transfer check: compare with the eager code while editing entries and the
+environment between the map and later reads
+(`tests/test_secret_map_deferral.py`), and time an answer at the top of a
+table as well as one at the bottom.
+
+## A profile overstates functions made of many small calls
+
+cProfile charges a fixed cost per call, so a function that makes thirty tiny
+calls looks several times more expensive than it is. Two levers chosen from
+the profile alone, a precompiled plan for literal policy attributes and a
+cache of element names, measured about 1% of CPU in separate processes and
+were not applied. Confirm a profile's ranking with CPU time against a frozen
+copy before writing the lever, and prefer call counts to cumulative time when
+comparing two versions.
+
+## A shortcut that skips work also skips what that work could raise
+
+A "certainly valid" check for `validate-content` was written to answer before
+`jsonschema` ran, with its compiled form cached per schema text. It measured
+about 790 µs down to 500 µs a validated request and was withdrawn after three
+reviews. Each review found a different way for it to accept a request the old
+path fails:
+
+- a nested `$schema`, a percent-encoded `$ref`, an `id` on a pointer path and
+  joined `patternProperties` expressions, where `jsonschema` and the check
+  read the schema differently;
+- a cache that kept about 18 bytes per byte of schema text, and a miss that
+  cost more than the code it replaced;
+- a cache hit that skipped normalising the schema, and with it the
+  `RecursionError` the old path raises for a deeply nested schema. Limiting
+  depth on the normalised schema was not enough, because normalisation
+  discards parts it has already walked.
+
+The old path's exceptions are behaviour: a policy that raises gives the caller
+a 500. A shortcut has to prove that everything it skips would have returned,
+at the stack depth of every call site that shares the cache entry. If that
+proof needs its own machinery, the shortcut costs more than it saves.
+
 ## A differential oracle can share the bug under test
 
 Loading an old `proxy.py` beside the current `RouteConfig` can make both routers

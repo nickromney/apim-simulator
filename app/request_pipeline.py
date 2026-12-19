@@ -12,12 +12,14 @@ import dataclasses
 import hashlib
 import json
 import logging
+import os
 import re
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from email.utils import formatdate, parsedate_to_datetime
+from functools import lru_cache
 from typing import Any
 from urllib.parse import parse_qsl, quote, unquote
 
@@ -1103,6 +1105,44 @@ def _admit_request(request: Request, cfg: GatewayConfig) -> _AdmittedRequest:
     return _AdmittedRequest(resolved=resolved, route=route, auth=auth, effective_product_id=effective_product_id)
 
 
+@lru_cache(maxsize=16)
+def _named_value_env_names(identifiers: tuple[str, ...]) -> frozenset[str]:
+    """The environment variable that overrides each named value, by identifier; a pure function of the names."""
+    from app.named_values import named_value_env_var
+
+    return frozenset(named_value_env_var(identifier) for identifier in identifiers)
+
+
+def _named_values_are_dynamic(cfg: GatewayConfig) -> bool:
+    """`named_values_are_dynamic`, without rebuilding every value's variable name on every request.
+
+    That function runs a regular expression per named value per request, which
+    was a millisecond a call with 1,000 values. The answer is the same: true
+    when a value is Key Vault-backed or its override variable is set now. The
+    entries and the environment are still read on every call, so an edit or a
+    newly set variable counts on the next request; only the names, a function
+    of the identifiers, are kept (for the last 16 sets of identifiers).
+    tests/test_named_value_dynamic_check.py compares the two.
+    """
+    named = cfg.named_values
+    if not named:
+        return False
+    if any(entry.value_from_key_vault is not None for entry in named.values()):
+        return True
+    names = _named_value_env_names(tuple(named))
+    environ = os.environ
+    if len(names) <= 16:
+        return any(name in environ for name in names)
+    # Walk the environment instead of testing each name: a miss in os.environ raises and catches KeyError.
+    return not names.isdisjoint(environ)
+
+
+# Parsed documents kept per configuration. A configuration is replaced (and the
+# cache with it) on every publish, but a policy text edited in place between
+# requests never is, so entries are bounded here instead of by edit count.
+POLICY_CACHE_ENTRIES = 1024
+
+
 def _policy_document_stack(
     cfg: GatewayConfig, route: Any, effective_product_id: str, policy_cache: dict[Any, Any]
 ) -> list[Any]:
@@ -1114,19 +1154,31 @@ def _policy_document_stack(
     fragment, included or not), names a value that can change between requests.
     """
 
-    from app.named_values import named_values_are_dynamic, texts_use_dynamic_named_value
+    from app.named_values import texts_use_dynamic_named_value
 
-    any_dynamic = named_values_are_dynamic(cfg)
+    any_dynamic = _named_values_are_dynamic(cfg)
     fragments_dynamic = any_dynamic and texts_use_dynamic_named_value(cfg.policy_fragments.values(), cfg)
+    fragments_key: tuple[tuple[str, str], ...] | None = None
 
     def _doc_for(xml: str) -> Any:
+        nonlocal fragments_key
         if any_dynamic and (fragments_dynamic or texts_use_dynamic_named_value((xml,), cfg)):
             return parse_policies_xml(xml, policy_fragments=cfg.policy_fragments, gateway_config=cfg)
-        cache_key = (xml, tuple(sorted(cfg.policy_fragments.items())))
+        if fragments_key is None:
+            # One sort per stack: every document in it is keyed by the same fragment table.
+            fragments_key = tuple(sorted(cfg.policy_fragments.items()))
+        cache_key = (xml, fragments_key)
         cached = policy_cache.get(cache_key)
         if cached is not None:
             return cached
         doc = parse_policies_xml(xml, policy_fragments=cfg.policy_fragments, gateway_config=cfg)
+        if len(policy_cache) >= POLICY_CACHE_ENTRIES:
+            # Oldest insertion goes first: a hit stays a plain dict read, and
+            # a miss pays one pop. Another request may have emptied the dict.
+            try:
+                policy_cache.pop(next(iter(policy_cache)), None)
+            except (StopIteration, RuntimeError):
+                pass
         policy_cache[cache_key] = doc
         return doc
 
@@ -1587,10 +1639,25 @@ def _backend_tls_client(client, tls_client_pool, cfg, backend, upstream_url, pol
     if tls_client_pool is None:
         return client
     from app.certificate_security import selected_backend_certificate
-
-    selected = backend.model_copy(update={"url": upstream_url}) if backend else BackendConfig(url=upstream_url)
     from app.security_governance import enforce_backend_transport
 
+    variables = policy_req.variables
+    if (
+        not backend
+        and upstream_url
+        and not (
+            variables.get("_authentication_certificate_id") or variables.get("_authentication_certificate_thumbprint")
+        )
+    ):
+        # A URL with no backend and no authentication-certificate policy: BackendConfig(url=...) has
+        # no certificate, no CA or CRL file, verifies chain and name and has auth_type "none", so the
+        # pool would hand back `client` and the transport check reads only the URL. Building the
+        # model to find that out cost more than the rest of this function. An empty URL still builds
+        # it, which refuses it.
+        # tests/test_backend_tls_client_direct.py compares this with the model.
+        enforce_backend_transport(cfg, upstream_url, None)
+        return client
+    selected = backend.model_copy(update={"url": upstream_url}) if backend else BackendConfig(url=upstream_url)
     enforce_backend_transport(cfg, upstream_url, selected)
     try:
         certificate = selected_backend_certificate(selected, policy_req.variables, cfg)
@@ -1704,6 +1771,7 @@ def _backend_query(policy_req: PolicyRequest) -> str:
 
 
 _STRAY_PERCENT = re.compile(r"%(?![0-9A-Fa-f]{2})")
+_REPEATED_SLASHES = re.compile(r"/{2,}")
 _ESCAPED_UNRESERVED = re.compile(r"%(4[1-9A-Fa-f]|5[0-9Aa]|6[1-9A-Fa-f]|7[0-9Aa]|3[0-9]|2[DdEe]|5[Ff]|7[Ee])")
 
 
@@ -1712,7 +1780,7 @@ def _normalised_path_tail(raw: str) -> str:
     decoded (`%41` is `A`), other escapes kept as written (`%2F` stays), `//` collapsed, a
     backslash sent as `%5C` and a stray `%` as `%25`."""
     raw = _ESCAPED_UNRESERVED.sub(lambda match: chr(int(match.group(1), 16)), raw)
-    raw = re.sub(r"/{2,}", "/", raw)
+    raw = _REPEATED_SLASHES.sub("/", raw)
     return _STRAY_PERCENT.sub("%25", raw).replace("\\", "%5C")
 
 
@@ -2915,12 +2983,14 @@ def _initial_upstream_headers(
         if name not in _NOT_FORWARDED and name not in INTERNAL_UPSTREAM_HEADERS:
             grouped.setdefault(name, []).append(value_bytes.decode("latin-1"))
     headers = MultiValueMap({name: _forwarded_header_value(name, values) for name, values in grouped.items()})
-    simulated = build_upstream_headers(
-        request, auth, inject_simulator_identity_headers=cfg.inject_simulator_identity_headers
-    )
-    for key, value in simulated.items():
-        if key.lower() not in grouped and key.lower() != "x-forwarded-for" and key.lower() not in _NOT_FORWARDED:
-            headers[key.lower()] = value
+    # Without identity headers this adds nothing: build_upstream_headers then returns the scope's
+    # headers, whose names sanitize_forwarding only ever removes from those received, and
+    # X-Forwarded-For. tests/test_initial_upstream_headers.py compares both ways.
+    if cfg.inject_simulator_identity_headers:
+        simulated = build_upstream_headers(request, auth, inject_simulator_identity_headers=True)
+        for key, value in simulated.items():
+            if key.lower() not in grouped and key.lower() != "x-forwarded-for" and key.lower() not in _NOT_FORWARDED:
+                headers[key.lower()] = value
     if cfg.propagate_simulator_correlation_id and correlation_id:
         headers.setdefault("x-correlation-id", correlation_id)
     return headers
@@ -3225,7 +3295,28 @@ class _CallerWatch:
             self._task.cancel()
 
 
+_RAW_NON_ASCII = re.compile(rb"[\x80-\xff]")
+
+
+def escape_raw_query_bytes(request: Request) -> None:
+    """Write raw non-ASCII query bytes as `%XX`, before anything reads the query.
+
+    A live gateway forwarded `?a=é` sent as raw UTF-8 as `?a=%C3%A9`, as it
+    forwarded the escaped form (2026-12-11), so the request is read as if it had
+    been escaped: the forwarded query, expressions, traces and logs all see one
+    spelling. Starlette would otherwise decode the query as UTF-8 for
+    `request.url`, which raises on a byte that is not UTF-8, and as Latin-1 for
+    `request.query_params`, which double-encodes one that is.
+    """
+    raw = request.scope.get("query_string")
+    if raw and not raw.isascii():
+        request.scope["query_string"] = _RAW_NON_ASCII.sub(lambda match: b"%%%02X" % match.group(0)[0], raw)
+        for cached in ("_url", "_query_params"):
+            request.__dict__.pop(cached, None)
+
+
 async def execute_gateway_request(request: Request) -> Response:
+    escape_raw_query_bytes(request)
     cfg: GatewayConfig = request.app.state.gateway_config
     admitted = await _admit_or_answer(request, cfg)
     if isinstance(admitted, Response):

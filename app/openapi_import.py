@@ -9,7 +9,6 @@ from typing import Any
 from urllib.parse import urljoin, urlparse
 
 import httpx
-import yaml
 
 from app.config import (
     ApiSchemaConfig,
@@ -66,6 +65,8 @@ def _load_api_document(raw: str) -> dict[str, Any]:
     try:
         data = json.loads(raw)
     except json.JSONDecodeError:
+        import yaml  # imported where used: only a YAML document needs it, and it costs about 30 ms to start
+
         try:
             data = yaml.safe_load(raw)
         except yaml.YAMLError as exc:
