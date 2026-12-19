@@ -48,6 +48,7 @@ from app.request_pipeline import (
     APIM_TRACE_REQUESTED_ATTR,
     APIM_UPSTREAM_ATTEMPTS_ATTR,
     cached_gateway_response,
+    escape_raw_query_bytes,
     execute_gateway_request,
 )
 from app.runtime_reset import build_reset_router, install_runtime_stores
@@ -446,6 +447,8 @@ async def _serve_api_call(request: Request) -> Response:
     # A request line with raw non-ASCII bytes got an empty 400 from a live gateway (2026-12-11).
     if any(byte > 0x7F for byte in request.scope.get("raw_path") or b""):
         return Response(status_code=400)
+    # The preflight answer reads the URL before the pipeline does.
+    escape_raw_query_bytes(request)
     preflight = await answer_preflight(request)
     if preflight is not None:
         return preflight

@@ -154,3 +154,45 @@ def test_set_query_parameter_and_rewrite_uri_keep_a_raw_value_escaped_once(traci
 
     assert status == 200
     assert seen[0].url.raw_path == b"/other?z=1&q=%C3%A9&r=%E9&n=%C3%A9"
+
+
+def test_a_preflight_with_a_query_byte_that_is_not_utf8_is_answered() -> None:
+    """The preflight answer is built before the pipeline runs, so it needs the same reading of the query."""
+    policy = (
+        "<policies><inbound><cors><allowed-origins><origin>http://a.test</origin></allowed-origins>"
+        "<allowed-methods><method>GET</method></allowed-methods></cors></inbound>"
+        "<backend><forward-request /></backend></policies>"
+    )
+    app = create_app(
+        config=_config(policy, tracing=False),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200))),
+    )
+    sent: list[dict] = []
+
+    async def receive() -> dict:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: dict) -> None:
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "OPTIONS",
+        "scheme": "http",
+        "path": "/api/r",
+        "raw_path": b"/api/r",
+        "query_string": b"q=\xe9",
+        "headers": [
+            (b"host", b"gateway.test"),
+            (b"origin", b"http://a.test"),
+            (b"access-control-request-method", b"GET"),
+        ],
+        "client": ("192.0.2.4", 50000),
+        "server": ("gateway.test", 80),
+        "root_path": "",
+    }
+    with TestClient(app, raise_server_exceptions=False) as client:
+        client.portal.call(client.app, scope, receive, send)
+    assert [message["status"] for message in sent if message["type"] == "http.response.start"] == [200]
