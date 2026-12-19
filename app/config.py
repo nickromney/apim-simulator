@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import datetime
+import gc
 import json
 import os
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from copy import copy, deepcopy
 from dataclasses import dataclass
 from enum import StrEnum
@@ -80,6 +82,27 @@ def _deepcopy_value(value: Any, memo: dict[int, Any]) -> Any:
     if kind is dict:
         return _deepcopy_dict(value, memo)
     return deepcopy(value, memo)
+
+
+@contextmanager
+def collection_paused() -> Generator[None]:
+    """Hold off the cyclic garbage collector while one large structure is built or copied.
+
+    A copy of a 1,000-API configuration allocates several hundred thousand containers. The collector runs
+    after every couple of thousand of them, and about every hundredth run is a full pass over everything the
+    process holds, the configuration being copied among it: roughly half of the copy's time. The copy makes
+    no reference cycles of its own, so nothing is left uncollected that a later pass will not find. The
+    collector is put back only if it was on when this started; a thread that finds it already off leaves it
+    off for whoever turned it off.
+    """
+    was_enabled = gc.isenabled()
+    if was_enabled:
+        gc.disable()
+    try:
+        yield
+    finally:
+        if was_enabled:
+            gc.enable()
 
 
 class _FastDeepCopyModel(BaseModel):
@@ -1192,6 +1215,10 @@ class GatewayConfig(_FastDeepCopyModel):
     workspace_gateways: dict[str, WorkspaceGatewayConfig] = Field(
         default_factory=dict, exclude_if=lambda value: not value, repr=False
     )
+
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        with collection_paused():
+            return super().__deepcopy__(memo)
 
     def materialize_routes(self) -> list[RouteConfig]:
         """Flatten the API catalogue into the flat route table the gateway matches.
