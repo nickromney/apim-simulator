@@ -183,16 +183,23 @@ def _each(source: str, kind: str, targets: Iterable[str | None]) -> Iterator[Ref
     return (Reference(source, kind, target) for target in targets if target)
 
 
-def _routing_references(cfg: GatewayConfig) -> Iterator[Reference]:
+def _routing_references(cfg: GatewayConfig) -> Iterator[Reference]:  # noqa: C901 - one branch per field, written out so no generator is made per field
     """Fields on APIs, operations and hand-authored routes."""
     for api_id, api in cfg.apis.items():
         owners: list[tuple[str, Any]] = [(f"API {api_id}", api)]
         owners.extend((f"operation {api_id}:{key}", operation) for key, operation in api.operations.items())
         for source, owner in owners:
-            yield from _each(source, "backend", [owner.backend])
-            yield from _each(source, "api_version_set", [owner.api_version_set])
-            yield from _each(source, "product", owner.products or [])
-            yield from _each(source, "tag", owner.tags)
+            # What `_each` yields for each field in turn, without a generator for every one of ten thousand owners.
+            if owner.backend:
+                yield Reference(source, "backend", owner.backend)
+            if owner.api_version_set:
+                yield Reference(source, "api_version_set", owner.api_version_set)
+            for target in owner.products or ():
+                if target:
+                    yield Reference(source, "product", target)
+            for target in owner.tags:
+                if target:
+                    yield Reference(source, "tag", target)
     for route in cfg.routes:
         if _is_hand_authored(route, cfg):
             source = f"route {route.name}"
