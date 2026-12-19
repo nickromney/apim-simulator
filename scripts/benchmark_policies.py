@@ -147,6 +147,8 @@ class Scenario:
     note: str = ""
     expect_backend_calls: str = "all"  # "all", "none" or "some"
     check: Callable[[httpx.Response], None] | None = None
+    # Called with the application after start-up and before the warm-up requests (pre-filled counters)
+    setup: Callable[[Any], None] | None = None
 
 
 def _echo(request: httpx.Request) -> httpx.Response:
@@ -167,6 +169,12 @@ def _soap_backend(request: httpx.Request) -> httpx.Response:
 
 def _xml_large_backend(request: httpx.Request) -> httpx.Response:
     return httpx.Response(200, content=_XML_LARGE, headers={"content-type": "application/xml"})
+
+
+def _fill_token_window(app: Any) -> None:
+    """A minute of traffic at 100 requests a second already charged to one counter key (6,000 entries)."""
+    now = time.time()
+    app.state.rate_limit_store["llm-token-limit:demo"] = [[now - 59.0 + i * 0.01, 52.0] for i in range(6000)]
 
 
 def _build_scenarios() -> dict[str, Scenario]:
@@ -329,6 +337,17 @@ def _build_scenarios() -> dict[str, Scenario]:
             backend=_chat_backend,
             note="estimate-prompt-tokens over a ~1 KiB chat prompt (cl100k_base), usage read from the response",
         ),
+        "llm-token-limit-hot": Scenario(
+            _policies(
+                f'<llm-token-limit counter-key="{key_expr}" tokens-per-minute="1000000000" estimate-prompt-tokens="true" />'
+            ),
+            url="/api/chat/completions",
+            body=_CHAT_BODY,
+            headers={"X-Client": "demo", "Content-Type": "application/json"},
+            backend=_chat_backend,
+            setup=_fill_token_window,
+            note="as llm-token-limit with 6,000 charges already in the 60 s window of the counter key",
+        ),
         "literal-bundle": Scenario(
             _policies(_literal_bundle()), note="5 set-header, 4 set-query-parameter, 1 rewrite-uri"
         ),
@@ -446,6 +465,11 @@ def _gateway_config(scenario: Scenario) -> GatewayConfig:
     return cfg
 
 
+def _prepare(scenario: Scenario, app: Any) -> None:
+    if scenario.setup:
+        scenario.setup(app)
+
+
 async def _measure(name: str, scenario: Scenario, requests: int, profile_path: Path | None) -> dict:
     cfg = _gateway_config(scenario)
     inner = scenario.backend or _echo
@@ -466,6 +490,7 @@ async def _measure(name: str, scenario: Scenario, requests: int, profile_path: P
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as backend:
         app = create_app(config=cfg, http_client=backend)
         async with app.router.lifespan_context(app):
+            _prepare(scenario, app)
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app), base_url="http://gateway.test"
             ) as client:

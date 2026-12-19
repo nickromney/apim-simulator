@@ -9,7 +9,8 @@ from __future__ import annotations
 import json
 import math
 import time
-from collections.abc import Iterator
+from collections import deque
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -282,25 +283,75 @@ def _llm_consumed_tokens(
     return _llm_observed_usage(req, estimated_prompt_tokens=estimated_prompt_tokens, runtime=runtime)["total"]
 
 
-def _llm_rate_bucket(store: dict[str, Any], key: str) -> list[list[float]]:
-    bucket = store.setdefault(key, [])
-    if not isinstance(bucket, list):
-        bucket = []
-        store[key] = bucket
+class _RateBucket(deque[tuple[float, float]]):
+    """One counter key's `(time, tokens)` charges in the last minute, oldest first, with their running total.
+
+    Every request used to add the whole window up (about 6,000 entries at 100 requests a second, three times
+    a request) and drop expired entries from the front of a list one `pop(0)` at a time. The total is kept
+    here instead, so a request costs what it expires. The entries are tuples so no one can change a charge
+    without the bucket seeing it, and any other change to the bucket (a method of the deque this class does
+    not know the effect of) forgets the total, which is then added up again from the entries on next use.
+    """
+
+    __slots__ = ("total",)
+
+    def __init__(self, entries: Iterable[Any] = ()) -> None:
+        super().__init__((entry[0], entry[1]) for entry in entries)
+        self.total: int | None = None
+
+    def used(self) -> int:
+        total = self.total
+        if total is None:
+            total = self.total = sum(int(tokens) for _, tokens in self)
+        return total
+
+    def charge(self, now: float, tokens: float) -> None:
+        total = self.used()
+        super().append((now, tokens))
+        self.total = total + int(tokens)
+
+    def expire(self, cutoff: float) -> None:
+        total = self.used()
+        while self and self[0][0] <= cutoff:
+            total -= int(super().popleft()[1])
+        self.total = total
+
+
+def _forgetting_total(name: str) -> Callable[..., Any]:
+    method = getattr(deque, name)
+
+    def mutate(self: _RateBucket, *args: Any, **kwargs: Any) -> Any:
+        self.total = None
+        return method(self, *args, **kwargs)
+
+    mutate.__name__ = name
+    return mutate
+
+
+for _name in (
+    "append", "appendleft", "extend", "extendleft", "insert", "pop", "popleft", "remove", "clear", "reverse",
+    "rotate", "__setitem__", "__delitem__", "__iadd__", "__imul__",
+):  # fmt: skip
+    setattr(_RateBucket, _name, _forgetting_total(_name))
+
+
+def _llm_rate_bucket(store: dict[str, Any], key: str) -> _RateBucket:
+    bucket = store.get(key)
+    if type(bucket) is not _RateBucket:
+        # A list from elsewhere, or none, becomes a bucket holding the same charges.
+        bucket = store[key] = _RateBucket(bucket if isinstance(bucket, list) else ())
     return bucket
 
 
-def _prune_llm_rate_bucket(bucket: list[list[float]], now: float) -> None:
-    cutoff = now - LLM_RATE_WINDOW_SECONDS
-    while bucket and bucket[0][0] <= cutoff:
-        bucket.pop(0)
+def _prune_llm_rate_bucket(bucket: _RateBucket, now: float) -> None:
+    bucket.expire(now - LLM_RATE_WINDOW_SECONDS)
 
 
-def _llm_rate_tokens_used(bucket: list[list[float]]) -> int:
-    return sum(int(entry[1]) for entry in bucket)
+def _llm_rate_tokens_used(bucket: _RateBucket) -> int:
+    return bucket.used()
 
 
-def _llm_rate_retry_after(bucket: list[list[float]], now: float) -> int:
+def _llm_rate_retry_after(bucket: _RateBucket, now: float) -> int:
     if not bucket:
         return LLM_RATE_WINDOW_SECONDS
     oldest = bucket[0][0]
@@ -384,7 +435,7 @@ class LlmTokenLimitDeferred(DeferredPolicyAction):
         bucket = _llm_rate_bucket(rate_store, f"llm-token-limit:{self.counter_key}")
         _prune_llm_rate_bucket(bucket, now)
         if consumed:
-            bucket.append([now, float(consumed)])
+            bucket.charge(now, float(consumed))
         return max(0, self.tokens_per_minute - _llm_rate_tokens_used(bucket))
 
     def _quota_remaining(self, req: PolicyRequest, *, consumed: int, now: float) -> int | None:
