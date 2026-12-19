@@ -352,9 +352,33 @@ def test_a_short_window_visits_about_the_window_not_the_history() -> None:
     for second in range(86400):
         store.request_buckets[second] = Counter(requests=1)
         store.bucket_seconds.append(second)
+    # Buckets set directly, not through record(): the running totals are recounted once.
+    assert store._count_window("requests", now=86399.0, window_seconds=86400) == 86400
     _VisitCounter.visits = 0
     value = store._count_window("requests", now=86399.0, window_seconds=60)
-    # Seconds 86339..86399 inclusive, plus the one that stops the walk; the old
-    # scan visited all 86,400 buckets.
+    # Seconds 86339..86399 inclusive. The first walk visited 62 buckets and the
+    # scan before it all 86,400; the running totals visit none.
     assert value == 61
     assert _VisitCounter.visits <= 62
+    assert store._count_window("requests", now=86399.0, window_seconds=86400) == 86400
+    assert _VisitCounter.visits == 0, "a day-long window is two lookups too"
+
+
+def test_recording_keeps_the_running_totals_without_recounting(monkeypatch) -> None:
+    import app.local_monitoring as monitoring
+
+    clock = [1000.0]
+    monkeypatch.setattr(monitoring.time, "time", lambda: clock[0])
+    store = MonitoringStore()
+    request = _request()
+    for second in range(3000):
+        clock[0] = 1000.0 + second
+        store.record(request, status_code=500 if second % 3 == 0 else 200, duration_seconds=0.0)
+    recounts = []
+    monkeypatch.setattr(store, "_rebuild_totals", lambda: recounts.append(1))
+    for window in (1, 60, 3600, 86400):
+        for metric in ("requests", "failed_requests"):
+            assert store._count_window(metric, now=clock[0], window_seconds=window) == _old_count_window(
+                store, metric, now=clock[0], window_seconds=window
+            )
+    assert recounts == []

@@ -44,6 +44,10 @@ class MonitoringConfig(BaseModel):
     alert_rules: dict[str, AlertRule] = Field(default_factory=dict)
 
 
+# The metrics alert rules count, by their place in MonitoringStore's running totals.
+_TOTALLED = {"requests": 0, "failed_requests": 1}
+
+
 class MonitoringStore:
     """Bounded per-process observations, retained across configuration edits."""
 
@@ -64,22 +68,68 @@ class MonitoringStore:
         # One-second buckets retain the longest supported rule window.
         self.request_buckets: dict[int, Counter[str]] = {}
         self.bucket_seconds: deque[int] = deque()
+        # Running totals of the counted metrics, one per bucket in bucket_seconds order: everything
+        # counted up to and including that bucket since _totals_base, the totals before the first
+        # kept bucket. A window's count is then two lookups, not a walk over its buckets.
+        self._totals: deque[tuple[int, int]] = deque()
+        self._totals_base: tuple[int, int] = (0, 0)
+        self._totals_current = True
 
     def _prune_buckets(self, now: float) -> None:
         cutoff = int(now) - 86400
         while self.bucket_seconds and self.bucket_seconds[0] < cutoff:
             del self.request_buckets[self.bucket_seconds.popleft()]
+            if self._totals_current and self._totals:
+                self._totals_base = self._totals.popleft()
+
+    def _rebuild_totals(self) -> None:
+        """Recount from the buckets: after a bucket other than the newest changed, or the buckets were set directly."""
+        requests = failed = 0
+        self._totals = deque()
+        for second in self.bucket_seconds:
+            counts = self.request_buckets[second]
+            requests += counts["requests"]
+            failed += counts["failed_requests"]
+            self._totals.append((requests, failed))
+        self._totals_base = (0, 0)
+        self._totals_current = True
+
+    def _count_into_totals(self, second: int, *, created: bool, failed: bool) -> None:
+        """Keep the running totals in step with one request counted in `second`'s bucket.
+
+        Usually that is the newest bucket, and only its total changes. After the
+        clock steps back it can be an older one: its total and every later one
+        go up, as many as the buckets newer than it, no more than the walk over
+        those buckets cost. Totals that no longer line up with the buckets (set
+        directly, as tests do) are recounted when a window is next asked for.
+        """
+        if not self._totals_current:
+            return
+        seconds = self.bucket_seconds
+        if len(self._totals) != len(seconds) - (1 if created else 0):
+            self._totals_current = False
+            return
+        index = len(seconds) - 1 if second == seconds[-1] else bisect_left(seconds, second)
+        if created:
+            self._totals.insert(index, self._totals[index - 1] if index else self._totals_base)
+        add_failed = 1 if failed else 0
+        for position in range(index, len(self._totals)):
+            requests, failures = self._totals[position]
+            self._totals[position] = (requests + 1, failures + add_failed)
 
     def _count_window(self, metric: str, *, now: float, window_seconds: int) -> int:
-        # bucket_seconds is sorted, so stop at the first second below the cutoff
-        # instead of scanning a day of buckets for every rule on every request.
+        """Requests (or failed requests) counted in buckets from `int(now) - window_seconds` on, later ones included."""
         cutoff = int(now) - window_seconds
-        total = 0
-        for second in reversed(self.bucket_seconds):
-            if second < cutoff:
-                break
-            total += self.request_buckets[second][metric]
-        return total
+        if metric not in _TOTALLED:
+            return sum(self.request_buckets[second][metric] for second in self.bucket_seconds if second >= cutoff)
+        if not self._totals_current or len(self._totals) != len(self.bucket_seconds):
+            self._rebuild_totals()
+        if not self.bucket_seconds:
+            return 0
+        position = _TOTALLED[metric]
+        first = bisect_left(self.bucket_seconds, cutoff)
+        before = self._totals[first - 1] if first else self._totals_base
+        return self._totals[-1][position] - before[position]
 
     def evaluate(self, rules: dict[str, AlertRule]) -> None:
         now = time.time()
@@ -146,16 +196,18 @@ class MonitoringStore:
         self.status_counts[str(status_code)] += 1
         self.total_duration_ms += event["duration_ms"]
         second = int(event["timestamp"])
-        if second not in self.request_buckets:
+        created = second not in self.request_buckets
+        if created:
             self.request_buckets[second] = Counter()
             if not self.bucket_seconds or second > self.bucket_seconds[-1]:
                 self.bucket_seconds.append(second)
             else:
-                # The clock stepped back: keep the seconds sorted for the bounded walk.
+                # The clock stepped back: keep the seconds sorted for the window lookups.
                 self.bucket_seconds.insert(bisect_left(self.bucket_seconds, second), second)
         self.request_buckets[second]["requests"] += 1
         if status_code >= 400:
             self.request_buckets[second]["failed_requests"] += 1
+        self._count_into_totals(second, created=created, failed=status_code >= 400)
         settings = request.app.state.gateway_config.monitoring
         diagnostic = settings.diagnostics
         # Stable local sampling; logging never reads or consumes request bodies.
