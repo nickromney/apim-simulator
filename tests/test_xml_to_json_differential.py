@@ -165,3 +165,23 @@ def test_text_split_by_a_comment_keeps_the_double_strip_of_the_dom_reader() -> N
 def test_a_deeply_nested_document_is_left_to_the_recursive_reader() -> None:
     xml = b"<a>" * 5000 + b"x" + b"</a>" * 5000
     assert _outcome(xml_to_json_document, xml) == _outcome(_reference, xml, "direct", False)
+
+
+@pytest.mark.parametrize("kind", ["direct", "javascript-friendly"])
+@pytest.mark.parametrize(
+    "xml",
+    [
+        b"<a><b> x </b><c>  </c><d/><e>t<!-- c --> u</e></a>",
+        b'<a><b k="1"> x </b><c><![CDATA[ y ]]></c><d> z <![CDATA[w]]></d></a>',
+        b"<a><b>one</b><b> two </b><b></b><b> </b></a>",
+        b"<a> text <b/> more </a>",
+        b"<a>\n  <b>1</b>\n  <b>2</b>\n</a>",
+        b"<a>  </a>",
+        b"<a> padded </a>",
+    ],
+)
+def test_elements_holding_only_text_read_as_the_dom_reader_reads_them(xml: bytes, kind: str) -> None:
+    for always_array in (False, True):
+        assert _outcome(xml_to_json_document, xml, kind=kind, always_array_child_elements=always_array) == _outcome(
+            _reference, xml, kind, always_array
+        )

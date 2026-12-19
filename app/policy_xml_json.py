@@ -171,6 +171,33 @@ def _close_frame(frame: _Frame, names: _XmlToJsonNames, always_array: bool) -> A
     return result
 
 
+def _finish(frame: _Frame, names: _XmlToJsonNames, always_array: bool) -> Any:
+    """The value of an element that has just ended: what `interrupt` then `_close_frame` make of its frame.
+
+    An element holding only text (no attributes, no children, no CDATA) is by far the commonest, and is its
+    stripped text, or nothing when that is blank; everything else takes the general route.
+    """
+    text = frame.text
+    if text is not None and frame.cdata is None and not frame.children and not frame.result:
+        text = text.strip()
+        if not text:
+            return None
+        return {names.text: text} if names.wraps_text else text
+    if text is not None:
+        _add_text(frame, names)
+    if frame.cdata is not None:
+        _add_cdata(frame, names)
+    return _close_frame(frame, names, always_array)
+
+
+def _end_of_previous_node(frame: _Frame, names: _XmlToJsonNames) -> None:
+    """A child element starts: the text or CDATA node before it is complete."""
+    if frame.text is not None:
+        _add_text(frame, names)
+    if frame.cdata is not None:
+        _add_cdata(frame, names)
+
+
 class _FastReader:
     """Reads a document from expat's events into what `_element_to_json` builds from the DOM.
 
@@ -215,13 +242,12 @@ class _FastReader:
                 raise _NeedsMinidom
             result[self.names.attribute + attribute] = attributes[index + 1]
         if self.stack:
-            self.interrupt()
+            _end_of_previous_node(self.stack[-1], self.names)
         self.stack.append(_Frame(result))
 
     def end(self, name: str) -> None:
-        self.interrupt()
         frame = self.stack.pop()
-        value = _close_frame(frame, self.names, self.always_array)
+        value = _finish(frame, self.names, self.always_array)
         if self.stack:
             self.stack[-1].children.setdefault(name, []).append(value)
         else:
@@ -320,13 +346,12 @@ class _NamespacedFastReader(_FastReader):
                 key = attribute_names[attribute] = prefix_of + self._json_name(attribute)
             result[key] = attributes[index + 1]
         if self.stack:
-            self.interrupt()
+            _end_of_previous_node(self.stack[-1], self.names)
         self.stack.append(_Frame(result))
 
     def end(self, name: str) -> None:
-        self.interrupt()
         frame = self.stack.pop()
-        value = _close_frame(frame, self.names, self.always_array)
+        value = _finish(frame, self.names, self.always_array)
         key = self.element_names.get(name)
         if key is None:
             key = self.element_names[name] = self._json_name(name)
