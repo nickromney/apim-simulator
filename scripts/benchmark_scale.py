@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import re
+import resource
 import statistics
 import subprocess
 import sys
@@ -28,8 +29,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APP_ROOT = ROOT
+CPU_CLOCK = True
 SCENARIOS = ("import", "load", "create-app", "route-flat", "mgmt-list", "mgmt-put")
 FRAGMENTS = 5
+
+
+def _clock() -> float:
+    """CPU seconds of this process by default: wall time is useless while other jobs share the machine."""
+    return time.process_time() if CPU_CLOCK else time.perf_counter()
+
+
+def _child_clock() -> float:
+    """Like _clock, for work done in child processes."""
+    if not CPU_CLOCK:
+        return time.perf_counter()
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return usage.ru_utime + usage.ru_stime
 
 
 def _api_policy(index: int) -> str:
@@ -99,9 +114,9 @@ def _timed(function, repeats: int):
     samples = []
     value = None
     for _ in range(repeats):
-        start = time.perf_counter()
+        start = _clock()
         value = function()
-        samples.append(time.perf_counter() - start)
+        samples.append(_clock() - start)
     return value, samples
 
 
@@ -133,7 +148,7 @@ def scenario_import(args) -> dict:
     top: list[dict] = []
     for _ in range(args.repeats):
         env = {**os.environ, "APIM_CONFIG_PATH": ""}
-        start = time.perf_counter()
+        start = _child_clock()
         proc = subprocess.run(
             [sys.executable, "-X", "importtime", "-c", "import app.main"],
             cwd=APP_ROOT,
@@ -142,7 +157,7 @@ def scenario_import(args) -> dict:
             text=True,
             check=True,
         )
-        runs.append(time.perf_counter() - start)
+        runs.append(_child_clock() - start)
         rows = []
         for line in proc.stderr.splitlines():
             match = re.match(r"import time:\s+(\d+) \|\s+(\d+) \| (\s*)(\S+)", line)
@@ -154,9 +169,9 @@ def scenario_import(args) -> dict:
         top = rows[:15]
     bare = []
     for _ in range(args.repeats):
-        start = time.perf_counter()
+        start = _child_clock()
         subprocess.run([sys.executable, "-c", "pass"], check=True)
-        bare.append(time.perf_counter() - start)
+        bare.append(_child_clock() - start)
     return {
         "scenario": "import",
         "import_app_main_wall": _summary(runs),
@@ -266,9 +281,9 @@ def _route_flat(args, app) -> dict:
             resolve_route(cfg, request)
         samples = []
         for _ in range(args.requests):
-            start = time.perf_counter()
+            start = _clock()
             resolve_route(cfg, request)
-            samples.append(time.perf_counter() - start)
+            samples.append(_clock() - start)
         out["per_request"][name]["median_us"] = statistics.median(samples) * 1e6
         out["per_request"][name]["p95_us"] = sorted(samples)[int(len(samples) * 0.95) - 1] * 1e6
     _profiled(
@@ -303,9 +318,9 @@ async def _timed_calls(client, calls: dict, method: str, repeats: int, *, count_
             continue
         samples = []
         for _ in range(repeats):
-            start = time.perf_counter()
+            start = _clock()
             response = await client.request(method, url, json=payload)
-            samples.append(time.perf_counter() - start)
+            samples.append(_clock() - start)
             assert response.status_code < 300, response.text[:200]
         out[name] = _summary(samples)
         if count_items:
@@ -391,6 +406,7 @@ def main() -> None:
     parser.add_argument("--requests", type=int, default=200, help="route-flat requests per probe path")
     parser.add_argument("--profile", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--wall", action="store_true", help="Time with the wall clock instead of process CPU time")
     parser.add_argument("--app-root", type=Path, help="Measure the app package under this root (a frozen copy)")
     args = parser.parse_args()
     root = (args.app_root or ROOT).resolve()
@@ -398,7 +414,8 @@ def main() -> None:
     import app
 
     assert Path(app.__file__).resolve().is_relative_to(root), f"{app.__file__} is not under {root}"
-    global APP_ROOT
+    global APP_ROOT, CPU_CLOCK
+    CPU_CLOCK = not args.wall
     APP_ROOT = root
     os.environ.setdefault("APIM_CONTROL_PLANE_SIGNING_KEY", "synthetic-local-issuer-signing-key-32-bytes")
     logging.disable(logging.CRITICAL)

@@ -153,6 +153,41 @@ path on randomised configs, mutate each indexed field and the list between
 requests, and include nested prefixes that tie across sub-lists. See
 `tests/test_routing_index.py`.
 
+## Configuration size has its own costs
+
+`scripts/benchmark_scale.py` measures load, `create_app`, per-request routing and
+the management API at 10, 100 and 1,000 APIs of ten operations each. Run it
+against a frozen copy with `--app-root`, and read CPU time (the default) rather
+than wall time. A configuration of n operations holds n materialised routes, so
+10,000 routes is the realistic upper size.
+
+- Every management write deep-copies the whole configuration twice. The copy,
+  not validation, was 90% of a write. The configuration models inherit from
+  `_FastDeepCopyModel`; a new model in `app/config.py` must too
+  (`tests/test_config_scale.py` fails otherwise). It treats only exact `str`,
+  `int`, `float`, `bool`, `None` and `bytes` as atomic, and keeps the memo that
+  makes a list held by a route and its API one list in the copy.
+- `persist_or_apply_config` copies without the routes `_prepare_config` will
+  rebuild (`copy_for_staging`). It keeps routes whose API is not in `apis`,
+  because `_validate_open_product_associations` reads them before the rebuild.
+- Policy syntax and policy references are functions of the text, and a
+  materialised route repeats its API's text. Both are kept per text
+  (`_SYNTAX_VALID`, `_ELEMENT_REFERENCES`), emptied at a cap. Only passes are
+  kept for syntax. References keep raw attribute values: turning one into an ID
+  reads named values, which are live configuration, so that stays per call.
+- Unversioned routes are filed in a trie by their literal leading segments
+  (`_literal_leading_segments` in `app/proxy.py`), the same superset pre-filter
+  rule as the version buckets. A template that cannot be split is left
+  unconstrained so it still raises from `match()`. What remains per request is
+  the identity check in `_RouteIndex.is_current`, linear in routes (about 7 ns
+  each).
+- `import yaml` waits for a YAML import document. Start-up still pays
+  OpenTelemetry, FastAPI, GraphQL and the creation of the process app.
+
+Transfer check: compare each lever with the code it replaced on randomised
+configurations that include edits between calls, and count calls
+(`tests/test_flat_routing_index.py` counts `RouteConfig.match` calls).
+
 ## A differential oracle can share the bug under test
 
 Loading an old `proxy.py` beside the current `RouteConfig` can make both routers
