@@ -166,3 +166,13 @@ def test_every_string_gets_the_same_scalar_text() -> None:
     options = _JsonToXmlOptions("_", "", "", True)
     for text in [*_STRINGS, "1", "/", "/Date(1)/", "2026-12-18T10:11:12Z\n", "\u0663"]:
         assert subject._scalar_text(text, options) == _ref_scalar_text(text, options)
+
+
+def test_a_name_used_at_every_level_is_spelt_once_and_the_same_everywhere() -> None:
+    payload = {
+        "a b": {"a b": [{"a b": 1, "é": {"a b": None}}, {"é": "x", "a:b": {"a b": True}}], "a:b": 2},
+        "é": [1, {"a b": {"é": []}}],
+    }
+    for separator in ("_", ":"):
+        options = {"separator": separator, "namespace_prefix": "", "attribute_block": "", "parse_date": True}
+        assert json_to_xml_document(payload, **options) == _ref_document(payload, **options)

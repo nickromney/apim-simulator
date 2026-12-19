@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from xml.dom.minidom import Element as DomElement
@@ -447,6 +447,9 @@ class _JsonToXmlOptions:
     namespace_prefix: str
     attribute_block: str
     parse_date: bool
+    # Each JSON name this document has used, as `_xml_name` spells it. The options belong to one conversion, so
+    # the table lives as long as that document and holds at most one entry per distinct name in it.
+    names: dict[str, str] = field(default_factory=dict)
 
 
 _NIL = 'xsi:nil="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
@@ -539,7 +542,9 @@ def _namespace_attributes(tag: str, namespaces: dict[str, str]) -> list[tuple[st
 def _json_to_xml(name: str, value: Any, options: _JsonToXmlOptions, default_namespace: str = "") -> str:
     if isinstance(value, list) and value:
         return "".join(_json_to_xml(name, item, options, default_namespace) for item in value)
-    tag = _xml_name(name, options)
+    tag = options.names.get(name)
+    if tag is None:
+        tag = options.names[name] = _xml_name(name, options)
     if not isinstance(value, dict):
         # No properties to sort: the only thing an element can gain is the empty default namespace.
         attrs = ' xmlns=""' if default_namespace and ":" not in tag else ""
