@@ -12,12 +12,14 @@ import dataclasses
 import hashlib
 import json
 import logging
+import os
 import re
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from email.utils import formatdate, parsedate_to_datetime
+from functools import lru_cache
 from typing import Any
 from urllib.parse import parse_qsl, quote, unquote
 
@@ -1103,6 +1105,38 @@ def _admit_request(request: Request, cfg: GatewayConfig) -> _AdmittedRequest:
     return _AdmittedRequest(resolved=resolved, route=route, auth=auth, effective_product_id=effective_product_id)
 
 
+@lru_cache(maxsize=16)
+def _named_value_env_names(identifiers: tuple[str, ...]) -> frozenset[str]:
+    """The environment variable that overrides each named value, by identifier; a pure function of the names."""
+    from app.named_values import named_value_env_var
+
+    return frozenset(named_value_env_var(identifier) for identifier in identifiers)
+
+
+def _named_values_are_dynamic(cfg: GatewayConfig) -> bool:
+    """`named_values_are_dynamic`, without rebuilding every value's variable name on every request.
+
+    That function runs a regular expression per named value per request, which
+    was a millisecond a call with 1,000 values. The answer is the same: true
+    when a value is Key Vault-backed or its override variable is set now. The
+    entries and the environment are still read on every call, so an edit or a
+    newly set variable counts on the next request; only the names, a function
+    of the identifiers, are kept (for the last 16 sets of identifiers).
+    tests/test_named_value_dynamic_check.py compares the two.
+    """
+    named = cfg.named_values
+    if not named:
+        return False
+    if any(entry.value_from_key_vault is not None for entry in named.values()):
+        return True
+    names = _named_value_env_names(tuple(named))
+    environ = os.environ
+    if len(names) <= 16:
+        return any(name in environ for name in names)
+    # Walk the environment instead of testing each name: a miss in os.environ raises and catches KeyError.
+    return not names.isdisjoint(environ)
+
+
 def _policy_document_stack(
     cfg: GatewayConfig, route: Any, effective_product_id: str, policy_cache: dict[Any, Any]
 ) -> list[Any]:
@@ -1114,15 +1148,20 @@ def _policy_document_stack(
     fragment, included or not), names a value that can change between requests.
     """
 
-    from app.named_values import named_values_are_dynamic, texts_use_dynamic_named_value
+    from app.named_values import texts_use_dynamic_named_value
 
-    any_dynamic = named_values_are_dynamic(cfg)
+    any_dynamic = _named_values_are_dynamic(cfg)
     fragments_dynamic = any_dynamic and texts_use_dynamic_named_value(cfg.policy_fragments.values(), cfg)
+    fragments_key: tuple[tuple[str, str], ...] | None = None
 
     def _doc_for(xml: str) -> Any:
+        nonlocal fragments_key
         if any_dynamic and (fragments_dynamic or texts_use_dynamic_named_value((xml,), cfg)):
             return parse_policies_xml(xml, policy_fragments=cfg.policy_fragments, gateway_config=cfg)
-        cache_key = (xml, tuple(sorted(cfg.policy_fragments.items())))
+        if fragments_key is None:
+            # One sort per stack: every document in it is keyed by the same fragment table.
+            fragments_key = tuple(sorted(cfg.policy_fragments.items()))
+        cache_key = (xml, fragments_key)
         cached = policy_cache.get(cache_key)
         if cached is not None:
             return cached
