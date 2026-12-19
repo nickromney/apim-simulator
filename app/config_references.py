@@ -65,6 +65,46 @@ def _literal_id(value: str, cfg: GatewayConfig) -> str | None:
     return resolved.strip() if resolved else None  # key-vault values are not read at load
 
 
+# What a policy text says about other resources is a function of the text alone: the elements it holds and
+# the raw attribute values on them. Only turning those values into IDs reads the configuration (named values).
+# Parsing is what costs, and a management write walks every document again, so the raw findings are kept per
+# text. A tuple of str is immutable. The dict is emptied when it reaches its cap.
+_ELEMENT_REFERENCES: dict[tuple[str, bool], tuple[tuple[str, str], ...] | None] = {}
+_ELEMENT_REFERENCES_CAP = 16384
+
+
+def _scan_elements(root: Any) -> tuple[tuple[str, str], ...]:
+    found: list[tuple[str, str]] = []
+    for element in root.iter():
+        if element.tag == "include-fragment":
+            found.append(("fragment", element.get("fragment-id", "")))
+            continue
+        if schema_id := element.attrib.get("schema-id", ""):
+            found.append(("schema", schema_id))
+        attribute = backend_attribute(element.tag)
+        if attribute is not None and (backend_id := element.attrib.get(attribute, "")):
+            found.append(("backend", backend_id))
+    return tuple(found)
+
+
+def _element_references(xml: str, fragment: bool) -> tuple[tuple[str, str], ...] | None:
+    """(what, raw value) for each fragment include, schema-id and backend attribute, in element order.
+
+    None when the text does not parse: those errors are reported by the policy validators.
+    """
+    key = (xml, fragment)
+    if key in _ELEMENT_REFERENCES:
+        return _ELEMENT_REFERENCES[key]
+    try:
+        found = _scan_elements(parse_policy_xml(f"<fragment>{xml}</fragment>" if fragment else xml))
+    except ElementTree.ParseError:
+        found = None
+    if len(_ELEMENT_REFERENCES) >= _ELEMENT_REFERENCES_CAP:
+        _ELEMENT_REFERENCES.clear()
+    _ELEMENT_REFERENCES[key] = found
+    return found
+
+
 def policy_references(xml: str, cfg: GatewayConfig, *, fragment: bool = False) -> list[tuple[str, str]]:
     """(kind, target) for each resource one policy document or fragment names.
 
@@ -74,23 +114,11 @@ def policy_references(xml: str, cfg: GatewayConfig, *, fragment: bool = False) -
     found: list[tuple[str, str]] = []
     for name in named_value_references(xml):
         found.append(("named_value", _find_named_value(cfg, name)[0]))
-    try:
-        root = parse_policy_xml(f"<fragment>{xml}</fragment>" if fragment else xml)
-    except ElementTree.ParseError:
-        return found  # syntax errors are reported by the policy validators
-    for element in root.iter():
-        if element.tag == "include-fragment":
-            found.append(("policy_fragment", resolve_named_values_in_text(element.get("fragment-id", ""), cfg)))
-            continue
-        schema_id = _literal_id(element.attrib.get("schema-id", ""), cfg)
-        if schema_id:
-            found.append(("global_schema", schema_id))
-        attribute = backend_attribute(element.tag)
-        if attribute is None:
-            continue
-        backend_id = _literal_id(element.attrib.get(attribute, ""), cfg)
-        if backend_id:
-            found.append(("backend", backend_id))
+    for what, raw in _element_references(xml, fragment) or ():
+        if what == "fragment":
+            found.append(("policy_fragment", resolve_named_values_in_text(raw, cfg)))
+        elif target := _literal_id(raw, cfg):
+            found.append(("global_schema" if what == "schema" else "backend", target))
     return found
 
 
