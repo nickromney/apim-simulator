@@ -261,3 +261,45 @@ def test_a_preserved_body_reads_again_at_the_gateway_traced_or_not() -> None:
         "context.Request.Body.As&lt;string&gt;())</set-body></return-response>"
     )
     assert replies == [(200, '{"a":1}|{"a":1}')] * 2
+
+
+# --- context.Deployment's object members ----------------------------------------
+
+# The type name a live gateway gave in "Expression return type 'Deployment' is not allowed"
+# (2026-12-17), in the namespace it showed for context.GraphQL's objects.
+_DEPLOYMENT_TYPE = "Microsoft.WindowsAzure.ApiManagement.Proxy.Gateway.Context.Deployment"
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "@(context.Deployment.ToString())",
+        "@(Convert.ToString(context.Deployment))",
+        '@("" + context.Deployment)',
+        '@($"{context.Deployment}")',
+    ],
+)
+def test_deployment_text_is_its_type_name(expression: str) -> None:
+    """Deployment does not override ToString, so .NET gives the type's full name."""
+    assert _evaluate(expression) == _DEPLOYMENT_TYPE
+
+
+def test_deployment_hash_code_is_an_int32_that_stays_the_same() -> None:
+    first = _evaluate("@(context.Deployment.GetHashCode())")
+    assert type(first) is int
+    assert -(2**31) <= first < 2**31
+    assert _evaluate("@(context.Deployment.GetHashCode())") == first
+    assert _evaluate("@(context.Deployment.GetHashCode().ToString())") == str(first)
+    assert _evaluate("@(context.Deployment.GetHashCode() == context.Deployment.GetHashCode())") is True
+
+
+def test_deployment_object_members_at_the_gateway_traced_or_not() -> None:
+    replies = _gateway(
+        "<return-response><set-body>@(context.Deployment.ToString() + &quot;|&quot; + "
+        "context.Deployment.GetHashCode().ToString())</set-body></return-response>"
+    )
+    assert replies[0] == replies[1]
+    status, text = replies[0]
+    name, _, hash_code = text.partition("|")
+    assert (status, name) == (200, _DEPLOYMENT_TYPE)
+    assert -(2**31) <= int(hash_code) < 2**31

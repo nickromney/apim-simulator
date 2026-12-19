@@ -198,6 +198,19 @@ class _ExpressionDeployment:
     def Certificates(self) -> dict[str, Any]:
         return {}
 
+    def __str__(self) -> str:
+        """It does not override ToString, so .NET gives its type's full name.
+
+        The name is the one a live gateway gave in "Expression return type
+        'Deployment' is not allowed" (2026-12-17), in the namespace it showed for
+        context.GraphQL's objects; the full name itself has not been recorded.
+        """
+        return "Microsoft.WindowsAzure.ApiManagement.Proxy.Gateway.Context.Deployment"
+
+    def GetHashCode(self) -> int:
+        """An Int32, the same for the same object, as object.GetHashCode gives."""
+        return hash(self) & 0x7FFFFFFF
+
 
 @dataclass(frozen=True)
 class _ExpressionWorkspace:
