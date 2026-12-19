@@ -905,17 +905,21 @@ def _header_values(name: str, values: list[str], *, set_by_policy: bool = False)
     Connection keeps only the options the gateway acts on: a live gateway showed
     `close` for `Connection: close, X-Hop` (2026-12-11).
     """
-    if name.lower() == "connection":
+    lowered = name.lower()
+    if lowered == "connection":
         parts = [part.strip() for value in values for part in str(value).split(",")]
         options = [part for part in parts if part.lower() in _CONNECTION_OPTIONS]
         return options or parts
-    if set_by_policy or name.lower() in _UNSPLIT_HEADERS:
+    if set_by_policy or lowered in _UNSPLIT_HEADERS:
         return list(values)
-    return [
-        part.strip(DOTNET_WHITESPACE) if "," in str(value) else part
-        for value in values
-        for part in str(value).split(",")
-    ]
+    split: list[str] = []
+    for value in values:
+        text = str(value)
+        if "," in text:
+            split.extend([part.strip(DOTNET_WHITESPACE) for part in text.split(",")])
+        else:
+            split.append(text)
+    return split
 
 
 def _header_view(req: PolicyRequest, headers: Any) -> dict[str, list[str]]:
