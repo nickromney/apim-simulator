@@ -228,7 +228,7 @@ def build_openapi_export_router() -> APIRouter:
                 return redact_collection(collection, cfg)
             if request.query_params.get("format", "openapi") != "openapi":
                 raise HTTPException(status_code=400, detail="Unsupported export format; use openapi or postman")
-            return mask_secret_data(build_openapi(api, str(request.base_url), version_set=version_set), cfg)
+            return mask_secret_data(build_openapi(api, str(request.base_url), version_set=version_set), cfg, keys=True)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=f"Cannot export API: {exc}") from exc
 

@@ -241,6 +241,7 @@ def build_security_governance_router(*, require_management_plane: Callable) -> A
                 "observation": "retained local requests, not proof of lifetime disuse",
             },
             cfg,
+            keys=True,
         )
 
     return router

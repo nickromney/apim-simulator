@@ -364,33 +364,6 @@ def _redact(text: str, secrets: tuple[str, ...]) -> str:
     return text
 
 
-# What the walk of the secrets last given has made of each key, with the tuple it was given. A walk passes
-# one tuple to every dict in it, so a dict finds the table by identity and a key that came before (a field
-# name, mostly) is answered by one lookup. It is bounded and is rebuilt for the next walk.
-_KEY_MEMO_LIMIT = 4096
-
-
-def _finds_nothing(text: str) -> None:
-    return None
-
-
-_SCAN_KEYS_FROM = 24
-_key_memo_held: tuple[tuple[str, ...], dict[str, str], Callable[[str], Any]] | None = None
-
-
-def _key_memo(secrets: tuple[str, ...]) -> tuple[tuple[str, ...], dict[str, str], Callable[[str], Any]]:
-    """The memo for this walk's secrets, with a search that says whether a text holds any of them.
-
-    Replacing one secret after another can only change a text that holds one of them to begin with, so
-    searching first gives what `_redact` gives and costs one scan and not one for each secret.
-    """
-    global _key_memo_held
-    held = _key_memo_held
-    if held is None or held[0] is not secrets:
-        held = _key_memo_held = (secrets, {}, re.compile("|".join(map(re.escape, secrets))).search)
-    return held
-
-
 def _masked_copy(item: Any, secrets: tuple[str, ...]) -> Any:
     """A copy of `item` with each secret replaced, built from exact types by lookup and not by isinstance.
 
@@ -419,25 +392,8 @@ def _masker(item: Any) -> Callable[[Any, tuple[str, ...]], Any]:
     return _masked_leaf
 
 
-def _masked_dict(item: dict[Any, Any], secrets: tuple[str, ...]) -> dict[str, Any]:  # noqa: C901 - the walk's hot loop, kept inline
-    """A copy with each key made a str and redacted, as each value is.
-
-    Two keys that are the same once redacted (or once made str) are one entry in the copy: it sits where the
-    first of them did and holds the value of the last, which is what assigning to a dict twice does. A name
-    built from a secret therefore never shows it, and what hid it also hides which of two secrets it was.
-    """
+def _masked_dict(item: dict[Any, Any], secrets: tuple[str, ...]) -> dict[str, Any]:
     copy: dict[str, Any] = {}
-    memo: dict[str, str] | None = None
-    search: Callable[[str], Any] = _finds_nothing
-    if secrets:
-        _, memo, search = _key_memo(secrets)
-        if len(item) > _SCAN_KEYS_FROM:
-            # A big dict is mostly keys that came up once, so one scan of them all beats a lookup for each.
-            try:
-                if search("\n".join(item)) is None:
-                    memo = None  # no key holds a secret: an exact str key is copied as it is
-            except TypeError:  # a key that is not a str
-                pass
     for key, child in item.items():
         child_kind = type(child)
         if child_kind is str:
@@ -445,19 +401,7 @@ def _masked_dict(item: dict[Any, Any], secrets: tuple[str, ...]) -> dict[str, An
                 child = _redact(child, secrets)
         elif child_kind not in _ATOMS:
             child = _masker(child)(child, secrets)
-        if type(key) is str:
-            if memo is not None:
-                masked_key = memo.get(key)
-                if masked_key is None:
-                    masked_key = _redact(key, secrets) if search(key) else key
-                    if len(memo) < _KEY_MEMO_LIMIT:
-                        memo[key] = masked_key
-                key = masked_key
-        else:  # not memoised: 1, True and 1.0 are one key to a dict and three different texts
-            key = str(key)
-            if search(key):
-                key = _redact(key, secrets)
-        copy[key] = child
+        copy[key if type(key) is str else str(key)] = child
     return copy
 
 
@@ -483,20 +427,130 @@ def _masked_leaf(item: Any, secrets: tuple[str, ...]) -> Any:
     return item
 
 
-def mask_secret_data(value: Any, config: GatewayConfig) -> Any:
-    return _masked_copy(value, tuple(secret_named_value_map(config).values()))
+# What the walk of the secrets last given has made of each key, with the tuple it was given. A walk passes
+# one tuple to every dict in it, so a dict finds the table by identity and a key that came before (a field
+# name, mostly) is answered by one lookup. It is bounded and is rebuilt for the next walk.
+_KEY_MEMO_LIMIT = 4096
 
 
-def mask_each(payloads: Iterable[Any], config: GatewayConfig) -> list[Any]:
+def _finds_nothing(text: str) -> None:
+    return None
+
+
+_SCAN_KEYS_FROM = 24
+_key_memo_held: tuple[tuple[str, ...], dict[str, str], Callable[[str], Any]] | None = None
+
+
+def _key_memo(secrets: tuple[str, ...]) -> tuple[tuple[str, ...], dict[str, str], Callable[[str], Any]]:
+    """The memo for this walk's secrets, with a search that says whether a text holds any of them.
+
+    Replacing one secret after another can only change a text that holds one of them to begin with, so
+    searching first gives what `_redact` gives and costs one scan and not one for each secret.
+    """
+    global _key_memo_held
+    held = _key_memo_held
+    if held is None or held[0] is not secrets:
+        held = _key_memo_held = (secrets, {}, re.compile("|".join(map(re.escape, secrets))).search)
+    return held
+
+
+def _keyed_copy(item: Any, secrets: tuple[str, ...]) -> Any:
+    """`_masked_copy` that also redacts dict keys. One frame for each level, as `_masked_copy` has."""
+    kind = type(item)
+    if kind is str:
+        return _redact(item, secrets) if secrets else item
+    if kind in _ATOMS:
+        return item
+    return _keyed_masker(item)(item, secrets)
+
+
+def _keyed_masker(item: Any) -> Callable[[Any, tuple[str, ...]], Any]:
+    kind = type(item)
+    if kind is dict or (kind is not list and isinstance(item, dict)):
+        return _keyed_dict
+    if kind is list or isinstance(item, list):
+        return _keyed_list
+    return _masked_leaf
+
+
+def _keyed_dict(item: dict[Any, Any], secrets: tuple[str, ...]) -> dict[str, Any]:  # noqa: C901 - the walk's hot loop, kept inline
+    """`_masked_dict` that also redacts each key, as each value is.
+
+    Two keys that are the same once redacted (or once made str) are one entry in the copy: it sits where the
+    first of them did and holds the value of the last, which is what assigning to a dict twice does. A name
+    built from a secret therefore never shows it, and what hid it also hides which of two secrets it was.
+    """
+    copy: dict[str, Any] = {}
+    memo: dict[str, str] | None = None
+    search: Callable[[str], Any] = _finds_nothing
+    if secrets:
+        _, memo, search = _key_memo(secrets)
+        if len(item) > _SCAN_KEYS_FROM and type(item) is dict:
+            # A big dict is mostly keys that came up once, so one scan of them all beats a lookup for each.
+            # Only an exact dict: a subclass may iterate something other than the keys `items()` gives.
+            try:
+                if search("\n".join(item.keys())) is None:
+                    memo = None  # no key holds a secret: an exact str key is copied as it is
+            except TypeError:  # a key that is not a str
+                pass
+    for key, child in item.items():
+        child_kind = type(child)
+        if child_kind is str:
+            if secrets:
+                child = _redact(child, secrets)
+        elif child_kind not in _ATOMS:
+            child = _keyed_masker(child)(child, secrets)
+        if type(key) is str:
+            if memo is not None:
+                masked_key = memo.get(key)
+                if masked_key is None:
+                    masked_key = _redact(key, secrets) if search(key) else key
+                    if len(memo) < _KEY_MEMO_LIMIT:
+                        memo[key] = masked_key
+                key = masked_key
+        else:  # not memoised: 1, True and 1.0 are one key to a dict and three different texts
+            key = str(key)
+            if search(key):
+                key = _redact(key, secrets)
+        copy[key] = child
+    return copy
+
+
+def _keyed_list(item: list[Any], secrets: tuple[str, ...]) -> list[Any]:
+    out: list[Any] = []
+    for child in item:
+        child_kind = type(child)
+        if child_kind is str:
+            if secrets:
+                child = _redact(child, secrets)
+        elif child_kind not in _ATOMS:
+            child = _keyed_masker(child)(child, secrets)
+        out.append(child)
+    return out
+
+
+def mask_secret_data(value: Any, config: GatewayConfig, *, keys: bool = False) -> Any:
+    """`value` with each secret replaced in its strings, and with `keys` in its dict keys as well.
+
+    Keys are left alone by default: a projection's keys are the names of model fields, which are written
+    back by a PUT, and a name that happened to hold a secret's text would be renamed. Ask for them only
+    where keys are data (a path, a header, a dimension name) and the answer is not written back.
+    """
+    copy = _keyed_copy if keys else _masked_copy
+    return copy(value, tuple(secret_named_value_map(config).values()))
+
+
+def mask_each(payloads: Iterable[Any], config: GatewayConfig, *, keys: bool = False) -> list[Any]:
     """`[mask_secret_data(payload, config) for payload in payloads]` with one read of the secrets.
 
     `payloads` is consumed lazily and the secrets are read after the first payload exists, which is when
     the first `mask_secret_data` call would have read them. An empty iterable reads none.
     """
+    copy = _keyed_copy if keys else _masked_copy
     out: list[Any] = []
     secrets: tuple[str, ...] | None = None
     for payload in payloads:
         if secrets is None:
             secrets = tuple(secret_named_value_map(config).values())
-        out.append(_masked_copy(payload, secrets))
+        out.append(copy(payload, secrets))
     return out

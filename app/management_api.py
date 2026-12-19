@@ -1004,28 +1004,22 @@ def _build_policy_router(*, require_management_plane: Callable[[], ManagementSer
         cfg: GatewayConfig = request.app.state.gateway_config
         target = _policy_scope_target(cfg, scope_type, scope_name)
         if effective:
-            return _masked(
-                cfg,
-                {
-                    "scope_type": scope_type,
-                    "scope_name": scope_name,
-                    "effective": True,
-                    "product_id": product_id,
-                    "xml": inspect_effective_policy(
-                        cfg, scope_type=scope_type, scope_name=scope_name, target=target, product_id=product_id
-                    ),
-                },
-            )
-        if scope_type.lower() == "api":
-            response.headers["ETag"] = require_management_plane().policy_etag(scope_name, target)
-        return _masked(
-            cfg,
-            {
+            return {
                 "scope_type": scope_type,
                 "scope_name": scope_name,
-                "xml": _policy_xml_for_target(target),
-            },
-        )
+                "effective": True,
+                "product_id": product_id,
+                "xml": inspect_effective_policy(
+                    cfg, scope_type=scope_type, scope_name=scope_name, target=target, product_id=product_id
+                ),
+            }
+        if scope_type.lower() == "api":
+            response.headers["ETag"] = require_management_plane().policy_etag(scope_name, target)
+        return {
+            "scope_type": scope_type,
+            "scope_name": scope_name,
+            "xml": _policy_xml_for_target(target),
+        }
 
     @router.post("/apim/management/policies/api/{scope_name:path}")
     async def management_plan_api_policy(

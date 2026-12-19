@@ -266,15 +266,16 @@ class MonitoringStore:
         }
 
 
-def _masked(request: Request, payload: Any) -> Any:
+def _masked(request: Request, payload: Any, *, keys: bool = True) -> Any:
     """The answer with each secret named value, wherever request data or configuration put it, replaced.
 
     Monitoring keeps what callers sent (paths, header and query names, error text), and a caller can send
-    a secret it learned elsewhere, so every answer is masked as it is read, with the values in force then.
+    a secret it learned elsewhere, so every answer is masked as it is read, with the values in force then. Keys are data here (paths, header
+    and dimension names), so they are masked too.
     """
     from app.named_values import mask_secret_data
 
-    return mask_secret_data(payload, request.app.state.gateway_config)
+    return mask_secret_data(payload, request.app.state.gateway_config, keys=keys)
 
 
 def build_monitoring_router(*, require_management_plane: Callable[[], ManagementService]) -> APIRouter:  # noqa: C901 - route registration
@@ -375,7 +376,10 @@ def build_monitoring_router(*, require_management_plane: Callable[[], Management
     @router.get("/apim/management/monitoring/diagnostic-settings")
     async def get_diagnostics(request: Request) -> dict[str, Any]:
         require_management_access(request)
-        return _masked(request, request.app.state.gateway_config.monitoring.diagnostics.model_dump(mode="json"))
+        # Settings, not records: a PUT takes this answer back, so its field names are not masked.
+        return _masked(
+            request, request.app.state.gateway_config.monitoring.diagnostics.model_dump(mode="json"), keys=False
+        )
 
     @router.put("/apim/management/monitoring/alert-rules/{rule_id}")
     async def alert_rule(rule_id: str, body: AlertRule, request: Request) -> dict[str, Any]:
