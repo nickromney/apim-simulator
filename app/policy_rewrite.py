@@ -87,12 +87,19 @@ def _unusable_header_value(value: str) -> str | None:
     """
     if blank_header_value(value):
         return None
-    folded = re.sub(r"\r\n(?=[ \t])", "", "".join(chr(ord(character) & 0xFF) for character in value))
+    # An ASCII character is its own low byte.
+    low_bytes = value if value.isascii() else "".join(chr(ord(character) & 0xFF) for character in value)
+    folded = _FOLDED_LINE.sub("", low_bytes)
     if "\r" in folded or "\n" in folded:
         return "Specified value has invalid CRLF characters."
-    if any((character < " " and character != "\t") or character == "\x7f" for character in folded):
+    if _CONTROL_CHARACTER.search(folded):
         return "Specified value has invalid Control characters."
     return None
+
+
+_FOLDED_LINE = re.compile(r"\r\n(?=[ \t])")
+# Below a space other than tab, or DEL.
+_CONTROL_CHARACTER = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
 
 
 def _checked_header_value(value: str) -> str:
