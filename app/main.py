@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -938,4 +939,20 @@ def _create_process_app() -> FastAPI:
     return create_app()
 
 
-app = _create_process_app()
+_PROCESS_APP_LOCK = threading.Lock()
+
+
+def __getattr__(name: str) -> Any:
+    """`app.main:app`, the app uvicorn serves, is built when it is first read.
+
+    Importing this module for `create_app` (every test, every embedder) used to
+    build a whole gateway from the environment as a side effect. A bad
+    configuration still stops `uvicorn app.main:app` before it listens, because
+    uvicorn reads the attribute while loading.
+    """
+    if name != "app":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    with _PROCESS_APP_LOCK:
+        if "app" not in globals():
+            globals()["app"] = _create_process_app()
+    return globals()["app"]
