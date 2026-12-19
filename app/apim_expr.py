@@ -1199,13 +1199,17 @@ def _dotnet_failure(exc: Exception) -> DotNetError | None:
         return DotNetError("Index was outside the bounds of the array.")
     if isinstance(exc, ZeroDivisionError):
         return DotNetError("Attempted to divide by zero.")
+    if isinstance(exc, AttributeError) and exc.name is not None and exc.obj is None:
+        # A member read or called on null, such as a body a read without
+        # preserveContent left behind for the next expression.
+        return DotNetError(NULL_REFERENCE)
     return None
 
 
 def evaluate_apim_expression(expression: str, context: ExpressionContext) -> Any:
     try:
         return run_program(translate(expression), context)
-    except (MissingKey, IndexError, ZeroDivisionError) as exc:
+    except (MissingKey, IndexError, ZeroDivisionError, AttributeError) as exc:
         failure = _dotnet_failure(exc)
         if failure is None:
             raise

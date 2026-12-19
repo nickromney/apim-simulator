@@ -24,9 +24,9 @@
       "value": "{\"message\":\"request\"}"
     },
     {
-      "error": "AttributeError",
+      "error": "DotNetError",
       "expression": "@(context.Request.Body.As<string>())",
-      "message": "'NoneType' object has no attribute 'AsString'",
+      "message": "Expression evaluation failed. Object reference not set to an instance of an object.",
       "request_body": "",
       "response_body": "{\"message\":\"response\"}"
     },
@@ -54,9 +54,9 @@
       "value": "{\"message\":\"response\"}"
     },
     {
-      "error": "AttributeError",
+      "error": "DotNetError",
       "expression": "@(context.Response.Body.As<string>())",
-      "message": "'NoneType' object has no attribute 'AsString'",
+      "message": "Expression evaluation failed. Object reference not set to an instance of an object.",
       "request_body": "{\"message\":\"request\"}",
       "response_body": ""
     }

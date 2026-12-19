@@ -211,3 +211,53 @@ def test_a_dotnet_member_answers_at_the_gateway_traced_or_not() -> None:
         "context.Request.Headers.GetValueOrDefault(&quot;x-key&quot;, &quot;&quot;))</set-body></return-response>"
     )
     assert replies == [(200, "True|demo")] * 2
+
+
+# --- a body read a second time without preserveContent ------------------------
+
+_NULL_REFERENCE = "Expression evaluation failed. Object reference not set to an instance of an object."
+
+
+@pytest.mark.parametrize(
+    ("message", "expression"),
+    [
+        ({"body": b"first"}, "@(context.Request.Body.As<string>())"),
+        ({"body": b'{"a":1}'}, "@(context.Request.Body.As<JObject>())"),
+        ({"body": b"first"}, "@(context.Request.Body.As<byte[]>())"),
+        ({"response_body": b"first"}, "@(context.Response.Body.As<string>())"),
+        ({"response_body": b'{"a":1}'}, "@(context.Response.Body.As<JObject>())"),
+    ],
+)
+def test_a_body_read_again_by_a_later_expression_is_a_null_reference(
+    message: dict[str, bytes], expression: str
+) -> None:
+    """A read without preserveContent leaves no body: the next expression's read is a NullReferenceException."""
+    request = _request(**message)
+    evaluate_apim_expression(expression, build_expression_context(request))
+    with pytest.raises(ValueError) as failure:
+        evaluate_apim_expression(expression, build_expression_context(request))
+    assert str(failure.value) == _NULL_REFERENCE
+
+
+def test_a_body_read_twice_in_one_expression_is_a_null_reference() -> None:
+    with pytest.raises(ValueError) as failure:
+        _evaluate("@(context.Request.Body.As<string>() + context.Request.Body.As<string>())")
+    assert str(failure.value) == _NULL_REFERENCE
+
+
+def test_a_body_read_again_by_a_later_policy_fails_at_the_gateway_traced_or_not() -> None:
+    replies = _gateway(
+        '<set-variable name="first" value="@(context.Request.Body.As&lt;string&gt;())" />'
+        '<set-variable name="second" value="@(context.Request.Body.As&lt;string&gt;())" />'
+        "<return-response><set-body>unreachable</set-body></return-response>"
+    )
+    assert replies == [(500, _NULL_REFERENCE)] * 2
+
+
+def test_a_preserved_body_reads_again_at_the_gateway_traced_or_not() -> None:
+    replies = _gateway(
+        '<set-variable name="first" value="@(context.Request.Body.As&lt;string&gt;(preserveContent: true))" />'
+        "<return-response><set-body>@((string)context.Variables[&quot;first&quot;] + &quot;|&quot; + "
+        "context.Request.Body.As&lt;string&gt;())</set-body></return-response>"
+    )
+    assert replies == [(200, '{"a":1}|{"a":1}')] * 2
