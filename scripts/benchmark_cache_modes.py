@@ -28,6 +28,18 @@ def cache_mode(mode):
     if hasattr(expressions, "translate"):
         # Sources from before the translate/run split have no program cache.
         helpers.append((expressions, "translate"))
+    # Later caches: each is bypassed where the source has it, so "uncached" stays uncached and
+    # no warm entry carries from one mode into the next.
+    translator = sys.modules.get("app.apim_expr_translate")
+    for module, name in [
+        (translator, "compile_expression"),
+        (translator, "bound_helpers_used"),
+        (expressions, "_bound_helpers_used"),
+        (translator, "_split_interpolation"),
+        (expressions, "_deployment"),
+    ]:
+        if module is not None and hasattr(getattr(module, name, None), "cache_clear"):
+            helpers.append((module, name))
     originals = [getattr(module, name) for module, name in helpers]
     if mode not in {"cached", "uncached"}:
         raise ValueError(f"unknown cache mode: {mode}")
