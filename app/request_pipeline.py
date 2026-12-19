@@ -1704,6 +1704,7 @@ def _backend_query(policy_req: PolicyRequest) -> str:
 
 
 _STRAY_PERCENT = re.compile(r"%(?![0-9A-Fa-f]{2})")
+_REPEATED_SLASHES = re.compile(r"/{2,}")
 _ESCAPED_UNRESERVED = re.compile(r"%(4[1-9A-Fa-f]|5[0-9Aa]|6[1-9A-Fa-f]|7[0-9Aa]|3[0-9]|2[DdEe]|5[Ff]|7[Ee])")
 
 
@@ -1712,7 +1713,7 @@ def _normalised_path_tail(raw: str) -> str:
     decoded (`%41` is `A`), other escapes kept as written (`%2F` stays), `//` collapsed, a
     backslash sent as `%5C` and a stray `%` as `%25`."""
     raw = _ESCAPED_UNRESERVED.sub(lambda match: chr(int(match.group(1), 16)), raw)
-    raw = re.sub(r"/{2,}", "/", raw)
+    raw = _REPEATED_SLASHES.sub("/", raw)
     return _STRAY_PERCENT.sub("%25", raw).replace("\\", "%5C")
 
 
