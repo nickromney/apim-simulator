@@ -247,6 +247,26 @@ def _build_scenarios() -> dict[str, Scenario]:
         }
         config.global_schemas["orders"] = GlobalSchemaConfig(type="json", value=json.dumps(schema))
 
+    def set_schema_with_refs(config: GatewayConfig) -> None:
+        schema = {
+            "type": "object",
+            "required": ["orders"],
+            "properties": {"orders": {"type": "array", "items": {"$ref": "#/definitions/order"}}},
+            "definitions": {
+                "order": {
+                    "type": "object",
+                    "required": ["id", "sku", "qty"],
+                    "properties": {
+                        "id": {"$ref": "#/definitions/int"},
+                        "sku": {"type": "string"},
+                        "qty": {"$ref": "#/definitions/int"},
+                    },
+                },
+                "int": {"type": "integer"},
+            },
+        }
+        config.global_schemas["orders"] = GlobalSchemaConfig(type="json", value=json.dumps(schema))
+
     return {
         "passthrough": Scenario(),
         "validate-jwt-hs256": Scenario(
@@ -441,6 +461,17 @@ def _build_scenarios() -> dict[str, Scenario]:
             headers={"X-Client": "demo", "Content-Type": "application/json"},
             config=set_schema,
             note="~4 KiB JSON against a global JSON schema",
+        ),
+        "validate-content-json-refs": Scenario(
+            _policies(
+                '<validate-content unspecified-content-type-action="ignore" max-size="65536" size-exceeded-action="prevent">'
+                '<content type="application/json" validate-as="json" action="prevent" schema-id="orders" />'
+                "</validate-content>"
+            ),
+            body=_JSON_BODY,
+            headers={"X-Client": "demo", "Content-Type": "application/json"},
+            config=set_schema_with_refs,
+            note="as validate-content-json, the schema written with local $ref definitions (as OpenAPI imports do)",
         ),
         "validate-content-nobody-schema": Scenario(
             _policies(

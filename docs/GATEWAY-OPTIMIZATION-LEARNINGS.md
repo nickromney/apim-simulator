@@ -161,8 +161,10 @@ against a frozen copy with `--app-root`, and read CPU time (the default) rather
 than wall time. A configuration of n operations holds n materialised routes, so
 10,000 routes is the realistic upper size.
 
-- A management write used to deep-copy the whole configuration twice (the handler's copy,
-  then the service's staging copy); the next section covers the second. The copy,
+- A write through `app/management_api.py` used to deep-copy the whole
+  configuration twice (the handler's copy, then the service's staging copy);
+  the next section covers the second. Routers that make their own
+  `model_copy(deep=True)` still copy twice. The copy,
   not validation, was most of a write. The configuration models inherit from
   `_FastDeepCopyModel`; a new model in `app/config.py` must too
   (`tests/test_config_scale.py` fails otherwise). It treats only exact `str`,
@@ -186,8 +188,9 @@ than wall time. A configuration of n operations holds n materialised routes, so
   the identity check in `_RouteIndex.is_current`, linear in routes (about 7 ns
   each).
 - Materialising a route through pydantic's validator is faster than a Python
-  check of each value followed by filling the instance in directly (41 ms against
-  35 ms for 10,000 routes, measured in separate processes). Do not replace
+  check of each value followed by filling the instance in directly (about 36 ms
+  for the validator against 44 ms hand-built, for 10,000 routes, measured in
+  separate processes). Do not replace
   `RouteConfig(...)` in `_operation_route` with a hand-built instance.
 - `_routing_references` yields its references from one loop. It made four
   generators per API and per operation, 44,000 for 1,000 APIs.
@@ -289,6 +292,35 @@ values. `scripts/golden_pipeline_extended.py` holds their outputs.
   `bisect`. An alert rule over a day of records was a scan of the day on every
   request.
 
+## A shortcut over live configuration must never cost more than its scan
+
+`scripts/benchmark_scale.py --scenario request-scale` sends whole keyed requests
+against 1,000 APIs, 5,000 subscriptions, 1,000 named values and 500 products.
+
+- An index for `SubscriptionConfig.lookup_subscription_by_key` and
+  `find_by_id` was built, reviewed as correct and not kept. Staying right
+  against in-place edits took an assignment hook on two models, an identity
+  snapshot of the table, a position hint so that a key near the top was not
+  slower than its scan, and weak references so a dropped configuration was
+  released: about 230 lines for 40% of a request at 5,000 subscriptions and
+  nothing below a few hundred. Both lookups are still scans.
+- `secret_named_value_map` runs for every error row and traced request. A value
+  that is neither secret nor Key Vault-backed can never be in it, so from 32
+  values up it is not resolved; inside a request a `_DeferredResolution` keeps
+  the fields and one copy of the environment, so a later read in the same
+  request still sees the value as it was when the map ran. A later call in the
+  same request skips a value it finds deferred; resolving it again made five
+  calls in one request slower than the eager code.
+- `_RouteIndex.is_current` still walks every route. No cheaper check found was
+  as strong: comparing the list with `==` and counting `RouteConfig.__eq__`
+  calls would be 16 times cheaper, but a monkeypatched `__eq__` or a subclass
+  overriding it could hide a replaced route.
+
+Transfer check: compare with the eager code while editing entries and the
+environment between the map and later reads
+(`tests/test_secret_map_deferral.py`), and time an answer at the top of a
+table as well as one at the bottom.
+
 ## A profile overstates functions made of many small calls
 
 cProfile charges a fixed cost per call, so a function that makes thirty tiny
@@ -298,6 +330,29 @@ cache of element names, measured about 1% of CPU in separate processes and
 were not applied. Confirm a profile's ranking with CPU time against a frozen
 copy before writing the lever, and prefer call counts to cumulative time when
 comparing two versions.
+
+## A shortcut that skips work also skips what that work could raise
+
+A "certainly valid" check for `validate-content` was written to answer before
+`jsonschema` ran, with its compiled form cached per schema text. It measured
+about 790 µs down to 500 µs a validated request and was withdrawn after three
+reviews. Each review found a different way for it to accept a request the old
+path fails:
+
+- a nested `$schema`, a percent-encoded `$ref`, an `id` on a pointer path and
+  joined `patternProperties` expressions, where `jsonschema` and the check
+  read the schema differently;
+- a cache that kept about 18 bytes per byte of schema text, and a miss that
+  cost more than the code it replaced;
+- a cache hit that skipped normalising the schema, and with it the
+  `RecursionError` the old path raises for a deeply nested schema. Limiting
+  depth on the normalised schema was not enough, because normalisation
+  discards parts it has already walked.
+
+The old path's exceptions are behaviour: a policy that raises gives the caller
+a 500. A shortcut has to prove that everything it skips would have returned,
+at the stack depth of every call site that shares the cache entry. If that
+proof needs its own machinery, the shortcut costs more than it saves.
 
 ## A differential oracle can share the bug under test
 
