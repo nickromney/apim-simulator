@@ -1626,10 +1626,25 @@ def _backend_tls_client(client, tls_client_pool, cfg, backend, upstream_url, pol
     if tls_client_pool is None:
         return client
     from app.certificate_security import selected_backend_certificate
-
-    selected = backend.model_copy(update={"url": upstream_url}) if backend else BackendConfig(url=upstream_url)
     from app.security_governance import enforce_backend_transport
 
+    variables = policy_req.variables
+    if (
+        not backend
+        and upstream_url
+        and not (
+            variables.get("_authentication_certificate_id") or variables.get("_authentication_certificate_thumbprint")
+        )
+    ):
+        # A URL with no backend and no authentication-certificate policy: BackendConfig(url=...) has
+        # no certificate, no CA or CRL file, verifies chain and name and has auth_type "none", so the
+        # pool would hand back `client` and the transport check reads only the URL. Building the
+        # model to find that out cost more than the rest of this function. An empty URL still builds
+        # it, which refuses it.
+        # tests/test_backend_tls_client_direct.py compares this with the model.
+        enforce_backend_transport(cfg, upstream_url, None)
+        return client
+    selected = backend.model_copy(update={"url": upstream_url}) if backend else BackendConfig(url=upstream_url)
     enforce_backend_transport(cfg, upstream_url, selected)
     try:
         certificate = selected_backend_certificate(selected, policy_req.variables, cfg)
