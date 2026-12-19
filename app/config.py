@@ -7,7 +7,7 @@ import os
 import re
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
-from copy import copy, deepcopy
+from copy import deepcopy
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
@@ -117,13 +117,16 @@ class _FastDeepCopyModel(BaseModel):
             memo = {}
         cls = type(self)
         clone = cls.__new__(cls)
-        fields = {
-            name: value if type(value) in _ATOMIC_TYPES else _deepcopy_value(value, memo)
-            for name, value in self.__dict__.items()
-        }
+        source = self.__dict__
+        fields = source.copy()
+        for name, value in source.items():
+            if type(value) not in _ATOMIC_TYPES:
+                fields[name] = _deepcopy_value(value, memo)
         object.__setattr__(clone, "__dict__", fields)
-        object.__setattr__(clone, "__pydantic_extra__", deepcopy(self.__pydantic_extra__, memo))
-        object.__setattr__(clone, "__pydantic_fields_set__", copy(self.__pydantic_fields_set__))
+        # copy.deepcopy(None) and copy.copy(set) return what these do, without a call through its dispatch.
+        extra = self.__pydantic_extra__
+        object.__setattr__(clone, "__pydantic_extra__", None if extra is None else deepcopy(extra, memo))
+        object.__setattr__(clone, "__pydantic_fields_set__", self.__pydantic_fields_set__.copy())
         private = getattr(self, "__pydantic_private__", None)
         object.__setattr__(
             clone,
