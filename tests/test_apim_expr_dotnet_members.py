@@ -410,3 +410,18 @@ def test_the_renamed_members_still_work() -> None:
         "demo/items"
     )
     assert _evaluate("@(\"a,b\".Split(',')[1] + context.Request.Method)") == "bPOST"
+
+
+def test_a_null_conditional_python_member_is_refused_and_changes_nothing() -> None:
+    stored = {"a": 1}
+    request = _request(headers={"X-A": "a"}, variables={"o": stored})
+    for expression, member in (
+        ('@(context.Request.Headers.GetValueOrDefault("X-A")?.upper())', "upper"),
+        ('@(((JObject)context.Variables["o"])?.clear())', "clear"),
+        ('@(((JObject)context.Variables["o"])?.keys)', "keys"),
+    ):
+        with pytest.raises(ValueError, match=f"^Unsupported expression member: {member}$"):
+            _evaluate(expression, request)
+    assert stored == {"a": 1}
+    assert request.headers == {"X-A": "a"}
+    assert _evaluate('@(context.Request.Headers.GetValueOrDefault("X-A")?.ToUpper())', request) == "A"
