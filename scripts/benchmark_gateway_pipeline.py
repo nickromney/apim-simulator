@@ -58,7 +58,66 @@ def _request_details(scenario: str) -> tuple[str, str, bytes, list[tuple[str, st
     return "POST", "/api/echo?page=2", b'{"message":"hello"}', headers
 
 
-async def _measure(scenario: str, requests: int, profile_path: Path | None) -> dict:
+class _RawClient:
+    """Calls the application over raw ASGI, so the measured time holds less client code than with HTTPX."""
+
+    def __init__(self, application) -> None:
+        self.application = application
+
+    async def request(self, method: str, url: str, *, content: bytes, headers: list[tuple[str, str]]):
+        path, _, query = url.partition("?")
+        raw_headers = [(b"host", b"gateway.test")]
+        raw_headers += [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in headers]
+        if content or method in {"POST", "PUT", "PATCH"}:
+            raw_headers.append((b"content-length", str(len(content)).encode()))
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": method,
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "root_path": "",
+            "query_string": query.encode(),
+            "headers": raw_headers,
+            "client": ("127.0.0.1", 50000),
+            "server": ("gateway.test", 80),
+        }
+        incoming = [{"type": "http.request", "body": content, "more_body": False}]
+        done = asyncio.Event()
+        status = 0
+        body = bytearray()
+
+        async def receive():
+            if incoming:
+                return incoming.pop()
+            await done.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            elif message["type"] == "http.response.body":
+                body.extend(message.get("body", b""))
+                if not message.get("more_body", False):
+                    done.set()
+
+        await self.application(scope, receive, send)
+        done.set()
+        return _RawResponse(status, bytes(body))
+
+
+class _RawResponse:
+    def __init__(self, status_code: int, content: bytes) -> None:
+        self.status_code, self.content = status_code, content
+
+    def raise_for_status(self) -> None:
+        assert self.status_code == 200, self.status_code
+
+
+async def _measure(scenario: str, requests: int, profile_path: Path | None, driver: str = "httpx") -> dict:
     import httpx
 
     import app as app_package
@@ -76,7 +135,8 @@ async def _measure(scenario: str, requests: int, profile_path: Path | None) -> d
         async with application.router.lifespan_context(application):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=application), base_url="http://gateway.test"
-            ) as client:
+            ) as httpx_client:
+                client = _RawClient(application) if driver == "raw" else httpx_client
                 for _ in range(50):
                     response = await client.request(method, url, content=payload, headers=headers)
                     response.raise_for_status()
@@ -98,6 +158,7 @@ async def _measure(scenario: str, requests: int, profile_path: Path | None) -> d
                     profile.dump_stats(profile_path)
     return {
         "scenario": scenario,
+        "driver": driver,
         "app_file": app_package.__file__,
         "requests": requests,
         "requests_per_second": requests / elapsed,
@@ -116,7 +177,7 @@ def _run_one(args: argparse.Namespace) -> None:
 
         assert str(Path(app_package.__file__).resolve()).startswith(root), app_package.__file__
     logging.disable(logging.CRITICAL)
-    result = asyncio.run(_measure(args.scenario, args.requests, args.profile))
+    result = asyncio.run(_measure(args.scenario, args.requests, args.profile, args.driver))
     print(json.dumps(result))
 
 
@@ -127,6 +188,7 @@ def _compare(args: argparse.Namespace) -> None:
         for _ in range(args.rounds):
             for label, root in roots.items():
                 command = [sys.executable, __file__, "--scenario", scenario, "--requests", str(args.requests)]
+                command += ["--driver", args.driver]
                 if root:
                     command += ["--app-root", root]
                 output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
@@ -136,10 +198,13 @@ def _compare(args: argparse.Namespace) -> None:
         frozen = by_label["frozen"]
         candidate = by_label["candidate"]
         change = statistics.median(candidate) / statistics.median(frozen) - 1
+        # Each round runs frozen then candidate back to back, so their ratio cancels slow load drift.
+        paired = sorted(after / before - 1 for before, after in zip(frozen, candidate, strict=True))
         print(
             f"{scenario:12} {args.metric} frozen median {statistics.median(frozen):8.1f} "
             f"[{min(frozen):.0f}-{max(frozen):.0f}]  candidate {statistics.median(candidate):8.1f} "
-            f"[{min(candidate):.0f}-{max(candidate):.0f}]  change {change:+.1%}"
+            f"[{min(candidate):.0f}-{max(candidate):.0f}]  change {change:+.1%}  "
+            f"paired median {statistics.median(paired):+.1%} [{paired[0]:+.1%} to {paired[-1]:+.1%}]"
         )
 
 
@@ -162,6 +227,9 @@ def main() -> None:
     parser.add_argument("--app-root", help="Load the app package from this source tree")
     parser.add_argument("--compare", help="Alternate this frozen source tree with the current one")
     parser.add_argument("--rounds", type=int, default=5)
+    parser.add_argument(
+        "--driver", choices=["httpx", "raw"], default="httpx", help="raw calls the app over ASGI without HTTPX"
+    )
     parser.add_argument(
         "--metric", choices=["requests_per_second", "requests_per_cpu_second"], default="requests_per_cpu_second"
     )
