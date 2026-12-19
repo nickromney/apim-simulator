@@ -3,6 +3,7 @@ from __future__ import annotations
 import heapq
 import operator
 import re
+import threading
 from collections.abc import Iterable, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
@@ -332,8 +333,13 @@ def _build_route_index(routes: list[RouteConfig], generation: int) -> _RouteInde
 
 # Keyed by id(routes); each index keeps a strong reference to its list so the
 # id cannot be reused while the entry exists. Bounded so replaced configs age out.
+# A hit is one dict read and takes no lock. A miss builds outside the lock, then
+# files the index and evicts under it: two threads that each picked the oldest key
+# would otherwise both delete it (KeyError), and `next(iter(d))` while another
+# thread inserts raises "dictionary changed size during iteration".
 _ROUTE_INDEX_CACHE_SIZE = 8
 _route_indexes: dict[int, _RouteIndex] = {}
+_route_indexes_lock = threading.Lock()
 
 
 def _route_index(routes: list[RouteConfig]) -> _RouteIndex:
@@ -342,10 +348,11 @@ def _route_index(routes: list[RouteConfig]) -> _RouteIndex:
     if index is not None and index.is_current(routes):
         return index
     index = _build_route_index(routes, route_index_generation())
-    _route_indexes.pop(key, None)
-    _route_indexes[key] = index
-    while len(_route_indexes) > _ROUTE_INDEX_CACHE_SIZE:
-        del _route_indexes[next(iter(_route_indexes))]
+    with _route_indexes_lock:
+        _route_indexes.pop(key, None)
+        _route_indexes[key] = index
+        while len(_route_indexes) > _ROUTE_INDEX_CACHE_SIZE:
+            del _route_indexes[next(iter(_route_indexes))]
     return index
 
 
