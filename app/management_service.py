@@ -64,14 +64,12 @@ from app.management_checks import (
     refuse,
 )
 from app.named_values import validate_named_value_references
-from app.openapi_import import parse_api_import
 from app.policy import parse_policies_xml
 from app.policy_catalogue import cors_refusal, crowded_backend_refusal, schema_refusal, scope_refusal, section_refusal
 from app.policy_format import as_azure_returns
 from app.policy_rawxml import parse_policy_xml
 from app.resource_secrets import BACKEND_SECRETS, restore_secrets
 from app.security import OIDCVerifier
-from app.terraform_import import import_from_tofu_show_json
 
 _REVISION_METADATA_FIELDS = {"revisions", "releases"}
 _NONCURRENT_REVISION_IMMUTABLE_FIELDS = {"name", "path", "protocols", "api_version", "version_description"}
@@ -979,6 +977,8 @@ class ManagementService:
     ) -> tuple[GatewayConfig, Any]:
         self.require_api_authoring_mode(cfg)
         self.validate_policy_xml(cfg, body.policies_xml)
+        from app.openapi_import import parse_api_import
+
         try:
             imported = parse_api_import(
                 content_format=body.content_format,
@@ -1583,6 +1583,8 @@ class ManagementService:
         return self.persist_or_apply_config(cfg)
 
     def import_tofu_show(self, current: GatewayConfig, tf: dict[str, Any]) -> Any:
+        from app.terraform_import import import_from_tofu_show_json
+
         try:
             result = import_from_tofu_show_json(tf)
         except ValueError as exc:
