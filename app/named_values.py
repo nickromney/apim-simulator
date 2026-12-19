@@ -135,36 +135,79 @@ def _resolve_named_value(config: GatewayConfig, name: str) -> ResolvedNamedValue
         return None
 
     env_var_name = named_value_env_var(identifier)
-    env_override = os.environ.get(env_var_name)
+    return _resolution(
+        config,
+        name,
+        env_var_name,
+        os.environ.get(env_var_name),
+        entry.secret,
+        entry.value,
+        entry.value_from_key_vault,
+    )
+
+
+def _resolution(
+    config: GatewayConfig,
+    name: str,
+    env_var_name: str,
+    env_override: str | None,
+    secret: bool,
+    value: str | None,
+    value_from_key_vault: Any,
+) -> ResolvedNamedValue:
+    """A named value's resolution from its fields and its override variable, as read at one moment."""
     if env_override is not None:
         return ResolvedNamedValue(
             name=name,
             value=env_override,
-            is_secret=entry.secret or entry.value_from_key_vault is not None,
+            is_secret=secret or value_from_key_vault is not None,
             source="env",
             env_var_name=env_var_name,
         )
 
-    if entry.value is not None:
+    if value is not None:
         return ResolvedNamedValue(
             name=name,
-            value=entry.value,
-            is_secret=entry.secret,
+            value=value,
+            is_secret=secret,
             source="config",
             env_var_name=env_var_name,
         )
 
     return ResolvedNamedValue(
         name=name,
-        value=_local_vault_value(
-            entry.value_from_key_vault.secret_id, config, entry.value_from_key_vault.identity_client_id
-        )
-        if entry.value_from_key_vault
+        value=_local_vault_value(value_from_key_vault.secret_id, config, value_from_key_vault.identity_client_id)
+        if value_from_key_vault
         else None,
         is_secret=True,
         source="key_vault",
         env_var_name=env_var_name,
     )
+
+
+class _DeferredResolution:
+    """What `_resolve_named_value` would have returned for a value that cannot be secret, built on first read.
+
+    `secret_named_value_map` reads every named value into the request's snapshot, so a later read in the
+    same request sees the value as it was then. For a value that is neither secret nor Key Vault-backed
+    the result is never a secret, so the map only has to keep that promise: it keeps the fields it would
+    have read and one copy of the environment, and the resolution is built from them if anything asks.
+    """
+
+    __slots__ = ("config", "environ", "name", "secret", "value")
+
+    def __init__(self, config: GatewayConfig, name: str, secret: bool, value: str | None, environ: dict) -> None:
+        self.config = config
+        self.name = name
+        self.secret = secret
+        self.value = value
+        self.environ = environ
+
+    def resolve(self) -> ResolvedNamedValue:
+        env_var_name = named_value_env_var(self.name)
+        return _resolution(
+            self.config, self.name, env_var_name, self.environ.get(env_var_name), self.secret, self.value, None
+        )
 
 
 class NamedValueResolutionMiddleware:
@@ -186,7 +229,11 @@ def resolve_named_value(config: GatewayConfig, name: str) -> ResolvedNamedValue 
         return _resolve_named_value(config, name)
     if key not in snapshot:
         snapshot[key] = (config, _resolve_named_value(config, name))
-    return snapshot[key][1]
+    resolved = snapshot[key][1]
+    if type(resolved) is _DeferredResolution:
+        resolved = resolved.resolve()
+        snapshot[key] = (config, resolved)
+    return resolved
 
 
 def named_values_are_dynamic(config: GatewayConfig) -> bool:
@@ -256,14 +303,49 @@ def validate_named_value_references(text: str, config: GatewayConfig) -> None:
         raise ValueError(f"unknown named value referenced by policy: {names}")
 
 
+# Below this many named values, `secret_named_value_map` resolves each one: copying the environment for
+# deferred resolutions costs about as much as resolving this many.
+_DEFER_FROM = 32
+
+
 def secret_named_value_map(config: GatewayConfig) -> dict[str, str]:
+    """Each secret named value's current value, by identifier, in table order.
+
+    Every value goes into the request's resolution snapshot, as `resolve_named_value` would put it. A value
+    that is neither secret nor Key Vault-backed can never be in the map, whatever the environment says,
+    so from _DEFER_FROM values up it is not resolved here: without a snapshot nothing is read, and with
+    one a `_DeferredResolution` keeps what resolving it now would have read.
+    """
+    named = config.named_values
+    defer = len(named) >= _DEFER_FROM
+    snapshot = _request_resolutions.get()
+    config_id = id(config)
+    environ: dict[str, str] | None = None
     out: dict[str, str] = {}
-    for name in config.named_values:
+    for name, entry in named.items():
+        held = snapshot.get((config_id, name)) if defer and snapshot is not None else None
+        if held is not None and type(held[1]) is _DeferredResolution:
+            # Filed by an earlier call in this request, when the value could not be secret: its
+            # resolution is not secret whatever the entry says now, so it is not in the map.
+            continue
+        if defer and held is None and _cannot_be_secret(entry):
+            if snapshot is not None:
+                if environ is None:
+                    environ = dict(os.environ)
+                deferred = _DeferredResolution(config, name, entry.secret, entry.value, environ)
+                snapshot[(config_id, name)] = (config, deferred)
+            continue
         resolved = resolve_named_value(config, name)
         if resolved is None or not resolved.is_secret or not resolved.value:
             continue
         out[name] = resolved.value
     return out
+
+
+def _cannot_be_secret(entry: Any) -> bool:
+    """No resolution of this entry can enter the secret map: the env and config sources take their secrecy
+    from these two fields, and the Key Vault source without a Key Vault reference has no value."""
+    return not (entry.secret or entry.value_from_key_vault is not None)
 
 
 def mask_secret_text(value: str, config: GatewayConfig) -> str:
