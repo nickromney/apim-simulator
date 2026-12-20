@@ -1268,3 +1268,13 @@ def test_inspect_redacts_a_credential_echoed_in_another_letter_case(capsys: pyte
     output = capsys.readouterr().out
     assert secret.casefold() not in output.casefold()
     assert json.loads(output)["observations"]["status"]["body"] == {"detail": ["[redacted]"], "[redacted]": "denied"}
+
+
+def test_dry_run_drops_the_query_and_fragment_of_the_base_url(capsys: pytest.CaptureFixture[str]) -> None:
+    """As the apply receipt does: a token can be carried in either."""
+    base = "http://user:password@localhost:8000/gw?token=query-secret#fragment-secret"
+    for command in (["status"], ["inspect"]):
+        assert main(["--base-url", base, "--dry-run", *command]) == 0
+        printed = capsys.readouterr()
+        assert json.loads(printed.out)["base_url"] == "http://localhost:8000/gw"
+        assert "secret" not in printed.out + printed.err and "password" not in printed.out + printed.err

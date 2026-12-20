@@ -503,7 +503,7 @@ def _plan_headers(command: _Command, args: argparse.Namespace) -> dict[str, str]
 
 
 def _request_plan(args: argparse.Namespace) -> dict[str, Any]:
-    base_url = str(httpx.URL(args.base_url).copy_with(username=None, password=None))
+    base_url = str(httpx.URL(args.base_url).copy_with(username=None, password=None, query=None, fragment=None))
     if args.command == "inspect":
         return {"schema_version": 1, "command": "inspect", "base_url": base_url, **_inspection_plan()}
     command = _COMMANDS[args.command]
