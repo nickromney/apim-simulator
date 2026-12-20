@@ -208,3 +208,12 @@ def test_ip_filter_rejects_invalid_configuration(xml: str) -> None:
     with pytest.raises(HTTPException) as exc:
         _doc(xml)
     assert exc.value.status_code == 500
+
+
+@pytest.mark.parametrize("ip", ["::ffff:10.0.0.1", "::FFFF:0a00:0001"])
+def test_ip_filter_reads_an_ipv4_caller_on_a_dual_stack_socket_as_ipv4(ip: str) -> None:
+    """Local: a dual-stack listener reports an IPv4 peer as an IPv4-mapped IPv6 address."""
+    address = "<address>10.0.0.1</address>"
+    assert _ip("forbid", address, ip).status_code == 403
+    assert _ip("allow", address, ip) is None
+    assert _ip("forbid", "<address>::ffff:10.0.0.1</address>", "10.0.0.1").status_code == 403

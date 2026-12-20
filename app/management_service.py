@@ -509,7 +509,7 @@ class ManagementService:
             )
         # A subscription to other products as well, which Azure does not have, keeps those.
         cfg.subscription.subscriptions = {
-            key: item for key, item in subscriptions.items() if item.products != [product_id]
+            key: item for key, item in subscriptions.items() if set(item.products) != {product_id}
         }
         del cfg.products[product_id]
         for subscription in cfg.subscription.subscriptions.values():
@@ -597,7 +597,8 @@ class ManagementService:
         return owner
 
     def create_subscription(self, cfg: GatewayConfig, body: Any) -> GatewayConfig:
-        if self.find_subscription_by_id(cfg, body.id) is not None:
+        # The table is keyed by config key, which a config file may set to something other than the ID.
+        if self.find_subscription_by_id(cfg, body.id) is not None or body.id in cfg.subscription.subscriptions:
             raise HTTPException(status_code=409, detail="Subscription already exists")
         self._validate_product_id_conflict(body)
         self._check_scope(cfg, body)

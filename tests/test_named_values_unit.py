@@ -276,3 +276,28 @@ def test_a_value_that_is_not_text_or_a_container_passes_through_unchanged() -> N
     assert mask_secret_data(7, cfg) == 7
     assert mask_secret_data(None, cfg) is None
     assert mask_secret_data(True, cfg) is True
+
+
+def test_a_secret_that_holds_another_is_masked_whole() -> None:
+    """Whichever comes first in the table: the short one must not be replaced inside the long one."""
+    short = NamedValueConfig(value="hunter2", secret=True)
+    long = NamedValueConfig(value="hunter2-and-the-rest-of-the-password", secret=True)
+    for config in (_config(short=short, long=long), _config(long=long, short=short)):
+        assert mask_secret_text("token=hunter2-and-the-rest-of-the-password", config) == "token=***"
+        assert mask_secret_data({"echo": "HUNTER2-and-the-rest-of-the-password hunter2"}, config) == {"echo": "*** ***"}
+
+
+def test_renaming_a_named_value_keeps_a_gateway_access_token() -> None:
+    from app.named_values import rename_named_value_references
+
+    config = GatewayConfig.model_validate(
+        {
+            "named_values": {"nv": {"value": "v"}},
+            "gateways": {"edge": {"access_token": "real-gateway-token"}},
+            "policy_fragments": {"frag": '<fragment><set-variable name="a" value="{{ nv }}" /></fragment>'},
+        }
+    )
+    renamed = rename_named_value_references(config, "nv", "Renamed")
+    token = renamed.gateways["edge"].access_token
+    assert token is not None and token.get_secret_value() == "real-gateway-token"
+    assert "{{Renamed}}" in renamed.policy_fragments["frag"]

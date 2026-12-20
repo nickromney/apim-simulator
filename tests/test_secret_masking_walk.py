@@ -28,7 +28,8 @@ from app.management_body import SECRET_MASK
 
 def _reference(value: Any, secrets: dict[str, str]) -> Any:
     def redact(text: str) -> str:
-        for secret in secrets.values():
+        # Longest first, so a secret that holds another is replaced whole.
+        for secret in sorted(secrets.values(), key=len, reverse=True):
             text = re.sub(re.escape(secret), SECRET_MASK, text, flags=re.IGNORECASE)
         return text
 
