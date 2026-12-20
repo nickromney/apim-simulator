@@ -905,8 +905,19 @@ def _jtoken_value(value: Any, type_name: str, *key: Any) -> Any:
     return _csharp_tostring(value)
 
 
+def _public_member(member: Any) -> str:
+    """The member name a null-conditional was written with, refusing a private one.
+
+    The name arrives as a value, so the compile-time refusal of `._x` never sees it.
+    """
+    if not isinstance(member, str) or member.startswith("_"):
+        raise ValueError("Private expression members are not accessible")
+    return member
+
+
 def _csharp_null_attr(value: Any, member: str) -> Any:
     """C# value?.Member: null for a null receiver."""
+    member = _public_member(member)
     if value is None:
         return None
     if member in {"Length", "Count"}:
@@ -937,6 +948,7 @@ def _csharp_null_call(value: Any, member: str, *args: Any) -> Any:
     Unlike C#, the arguments are evaluated even when the receiver is null, and
     only this member is null-safe: a?.b.c still fails on .c when a is null.
     """
+    member = _public_member(member)
     if value is None:
         return None
     helper = {

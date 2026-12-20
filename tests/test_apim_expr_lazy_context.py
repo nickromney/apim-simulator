@@ -511,3 +511,31 @@ def test_patch_target_names_still_exist() -> None:
     with patch.object(apim_expr, "_header_view", wraps=apim_expr._header_view) as wrapped:
         build_expression_context(_req(headers={"a": "1"})).request.headers  # noqa: B018
     assert wrapped.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "@(context.Request?._source)",
+        "@(context.Request?.__class__)",
+        '@(_csharp_null_attr("a", "__class__"))',
+        '@(_csharp_null_attr(_csharp_null_attr("a", "__class__"), "__mro__"))',
+        '@(_csharp_null_call("a", "__len__"))',
+        '@(_csharp_null_call("a", "__getattribute__", "__class__"))',
+    ],
+)
+def test_a_null_conditional_member_cannot_be_private(expression: str) -> None:
+    """The helpers behind `?.` take the member name as a value, which the compile-time refusal of `._x` never sees."""
+    context = build_expression_context(_req(headers={"x-key": "demo"}))
+    with pytest.raises(ValueError, match="^Private expression members are not accessible$"):
+        evaluate_apim_expression(expression, context)
+
+
+def test_a_null_conditional_public_member_still_reads() -> None:
+    context = build_expression_context(_req(headers={"x-key": "demo"}))
+    assert evaluate_apim_expression("@(context.Request?.Method)", context) == "GET"
+    assert evaluate_apim_expression("@(context.Request.Method?.ToLower())", context) == "get"
+    assert evaluate_apim_expression("@(((string)null)?.Length)", context) is None
+    # Written as C#, an underscore after `?.` never becomes a null-conditional at all.
+    with pytest.raises(SyntaxError):
+        evaluate_apim_expression("@(context.Request.Method?.__class__)", context)
