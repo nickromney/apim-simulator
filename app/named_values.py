@@ -112,6 +112,9 @@ def rename_named_value_references(config: GatewayConfig, old: str, new: str) -> 
         return value
 
     payload = config.model_dump(mode="json")
+    for gateway_id, gateway in config.gateways.items():
+        if gateway.access_token is not None:  # the dump holds its mask, which would be read back as the token
+            payload["gateways"][gateway_id]["access_token"] = gateway.access_token.get_secret_value()
     return GatewayConfig.model_validate(
         {key: value if key == "named_values" else rewrite(value) for key, value in payload.items()}
     )
@@ -348,8 +351,14 @@ def _cannot_be_secret(entry: Any) -> bool:
     return not (entry.secret or entry.value_from_key_vault is not None)
 
 
+def _secret_values(config: GatewayConfig) -> tuple[str, ...]:
+    """The secrets to replace, longest first: one that holds another is replaced whole, before the
+    shorter one can take its place inside it and leave the rest in the clear."""
+    return tuple(sorted(secret_named_value_map(config).values(), key=len, reverse=True))
+
+
 def mask_secret_text(value: str, config: GatewayConfig) -> str:
-    secrets = tuple(secret_named_value_map(config).values())
+    secrets = _secret_values(config)
     return _redact(value, secrets) if secrets else value
 
 
@@ -404,7 +413,7 @@ def _holds_secret(text: str, secrets: tuple[str, ...]) -> bool:
 
 
 def _redact(text: str, secrets: tuple[str, ...]) -> str:  # noqa: C901 - the walk's deepest frame: a helper would cost a nesting level
-    """`text` with each secret replaced, whatever its letter case, one secret after another in their order.
+    """`text` with each secret replaced, whatever its letter case, one secret after another, longest first.
 
     Most texts hold no secret, so they are ruled out first, by the rule of `_holds_secret`, and returned as
     they are. That rule is written out here and the patterns are read where the walk's entry left them: this
@@ -598,7 +607,7 @@ def mask_secret_data(value: Any, config: GatewayConfig, *, keys: bool = False) -
     where keys are data (a path, a header, a dimension name) and the answer is not written back.
     """
     copy = _keyed_copy if keys else _masked_copy
-    secrets = tuple(secret_named_value_map(config).values())
+    secrets = _secret_values(config)
     _secret_patterns(secrets)  # compiled here, at the top, and not from the walk's deepest frame
     return copy(value, secrets)
 
@@ -614,7 +623,7 @@ def mask_each(payloads: Iterable[Any], config: GatewayConfig, *, keys: bool = Fa
     secrets: tuple[str, ...] | None = None
     for payload in payloads:
         if secrets is None:
-            secrets = tuple(secret_named_value_map(config).values())
+            secrets = _secret_values(config)
         _secret_patterns(secrets)  # again for each payload: another walk may have run in between
         out.append(copy(payload, secrets))
     return out
