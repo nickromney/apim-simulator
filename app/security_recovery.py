@@ -60,6 +60,29 @@ def _disabled_flags(previous, candidate, names):
     return [name for name in names if getattr(previous, name) and not getattr(candidate, name)]
 
 
+def _still_matched(before, now):
+    """Whether a rule's list still matches all it did; an empty list matches everything."""
+    return not now or (bool(before) and set(before).issubset(now))
+
+
+def _recovery_threat_rule_failures(previous, candidate):
+    """A rule that was watching must still be there, and fire at least as readily on at least as much."""
+    if not previous.enabled:
+        return []
+    kept = {rule.name: rule for rule in candidate.rules}
+    for rule in previous.rules:
+        now = kept.get(rule.name)
+        if (
+            now is None
+            or now.threshold > rule.threshold
+            or now.window_seconds < rule.window_seconds
+            or not _still_matched(rule.kinds, now.kinds)
+            or not _still_matched(rule.status_codes, now.status_codes)
+        ):
+            return ["threat-rules"]
+    return []
+
+
 def validate_recovery_security(previous: GatewayConfig, candidate: GatewayConfig) -> None:
     """Recovery restores resources without silently weakening current controls."""
     failures = _disabled_flags(
@@ -73,6 +96,7 @@ def validate_recovery_security(previous: GatewayConfig, candidate: GatewayConfig
     failures += _recovery_governance_failures(previous.security_governance, candidate.security_governance)
     failures += _recovery_ingress_failures(previous.security_ingress, candidate.security_ingress)
     failures += _disabled_flags(previous.security_observability, candidate.security_observability, ["enabled"])
+    failures += _recovery_threat_rule_failures(previous.security_observability, candidate.security_observability)
     failures += _disabled_flags(previous.secret_storage, candidate.secret_storage, ["enabled"])
     failures += _recovery_trust_failures(previous, candidate)
     if failures:

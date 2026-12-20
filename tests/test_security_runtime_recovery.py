@@ -165,3 +165,38 @@ def test_recovery_rejects_security_downgrades_without_mutating_current(field, ch
         validate_recovery_security(cfg, candidate)
     assert error.value.status_code == 409 and cfg.model_dump() == before
     validate_recovery_security(cfg, cfg.model_copy(deep=True))
+
+
+@pytest.mark.parametrize(
+    "rules",
+    [
+        [],
+        [SecurityThreatRule(name="authentication-failures", kinds=["authentication_failure"], threshold=6)],
+        [SecurityThreatRule(name="authentication-failures", kinds=["authentication_failure"], window_seconds=30)],
+        [SecurityThreatRule(name="authentication-failures", kinds=["validation_failure"], threshold=5)],
+        [SecurityThreatRule(name="authentication-failures", kinds=["authentication_failure"], status_codes=[401])],
+    ],
+)
+def test_recovery_rejects_a_dropped_or_loosened_threat_rule(rules):
+    watched = [SecurityThreatRule(name="authentication-failures", kinds=["authentication_failure"], threshold=5)]
+    cfg = GatewayConfig(security_observability={"enabled": True, "rules": watched})
+    candidate = cfg.model_copy(deep=True)
+    candidate.security_observability.rules = rules
+    with pytest.raises(HTTPException) as error:
+        validate_recovery_security(cfg, candidate)
+    assert error.value.status_code == 409 and error.value.detail["controls"] == ["threat-rules"]
+
+
+def test_recovery_accepts_a_tightened_or_added_threat_rule():
+    watched = [SecurityThreatRule(name="authentication-failures", kinds=["authentication_failure"], threshold=5)]
+    cfg = GatewayConfig(security_observability={"enabled": True, "rules": watched})
+    candidate = cfg.model_copy(deep=True)
+    candidate.security_observability.rules = [
+        SecurityThreatRule(
+            name="authentication-failures", kinds=["authentication_failure", "x"], threshold=3, window_seconds=120
+        ),
+        SecurityThreatRule(name="more", kinds=["validation_failure"]),
+    ]
+    validate_recovery_security(cfg, candidate)
+    candidate.security_observability.rules = [SecurityThreatRule(name="authentication-failures", kinds=[])]
+    validate_recovery_security(cfg, candidate)  # no kinds is every kind
