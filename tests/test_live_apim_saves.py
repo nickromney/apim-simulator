@@ -355,3 +355,38 @@ def test_an_operation_has_its_own_etag(client: TestClient) -> None:
 def test_an_out_of_date_etag_does_not_get_past_sign_in(client: TestClient) -> None:
     _made(client, "groups/g", {"name": "g"})
     assert _put(client, "groups/g", {"name": "g"}, **{"If-Match": '"x"', "Authorization": ""}).status_code == 401
+
+
+def test_a_subscription_naming_one_product_twice_goes_with_that_product(client: TestClient) -> None:
+    """Local: left behind with no products, it was a product subscription the loader refuses."""
+    _made(client, "products/p", {"name": "p", "state": "published"})
+    _made(client, "subscriptions/twice", {"id": "twice", "name": "twice", "products": ["p", "p"]})
+    assert client.delete(f"{ADMIN}/products/p?deleteSubscriptions=true").status_code == 200
+    assert client.get(f"{ADMIN}/subscriptions/twice").status_code == 404
+    GatewayConfig.model_validate(client.app.state.gateway_config.model_dump(mode="json"))  # ty: ignore[unresolved-attribute] - TestClient.app is the FastAPI app
+
+
+def test_a_new_subscription_cannot_take_the_config_key_of_another() -> None:
+    """Local: a config file may key a subscription by something other than its ID."""
+    config = GatewayConfig.model_validate(
+        {
+            "allow_anonymous": True,
+            "control_plane": {"enabled": True},
+            "products": {"p": {"name": "p"}},
+            "subscription": {
+                "subscriptions": {
+                    "legacy-key": {
+                        "id": "alice",
+                        "name": "alice",
+                        "keys": {"primary": "a-1", "secondary": "a-2"},
+                        "products": ["p"],
+                    }
+                }
+            },
+        }
+    )
+    with TestClient(create_app(config=config)) as running:
+        running.headers.update(OPERATOR)
+        made = running.post(f"{ADMIN}/subscriptions", json={"id": "legacy-key", "name": "other", "products": ["p"]})
+        assert (made.status_code, made.json()["detail"]) == (409, "Subscription already exists")
+        assert running.get(f"{ADMIN}/subscriptions/alice").status_code == 200
