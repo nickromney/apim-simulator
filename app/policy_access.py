@@ -81,6 +81,12 @@ class CheckHeader(PolicyNode):
 IpAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 
 
+def _unmapped(ip: IpAddress) -> IpAddress:
+    """An IPv4-mapped IPv6 address as the IPv4 one it carries: a dual-stack socket reports IPv4 peers so."""
+    mapped = ip.ipv4_mapped if isinstance(ip, ipaddress.IPv6Address) else None
+    return ip if mapped is None else mapped
+
+
 @dataclass(frozen=True)
 class IpFilter(PolicyNode):
     """Allow or forbid calls by caller address.
@@ -96,7 +102,9 @@ class IpFilter(PolicyNode):
     ranges: tuple[tuple[IpAddress, IpAddress], ...]
 
     def _matches(self, ip: IpAddress) -> bool:
-        return any(low.version == ip.version and low <= ip <= high for low, high in self.ranges)
+        ip = _unmapped(ip)
+        ends = ((_unmapped(low), _unmapped(high)) for low, high in self.ranges)
+        return any(low.version == ip.version == high.version and low <= ip <= high for low, high in ends)
 
     def _resolve_action(self, req: PolicyRequest, runtime: PolicyRuntime | None) -> str:
         action = render_policy_value(self.action, req, runtime).strip().lower()
