@@ -3469,6 +3469,8 @@ async def _serve_admitted(
     )
     trace = _TraceContext.read(request, cfg, route.api_id)
     trace_requested, trace_id, trace_collector = trace.requested, trace.trace_id, trace.collector
+    # context.Tracing: the policy request was built before the trace was read.
+    policy_req.variables["_tracing"] = trace_requested
     client: httpx.AsyncClient = request.app.state.http_client
     policy_runtime = PolicyRuntime(
         tls_client_pool=request.app.state.tls_client_pool,
