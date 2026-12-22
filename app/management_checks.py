@@ -101,17 +101,20 @@ def _pool_problem(cfg: GatewayConfig, body: Any) -> str | None:
         return "CircuitBreaker is not supported for backend pool."
     if not 1 <= len(body.pool) <= 30:
         return "At least 1 service and at most 30 services should be identified for the backend pool. "
-    for member in body.pool:
-        if not 0 <= member.weight <= 100:
-            return "The value must be between 0 and 100. "
-        other = cfg.backends.get(member.backend_id)
-        if other is None:
-            return f"Backend Entity '{member.backend_id}' not found."
-        if (other.type or "single").casefold() == "pool":
-            return (
-                f"Backend Entity '{member.backend_id}' is of type \"pool\". "
-                "Backend pools cannot be referenced in other backend pools."
-            )
+    return next((problem for member in body.pool if (problem := _pool_member_problem(cfg, member))), None)
+
+
+def _pool_member_problem(cfg: GatewayConfig, member: Any) -> str | None:
+    if not 0 <= member.weight <= 100:
+        return "The value must be between 0 and 100. "
+    other = cfg.backends.get(member.backend_id)
+    if other is None:
+        return f"Backend Entity '{member.backend_id}' not found."
+    if (other.type or "single").casefold() == "pool":
+        return (
+            f"Backend Entity '{member.backend_id}' is of type \"pool\". "
+            "Backend pools cannot be referenced in other backend pools."
+        )
     return None
 
 
@@ -278,6 +281,13 @@ _SEPARATE = {"operations", "revisions", "releases", "schemas", "policies_xml", "
 _ETAG_KEY = secrets.token_bytes(32)
 
 
+def _etag_resource(find: Any, request: Request, response: Response) -> Any:
+    """The resource whose ETag a successful, non-DELETE reply carries, or None."""
+    if find is None or request.method == "DELETE" or response.status_code != 200:
+        return None
+    return find(request.app.state.gateway_config, request.path_params)
+
+
 def _etag(resource: Any) -> str:
     if isinstance(resource, str):
         text = resource
@@ -320,10 +330,9 @@ class ManagementRoute(APIRoute):
                 if request.method == "GET":
                     raise
                 raise refuse("; ".join(error["msg"] for error in exc.errors())) from exc
-            if find is not None and request.method != "DELETE" and response.status_code == 200:
-                resource = find(request.app.state.gateway_config, request.path_params)
-                if resource is not None:
-                    response.headers["ETag"] = _etag(resource)
+            resource = _etag_resource(find, request, response)
+            if resource is not None:
+                response.headers["ETag"] = _etag(resource)
             return response
 
         return tagged

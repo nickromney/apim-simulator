@@ -289,6 +289,36 @@ def _given_key(value: str | None) -> str | None:
     return None if is_mask(value) else value
 
 
+def _named_value_payload(existing: NamedValueConfig | None, changes: dict[str, Any]) -> dict[str, Any]:
+    """The stored named value with `changes` applied; a literal value and a Key Vault reference exclude each other."""
+    payload = {**(existing.model_dump(mode="json") if existing else {}), **changes}
+    if changes.get("value_from_key_vault") is not None:
+        payload["value"] = None
+    elif changes.get("value") is not None:
+        payload["value_from_key_vault"] = None
+        if existing and existing.value_from_key_vault and "secret" not in changes:
+            payload["secret"] = True
+    return payload
+
+
+def _unlink_product(cfg: GatewayConfig, product_id: str) -> None:
+    """Drop a deleted product from every subscription, API, operation and route that lists it."""
+
+    def without(items: list[str]) -> list[str]:
+        return [item for item in items if item != product_id]
+
+    for subscription in cfg.subscription.subscriptions.values():
+        subscription.products = without(subscription.products)
+    for api in cfg.apis.values():
+        api.products = without(api.products)
+        for operation in api.operations.values():
+            operation.products = None if operation.products is None else without(operation.products)
+    for route in cfg.routes:
+        if route.product == product_id:
+            route.product = None
+        route.products = without(route.products)
+
+
 class ManagementService:
     def __init__(
         self,
@@ -512,17 +542,7 @@ class ManagementService:
             key: item for key, item in subscriptions.items() if set(item.products) != {product_id}
         }
         del cfg.products[product_id]
-        for subscription in cfg.subscription.subscriptions.values():
-            subscription.products = [item for item in subscription.products if item != product_id]
-        for api in cfg.apis.values():
-            api.products = [item for item in api.products if item != product_id]
-            for operation in api.operations.values():
-                if operation.products is not None:
-                    operation.products = [item for item in operation.products if item != product_id]
-        for route in cfg.routes:
-            if route.product == product_id:
-                route.product = None
-            route.products = [item for item in route.products if item != product_id]
+        _unlink_product(cfg, product_id)
         return self.persist_or_apply_config(cfg)
 
     def upsert_tag(self, cfg: GatewayConfig, tag_id: str, body: Any) -> GatewayConfig:
@@ -698,18 +718,15 @@ class ManagementService:
             "all_apis": False,
             "service_scoped": False,
         }
-        if getattr(body, "products", None) is not None:
-            values["products"] = body.products
-        if getattr(body, "product_id", None) is not None:
-            values["products"] = [body.product_id]
-        if getattr(body, "api_id", None) is not None:
-            values["api_id"] = body.api_id
-        if getattr(body, "all_apis", None) is True:
-            values["all_apis"] = True
-        if getattr(body, "service_scoped", None) is True:
-            values["service_scoped"] = True
-        if getattr(body, "scope", None) is not None:
-            values["scope"] = body.scope
+        # A product_id wins over products.
+        for field in ("products", "product_id"):
+            given = getattr(body, field, None)
+            if given is not None:
+                values["products"] = given if field == "products" else [given]
+        values.update(
+            {field: given for field in ("api_id", "scope") if (given := getattr(body, field, None)) is not None}
+        )
+        values.update({field: True for field in ("all_apis", "service_scoped") if getattr(body, field, None) is True})
         return values
 
     def update_subscription(self, cfg: GatewayConfig, subscription_id: str, body: Any) -> GatewayConfig:
@@ -1407,13 +1424,7 @@ class ManagementService:
         if existing is not None and existing.secret and is_mask(changes.get("value")):
             # A GET masks secret values; sending the mask back keeps the secret.
             del changes["value"]
-        payload = {**(existing.model_dump(mode="json") if existing else {}), **changes}
-        if changes.get("value_from_key_vault") is not None:
-            payload["value"] = None
-        elif changes.get("value") is not None:
-            payload["value_from_key_vault"] = None
-            if existing and existing.value_from_key_vault and "secret" not in changes:
-                payload["secret"] = True
+        payload = _named_value_payload(existing, changes)
         new_name = payload.get("display_name") or (existing.display_name if existing else None) or named_value_id
         for identifier, entry in cfg.named_values.items():
             if identifier != named_value_id and new_name in {identifier, entry.display_name}:

@@ -229,6 +229,9 @@ def _display(value: Any, stringify: Callable[[Any], str]) -> str:
     return stringify(value)
 
 
+_KEYWORDS: dict[str, bool | None] = {"true": True, "false": False, "nil": None, "null": None, "": None}
+
+
 def _value(expression: str, scope: dict[str, Any]) -> Any:
     expression = expression.strip()
     literal = _LITERAL_STRING.match(expression)
@@ -236,10 +239,8 @@ def _value(expression: str, scope: dict[str, Any]) -> Any:
         return literal.group(1) if literal.group(1) is not None else literal.group(2)
     if _NUMBER.match(expression):
         return float(expression) if "." in expression else int(expression)
-    if expression in {"true", "false"}:
-        return expression == "true"
-    if expression in {"nil", "null", ""}:
-        return None
+    if expression in _KEYWORDS:
+        return _KEYWORDS[expression]
     if not _PATH.match(expression):
         return None
     current: Any = scope
@@ -255,11 +256,7 @@ def _member(current: Any, part: str) -> Any:
         position = int(part[1:-1])
         return current[position] if isinstance(current, list) and position < len(current) else None
     if isinstance(current, dict):
-        if part in current:
-            return current[part]
-        if part in {"size", "first", "last"}:
-            return _special(current, part)
-        return None
+        return current[part] if part in current else _special(current, part)
     if isinstance(current, list):
         return _special(current, part)
     if isinstance(current, str):
@@ -293,7 +290,10 @@ def _condition(condition: str, scope: dict[str, Any]) -> bool:
     if match is None:
         value = _value(condition, scope)
         return value is not None and value is not False
-    left, operator, right = _value(match.group(1), scope), match.group(2), _value(match.group(3), scope)
+    return _compare(_value(match.group(1), scope), match.group(2), _value(match.group(3), scope))
+
+
+def _compare(left: Any, operator: str, right: Any) -> bool:
     if operator == "contains":
         return isinstance(left, str | list) and right is not None and right in left
     if operator in {"==", "!=", "<>"}:

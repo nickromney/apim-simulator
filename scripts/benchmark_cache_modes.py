@@ -19,8 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-@contextmanager
-def cache_mode(mode):
+def _cached_helpers() -> list:
+    """The (module, name) pairs whose lru_cache the benchmark bypasses, for the sources that have them."""
     import app.apim_expr as expressions
     import app.config as config
 
@@ -40,6 +40,12 @@ def cache_mode(mode):
     ]:
         if module is not None and hasattr(getattr(module, name, None), "cache_clear"):
             helpers.append((module, name))
+    return helpers
+
+
+@contextmanager
+def cache_mode(mode):
+    helpers = _cached_helpers()
     originals = [getattr(module, name) for module, name in helpers]
     if mode not in {"cached", "uncached"}:
         raise ValueError(f"unknown cache mode: {mode}")

@@ -13,6 +13,15 @@ from app import sample_data
 from app.http_protocol import SpellingH11Protocol
 
 
+def _with_trusted_proxy(rendered: str, proxy_cidr: str) -> str:
+    config = json.loads(rendered)
+    proxies = config.setdefault("network_security", {}).setdefault("trusted_proxy_cidrs", [])
+    cidr = str(ip_network(proxy_cidr, strict=False))
+    if cidr not in proxies:
+        proxies.append(cidr)
+    return json.dumps(config)
+
+
 def _prepare_runtime_config() -> None:
     source = os.getenv("APIM_CONFIG_SOURCE_PATH", "").strip()
     target = os.getenv("APIM_CONFIG_PATH", "").strip()
@@ -38,13 +47,7 @@ def _prepare_runtime_config() -> None:
 
     proxy_cidr = os.getenv("APIM_CONFIG_TRUSTED_PROXY_CIDR", "").strip()
     if proxy_cidr:
-        config = json.loads(rendered)
-        network = config.setdefault("network_security", {})
-        proxies = network.setdefault("trusted_proxy_cidrs", [])
-        cidr = str(ip_network(proxy_cidr, strict=False))
-        if cidr not in proxies:
-            proxies.append(cidr)
-        rendered = json.dumps(config)
+        rendered = _with_trusted_proxy(rendered, proxy_cidr)
 
     target_path.parent.mkdir(parents=True, exist_ok=True)
     target_path.write_text(rendered, encoding="utf-8")

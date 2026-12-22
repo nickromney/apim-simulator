@@ -459,6 +459,13 @@ def _read_version(request: Request, *, config: GatewayConfig, route: RouteConfig
     return None, path
 
 
+def _version_selected(candidate: RouteConfig, requested_version: str | None, scheme: ApiVersioningScheme) -> bool:
+    """An unversioned request takes only the unversioned member; otherwise the version must match."""
+    if requested_version is None:
+        return candidate.api_version is None
+    return _version_matches(candidate, requested_version, scheme)
+
+
 def _match_versioned_candidate(
     candidate: RouteConfig,
     *,
@@ -475,9 +482,7 @@ def _match_versioned_candidate(
 ) -> RouteMatch | None:
     if candidate.api_version_set != version_set_id:
         return None
-    if requested_version is None and candidate.api_version is not None:
-        return None
-    if requested_version is not None and not _version_matches(candidate, requested_version, scheme):
+    if not _version_selected(candidate, requested_version, scheme):
         return None
     if not candidate.matches_api_path(path) or not _route_matches_host(candidate, request_hosts):
         return None
@@ -705,6 +710,38 @@ def _indexed_route_candidates(
     request_hosts: list[str],
     gateway_id: str,
 ) -> list[tuple[RouteMatch, int, ResolvedRoute]]:
+    return [
+        *_unversioned_candidates(
+            config,
+            request,
+            index=index,
+            path=path,
+            request_scheme=request_scheme,
+            request_hosts=request_hosts,
+            gateway_id=gateway_id,
+        ),
+        *_version_group_candidates(
+            config,
+            request,
+            index=index,
+            path=path,
+            request_scheme=request_scheme,
+            request_hosts=request_hosts,
+            gateway_id=gateway_id,
+        ),
+    ]
+
+
+def _unversioned_candidates(
+    config: GatewayConfig,
+    request: Request,
+    *,
+    index: _RouteIndex,
+    path: str,
+    request_scheme: str,
+    request_hosts: list[str],
+    gateway_id: str,
+) -> list[tuple[RouteMatch, int, ResolvedRoute]]:
     candidates: list[tuple[RouteMatch, int, ResolvedRoute]] = []
     # Unversioned routes never read or write the version cache.
     no_version_cache: dict[tuple[str, str], tuple[RouteMatch, ResolvedRoute] | None] = {}
@@ -721,6 +758,20 @@ def _indexed_route_candidates(
         )
         if candidate is not None:
             candidates.append((candidate[0], route_index, candidate[1]))
+    return candidates
+
+
+def _version_group_candidates(
+    config: GatewayConfig,
+    request: Request,
+    *,
+    index: _RouteIndex,
+    path: str,
+    request_scheme: str,
+    request_hosts: list[str],
+    gateway_id: str,
+) -> list[tuple[RouteMatch, int, ResolvedRoute]]:
+    candidates: list[tuple[RouteMatch, int, ResolvedRoute]] = []
     # Every eligible member of a version group shares one version key, so the
     # linear loop gives each the same cached selection; only the lowest
     # declaration index can win the (precedence, -index) comparison.
@@ -745,6 +796,33 @@ def _indexed_route_candidates(
             if candidate is not None:
                 candidates.append((candidate[0], route_index, candidate[1]))
             break
+    return candidates
+
+
+def _linear_route_candidates(
+    config: GatewayConfig,
+    request: Request,
+    *,
+    path: str,
+    request_scheme: str,
+    request_hosts: list[str],
+    version_cache: dict[tuple[str, str], tuple[RouteMatch, ResolvedRoute] | None],
+    gateway_id: str,
+) -> list[tuple[RouteMatch, int, ResolvedRoute]]:
+    candidates: list[tuple[RouteMatch, int, ResolvedRoute]] = []
+    for route_index, route in enumerate(config.routes):
+        candidate = _resolve_route_candidate(
+            config,
+            request,
+            route=route,
+            path=path,
+            request_scheme=request_scheme,
+            request_hosts=request_hosts,
+            version_cache=version_cache,
+            gateway_id=gateway_id,
+        )
+        if candidate is not None:
+            candidates.append((candidate[0], route_index, candidate[1]))
     return candidates
 
 
@@ -790,22 +868,15 @@ def resolve_route(config: GatewayConfig, request: Request, *, use_index: bool = 
                 gateway_id=gateway_id,
             )
         else:
-            candidates = []
-            for route_index, route in enumerate(config.routes):
-                candidate = _resolve_route_candidate(
-                    config,
-                    request,
-                    route=route,
-                    path=path,
-                    request_scheme=request_scheme,
-                    request_hosts=request_hosts,
-                    version_cache=version_cache,
-                    gateway_id=gateway_id,
-                )
-                if candidate is None:
-                    continue
-                match, resolved = candidate
-                candidates.append((match, route_index, resolved))
+            candidates = _linear_route_candidates(
+                config,
+                request,
+                path=path,
+                request_scheme=request_scheme,
+                request_hosts=request_hosts,
+                version_cache=version_cache,
+                gateway_id=gateway_id,
+            )
 
         if candidates:
             _, _, best_route = max(candidates, key=lambda item: (item[0].precedence, -item[1]))

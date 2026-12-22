@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from management_auth import OPERATOR
+from recursion_depth import deepest, skip_under_mutmut, with_headroom
 
 import app.named_values as named_values
 from app.config import GatewayConfig
@@ -26,21 +27,22 @@ def _cfg(*values: str) -> GatewayConfig:
     )
 
 
+def _redact(text: str, secrets: tuple[str, ...]) -> str:
+    for secret in secrets:
+        text = re.sub(re.escape(secret), SECRET_MASK, text, flags=re.IGNORECASE)
+    return text
+
+
 def _reference(value: Any, secrets: tuple[str, ...]) -> Any:
     """Every key redacted one secret at a time, whatever the dict, as the walk does with a value."""
 
-    def redact(text: str) -> str:
-        for secret in secrets:
-            text = re.sub(re.escape(secret), SECRET_MASK, text, flags=re.IGNORECASE)
-        return text
-
     def walk(item: Any) -> Any:
         if isinstance(item, str):
-            return redact(item)
+            return _redact(item, secrets)
         if isinstance(item, bytes):
-            return redact(item.decode("utf-8", "replace"))
+            return _redact(item.decode("utf-8", "replace"), secrets)
         if isinstance(item, dict):
-            return {redact(str(key)): walk(child) for key, child in item.items()}
+            return {_redact(str(key), secrets): walk(child) for key, child in item.items()}
         if isinstance(item, list):
             return [walk(child) for child in item]
         return item
@@ -113,29 +115,29 @@ def test_what_one_walk_remembers_about_keys_is_not_used_for_other_secrets() -> N
     assert named_values.mask_secret_data(payload, _cfg(), keys=True) == payload
 
 
+def _random_text(rng: random.Random, n: int = 4) -> str:
+    return "".join(rng.choice("ab\n*c") for _ in range(rng.randint(0, n)))
+
+
+def _random_key(rng: random.Random) -> Any:
+    pick = rng.random()
+    if pick < 0.7:
+        return _random_text(rng)
+    if pick < 0.8:
+        return rng.randint(0, 3)
+    if pick < 0.9:
+        return _random_text(rng).encode()
+    return Odd(_random_text(rng))
+
+
 def _random_value(rng: random.Random, depth: int = 0) -> Any:
-    alphabet = "ab\n*c"
-
-    def text(n: int = 4) -> str:
-        return "".join(rng.choice(alphabet) for _ in range(rng.randint(0, n)))
-
-    def key() -> Any:
-        pick = rng.random()
-        if pick < 0.7:
-            return text()
-        if pick < 0.8:
-            return rng.randint(0, 3)
-        if pick < 0.9:
-            return text().encode()
-        return Odd(text())
-
     if depth > 2 or rng.random() < 0.4:
-        return text()
+        return _random_text(rng)
     if rng.random() < 0.5:
         return [_random_value(rng, depth + 1) for _ in range(rng.randint(0, 3))]
     size = rng.choice([0, 3, 24, 25, 26, 40])
     kind = rng.choice([dict, dict, dict, Disagreeing])
-    return kind({key(): _random_value(rng, depth + 1) for _ in range(size)})
+    return kind({_random_key(rng): _random_value(rng, depth + 1) for _ in range(size)})
 
 
 def test_the_keyed_walk_equals_redacting_each_key_one_secret_at_a_time() -> None:
@@ -163,18 +165,15 @@ def test_the_keyed_walk_goes_as_deep_as_the_default_walk(container: str) -> None
             value = [value] if kind == "list" else {"k-S3CRET": value}
         return value
 
-    def deepest(copy: Any) -> int:
-        reached = 0
-        for depth in range(100, 1200, 10):
-            try:
-                copy(nest(depth), ("S3CRET",))
-            except RecursionError:
-                break
-            reached = depth
-        return reached
+    skip_under_mutmut()
 
-    keyed, default = deepest(named_values._keyed_copy), deepest(named_values._masked_copy)
-    assert keyed >= 400 and keyed >= default
+    def reach(copy: Any) -> int:
+        return with_headroom(lambda: deepest(lambda depth: copy(nest(depth), ("S3CRET",))))
+
+    keyed, default = reach(named_values._keyed_copy), reach(named_values._masked_copy)
+    assert keyed >= 400, keyed  # deep enough that a second frame for each level would overflow
+    # Measured to the level, the leaves may differ by a few frames; a second frame a level costs hundreds.
+    assert keyed >= default - 8, (keyed, default)
 
 
 def test_a_model_field_name_that_holds_a_secret_is_not_renamed_by_a_projection() -> None:

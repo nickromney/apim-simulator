@@ -21,7 +21,7 @@ import re
 import sys
 import time
 import uuid
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from types import CodeType
@@ -157,7 +157,7 @@ def _as_jwt(value: str) -> JwtValue | None:
     """AsJwt is an inspection helper, not token authentication."""
     token = value.removeprefix("Bearer ").strip()
     try:
-        claims = jwt.decode(token, options={"verify_signature": False, "verify_exp": False, "verify_aud": False})
+        claims = jwt.decode(token, options={"verify_signature": False})
         header = jwt.get_unverified_header(token)
     except jwt.InvalidTokenError:
         return None
@@ -178,16 +178,11 @@ def _as_basic(value: str | None) -> _BasicCredentials | None:
     if scheme.lower() != "basic" or not encoded:
         return None
     try:
-        decoded = base64.b64decode(encoded.strip(), validate=True).decode("utf-8")
+        decoded = base64.b64decode(encoded.strip(), validate=True).decode()
     except (binascii.Error, UnicodeDecodeError):
         return None
     user_id, colon, password = decoded.rpartition(":")
     return _BasicCredentials(user_id, password) if colon else None
-
-
-def _nullable_jwt_subject(value: str) -> str | None:
-    parsed = _as_jwt(value)
-    return parsed.Subject if parsed is not None else None
 
 
 class _DateTimeNamespace:
@@ -227,7 +222,7 @@ class _WebUtility:
     def HtmlEncode(value: Any) -> str | None:
         if value is None:
             return None
-        escaped = html.escape(str(value), quote=True).replace("&#x27;", "&#39;")
+        escaped = html.escape(str(value)).replace("&#x27;", "&#39;")
         return "".join(f"&#{ord(char)};" if 160 <= ord(char) <= 255 else char for char in escaped)
 
     @staticmethod
@@ -288,7 +283,7 @@ class _RegexNamespace:
                     "`": value[: match.start()],
                     "'": value[match.end() :],
                     "_": value,
-                    "+": (match.group(compiled.groups) or "") if compiled.groups else match.group(0),
+                    "+": match.group(compiled.groups) or "",  # the last group, or the whole match without one
                 }
                 if key in special:
                     return special[key]
@@ -389,7 +384,7 @@ def _parse_json(text: str) -> Any:
     if text is None:
         raise DotNetError("Value cannot be null. (Parameter 'json')")
     try:
-        return json.loads(str(text), object_hook=_JObjectView, parse_float=float)
+        return json.loads(str(text), object_hook=_JObjectView)
     except json.JSONDecodeError as exc:
         # Newtonsoft's own wording is not reproduced; the position is Python's.
         raise DotNetError(f"{exc.msg}. Path '', line {exc.lineno}, position {exc.colno}.") from None
@@ -719,7 +714,7 @@ class _ConvertNamespace:
 
     @staticmethod
     def ToBase64String(value: bytes) -> str:
-        return base64.b64encode(bytes(value)).decode("ascii")
+        return base64.b64encode(bytes(value)).decode()
 
     @staticmethod
     def ToDateTime(value: Any) -> DateTime:
@@ -754,7 +749,7 @@ class _ConvertNamespace:
     def ToString(value: Any, base: int | None = None) -> str:
         if base is not None and isinstance(value, int):
             return {2: format(value, "b"), 8: format(value, "o"), 10: str(value), 16: format(value, "x")}[base]
-        return "" if value is None else _csharp_tostring(value)
+        return _csharp_tostring(value)
 
 
 class _BitConverterNamespace:
@@ -858,11 +853,11 @@ class _StringComparisonNamespace:
 class _EncodingUTF8:
     @staticmethod
     def GetString(value: bytes) -> str:
-        return bytes(value).decode("utf-8", errors="replace")
+        return bytes(value).decode(errors="replace")
 
     @staticmethod
     def GetBytes(value: str) -> bytes:
-        return str(value).encode("utf-8")
+        return str(value).encode()
 
 
 class _EncodingASCII:
@@ -1048,7 +1043,7 @@ def _to_string_method(value: Any, *arguments: Any) -> str:
 def _csharp_add(left: Any, right: Any) -> Any:
     """C# + concatenates when either side is a string; null concatenates as empty."""
     if isinstance(left, str) or isinstance(right, str):
-        return ("" if left is None else _csharp_tostring(left)) + ("" if right is None else _csharp_tostring(right))
+        return _csharp_tostring(left) + _csharp_tostring(right)
     return left + right
 
 
@@ -1058,8 +1053,6 @@ def _is_integer(value: Any) -> bool:
 
 def _truncated_quotient(left: int, right: int) -> int:
     """Integer division as C# does it: towards zero, where Python's // rounds down."""
-    if right == 0:
-        raise ZeroDivisionError("division by zero")
     quotient = abs(left) // abs(right)
     return quotient if (left < 0) == (right < 0) else -quotient
 
@@ -1165,7 +1158,7 @@ class _StringNamespace:
 def _csharp_compare_to(value: Any, other: Any) -> int:
     """String.CompareTo under a culture comparer: letters first by case-insensitive order, then lower before upper."""
     if other is None:
-        return 1
+        return 0 if value is None else 1
     if value is None:
         return -1
     if isinstance(value, str) and isinstance(other, str):
@@ -1334,6 +1327,10 @@ def _csharp_cast(type_name: str, value: Any) -> Any:
         if isinstance(value, _CHECKED_TYPES[type_name]):
             return value
         raise _cast_refused(type_name, value)
+    return _numeric_cast(type_name, value)
+
+
+def _numeric_cast(type_name: str, value: Any) -> Any:
     if isinstance(value, (str, bool)) or not isinstance(value, (int, float, Decimal)):
         raise _cast_refused(type_name, value)
     if type_name in {"int", "long"}:
@@ -1343,7 +1340,7 @@ def _csharp_cast(type_name: str, value: Any) -> Any:
 
 
 class _ExpressionException(Exception):
-    def __init__(self, message: str = ""):
+    def __init__(self, message: str = "Exception of type 'System.Exception' was thrown."):
         super().__init__(message)
         self.Message = message
 
@@ -1357,12 +1354,8 @@ def _new_timespan(*parts: int) -> TimeSpan:
     """new TimeSpan(ticks), (h, m, s), (d, h, m, s) or (d, h, m, s, ms)."""
     if len(parts) == 1:
         return TimeSpan(microseconds=parts[0] / 10)
-    days, hours, minutes, seconds, milliseconds = ([0, *parts] if len(parts) == 3 else [*parts, 0])[:5]
+    days, hours, minutes, seconds, milliseconds = ([0, *parts, 0] if len(parts) == 3 else [*parts, 0])[:5]
     return TimeSpan(days=days, hours=hours, minutes=minutes, seconds=seconds, milliseconds=milliseconds)
-
-
-def _iterable(values: Any) -> Iterable[Any]:
-    return enumerate_items(values)
 
 
 class _GuidNamespace:
@@ -1447,7 +1440,6 @@ _SHARED_HELPERS: dict[str, object] = {
     "_new_Exception": _ExpressionException,
     "_new_StringBuilder": StringBuilder,
     "_throw": _throw,
-    "_iterable": _iterable,
     "_jtoken_select": _jtoken_select,
     "_jobject_properties": _jobject_properties,
     "_linq_select": _linq_select,
@@ -1485,7 +1477,6 @@ _SHARED_HELPERS: dict[str, object] = {
     "_csharp_substring": _csharp_substring,
     "_dict_contains_key": _dict_contains_key,
     "_as_jwt": _as_jwt,
-    "_nullable_jwt_subject": _nullable_jwt_subject,
     "_jtoken_value": _jtoken_value,
     "_jtoken_type": _jtoken_type,
     "_linq_any": _linq_any,

@@ -46,6 +46,7 @@ class MonitoringConfig(BaseModel):
 
 # The metrics alert rules count, by their place in MonitoringStore's running totals.
 _TOTALLED = {"requests": 0, "failed_requests": 1}
+_MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 class MonitoringStore:
@@ -175,7 +176,7 @@ class MonitoringStore:
             "correlation_id": getattr(request.state, "correlation_id", None),
         }
         if path.startswith("/apim/"):
-            if path.startswith("/apim/management/") and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            if path.startswith("/apim/management/") and request.method in _MUTATING_METHODS:
                 self.activity_logs.append(event)
             return
         # The start page and the health address are the simulator's; an API published at / is not.
@@ -196,14 +197,7 @@ class MonitoringStore:
         self.status_counts[str(status_code)] += 1
         self.total_duration_ms += event["duration_ms"]
         second = int(event["timestamp"])
-        created = second not in self.request_buckets
-        if created:
-            self.request_buckets[second] = Counter()
-            if not self.bucket_seconds or second > self.bucket_seconds[-1]:
-                self.bucket_seconds.append(second)
-            else:
-                # The clock stepped back: keep the seconds sorted for the window lookups.
-                self.bucket_seconds.insert(bisect_left(self.bucket_seconds, second), second)
+        created = self._open_bucket(second)
         self.request_buckets[second]["requests"] += 1
         if status_code >= 400:
             self.request_buckets[second]["failed_requests"] += 1
@@ -215,6 +209,18 @@ class MonitoringStore:
             self.resource_logs.append(event)
         self._record_diagnostic_telemetry(request, event, response_headers)
         self.evaluate(settings.alert_rules)
+
+    def _open_bucket(self, second: int) -> bool:
+        """Start the counter for a second not seen yet; true when it was new."""
+        if second in self.request_buckets:
+            return False
+        self.request_buckets[second] = Counter()
+        # When the clock stepped back, insert in order to keep the seconds sorted for the window lookups.
+        position = len(self.bucket_seconds)
+        if self.bucket_seconds and second <= self.bucket_seconds[-1]:
+            position = bisect_left(self.bucket_seconds, second)
+        self.bucket_seconds.insert(position, second)
+        return True
 
     def _record_diagnostic_telemetry(self, request: Request, event: dict[str, Any], response_headers: Any) -> None:
         from app.diagnostic_logging import RequestOutcome, build_telemetry, capture_stage, diagnostics_active

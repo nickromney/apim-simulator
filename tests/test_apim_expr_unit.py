@@ -14,12 +14,14 @@ from unittest.mock import patch
 
 import pytest
 
+from app import apim_expr
 from app.apim_expr import (
     CalloutBody,
     CalloutResponse,
     ExpressionMap,
     JwtValue,
     _compile_expression,
+    _dotnet_failure,
     _strip_outer_expression,
     build_expression_context,
     evaluate_apim_expression,
@@ -139,16 +141,13 @@ def test_callout_body_that_is_not_a_json_object_raises() -> None:
     """
     with pytest.raises(ValueError, match="body is not a valid JSON"):
         CalloutBody(b"not json").AsJObject()
-    with pytest.raises(ValueError, match="body is not valid JSON"):
+    with pytest.raises(ValueError, match=r"^The body is not valid JSON\.$"):
         CalloutBody(b"[1, 2]").AsJObject()
     with pytest.raises(ValueError, match="body is not a valid JSON"):
         CalloutBody(b"\xff\xfe").AsJObject()
 
 
 def test_callout_body_reads_as_string_and_replaces_undecodable_bytes() -> None:
-    # Accepted equivalents: AsJObject__mutmut_6, AsString__mutmut_3 and
-    # AsString__mutmut_6 survive. They spell the encoding "UTF-8" or leave it to
-    # the default, and Python resolves all three to the same codec.
     assert CalloutBody(b"hello").AsString() == "hello"
     assert CalloutBody(b"\xff").AsString() == "�"
 
@@ -1276,3 +1275,436 @@ def test_a_stray_closing_brace_is_refused_instead_of_parsing_forever(expression:
 
 def test_a_closing_brace_inside_a_string_or_a_block_is_not_stray() -> None:
     assert _evaluate('@{ var text = "}"; if (true) { return text; } return ""; }') == "}"
+
+
+# --- message bodies and views ----------------------------------------------
+
+
+def test_callout_body_read_as_bytes_with_preserve_content_can_be_read_again() -> None:
+    body = CalloutBody(b"payload")
+    assert body.AsBytes(True) == b"payload"
+    assert body.AsBytes() == b"payload"
+
+
+def test_matched_parameter_lookup_gives_the_default_for_an_absent_name() -> None:
+    request = _context(variables={"_matched_parameters": {"id": "7"}}).request
+    assert request.matched_parameters_get("id", "fallback") == "7"
+    assert request.matched_parameters_get("absent", "fallback") == "fallback"
+
+
+def test_request_as_http_message_keeps_1024_body_bytes_unless_told_otherwise() -> None:
+    request = _context(body=b"a" * 2000, query={}, headers={}).request
+    assert request.ToHttpMessage() == "GET /api/items HTTP/1.1\r\n\r\n" + "a" * 1024
+    assert request.ToHttpMessage(3) == "GET /api/items HTTP/1.1\r\n\r\naaa"
+
+
+def test_request_without_a_body_is_an_http_message_with_nothing_after_the_blank_line() -> None:
+    assert _context(query={}, headers={}).request.ToHttpMessage() == "GET /api/items HTTP/1.1\r\n\r\n"
+
+
+def test_a_status_without_a_standard_phrase_has_an_empty_status_reason() -> None:
+    response = _context(response_status_code=599, response_headers={"x-a": "1"}).response
+    assert response.StatusReason == ""
+
+
+def test_a_message_view_shows_its_parts_by_name() -> None:
+    response = _context(response_status_code=200).response
+    assert repr(response) == "_ExpressionResponse(status_code=200, headers={}, body=None)"
+
+
+# --- clock, deployment and backend URL --------------------------------------
+
+
+def test_the_request_start_time_is_fixed_by_its_first_read() -> None:
+    variables: dict[str, object] = {}
+    with patch("app.apim_expr.time") as clock:
+        clock.time.side_effect = [100.0, 200.0, 300.0]
+        clock.perf_counter.side_effect = [10.0, 15.0, 17.0, 19.0]
+        first = build_expression_context(_request(variables=variables))
+        stamp = first.Timestamp
+        assert first.Timestamp == stamp
+        later = build_expression_context(_request(variables=variables))
+        assert later.Timestamp == stamp
+        assert later.Elapsed.TotalSeconds == 5.0
+
+
+def test_deployments_that_differ_have_different_hash_codes() -> None:
+    def hash_code(region: str) -> object:
+        return _evaluate("@(context.Deployment.GetHashCode())", variables={"location": region})
+
+    assert hash_code("north") == hash_code("north")
+    assert hash_code("north") != hash_code("south")
+
+
+def test_a_backend_address_without_a_scheme_is_reached_over_http() -> None:
+    url = _context(variables={"selected_backend_url": "//backend.example/base"}).request.Url
+    assert (url.Scheme, url.Port) == ("http", 80)
+
+
+def test_only_the_trailing_slash_of_a_backend_path_is_removed() -> None:
+    context = _context(variables={"selected_backend_url": "https://backend.example/boX/"})
+    assert context.request.Url.Path == "/boX/api/items"
+
+
+# --- statements ------------------------------------------------------------
+
+
+def test_a_bare_return_gives_null() -> None:
+    # C# would refuse this at save time; the simulator reads it as `return null`.
+    assert _evaluate("@{ return; }") is None
+
+
+def test_statements_in_a_nested_block_see_the_context_and_outer_locals() -> None:
+    assert _evaluate('@{ var a = "x"; { a = context.Request.Method + a; } return a; }') == "GETx"
+
+
+def test_compound_assignment_can_read_the_context() -> None:
+    assert _evaluate('@{ var a = "x"; a += context.Request.Method; return a; }') == "xGET"
+
+
+def test_indexer_and_property_targets_can_be_computed_from_context_and_locals() -> None:
+    assert (
+        _evaluate(
+            "@{ var o = new JObject(); o[context.Request.Method] = 1; "
+            'o.Property(context.Request.Method).Value = 2; return o["GET"]; }'
+        )
+        == 2
+    )
+    assert _evaluate('@{ var o = new JObject(); var k = "a"; o[k] = 3; return o["a"]; }') == 3
+
+
+def test_a_jproperty_name_cannot_be_assigned() -> None:
+    with pytest.raises(ValueError, match=r"^Only the Value of a JProperty can be assigned\.$"):
+        _evaluate('@{ var o = new JObject(); o["a"] = 1; o.Property("a").Name = "x"; return o; }')
+
+
+@pytest.mark.parametrize(
+    ("expression", "message"),
+    [
+        (
+            '@{ context.Variables["a"] = 1; return 1; }',
+            "Indexer assignment is only supported on JObject and JArray; use set-variable for context variables.",
+        ),
+        ("@{ if (1) { return 1; } return 2; }", "C# condition must evaluate to Boolean."),
+        ('@{ foreach (var _x in "ab") { } return 1; }', "Loop variables cannot start with an underscore"),
+    ],
+)
+def test_statement_refusals_explain_themselves(expression: str, message: str) -> None:
+    with pytest.raises(ValueError) as raised:
+        _evaluate(expression)
+    assert str(raised.value) == message
+
+
+# --- loops -----------------------------------------------------------------
+
+
+def test_loop_statements_can_read_the_context_in_every_clause() -> None:
+    expression = (
+        "@{ var n = 0; for (var i = context.Response.StatusCode; i < context.Response.StatusCode + 3; "
+        "i += context.Response.StatusCode - 199) { n++; } return n; }"
+    )
+    assert _evaluate(expression, response_status_code=200) == 3
+    assert _evaluate('@{ foreach (var c in "ab") { return context.Request.Method + c; } return ""; }') == "GETa"
+
+
+@pytest.mark.parametrize(
+    "loop",
+    [
+        "foreach (var c in text) { n++; }",
+        "for (var i = 0; i < text.Length; i++) { n++; }",
+    ],
+)
+def test_a_loop_may_run_up_to_the_iteration_limit_and_no_further(loop: str) -> None:
+    expression = f'@{{ var text = (string)context.Variables["text"]; var n = 0; {loop} return n; }}'
+    with patch("app.apim_expr._MAX_LOOP_ITERATIONS", 3):
+        assert _evaluate(expression, variables={"text": "abc"}) == 3
+        with pytest.raises(ValueError) as raised:
+            _evaluate(expression, variables={"text": "abcd"})
+    assert str(raised.value) == "Loop exceeded the iteration limit."
+
+
+# --- .NET failures ----------------------------------------------------------
+
+
+_FAILED = "Expression evaluation failed. "
+
+
+@pytest.mark.parametrize(
+    ("expression", "message"),
+    [
+        (
+            "@{ foreach (var x in context.Response.Body) { } return 1; }",
+            "Object reference not set to an instance of an object.",
+        ),
+        ('@("a".Split(",")[3])', "Index was outside the bounds of the array."),
+        ("@(1 / 0)", "Attempted to divide by zero."),
+        (
+            '@(new Dictionary<string,string>()["a"])',
+            "The given key 'a' was not present in the dictionary."
+            "\r\n   at System.Collections.Generic.Dictionary`2.get_Item(TKey key)",
+        ),
+        (
+            '@(context.Variables["a"])',
+            "The given key 'a' was not present in the Variables dictionary."
+            "\r\n   at Microsoft.WindowsAzure.ApiManagement.Proxy.Gateway.Context.ReadOnlyDictionaryWithKeyDiagnostics`2"
+            ".get_Item(TKey key) in C:\\__w\\1\\s\\Proxy\\Gateway.Contracts\\Context\\"
+            "ReadOnlyDictionaryWithKeyDiagnostics.cs:line 41",
+        ),
+    ],
+)
+def test_a_runtime_failure_carries_the_dotnet_message(expression: str, message: str) -> None:
+    with pytest.raises(ValueError) as raised:
+        _evaluate(expression)
+    assert str(raised.value) == _FAILED + message
+
+
+def test_a_missing_member_of_a_value_is_not_reported_as_a_null_reference() -> None:
+    with pytest.raises(AttributeError, match="Nope"):
+        _evaluate('@("abc".Nope)')
+    # An AttributeError that names no member is not a member read on null either.
+    assert _dotnet_failure(AttributeError("helper failed")) is None
+
+
+# --- what the context holds, by the member a policy reads ------------------
+
+_WORKING_VALUES = {
+    "_expression_api": {
+        "Id": "orders",
+        "Name": "Orders",
+        "Path": "/shop/orders/",
+        "Version": 2,
+        "Revision": 3,
+        "Protocols": ["http"],
+        "ServiceUrl": "http://backend.test:8080",
+    },
+    "_expression_operation": {"Id": "list", "Name": "List", "Method": "GET"},
+    "_expression_product": {"Id": "gold", "Name": "Gold"},
+    "_expression_subscription": {"Id": "s1", "Name": "First"},
+    "_expression_user": {"Id": "u1", "Email": "a@b.test"},
+    "_expression_workspace": {"Id": "w1", "Name": "Team"},
+    "location": "uksouth",
+    "gateway_id": "edge",
+    "service_id": "svc",
+    "service_name": "contoso",
+    "gateway_is_managed": False,
+    "request_id": "r1",
+    "_last_error": {
+        "Source": "rate-limit",
+        "Reason": "TooMany",
+        "Message": "Slow down",
+        "Scope": "api",
+        "Section": "inbound",
+        "Path": "rate-limit[1]",
+        "PolicyId": "limit",
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("member", "expected"),
+    [
+        ("Api.Id", "orders"),
+        ("Api.Name", "Orders"),
+        ("Api.Path", "/shop/orders"),
+        ("Api.Version", "2"),
+        ("Api.Revision", "3"),
+        ("Api.ServiceUrl.Host", "backend.test"),
+        ("Api.ServiceUrl.Path", "/"),
+        ("Api.ServiceUrl.ToString()", "http://backend.test:8080/"),
+        ("Operation.Id", "list"),
+        ("Operation.Method", "GET"),
+        ("Product.Id", "gold"),
+        ("Subscription.Id", "s1"),
+        ("User.Email", "a@b.test"),
+        ("Workspace.Id", "w1"),
+        ("Deployment.Region", "uksouth"),
+        ("Deployment.GatewayId", "edge"),
+        ("Deployment.ServiceId", "svc"),
+        ("Deployment.ServiceName", "contoso.azure-api.net"),
+        ("Deployment.Gateway.Id", "edge"),
+        ("Deployment.Gateway.IsManaged", False),
+        ("RequestId", "r1"),
+        ("LastError.Source", "rate-limit"),
+        ("LastError.Reason", "TooMany"),
+        ("LastError.Message", "Slow down"),
+        ("LastError.Scope", "api"),
+        ("LastError.Section", "inbound"),
+        ("LastError.Path", "rate-limit[1]"),
+        ("LastError.PolicyId", "limit"),
+    ],
+)
+def test_a_context_member_shows_what_the_gateway_resolved(member: str, expected: object) -> None:
+    assert _evaluate(f"@(context.{member})", variables=_WORKING_VALUES) == expected
+
+
+@pytest.mark.parametrize(
+    ("member", "expected"),
+    [
+        ("Api.Id", ""),
+        ("Api.Name", ""),
+        ("Api.Path", ""),
+        ("Api.Version", None),
+        ("Api.Revision", "1"),
+        ("Api.ServiceUrl", None),
+        ("Operation.Id", ""),
+        ("Product", None),
+        ("Subscription", None),
+        ("User", None),
+        ("Workspace", None),
+        ("Deployment.Region", "local"),
+        ("Deployment.GatewayId", "managed"),
+        ("Deployment.ServiceId", "apim-simulator"),
+        ("Deployment.ServiceName", "apim-simulator.azure-api.net"),
+        ("Deployment.Gateway.IsManaged", True),
+        ("RequestId", ""),
+        ("LastError", None),
+    ],
+)
+def test_a_context_member_nothing_resolved_has_its_default(member: str, expected: object) -> None:
+    assert _evaluate(f"@(context.{member})") == expected
+
+
+def test_an_error_without_details_reads_as_empty_text() -> None:
+    error = _context(variables={"_last_error": {"Reason": None}}).last_error
+
+    assert error == apim_expr._ExpressionLastError(
+        Source="", Reason=None, Message="", Scope="", Section="", Path="", PolicyId=""
+    )
+
+
+def test_an_api_offers_https_unless_it_says_otherwise() -> None:
+    assert tuple(_context().Api.Protocols) == ("https",)
+    assert tuple(_context(variables=_WORKING_VALUES).Api.Protocols) == ("http",)
+
+
+def test_a_graphql_resolver_sees_its_arguments_and_parent_but_no_api() -> None:
+    context = _context(
+        variables={**_WORKING_VALUES, "_graphql_arguments": {"id": 7}, "_graphql_parent": {"name": "Ada"}}
+    )
+
+    assert (context.Api, context.Operation, context.Deployment) == (None, None, None)
+    assert evaluate_apim_expression('@(context.GraphQL.Arguments["id"])', context) == 7
+    assert evaluate_apim_expression('@(context.GraphQL.Parent["name"])', context) == "Ada"
+    assert "GraphQLArguments" in str(context.graphql.Arguments)
+    assert "GraphQLParentFieldValue" in str(context.graphql.Parent)
+
+
+def test_only_a_graphql_resolver_has_a_graphql_member() -> None:
+    assert _context().graphql is None
+
+
+@pytest.mark.parametrize(
+    ("variables", "path", "seen"),
+    [
+        ({"_expression_api": {"Path": "/shop/"}}, "/shop/list", "/list"),
+        ({"_expression_api": {"Path": "shop"}}, "/shop", "/"),
+        ({"_expression_api": {"Path": "shop"}}, "/shopping", "/shopping"),
+        ({"_expression_api": {"Path": "shop"}}, "/other", "/other"),
+        ({"_expression_api": {"Path": ""}}, "/shop", "/shop"),
+        ({"_expression_api": {"Path": "shop"}, "_rewrite_uri_applied": True}, "/shop/list", "/shop/list"),
+        ({}, "shop", "/shop"),
+    ],
+)
+def test_the_url_path_leaves_out_the_apis_own_path(variables: dict[str, object], path: str, seen: str) -> None:
+    assert _evaluate("@(context.Request.Url.Path)", variables=variables, path=path) == seen
+
+
+def test_the_service_url_recorded_for_the_trace_stands_in_for_the_apis() -> None:
+    assert (
+        _evaluate("@(context.Request.Url.Host)", variables={"_api_service_url": "http://traced.test"}) == "traced.test"
+    )
+    assert apim_expr._service_url(_request()) == ""
+
+
+@pytest.mark.parametrize(
+    ("current", "view"),
+    [
+        (None, {"a+b": ["1%202"], "c": ["3"]}),
+        ({"a b": ["1 2"], "c": "3"}, {"a+b": ["1%202"], "c": ["3"]}),
+        ({"a b": ["changed"]}, {"a b": ["changed"]}),
+        ({"new": [5]}, {"new": ["5"]}),
+    ],
+    ids=["untouched", "same values", "changed value", "added name"],
+)
+def test_the_query_is_shown_as_sent_until_a_policy_changes_it(current: object, view: dict[str, list[str]]) -> None:
+    assert apim_expr._query_view("a+b=1%202&&c=3", current) == view
+
+
+def test_an_empty_query_string_has_no_values() -> None:
+    assert apim_expr._raw_query("") == {}
+
+
+def test_a_header_a_policy_set_is_not_split_at_its_commas() -> None:
+    headers = {"accept": "a, b", "x-list": "c, d"}
+
+    assert dict(_context(headers=headers).request.headers) == {"Accept": ["a", "b"], "X-List": ["c", "d"]}
+    set_by_policy = _context(headers=headers, variables={"_policy_set_headers": {"accept", "x-list"}})
+    assert dict(set_by_policy.request.headers) == {"Accept": ["a, b"], "X-List": ["c, d"]}
+
+
+def test_an_unknown_header_keeps_its_own_capitals() -> None:
+    assert list(_context(headers={"X-API-key": "1"}).request.headers) == ["X-API-key"]
+
+
+def test_the_later_of_two_spellings_of_a_known_header_is_the_one_shown() -> None:
+    assert dict(_context(headers={"accept": "b", "Accept": "a"}).request.headers) == {"Accept": ["a"]}
+
+
+def test_a_response_can_be_written_as_an_http_message() -> None:
+    context = _context(response_status_code=200, response_headers={"x-a": "1"}, response_body=b"hello")
+
+    assert context.response.ToHttpMessage() == "HTTP/1.1 200 OK\r\nx-a: 1\r\n\r\nhello"
+    assert context.response.ToHttpMessage(2) == "HTTP/1.1 200 OK\r\nx-a: 1\r\n\r\nhe"
+    assert context.response.body.AsString() == "hello"
+    assert _context(response_status_code=204).response.ToHttpMessage() == "HTTP/1.1 204 No Content\r\n\r\n"
+
+
+def test_a_message_part_is_built_once_on_first_read() -> None:
+    class View:
+        _source = staticmethod(lambda: "request")
+
+        @apim_expr._OnFirstRead
+        def part(self, request: object) -> list[object]:
+            return [request]
+
+    view = View()
+
+    assert view.part == ["request"]
+    assert view.part is view.part
+    assert view._part is view.part
+
+
+class _Listed:
+    def as_dict_lists(self) -> dict[str, list[str]]:
+        return {}
+
+
+@pytest.mark.parametrize(
+    ("values", "certain"),
+    [
+        (None, True),
+        ({"a": "b"}, True),
+        ({"a": ["b"]}, True),
+        ({"a": 5}, False),
+        ({"a": ["b", 5]}, False),
+        (_Listed(), False),
+    ],
+    ids=["none", "text", "list of text", "number", "mixed list", "another map"],
+)
+def test_a_view_waits_for_first_read_only_when_it_is_sure_to_build(values: object, certain: bool) -> None:
+    assert apim_expr._views_cannot_fail(values) is certain
+
+
+def test_a_variable_of_a_type_without_a_clr_name_is_handed_over_as_it_is() -> None:
+    assert apim_expr._typed_variable("v", [1], str) == [1]
+
+
+def test_a_program_that_ends_without_returning_is_refused() -> None:
+    program = apim_expr.Program(statements=())
+    with pytest.raises(ValueError, match=r"^Multi-statement expression must return on all code paths\.$"):
+        apim_expr.run_program(program, _context())
+
+
+def test_a_condition_that_is_not_a_boolean_is_refused() -> None:
+    with pytest.raises(ValueError, match=r"^C# condition must evaluate to Boolean\.$"):
+        apim_expr.evaluate_apim_condition("@(1)", _context())

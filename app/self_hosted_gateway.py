@@ -166,6 +166,14 @@ def _snapshot_etag(payload: dict[str, Any]) -> str:
     return f'"{hashlib.sha256(encoded).hexdigest()}"'
 
 
+def _require_gateway_token(request: Request, cfg: GatewayConfig, gateway_id: str) -> None:
+    supplied = _supplied_gateway_token(request)
+    if not supplied:
+        raise HTTPException(status_code=401, detail="Gateway access token required")
+    if not _gateway_token_valid(cfg, gateway_id, supplied):
+        raise HTTPException(status_code=403, detail="Invalid gateway access token")
+
+
 def build_self_hosted_router() -> APIRouter:
     router = APIRouter()
 
@@ -186,11 +194,7 @@ def build_self_hosted_router() -> APIRouter:
     @router.get("/apim/management/gateways/{gateway_id}/configuration")
     async def gateway_configuration(gateway_id: str, request: Request) -> Response:
         cfg: GatewayConfig = request.app.state.gateway_config
-        supplied = _supplied_gateway_token(request)
-        if not supplied:
-            raise HTTPException(status_code=401, detail="Gateway access token required")
-        if not _gateway_token_valid(cfg, gateway_id, supplied):
-            raise HTTPException(status_code=403, detail="Invalid gateway access token")
+        _require_gateway_token(request, cfg, gateway_id)
         # Each authenticated pull doubles as the gateway's heartbeat.
         request.app.state.gateway_heartbeats[gateway_id] = datetime.now(UTC).isoformat()
         payload = _snapshot_payload(cfg, gateway_id)

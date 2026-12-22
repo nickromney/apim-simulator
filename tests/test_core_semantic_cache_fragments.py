@@ -81,6 +81,9 @@ class _Services:
             severity = 6 if "[simulate:violence=6]" in body["text"] else 0
             analysis = [{"category": n, "severity": severity if n == "Violence" else 0} for n in body["categories"]]
             return httpx.Response(200, json={"blocklistsMatch": [], "categoriesAnalysis": analysis})
+        return self._model(body)
+
+    def _model(self, body: dict) -> httpx.Response:
         self.model_bodies.append(body)
         status = self.model_statuses.pop(0) if self.model_statuses else 200
         if status != 200:

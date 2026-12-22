@@ -125,6 +125,26 @@ def _validate_revocation(chain: list[x509.Certificate], crl_file: str, now: date
             raise ValueError("Client certificate is revoked")
 
 
+def _verify_chain(
+    leaf: x509.Certificate, certificates: list[x509.Certificate], ca_file: str | None, now: datetime
+) -> list[x509.Certificate]:
+    if not ca_file:
+        raise ValueError("Client certificate trust store is not configured")
+    roots = x509.load_pem_x509_certificates(Path(ca_file).read_bytes())
+    verification_time = max(leaf.not_valid_before_utc, min(now, leaf.not_valid_after_utc))
+    try:
+        return list(
+            PolicyBuilder()
+            .store(Store(roots))
+            .time(verification_time)
+            .build_client_verifier()
+            .verify(leaf, certificates[1:])
+            .chain
+        )
+    except VerificationError as exc:
+        raise ValueError("Client certificate chain is not trusted") from exc
+
+
 def verify_certificate(
     value: str | bytes,
     *,
@@ -142,23 +162,7 @@ def verify_certificate(
         raise ValueError("Client certificate is not yet valid")
     if validate_not_after and now > leaf.not_valid_after_utc:
         raise ValueError("Client certificate has expired")
-    chain = certificates
-    if validate_trust:
-        if not ca_file:
-            raise ValueError("Client certificate trust store is not configured")
-        roots = x509.load_pem_x509_certificates(Path(ca_file).read_bytes())
-        verification_time = max(leaf.not_valid_before_utc, min(now, leaf.not_valid_after_utc))
-        try:
-            chain = (
-                PolicyBuilder()
-                .store(Store(roots))
-                .time(verification_time)
-                .build_client_verifier()
-                .verify(leaf, certificates[1:])
-                .chain
-            )
-        except VerificationError as exc:
-            raise ValueError("Client certificate chain is not trusted") from exc
+    chain = _verify_chain(leaf, certificates, ca_file, now) if validate_trust else certificates
     if validate_revocation:
         if not crl_file or len(chain) < 2:
             raise ValueError("Client certificate revocation checking requires a configured chain and CRL")

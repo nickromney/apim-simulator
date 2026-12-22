@@ -133,6 +133,13 @@ _WORKLOADS = {
 }
 
 
+def _dump_profile(profile, path: Path | None) -> None:
+    """Stop `profile` and write it to `path`; a run without --profile passes no profile."""
+    if profile:
+        profile.disable()
+        profile.dump_stats(path)
+
+
 def _measure(workload: str, requests: int, profile_path: Path | None) -> dict:
     import asyncio
     import cProfile
@@ -179,9 +186,7 @@ def _measure(workload: str, requests: int, profile_path: Path | None) -> dict:
                         assert response.status_code == 200 and response.content == expected_body
                     elapsed = time.perf_counter() - start
                     cpu = time.process_time() - cpu_start
-                    if profile:
-                        profile.disable()
-                        profile.dump_stats(profile_path)
+                    _dump_profile(profile, profile_path)
         return elapsed, cpu, samples
 
     elapsed, cpu, samples = asyncio.run(run())

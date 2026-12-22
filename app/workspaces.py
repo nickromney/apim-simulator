@@ -121,6 +121,10 @@ def _service_documents(cfg: GatewayConfig) -> Iterator[tuple[str, str | None, st
             yield f"gateway document {index}", None, xml
     if cfg.policies_xml:
         yield "gateway policy", None, cfg.policies_xml
+    yield from _owned_service_documents(cfg)
+
+
+def _owned_service_documents(cfg: GatewayConfig) -> Iterator[tuple[str, str | None, str]]:
     for workspace_id, workspace in cfg.workspaces.items():
         if workspace.policies_xml:
             yield f"workspace {workspace_id} policy", workspace_id, workspace.policies_xml
@@ -204,20 +208,8 @@ def _structural_references(cfg: GatewayConfig) -> Iterator[tuple[str, str | None
             yield location, subscription.workspace, "API", subscription.api_id
 
 
-def _ownership_errors(cfg: GatewayConfig) -> list[str]:
+def _workspace_reference_errors(cfg: GatewayConfig) -> list[str]:
     errors: list[str] = []
-    owned: list[tuple[str, str | None]] = [
-        *((f"API {key}", item.workspace) for key, item in cfg.apis.items()),
-        *((f"product {key}", item.workspace) for key, item in cfg.products.items()),
-        *((f"named value {key}", item.workspace) for key, item in cfg.named_values.items()),
-        *((f"backend {key}", item.workspace) for key, item in cfg.backends.items()),
-        *((f"subscription {item.id}", item.workspace) for item in cfg.subscription.subscriptions.values()),
-    ]
-    errors.extend(
-        f"{label} names unknown workspace {workspace_id}"
-        for label, workspace_id in owned
-        if workspace_id is not None and workspace_id not in cfg.workspaces
-    )
     claimed: dict[str, str] = {}
     for workspace_id, workspace in cfg.workspaces.items():
         for fragment_id in workspace.policy_fragments:
@@ -232,6 +224,24 @@ def _ownership_errors(cfg: GatewayConfig) -> list[str]:
         for gateway_id in workspace.gateways:
             if gateway_id != MANAGED_GATEWAY_ID and gateway_id not in cfg.workspace_gateways:
                 errors.append(f"workspace {workspace_id} names unknown gateway {gateway_id}")
+    return errors
+
+
+def _ownership_errors(cfg: GatewayConfig) -> list[str]:
+    errors: list[str] = []
+    owned: list[tuple[str, str | None]] = [
+        *((f"API {key}", item.workspace) for key, item in cfg.apis.items()),
+        *((f"product {key}", item.workspace) for key, item in cfg.products.items()),
+        *((f"named value {key}", item.workspace) for key, item in cfg.named_values.items()),
+        *((f"backend {key}", item.workspace) for key, item in cfg.backends.items()),
+        *((f"subscription {item.id}", item.workspace) for item in cfg.subscription.subscriptions.values()),
+    ]
+    errors.extend(
+        f"{label} names unknown workspace {workspace_id}"
+        for label, workspace_id in owned
+        if workspace_id is not None and workspace_id not in cfg.workspaces
+    )
+    errors.extend(_workspace_reference_errors(cfg))
     if MANAGED_GATEWAY_ID in cfg.workspace_gateways:
         errors.append(f"workspace gateway ID {MANAGED_GATEWAY_ID} is reserved for the managed gateway")
     return errors

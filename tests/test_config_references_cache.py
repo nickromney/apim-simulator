@@ -27,18 +27,21 @@ def _reference(xml: str, cfg: GatewayConfig, *, fragment: bool = False) -> list[
     except ElementTree.ParseError:
         return found
     for element in root.iter():
-        if element.tag == "include-fragment":
-            found.append(("policy_fragment", resolve_named_values_in_text(element.get("fragment-id", ""), cfg)))
-            continue
-        schema_id = _literal_id(element.attrib.get("schema-id", ""), cfg)
-        if schema_id:
-            found.append(("global_schema", schema_id))
-        attribute = backend_attribute(element.tag)
-        if attribute is None:
-            continue
-        backend_id = _literal_id(element.attrib.get(attribute, ""), cfg)
-        if backend_id:
-            found.append(("backend", backend_id))
+        found += _element_references(element, cfg)
+    return found
+
+
+def _element_references(element: ElementTree.Element, cfg: GatewayConfig) -> list[tuple[str, str]]:
+    if element.tag == "include-fragment":
+        return [("policy_fragment", resolve_named_values_in_text(element.get("fragment-id", ""), cfg))]
+    found: list[tuple[str, str]] = []
+    schema_id = _literal_id(element.attrib.get("schema-id", ""), cfg)
+    if schema_id:
+        found.append(("global_schema", schema_id))
+    attribute = backend_attribute(element.tag)
+    backend_id = None if attribute is None else _literal_id(element.attrib.get(attribute, ""), cfg)
+    if backend_id:
+        found.append(("backend", backend_id))
     return found
 
 

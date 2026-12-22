@@ -220,8 +220,6 @@ def _subscription_scope_applies(
         return subscription_workspace(cfg, auth.subscription.id) == route_workspace(cfg, route)
     if auth.subscription_scope == SubscriptionScope.Service:
         return True
-    if auth.subscription_scope == SubscriptionScope.Product:
-        return bool(set(allowed_products).intersection(auth.subscription_products))
     # Identity-only keys predate scoped subscriptions and remain a local
     # compatibility mode; they have no APIM scope to validate.
     if auth.subscription_scope is None and not auth.subscription_products:
@@ -290,6 +288,15 @@ def _reject_key_scoped_elsewhere(
         raise subscription_key_error(request, cfg, route, missing=False)
 
 
+def _require_granting_subscription(
+    cfg: GatewayConfig, route: RouteConfig, auth: AuthContext, allowed_products: list[str], request: Request | None
+) -> None:
+    if auth.subscription is None:
+        raise subscription_key_error(request, cfg, route, missing=True)
+    if not set(allowed_products).intersection(auth.subscription_products):
+        raise subscription_key_error(request, cfg, route, missing=False)
+
+
 def enforce_product_grant(
     cfg: GatewayConfig,
     route: RouteConfig,
@@ -332,11 +339,7 @@ def enforce_product_grant(
         should_reject=not require_sub,
     )
     if require_sub:
-        if auth.subscription is None:
-            raise subscription_key_error(request, cfg, route, missing=True)
-        granted = set(auth.subscription_products)
-        if not set(allowed_products).intersection(granted):
-            raise subscription_key_error(request, cfg, route, missing=False)
+        _require_granting_subscription(cfg, route, auth, allowed_products, request)
 
     return effective_product_id_for_call(cfg, route, allowed_products, auth) or allowed_products[0]
 
@@ -689,6 +692,35 @@ class _UpstreamPayload:
     buffered: bool
 
 
+def _relayed_upstream_headers(upstream_response: httpx.Response) -> MultiValueMap:
+    headers = MultiValueMap()
+    # A live gateway passed a backend's Proxy-Authenticate, TE, Trailer and Upgrade on (2026-12-11).
+    excluded = hop_by_hop_headers(upstream_response.headers.get_list("connection")) - {
+        "proxy-authenticate",
+        "te",
+        "trailer",
+        "upgrade",
+    }
+    # Raw names: a live gateway kept the backend's spelling (2026-12-11).
+    for raw_name, raw_value in upstream_response.headers.raw:
+        name, value = raw_name.decode("latin-1"), raw_value.decode("latin-1")
+        lower = name.lower()
+        if lower not in excluded:
+            if lower not in _VALUES_AS_SENT:
+                value = ",".join(part.strip() for part in value.split(","))  # `a, b` reached the caller as `a,b`
+            headers.set_list(name, headers.get_list(name, []) + [value])
+    return headers
+
+
+def _add_pool_session_cookie(headers: MultiValueMap, pool: _PoolState) -> None:
+    # A live gateway names neither the pool nor the member in its reply (2026-12-11).
+    if pool.pool_backend is not None and pool.session_cookie_name and pool.session_id != pool.backend_id:
+        # As a live gateway sends it (2026-12-08): the member's ID in Base64, for the API's path.
+        value = base64.b64encode(pool.backend_id.encode()).decode()
+        cookie = f"{pool.session_cookie_name}={value}; path={pool.session_cookie_path}; secure; httponly"
+        headers.set_list("set-cookie", [*headers.get_list("set-cookie", []), cookie])
+
+
 async def _read_upstream_response(
     *,
     upstream_response: httpx.Response,
@@ -709,30 +741,9 @@ async def _read_upstream_response(
     decides only for a trace or a diagnostic that logs bodies, which on a live
     gateway did not need the body held back.
     """
-    headers = MultiValueMap()
-    # A live gateway passed a backend's Proxy-Authenticate, TE, Trailer and Upgrade on (2026-12-11).
-    excluded = hop_by_hop_headers(upstream_response.headers.get_list("connection")) - {
-        "proxy-authenticate",
-        "te",
-        "trailer",
-        "upgrade",
-    }
-    # Raw names: a live gateway kept the backend's spelling (2026-12-11).
-    for raw_name, raw_value in upstream_response.headers.raw:
-        name, value = raw_name.decode("latin-1"), raw_value.decode("latin-1")
-        lower = name.lower()
-        if lower not in excluded:
-            if lower not in _VALUES_AS_SENT:
-                value = ",".join(part.strip() for part in value.split(","))  # `a, b` reached the caller as `a,b`
-            headers.set_list(name, headers.get_list(name, []) + [value])
+    headers = _relayed_upstream_headers(upstream_response)
     _add_simulator_response_headers(headers, cfg, correlation_id)
-    # A live gateway names neither the pool nor the member in its reply (2026-12-11).
-    if pool.pool_backend is not None:
-        if pool.session_cookie_name and pool.session_id != pool.backend_id:
-            # As a live gateway sends it (2026-12-08): the member's ID in Base64, for the API's path.
-            value = base64.b64encode(pool.backend_id.encode()).decode()
-            cookie = f"{pool.session_cookie_name}={value}; path={pool.session_cookie_path}; secure; httponly"
-            headers.set_list("set-cookie", [*headers.get_list("set-cookie", []), cookie])
+    _add_pool_session_cookie(headers, pool)
 
     status_code = int(upstream_response.status_code)
     if not (100 <= status_code <= 600):  # a live gateway relayed 600 (2026-12-11); higher is unrecorded
@@ -1856,6 +1867,14 @@ def _build_backend_request(
     return request
 
 
+def _reselected_upstream_url(
+    cfg: GatewayConfig, pool: _PoolState, policy_req: PolicyRequest, route: Any, current: str
+) -> str:
+    """Trip the failed pool member's breaker; the URL of the member chosen next, or `current` when none is."""
+    base_url = pool.trip_and_reselect(cfg, policy_req, trip_duration_seconds=None)
+    return current if base_url is None else _build_policy_upstream_url(route, policy_req, base_url)
+
+
 async def _send_upstream_attempts(
     *,
     client: httpx.AsyncClient,
@@ -1886,16 +1905,6 @@ async def _send_upstream_attempts(
     forget_forwarded_request(policy_req)
     start = time.perf_counter()
 
-    def _failover(*, trip_duration_seconds: float | None = None) -> None:
-        nonlocal upstream_url
-        base_url = pool.trip_and_reselect(
-            cfg,
-            policy_req,
-            trip_duration_seconds=trip_duration_seconds,
-        )
-        if base_url is not None:
-            upstream_url = _build_policy_upstream_url(route, policy_req, base_url)
-
     for attempt in range(1, max_attempts + 1):
         attempts_used = attempt
         outgoing_client = _backend_tls_client(client, tls_client_pool, cfg, pool.backend, upstream_url, policy_req)
@@ -1922,7 +1931,7 @@ async def _send_upstream_attempts(
         except httpx.RequestError as exc:
             last_exc = exc
             if _transport_failure_trips_breaker(pool, exc):
-                _failover()
+                upstream_url = _reselected_upstream_url(cfg, pool, policy_req, route, upstream_url)
             continue
 
         should_retry, upstream_url = await _retry_response(
@@ -3414,6 +3423,77 @@ class _WaitForward:
             await attempt.response.aclose()
 
 
+async def _answered_before_backend(
+    waited: _WaitForward,
+    *,
+    route: RouteConfig,
+    auth: AuthContext,
+    policy_docs: list[Any],
+    policy_runtime: Any,
+    request: Request,
+    policy_req: PolicyRequest,
+    cfg: GatewayConfig,
+    gateway_metrics: Any,
+    correlation_id: str | None,
+    trace_id: str | None,
+    response_trace_id: str | None,
+    trace_store: dict[str, Any],
+    trace_base: dict[str, Any],
+    trace_collector: Any,
+) -> Response | None:
+    """The reply a policy gives before any backend is called, or None to go on to the backend."""
+    short_circuit = await waited.around(
+        _short_circuit_policy_stages(
+            policy_docs=policy_docs,
+            policy_req=policy_req,
+            policy_runtime=policy_runtime,
+            request=request,
+            route=route,
+            cfg=cfg,
+            gateway_metrics=gateway_metrics,
+            correlation_id=correlation_id,
+            trace_id=trace_id,
+            trace_store=trace_store,
+            trace_base=trace_base,
+            trace_collector=trace_collector,
+        )
+    )
+    if short_circuit is not None:
+        return short_circuit
+
+    _enforce_authz_with_policy_claims(request=request, route=route, auth=auth, policy_req=policy_req, cfg=cfg)
+
+    return await _answered_without_backend(
+        route=route,
+        policy_docs=policy_docs,
+        policy_runtime=policy_runtime,
+        request=request,
+        policy_req=policy_req,
+        cfg=cfg,
+        correlation_id=correlation_id,
+        trace_id=response_trace_id,
+        trace_store=trace_store,
+        trace_base=trace_base,
+        trace_collector=trace_collector,
+    )
+
+
+def _note_backend_call(
+    request: Request,
+    policy_req: PolicyRequest,
+    backend_id: str | None,
+    upstream_url: str,
+    upstream_response: httpx.Response | None,
+) -> None:
+    note(
+        request,
+        BackendId=backend_id or None,
+        BackendMethod=policy_req.method,
+        BackendUrl=without_query(upstream_url),
+        BackendResponseCode=upstream_response.status_code if upstream_response is not None else None,
+    )
+
+
 async def _serve_admitted(
     request: Request, cfg: GatewayConfig, admitted: _AdmittedRequest, caller: _CallerWatch
 ) -> Response:
@@ -3506,37 +3586,20 @@ async def _serve_admitted(
 
     waited = _WaitForward(request, cfg, route, auth, policy_req, client)
     policy_runtime.forward = waited.forward
-    short_circuit = await waited.around(
-        _short_circuit_policy_stages(
-            policy_docs=policy_docs,
-            policy_req=policy_req,
-            policy_runtime=policy_runtime,
-            request=request,
-            route=route,
-            cfg=cfg,
-            gateway_metrics=gateway_metrics,
-            correlation_id=correlation_id,
-            trace_id=trace_id,
-            trace_store=trace_store,
-            trace_base=trace_base,
-            trace_collector=trace_collector,
-        )
-    )
-    if short_circuit is not None:
-        return short_circuit
-
-    _enforce_authz_with_policy_claims(request=request, route=route, auth=auth, policy_req=policy_req, cfg=cfg)
-
     response_trace_id = trace_id if trace_requested else None
-    answered = await _answered_without_backend(
+    answered = await _answered_before_backend(
+        waited,
         route=route,
+        auth=auth,
         policy_docs=policy_docs,
         policy_runtime=policy_runtime,
         request=request,
         policy_req=policy_req,
         cfg=cfg,
+        gateway_metrics=gateway_metrics,
         correlation_id=correlation_id,
-        trace_id=response_trace_id,
+        trace_id=trace_id,
+        response_trace_id=response_trace_id,
         trace_store=trace_store,
         trace_base=trace_base,
         trace_collector=trace_collector,
@@ -3629,13 +3692,7 @@ async def _serve_admitted(
     _note_injected_faults(trace_base, attempt_result)
 
     request.state.apim_upstream_attempts = attempts_used
-    note(
-        request,
-        BackendId=backend_id or None,
-        BackendMethod=policy_req.method,
-        BackendUrl=without_query(upstream_url),
-        BackendResponseCode=upstream_response.status_code if upstream_response is not None else None,
-    )
+    _note_backend_call(request, policy_req, backend_id, upstream_url, upstream_response)
 
     if upstream_response is None:
         return await _fail_upstream_unavailable(

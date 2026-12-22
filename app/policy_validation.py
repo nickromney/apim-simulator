@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 from xml.etree.ElementTree import Element
@@ -138,6 +138,9 @@ def _single_parameter_value(value: str | list[str]) -> str:
     return value
 
 
+_SCALAR_CASTS: dict[str, Callable[[str], Any]] = {"integer": int, "number": float}
+
+
 def _coerce_parameter_value(value: str | list[str], schema: dict[str, Any]) -> Any:
     value_type = schema.get("type")
     if isinstance(value_type, list):
@@ -146,10 +149,9 @@ def _coerce_parameter_value(value: str | list[str], schema: dict[str, Any]) -> A
         if not isinstance(value, list):
             raise ValueError("Array parameters require repeated query values")
         return [_coerce_parameter_value(item, schema.get("items", {})) for item in value]
-    if value_type == "integer":
-        return int(_single_parameter_value(value))
-    if value_type == "number":
-        return float(_single_parameter_value(value))
+    # str(): a malformed schema can give an unhashable type, which falls through as before.
+    if cast := _SCALAR_CASTS.get(str(value_type)):
+        return cast(_single_parameter_value(value))
     if value_type == "boolean":
         lowered = _single_parameter_value(value).casefold()
         if lowered not in {"true", "false"}:
@@ -192,6 +194,15 @@ class ContentTypeMap:
     any_content_type_value: str | None = None
     missing_content_type_value: str | None = None
     types: tuple[tuple[str | None, str, str | None], ...] = ()
+
+
+def _json_syntax_details(noun: str, resolution: Any, content_type: str, text: str, exc: json.JSONDecodeError) -> str:
+    if resolution is not None and resolution.schema is not None:
+        return f"{_nonconforming(noun, resolution.definition_name, content_type)} {_unreadable_json(text, exc)}"
+    return (
+        f"Body of the {noun} is not valid JSON for content type {content_type}. "
+        f"{exc.msg} Line: {exc.lineno}, Position: {exc.colno}"
+    )
 
 
 def _nonconforming(noun: str, definition: str, content_type: str) -> str:
@@ -261,14 +272,7 @@ class ValidateContent(PolicyNode):
             details = f"Body of the {noun} is not valid JSON for content type {content_type}"
             return self._nonconforming_body(req, runtime, matched, content_type, details)
         except json.JSONDecodeError as exc:
-            if resolution is not None and resolution.schema is not None:
-                fault = _unreadable_json(text, exc)
-                details = f"{_nonconforming(noun, resolution.definition_name, content_type)} {fault}"
-            else:
-                details = (
-                    f"Body of the {noun} is not valid JSON for content type {content_type}. "
-                    f"{exc.msg} Line: {exc.lineno}, Position: {exc.colno}"
-                )
+            details = _json_syntax_details(noun, resolution, content_type, text, exc)
             return self._nonconforming_body(req, runtime, matched, content_type, details)
         if resolution is None:
             return None
@@ -560,7 +564,17 @@ class ValidateParameters(PolicyNode):
             outcome = self._validate_parameter(req, runtime, kind, param, values, specified_action)
             if outcome is not None:
                 return outcome
-        for name in sorted(present - declared_names):
+        return self._check_unspecified(req, runtime, kind, sorted(present - declared_names), unspecified_action)
+
+    def _check_unspecified(
+        self,
+        req: PolicyRequest,
+        runtime: PolicyRuntime | None,
+        kind: str,
+        names: list[str],
+        unspecified_action: str | None,
+    ) -> ResponseSpec | None:
+        for name in names:
             outcome = self._failure(
                 req,
                 runtime,

@@ -9,6 +9,7 @@ import pytest
 import yaml
 from hypothesis import settings
 from management_auth import KEY
+from node_ids import plain
 
 os.environ["APIM_CONTROL_PLANE_SIGNING_KEY"] = KEY
 
@@ -200,8 +201,15 @@ def _fail_on(errors: list[str]) -> None:
         raise pytest.UsageError("Contract coverage validation failed:\n- " + "\n- ".join(errors))
 
 
+def _unselectable_ids(session: pytest.Session) -> list[str]:
+    """Node IDs mutmut could not select again: it records each backslash doubled. Build IDs with `plain`."""
+    return [f"{item.nodeid}: build its ID with node_ids.plain" for item in session.items if "\\" in item.nodeid]
+
+
 def pytest_collection_finish(session: pytest.Session) -> None:
-    """Check the collected suite against the contract matrix."""
+    """Check the collected suite against the contract matrix, and that every node ID can be selected."""
+    if unselectable := _unselectable_ids(session):
+        raise pytest.UsageError("Test IDs a mutation run cannot select:\n- " + "\n- ".join(unselectable))
     contracts: dict[str, dict[str, Any]] = getattr(session.config, "_contract_matrix", {})
     marked_items, contract_ids_by_nodeid, errors = _collect_contract_marks(session, contracts)
 
@@ -212,3 +220,10 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 
     errors.extend(_contract_coverage_errors(session, contracts, marked_items, contract_ids_by_nodeid))
     _fail_on(errors)
+
+
+def pytest_make_parametrize_id(config: pytest.Config, val: object, argname: str) -> str | None:
+    """A text or bytes parameter's ID without the backslashes pytest would escape it with; see `node_ids`."""
+    if isinstance(val, bytes):
+        return plain(val.decode("latin-1"))
+    return plain(val) if isinstance(val, str) else None

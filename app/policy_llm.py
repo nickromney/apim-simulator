@@ -685,15 +685,7 @@ class LlmTokenLimit(PolicyNode):
             quota=token_quota if isinstance(quota_store, dict) else 0,
             estimate=estimated_prompt_tokens if estimate else None,
         )
-        if isinstance(rate_store, dict) and use.limit:
-            bucket = _llm_rate_bucket(rate_store, f"llm-token-limit:{counter_key}")
-            _prune_llm_rate_bucket(bucket, now)
-            use.rate_used = _llm_rate_tokens_used(bucket)
-            use.rate_retry_after = _llm_rate_retry_after(bucket, now)
-        if isinstance(quota_store, dict) and use.quota:
-            entry = _llm_quota_entry(quota_store, f"llm-token-quota:{counter_key}", now=now, period=token_quota_period)
-            use.quota_used = int(entry.get("tokens") or 0)
-            use.quota_retry_after = max(1, math.ceil(float(entry.get("window_end") or now) - now))
+        self._measure_use(use, rate_store, quota_store, counter_key, token_quota_period, now)
         refusal = self._refusal(req, runtime, use)
         if refusal is not None and req.variables.get("_policy_error_reason") == _AFTER_PROMPT:
             # A live gateway makes the estimate check when the call goes to the backend: later inbound
@@ -728,6 +720,21 @@ class LlmTokenLimit(PolicyNode):
             },
         )
         return None
+
+    @staticmethod
+    def _measure_use(
+        use: _TokenUse, rate_store: Any, quota_store: Any, counter_key: str, period: str, now: float
+    ) -> None:
+        """Read what the counter has already used from the rate and quota stores."""
+        if isinstance(rate_store, dict) and use.limit:
+            bucket = _llm_rate_bucket(rate_store, f"llm-token-limit:{counter_key}")
+            _prune_llm_rate_bucket(bucket, now)
+            use.rate_used = _llm_rate_tokens_used(bucket)
+            use.rate_retry_after = _llm_rate_retry_after(bucket, now)
+        if isinstance(quota_store, dict) and use.quota:
+            entry = _llm_quota_entry(quota_store, f"llm-token-quota:{counter_key}", now=now, period=period)
+            use.quota_used = int(entry.get("tokens") or 0)
+            use.quota_retry_after = max(1, math.ceil(float(entry.get("window_end") or now) - now))
 
     def _limit_response(
         self,

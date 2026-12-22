@@ -22,8 +22,7 @@ import app.policy_xml_json as subject
 from app.policy_xml_json import _DIRECT, _JAVASCRIPT_FRIENDLY, _json_name, xml_to_json_document
 
 
-def _reference_element(element: DomElement, names: Any, always_array: bool) -> Any:
-    result: dict[str, Any] = {names.attribute + _json_name(name): value for name, value in element.attributes.items()}
+def _reference_children(element: DomElement, names: Any, always_array: bool) -> dict[str, list[Any]]:
     children: dict[str, list[Any]] = {}
     for child in element.childNodes:
         if child.nodeType == Node.ELEMENT_NODE:
@@ -33,6 +32,12 @@ def _reference_element(element: DomElement, names: Any, always_array: bool) -> A
             children[names.cdata] = ["".join([*children.get(names.cdata, []), child.data])]
         elif child.nodeType == Node.TEXT_NODE and child.data.strip():
             children[names.text] = ["".join([*children.get(names.text, []), child.data]).strip()]
+    return children
+
+
+def _reference_element(element: DomElement, names: Any, always_array: bool) -> Any:
+    result: dict[str, Any] = {names.attribute + _json_name(name): value for name, value in element.attributes.items()}
+    children = _reference_children(element, names, always_array)
     if not result and not children:
         return None
     if not result and set(children) == {names.text}:

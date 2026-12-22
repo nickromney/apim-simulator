@@ -190,12 +190,11 @@ def _backend_reply(request: Any, seen: list[dict[str, Any]]):
     return httpx.Response(status, content=request.content or b"{}", headers=headers)
 
 
-async def _run_case(application: Any, case: dict[str, Any]) -> dict[str, Any]:
+def _case_scope(case: dict[str, Any], body: bytes) -> dict[str, Any]:
     headers = [(b"host", b"gateway.test")]
     if case.get("correlation", True):
         headers.append((b"x-correlation-id", b"golden"))
     headers += case.get("headers", [])
-    body = case.get("body", b"")
     if body or case["method"] in {"POST", "PUT"}:
         headers.append((b"content-length", str(len(body)).encode()))
     scope: dict[str, Any] = {
@@ -214,6 +213,12 @@ async def _run_case(application: Any, case: dict[str, Any]) -> dict[str, Any]:
     }
     if "raw_names" in case:
         scope["apim.raw_header_names"] = case["raw_names"]
+    return scope
+
+
+async def _run_case(application: Any, case: dict[str, Any]) -> dict[str, Any]:
+    body = case.get("body", b"")
+    scope = _case_scope(case, body)
     chunks = [body[: len(body) // 2], body[len(body) // 2 :]] if len(body) > 1024 else [body]
     incoming = [
         {"type": "http.request", "body": chunk, "more_body": index < len(chunks) - 1}
@@ -294,7 +299,11 @@ def main() -> None:
 
         assert str(Path(app_package.__file__).resolve()).startswith(root), app_package.__file__
     logging.disable(logging.CRITICAL)
-    result = asyncio.run(_collect())
+    try:
+        result = asyncio.run(_collect())
+    finally:
+        # A test calls main() in-process: left disabled, every later test that reads a log line sees none.
+        logging.disable(logging.NOTSET)
     args.output.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 

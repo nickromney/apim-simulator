@@ -849,7 +849,6 @@ class QuotaByKey(PolicyNode):
         store = req.variables.get("quota_store")
         if not isinstance(store, dict):
             return None
-        calls = self.calls
         renewal_period = self.renewal_period
         counter_key = render_policy_value(self.counter_key, req, runtime)
         now = _policy_now(runtime)
@@ -871,15 +870,37 @@ class QuotaByKey(PolicyNode):
         if _bandwidth_spent(entry, self.bandwidth):
             return _quota_response(now=now, reset_at=reset_at, bandwidth_exceeded=True)
         if _is_deferred_expression(self.increment_condition) or _is_deferred_expression(self.increment_count):
-            if calls > 0 and current >= calls and not already_counted:
-                return _quota_response(now=now, reset_at=reset_at, bandwidth_exceeded=False)
-            self._defer(req, runtime, counter_key=counter_key)
-            _record_step(runtime, "quota-by-key", {"counter_key": counter_key, "deferred": True, "count": current})
-            return None
+            return self._defer_count(
+                req,
+                runtime,
+                counter_key=counter_key,
+                current=current,
+                already_counted=already_counted,
+                now=now,
+                reset_at=reset_at,
+            )
         if not self._count_now(req, runtime, entry, counter_key=counter_key, already_counted=already_counted):
             return _quota_response(now=now, reset_at=reset_at, bandwidth_exceeded=False)
         if self.bandwidth is not None:
             self._defer(req, runtime, counter_key=counter_key)
+        return None
+
+    def _defer_count(
+        self,
+        req: PolicyRequest,
+        runtime: PolicyRuntime | None,
+        *,
+        counter_key: str,
+        current: int,
+        already_counted: bool,
+        now: float,
+        reset_at: Any,
+    ) -> ResponseSpec | None:
+        """Queue a count that waits for the response; refuse a call already at the limit."""
+        if self.calls > 0 and current >= self.calls and not already_counted:
+            return _quota_response(now=now, reset_at=reset_at, bandwidth_exceeded=False)
+        self._defer(req, runtime, counter_key=counter_key)
+        _record_step(runtime, "quota-by-key", {"counter_key": counter_key, "deferred": True, "count": current})
         return None
 
     def _count_now(

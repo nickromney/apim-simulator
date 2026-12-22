@@ -762,11 +762,7 @@ def traces(out_dir: Path) -> None:
                 },
                 version=DEBUG_API_VERSION,
             )
-            for scenario, path in saved:
-                for dump in (False, True) if scenario.get("errors") else (False,):
-                    for index, request in enumerate(scenario_calls(scenario)):
-                        captured = attempt(client, issued["token"], path, request, dump)
-                        record(out, kind="call", scenario=scenario["name"], call=index, dump=dump, **captured)
+            record_scenario_calls(out, client, issued["token"], saved)
             for name, request, path in GATEWAY_ERRORS:
                 for dump in (False, True):
                     captured = attempt(client, issued["token"], path, request, dump)
@@ -774,6 +770,15 @@ def traces(out_dir: Path) -> None:
         finally:
             client.arm.call("DELETE", "/backends/capture-backend", ok=REFUSED)
             record(out, kind="cleanup", problems=client.cleanup())
+
+
+def record_scenario_calls(out, client: LiveClient, debug: str, saved: list) -> None:
+    """Send each saved scenario's calls, once more with a trace dump when it expects errors."""
+    for scenario, path in saved:
+        for dump in (False, True) if scenario.get("errors") else (False,):
+            for index, request in enumerate(scenario_calls(scenario)):
+                captured = attempt(client, debug, path, request, dump)
+                record(out, kind="call", scenario=scenario["name"], call=index, dump=dump, **captured)
 
 
 def attempt(client: LiveClient, debug: str, path: str, request: dict, dump: bool) -> dict:

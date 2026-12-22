@@ -38,6 +38,46 @@ make mutation-gate       # fails if any mutant survived
 Add `--reconcile` to either script invocation to re-run, out of process, any
 mutant the forked worker could not report on.
 
+### Scoring a large module
+
+```bash
+make mutation-score                              # the curated modules
+make mutation-score MODULE=app.named_values      # one module
+make mutation-score JOBS=6                       # more at once; the default is 4
+```
+
+Use this for anything bigger than `app/urls.py`. It scores only the mutants
+that have no verdict yet, so you can stop it and run it again to carry on.
+`make mutation`, `mutation-baseline` and `mutation-gate` pass mutmut a name
+pattern, and mutmut then scores every matching mutant again, including the ones
+it scored last time. A run that ends on its budget therefore starts from the
+same place next time.
+
+It is also quicker. mutmut starts pytest again for each mutant and hands it the
+IDs of every covering test, often thousands. `scripts/mutation_score.py`
+collects the suite once, then forks for each mutant and runs its covering tests:
+those that have killed most so far, then the fastest. mutmut still generates the
+mutants and works out which tests reach which function.
+
+- **The verdicts are mutmut's.** They are written to its metadata under
+  `mutants/`, so `make mutation-results` and `make mutation-show` read them, and
+  editing a function or a test file resets the verdicts it could change.
+- **Each module has a control.** The covering tests also run with no mutant
+  active. If they fail, the run stops and saves nothing for that module.
+- **A runaway is stopped.** A mutant that takes far longer than its tests should,
+  or more than 2.5 GB of memory, is recorded as a timeout, which counts as killed.
+- **A crash is not a verdict.** If a worker process crashes, its mutant stays
+  unscored, the command exits 1 and names the traceback under
+  `.run/mutation/score/`. Run it again to retry.
+- **Code that runs only at import is out of reach.** The suite is imported before
+  a mutant is switched on, so such a mutant is reported as a survivor. Check one
+  in a fresh process before accepting it.
+- **One run at a time.** A second `mutation-score` is refused. Do not run the
+  other `mutation` targets alongside it: they rewrite `mutants/`.
+
+`uv run --extra dev --extra mutation python scripts/mutation_score.py --help`
+lists the options, including `--fail-on-survivors`.
+
 ### Bounding a run
 
 `scripts/mutation-test.sh` gives each module its own budget through
@@ -84,6 +124,57 @@ application suite, and it is what a change to `app/` actually has to satisfy.
 Integration tests are deselected for the same reason. They need Keycloak on the
 network, they skip without it, and a skipped test kills nothing while still
 costing collection time on every mutant.
+
+### When every module reports NOT SCORED
+
+mutmut first runs the whole suite once to learn which tests reach which
+function. If any test fails in that pass, it prints `failed to collect stats`
+and scores nothing, and every module shows all of its mutants as `unchecked`.
+Read the end of any one log under `.run/mutation/`: the failing test is named
+there.
+
+After the stats pass, mutmut runs the selected tests once more without any
+mutant, in its own order, and stops with `BadTestExecutionCommandsException`
+if that "clean" run fails. Set `debug = true` under `[tool.mutmut]` for one run
+to see pytest's own output; without it the reason is not printed.
+
+The December 2026 run found four kinds of test that only pass in the real
+checkout, in the usual order:
+
+- **Tests reading root files that are not copied.** Two tests in
+  `test_ai_gateway_keyless_example.py` and one in
+  `test_policy_fragments_foundry_example.py` read `.gitignore`, `.dockerignore`
+  and the root `Makefile`. They check repository wiring, so they carry the
+  `repo` marker now, like the others above.
+- **Tests that measure frames.** The two masking-walk depth tests assert that a
+  walk spends one Python frame on each level of nesting. Under mutmut every
+  function in `app/` is called through a trampoline, which adds frames to each
+  level, so they skip themselves when `MUTANT_UNDER_TEST` is set
+  (`tests/recursion_depth.py`). Outside mutmut they measure to the level with a
+  fixed budget of frames, so `uv run pytest` and `python -m pytest` agree.
+- **A test that left logging switched off.** `test_pipeline_golden_outputs`
+  calls `scripts/golden_pipeline_outputs.py`'s `main()` in-process, and that
+  disabled logging without turning it back on. Alphabetical order runs it after
+  the tests that read log lines; mutmut's order did not.
+- **Test IDs that cannot be selected again.** mutmut records each test's node ID
+  and reruns it by that ID, but it records a backslash doubled. Any ID holding
+  a backslash, including the ones pytest makes by escaping a non-ASCII or
+  control character, then comes back as `ERROR: not found` and the run stops.
+  `tests/node_ids.py` spells such characters as `U+XXXX`; `tests/conftest.py`
+  applies it to every text and bytes parameter and refuses to collect an ID
+  that still holds a backslash.
+
+To check the suite before a long run, copy the tree as mutmut does and run it
+there:
+
+```bash
+REPO="$PWD" COPY="$(mktemp -d)"
+cp -R app tests contracts scripts examples pyproject.toml "$COPY/"
+cd "$COPY" && uv run --project "$REPO" --extra dev python -m pytest -q -p no:cacheprovider -m "not integration and not repo"
+```
+
+`python -m` puts the copy first on the path, so the tests import the copied
+`app/`, as they do under mutmut.
 
 ## Baseline
 

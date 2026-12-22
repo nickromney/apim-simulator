@@ -48,18 +48,21 @@ def _version_set(cfg: GatewayConfig, source: ApiConfig, body: VersionRequest) ->
         raise HTTPException(status_code=400, detail=f"Invalid version set: {exc}") from exc
 
 
+def _check_set_member(api_id: str, api: ApiConfig, source_id: str, source: ApiConfig, body: VersionRequest) -> None:
+    if api.api_version == body.api_version:
+        raise HTTPException(status_code=409, detail="API version already exists in this version set")
+    if source.api_version_set is None and api_id != source_id and api.api_version is None:
+        raise HTTPException(status_code=409, detail="Version set already contains an Original API")
+
+
 def _check_conflicts(cfg: GatewayConfig, source_id: str, source: ApiConfig, body: VersionRequest) -> None:
     if body.version_id in cfg.apis:
         raise HTTPException(status_code=409, detail="API version identifier already exists")
     if source.api_version_set is not None and source.api_version_set != body.version_set_id:
         raise HTTPException(status_code=409, detail="Source API belongs to another version set")
     for api_id, api in cfg.apis.items():
-        if api.api_version_set != body.version_set_id:
-            continue
-        if api.api_version == body.api_version:
-            raise HTTPException(status_code=409, detail="API version already exists in this version set")
-        if source.api_version_set is None and api_id != source_id and api.api_version is None:
-            raise HTTPException(status_code=409, detail="Version set already contains an Original API")
+        if api.api_version_set == body.version_set_id:
+            _check_set_member(api_id, api, source_id, source, body)
     unknown = set(body.products or []) - set(cfg.products)
     if unknown:
         raise HTTPException(status_code=400, detail=f"Unknown products: {', '.join(sorted(unknown))}")

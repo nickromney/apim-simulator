@@ -59,7 +59,7 @@ def backend_connection_failure_matches(breaker: BackendCircuitBreakerConfig, exc
 
 
 def backend_health_entry(health: dict[str, Any], backend_id: str) -> dict[str, Any]:
-    entry = health.setdefault(backend_id, {"failures": [], "open_until": 0.0})
+    entry = health.get(backend_id)
     if not isinstance(entry, dict):
         entry = {"failures": [], "open_until": 0.0}
         health[backend_id] = entry
@@ -118,6 +118,26 @@ def _weighted_schedule(group: list[BackendPoolMemberConfig]) -> list[BackendPool
     return [member for member in ordered for _ in range(max(1, member.weight))]
 
 
+def _circuit_closed(health: dict[str, Any], backend_id: str, now: float) -> bool:
+    return float(backend_health_entry(health, backend_id).get("open_until", 0.0)) <= now
+
+
+def _affinity_member(
+    members: list[BackendPoolMemberConfig],
+    health: dict[str, Any],
+    pool_backend: BackendConfig,
+    session_id: str | None,
+    now: float,
+) -> BackendPoolMemberConfig | None:
+    """The member the session is pinned to, when affinity is on and its circuit is closed."""
+    if not session_id or pool_backend.session_affinity is None:
+        return None
+    pinned = next((member for member in members if member.backend_id == session_id), None)
+    if pinned is not None and _circuit_closed(health, pinned.backend_id, now):
+        return pinned
+    return None
+
+
 def select_pool_member(
     cfg: GatewayConfig,
     health: dict[str, Any],
@@ -130,12 +150,9 @@ def select_pool_member(
     members = [m for m in pool_backend.pool if cfg.backends.get(m.backend_id) is not None]
     if not members:
         return None
-    if session_id and pool_backend.session_affinity is not None:
-        affinity_member = next((member for member in members if member.backend_id == session_id), None)
-        if affinity_member is not None:
-            affinity_entry = backend_health_entry(health, affinity_member.backend_id)
-            if float(affinity_entry.get("open_until", 0.0)) <= now:
-                return affinity_member.backend_id, cfg.backends[affinity_member.backend_id]
+    affinity_member = _affinity_member(members, health, pool_backend, session_id, now)
+    if affinity_member is not None:
+        return affinity_member.backend_id, cfg.backends[affinity_member.backend_id]
     rotation = backend_health_entry(health, f"pool:{pool_id}")
     for priority in sorted({m.priority for m in members}):
         group = [m for m in members if m.priority == priority]
@@ -145,8 +162,7 @@ def select_pool_member(
         start = int(rotation.get(f"rr:{priority}", 0))
         for offset in range(len(schedule)):
             member = schedule[(start + offset) % len(schedule)]
-            member_entry = backend_health_entry(health, member.backend_id)
-            if float(member_entry.get("open_until", 0.0)) <= now:
+            if _circuit_closed(health, member.backend_id, now):
                 rotation[f"rr:{priority}"] = (start + offset + 1) % len(schedule)
                 return member.backend_id, cfg.backends[member.backend_id]
     return None
@@ -166,13 +182,13 @@ def _apply_auth_type(backend: BackendConfig, policy_req: PolicyRequest, cfg: Gat
     APIM authentication policies do. Signed local issuer tokens are the default;
     opaque tokens require the explicit workload-identity demo mode.
     """
-    auth_type = (backend.auth_type or "none").lower()
+    auth_type = backend.auth_type.lower()
 
     if auth_type == "basic":
         username = render_backend_value(backend.basic_username, policy_req, cfg)
         password = render_backend_value(backend.basic_password, policy_req, cfg)
         if username and password:
-            encoded = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
+            encoded = base64.b64encode(f"{username}:{password}".encode()).decode()
             policy_req.headers["authorization"] = f"Basic {encoded}"
             return (username, password)
         return None

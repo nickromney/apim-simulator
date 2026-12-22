@@ -260,8 +260,7 @@ def _html(element: etree._Element, indent: bool, depth: int) -> str:
     if name.lower() in _HTML_VOID:
         return f"<{name}{attributes}>"
     parts = [f"<{name}{attributes}>"]
-    if element.text:
-        parts.append(_escape_text(element.text))
+    parts.append(_escape_text(element.text or ""))
     broke = False
     for child in element:
         block = isinstance(child.tag, str) and etree.QName(child).localname.lower() in _HTML_BLOCK
@@ -269,8 +268,7 @@ def _html(element: etree._Element, indent: bool, depth: int) -> str:
             parts.append("\r\n" + "  " * (depth + 1))
             broke = True
         parts.append(_html(child, indent, depth + 1))
-        if child.tail:
-            parts.append(_escape_text(child.tail))
+        parts.append(_escape_text(child.tail or ""))
     if broke:
         parts.append("\r\n" + "  " * depth)
     parts.append(f"</{name}>")
@@ -292,19 +290,23 @@ def _parts(element: Element) -> tuple[list[tuple[str, str]], Element]:
         raise HTTPException(status_code=500, detail="xsl-transform requires one xsl:stylesheet")
     script = stylesheets[0].find(f".//{{{MSXSL_NAMESPACE}}}script")
     if script is not None:
-        prefix = (script.attrib.get("implements-prefix") or "").strip()
-        source = element.attrib.get(RAW_STYLESHEET) or ""
-        if prefix and source and f"xmlns:{prefix}=" not in source:
-            # As a live service refused it at save (2026-12-11).
-            raise HTTPException(
-                status_code=500,
-                detail=(
-                    "Error in element 'xsl-transform': XSL Transform cannot be compiled due to the error : "
-                    f"Prefix '{prefix}' is not defined."
-                ),
-            )
-        raise HTTPException(status_code=500, detail="xsl-transform msxsl:script is unsupported")
+        raise _script_refusal(script, element)
     return parameters, stylesheets[0]
+
+
+def _script_refusal(script: Element, element: Element) -> HTTPException:
+    prefix = (script.attrib.get("implements-prefix") or "").strip()
+    source = element.attrib.get(RAW_STYLESHEET) or ""
+    if prefix and source and f"xmlns:{prefix}=" not in source:
+        # As a live service refused it at save (2026-12-11).
+        return HTTPException(
+            status_code=500,
+            detail=(
+                "Error in element 'xsl-transform': XSL Transform cannot be compiled due to the error : "
+                f"Prefix '{prefix}' is not defined."
+            ),
+        )
+    return HTTPException(status_code=500, detail="xsl-transform msxsl:script is unsupported")
 
 
 def _compiled_source(source: str | None, rewritten: str) -> str:

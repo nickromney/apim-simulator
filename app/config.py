@@ -709,10 +709,7 @@ class BackendCircuitBreakerConfig(_FastDeepCopyModel):
     def _map_arm_rule(cls, value: Any) -> Any:
         if not isinstance(value, dict):
             return value
-        rules = value.get("rules")
-        mapped = dict(rules[0]) if isinstance(rules, list) and rules and isinstance(rules[0], dict) else dict(value)
-        if isinstance(rules, list):
-            mapped["rule_count"] = len(rules)
+        mapped = _first_arm_rule(value)
         failure = mapped.get("failureCondition") or mapped.get("failure_condition")
         if isinstance(failure, dict):
             mapped = {**failure, **mapped}
@@ -847,10 +844,17 @@ def _match_nonwildcard_segment(expected: str, actual: str) -> tuple[str | None, 
     return None, 3
 
 
+def _first_arm_rule(value: dict[str, Any]) -> dict[str, Any]:
+    rules = value.get("rules")
+    mapped = dict(rules[0]) if isinstance(rules, list) and rules and isinstance(rules[0], dict) else dict(value)
+    if isinstance(rules, list):
+        mapped["rule_count"] = len(rules)
+    return mapped
+
+
 def _match_segments(template: Sequence[str], request: Sequence[str]) -> tuple[dict[str, str], tuple[int, ...]] | None:
     parameters: dict[str, str] = {}
     precedence: list[int] = []
-    wildcard = False
 
     for index, expected in enumerate(template):
         parameter = _template_parameter(expected)
@@ -859,20 +863,16 @@ def _match_segments(template: Sequence[str], request: Sequence[str]) -> tuple[di
                 return None
             parameters[parameter[0]] = "/".join(request[index:])
             precedence.append(1)
-            wildcard = True
-            break
-        if index >= len(request):
-            return None
-        actual = request[index]
-        segment_match = _match_nonwildcard_segment(expected, actual)
+            return parameters, tuple(precedence)
+        segment_match = _match_nonwildcard_segment(expected, request[index]) if index < len(request) else None
         if segment_match is None:
             return None
         parameter_name, segment_precedence = segment_match
         if parameter_name is not None:
-            parameters[parameter_name] = actual
+            parameters[parameter_name] = request[index]
         precedence.append(segment_precedence)
 
-    if not wildcard and len(template) != len(request):
+    if len(template) != len(request):
         return None
     return parameters, tuple(precedence)
 

@@ -72,20 +72,25 @@ def _estimate_tokens(text: str) -> int:
     return max(1, math.ceil(len(stripped) / 4))
 
 
+def _message_chunks(content: Any) -> list[str]:
+    if isinstance(content, str):
+        return [content]
+    if not isinstance(content, list):
+        return []
+    return [text for part in content if (text := _part_text(part)) is not None]
+
+
+def _part_text(part: Any) -> str | None:
+    if isinstance(part, dict):
+        return part["text"] if isinstance(part.get("text"), str) else None
+    return part if isinstance(part, str) else None
+
+
 def _prompt_text(messages: list[Any]) -> str:
     chunks: list[str] = []
     for message in messages:
-        if not isinstance(message, dict):
-            continue
-        content = message.get("content")
-        if isinstance(content, str):
-            chunks.append(content)
-        elif isinstance(content, list):
-            for part in content:
-                if isinstance(part, dict) and isinstance(part.get("text"), str):
-                    chunks.append(part["text"])
-                elif isinstance(part, str):
-                    chunks.append(part)
+        if isinstance(message, dict):
+            chunks += _message_chunks(message.get("content"))
     return "\n".join(chunks)
 
 

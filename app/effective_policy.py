@@ -66,18 +66,12 @@ def _merge_section_children(parent: list[Any], source: Any | None) -> list[Any]:
     return merged
 
 
-def _scope_section_source(roots: list[Any], section_name: str) -> Any | None:
-    """Combine partial documents authored at one scope into one section."""
-    source = XmlTree.Element(section_name)
-    present = False
-    for root in roots:
-        section = root.find(section_name)
-        if section is None:
-            continue
-        present = True
-        for child in list(section):
-            source.append(deepcopy(child))
-    return source if present else None
+def _scope_section_source(roots: list[Any], section_name: str) -> list[Any] | None:
+    """Combine partial documents authored at one scope into one section; None when all omit it."""
+    sections = [section for root in roots if (section := root.find(section_name)) is not None]
+    if not sections:
+        return None
+    return [child for section in sections for child in section]
 
 
 def _merge_policy_scopes(scope_groups: list[list[str]]) -> str:
@@ -97,14 +91,6 @@ def _merge_policy_scopes(scope_groups: list[list[str]]) -> str:
             sections[section_name].append(child)
 
     return XmlTree.tostring(root, encoding="unicode")
-
-
-def merge_policy_xml_documents(xml_documents: list[str]) -> str:
-    """Merge documents as a broad-to-narrow policy scope stack."""
-    documents = [item for item in xml_documents if item]
-    if not documents:
-        return EMPTY_POLICY_XML
-    return _merge_policy_scopes([[xml] for xml in documents])
 
 
 def effective_policy_xml(*groups: list[str] | None) -> str:

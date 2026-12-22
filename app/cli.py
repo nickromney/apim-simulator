@@ -367,10 +367,7 @@ def _bundle_artifact_body(args: argparse.Namespace) -> dict[str, Any]:
         args._git_inputs["baseline"] = {"path": path, "ref": baseline_ref, "commit": commit}
     elif getattr(args, "baseline", None) is not None:
         body["baseline"] = _read_json_file(args.baseline)
-    if getattr(args, "prune", False):
-        body["prune"] = True
-    if getattr(args, "reviewed", False):
-        body["reviewed"] = True
+    body.update({flag: True for flag in ("prune", "reviewed") if getattr(args, flag, False)})
     return body
 
 
@@ -502,6 +499,15 @@ def _plan_headers(command: _Command, args: argparse.Namespace) -> dict[str, str]
     return {"If-Match": args.if_match}
 
 
+def _policy_query_params(args: argparse.Namespace) -> dict[str, str]:
+    if args.product_id and not args.effective:
+        raise CliUsageError("--product-id requires --effective")
+    params = {"effective": "true"} if args.effective else {}
+    if args.product_id:
+        params["product_id"] = args.product_id
+    return params
+
+
 def _request_plan(args: argparse.Namespace) -> dict[str, Any]:
     base_url = str(httpx.URL(args.base_url).copy_with(username=None, password=None, query=None, fragment=None))
     if args.command == "inspect":
@@ -510,12 +516,7 @@ def _request_plan(args: argparse.Namespace) -> dict[str, Any]:
     fields = {key: quote(str(value), safe="") for key, value in vars(args).items()}
     params = {"deleteSubscriptions": "true"} if getattr(args, "delete_subscriptions", False) else {}
     if args.command == "policy":
-        if args.product_id and not args.effective:
-            raise CliUsageError("--product-id requires --effective")
-        if args.effective:
-            params["effective"] = "true"
-        if args.product_id:
-            params["product_id"] = args.product_id
+        params.update(_policy_query_params(args))
     headers = _plan_headers(command, args)
     plan = {
         "schema_version": 1,
@@ -776,6 +777,10 @@ async def _run(
             print(f"error: could not reach simulator: {_redact_credentials(detail, args)}", file=sys.stderr)
             return 2
 
+    return _report_response(args, response)
+
+
+def _report_response(args: argparse.Namespace, response: httpx.Response) -> int:
     if response.status_code >= 400:
         bundle = args.command in _BUNDLE_WRITE_COMMANDS
         detail = (_bundle_error_detail if bundle else _error_detail)(response, args)

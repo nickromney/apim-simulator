@@ -135,12 +135,7 @@ def _schema_refs(value: Any, schemas: dict[str, Any], owner: str) -> set[str]:
     return refs
 
 
-def _validate_schema_graph(schemas: dict[str, Any]) -> None:
-    if not isinstance(schemas, dict):
-        raise ValueError("API schemas must be an object")
-    if any(not isinstance(schema, dict) for schema in schemas.values()):
-        raise ValueError("API schema definitions must be objects")
-    graph = {name: _schema_refs(value, schemas, name) for name, value in schemas.items()}
+def _reject_recursive_schemas(graph: dict[str, set[str]]) -> None:
     visiting: set[str] = set()
     visited: set[str] = set()
 
@@ -157,6 +152,15 @@ def _validate_schema_graph(schemas: dict[str, Any]) -> None:
 
     for schema_name in graph:
         visit(schema_name)
+
+
+def _validate_schema_graph(schemas: dict[str, Any]) -> None:
+    if not isinstance(schemas, dict):
+        raise ValueError("API schemas must be an object")
+    if any(not isinstance(schema, dict) for schema in schemas.values()):
+        raise ValueError("API schema definitions must be objects")
+    graph = {name: _schema_refs(value, schemas, name) for name, value in schemas.items()}
+    _reject_recursive_schemas(graph)
 
 
 def _schema_id(schema: Any, version: str, schemas: dict[str, Any]) -> str | None:
@@ -386,6 +390,28 @@ def _representations(content: Any, version: str, schemas: dict[str, Any]) -> lis
     return _swagger_representations(content) if version == "2.0" else _openapi_representations(content, schemas)
 
 
+def _template_names(operation: dict[str, Any]) -> set[str]:
+    names = [name.casefold() for name in re.findall(r"\{([^{}]+)\}", str(operation.get("_path", "")))]
+    if len(names) != len(set(names)):
+        raise ValueError("URL template parameter names must be unique")
+    return set(names)
+
+
+def _check_url_parameters(
+    path_params: list[OperationParameterConfig], query_params: list[OperationParameterConfig], path_names: set[str]
+) -> None:
+    for param in path_params:
+        if param.name.casefold() not in path_names or not param.required:
+            raise ValueError(f"Path parameter {param.name!r} must be required and part of the URL template")
+    declared_path_names = {item.name.casefold() for item in path_params}
+    if declared_path_names != path_names:
+        raise ValueError("Every URL template parameter must have a matching path parameter definition")
+    url_params = [*path_params, *(item for item in query_params if item.required)]
+    normalized_names = [item.name.casefold() for item in url_params]
+    if len(normalized_names) != len(set(normalized_names)):
+        raise ValueError("Required path and query parameter names must be unique in the URL template")
+
+
 def _parameter_groups(
     operation: dict[str, Any], path_items: Any, version: str, schemas: dict[str, Any], translate: str
 ) -> tuple[
@@ -397,23 +423,11 @@ def _parameter_groups(
         raise ValueError("OpenAPI 3 body parameters must use requestBody")
     url_raw = [item for item in raw_parameters if item.get("in") not in {"body", "formData"}]
     params = [_parameter(item, version, schemas) for item in url_raw]
-    path_name_list = [name.casefold() for name in re.findall(r"\{([^{}]+)\}", str(operation.get("_path", "")))]
-    if len(path_name_list) != len(set(path_name_list)):
-        raise ValueError("URL template parameter names must be unique")
-    path_names = set(path_name_list)
+    path_names = _template_names(operation)
     path_params = [item for item, raw in zip(params, url_raw, strict=True) if raw.get("in") == "path"]
     query_params = [item for item, raw in zip(params, url_raw, strict=True) if raw.get("in") == "query"]
     header_params = [item for item, raw in zip(params, url_raw, strict=True) if raw.get("in") == "header"]
-    for param in path_params:
-        if param.name.casefold() not in path_names or not param.required:
-            raise ValueError(f"Path parameter {param.name!r} must be required and part of the URL template")
-    declared_path_names = {item.name.casefold() for item in path_params}
-    if declared_path_names != path_names:
-        raise ValueError("Every URL template parameter must have a matching path parameter definition")
-    url_params = [*path_params, *(item for item in query_params if item.required)]
-    normalized_names = [item.name.casefold() for item in url_params]
-    if len(normalized_names) != len(set(normalized_names)):
-        raise ValueError("Required path and query parameter names must be unique in the URL template")
+    _check_url_parameters(path_params, query_params, path_names)
     template_parameters = list(path_params)
     if translate != "query":
         # Azure moves a required query parameter into the URL template, so it is declared there alone.

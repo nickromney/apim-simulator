@@ -48,18 +48,7 @@ async def _body(reader: asyncio.StreamReader, headers: dict[str, str], entry: di
 
 
 async def _reply(writer: asyncio.StreamWriter, method: str, target: str, query: dict[str, str], entry: dict) -> None:
-    path = urlsplit(target).path
-    kind = query.get("ct", "text/plain")
-    if "b64" in query:
-        body = base64.urlsafe_b64decode(query["b64"] + "=" * (-len(query["b64"]) % 4))
-    elif path.endswith("/size"):
-        body = b"x" * int(query.get("n", 0))
-    else:
-        head = entry["head"].split("\r\n")[1:]
-        pairs = (line.partition(":") for line in head if line)
-        seen = {name.lower(): value.strip() for name, _, value in pairs}
-        body = json.dumps({"method": method, "target": target, "headers": seen, "body": entry["body"]}).encode()
-        kind = query.get("ct", "application/json")
+    body, kind = _reply_body(method, target, query, entry)
     status = query.get("st") or query.get("status") or "200 OK"
     lines = [f"HTTP/1.1 {status}"] + ([] if query.get("noct") else [f"Content-Type: {kind}"])
     lines += [value for key, value in parse_qsl(urlsplit(target).query) if key == "rh"]
@@ -76,6 +65,25 @@ async def _reply(writer: asyncio.StreamWriter, method: str, target: str, query: 
         writer.write(b"" if empty else body)
         await writer.drain()
         return
+    await _stream_parts(writer, query, entry, parts, size)
+
+
+def _reply_body(method: str, target: str, query: dict[str, str], entry: dict) -> tuple[bytes, str]:
+    """The reply body and its content type: the b64 payload, an n-byte filler, or an echo of the request."""
+    if "b64" in query:
+        return base64.urlsafe_b64decode(query["b64"] + "=" * (-len(query["b64"]) % 4)), query.get("ct", "text/plain")
+    if urlsplit(target).path.endswith("/size"):
+        return b"x" * int(query.get("n", 0)), query.get("ct", "text/plain")
+    head = entry["head"].split("\r\n")[1:]
+    pairs = (line.partition(":") for line in head if line)
+    seen = {name.lower(): value.strip() for name, _, value in pairs}
+    body = json.dumps({"method": method, "target": target, "headers": seen, "body": entry["body"]}).encode()
+    return body, query.get("ct", "application/json")
+
+
+async def _stream_parts(
+    writer: asyncio.StreamWriter, query: dict[str, str], entry: dict, parts: int, size: int
+) -> None:
     entry["sent_at"] = []
     for index in range(parts):
         data = bytes([97 + index % 26]) * (size - 2) + b"\n\n"
@@ -94,6 +102,12 @@ async def _wait(query: dict[str, str]) -> None:
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(RELEASE.wait(), 60)
     await asyncio.sleep(int(query.get("d", 0)) / 1000)
+
+
+async def _cancel_all(tasks: list[asyncio.Task]) -> None:
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def backend(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -133,9 +147,7 @@ async def backend(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) ->
     except (OSError, asyncio.IncompleteReadError) as error:
         entry["ended"] = type(error).__name__
     finally:
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await _cancel_all(tasks)
         writer.close()
 
 

@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.config import BackendConfig, GatewayConfig
+from app.config import BackendConfig, GatewayConfig, KeyVaultNamedValueConfig
 from app.management_body import SECRET_MASK
 
 NAMED_VALUE_PATTERN = re.compile(r"\{\{([^{}]+)\}\}")
@@ -70,21 +70,26 @@ def _vault_authorization(config: GatewayConfig, identity_client_id: str | None):
     return "Bearer " + issue_workload_token(config.workload_identity, resource, identity_client_id)
 
 
+def _vault_secret_path(base: str, secret_id: str) -> str:
+    parts, source = urlsplit(base), urlsplit(secret_id)
+    if parts.scheme not in {"http", "https"} or not parts.hostname or source.scheme not in {"http", "https"}:
+        raise ValueError("Invalid local vault URL mapping")
+    if not re.fullmatch(r"/secrets/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)?", source.path):
+        raise ValueError("Invalid named value secret identifier path")
+    return source.path
+
+
 def _local_vault_value(
     secret_id: str, config: GatewayConfig, identity_client_id: str | None = None, *, value_limit: int = 4096
 ) -> str | None:
     base = os.environ.get("APIM_LOCAL_VAULT_BASE_URL", "").rstrip("/")
     if not base:
         return None
-    parts, source = urlsplit(base), urlsplit(secret_id)
-    if parts.scheme not in {"http", "https"} or not parts.hostname or source.scheme not in {"http", "https"}:
-        raise ValueError("Invalid local vault URL mapping")
-    if not re.fullmatch(r"/secrets/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)?", source.path):
-        raise ValueError("Invalid named value secret identifier path")
+    source_path = _vault_secret_path(base, secret_id)
     authorization = _vault_authorization(config, identity_client_id)
     try:
         with _vault_http_client(config, base) as client:
-            with client.stream("GET", base + source.path, headers={"Authorization": authorization}) as response:
+            with client.stream("GET", base + source_path, headers={"Authorization": authorization}) as response:
                 response.raise_for_status()
                 data = bytearray()
                 for chunk in response.iter_bytes():
@@ -138,32 +143,27 @@ def _resolve_named_value(config: GatewayConfig, name: str) -> ResolvedNamedValue
         return None
 
     env_var_name = named_value_env_var(identifier)
-    return _resolution(
-        config,
-        name,
-        env_var_name,
-        os.environ.get(env_var_name),
-        entry.secret,
-        entry.value,
-        entry.value_from_key_vault,
-    )
+    vault = (config, entry.value_from_key_vault) if entry.value_from_key_vault else None
+    return _resolution(name, env_var_name, os.environ.get(env_var_name), entry.secret, entry.value, vault)
 
 
 def _resolution(
-    config: GatewayConfig,
     name: str,
     env_var_name: str,
     env_override: str | None,
     secret: bool,
     value: str | None,
-    value_from_key_vault: Any,
+    vault: tuple[GatewayConfig, KeyVaultNamedValueConfig] | None,
 ) -> ResolvedNamedValue:
-    """A named value's resolution from its fields and its override variable, as read at one moment."""
+    """A named value's resolution from its fields and its override variable, as read at one moment.
+
+    `vault` is a Key Vault-backed value's reference, with the configuration to read it under.
+    """
     if env_override is not None:
         return ResolvedNamedValue(
             name=name,
             value=env_override,
-            is_secret=secret or value_from_key_vault is not None,
+            is_secret=secret or vault is not None,
             source="env",
             env_var_name=env_var_name,
         )
@@ -179,9 +179,7 @@ def _resolution(
 
     return ResolvedNamedValue(
         name=name,
-        value=_local_vault_value(value_from_key_vault.secret_id, config, value_from_key_vault.identity_client_id)
-        if value_from_key_vault
-        else None,
+        value=_local_vault_value(vault[1].secret_id, vault[0], vault[1].identity_client_id) if vault else None,
         is_secret=True,
         source="key_vault",
         env_var_name=env_var_name,
@@ -197,10 +195,9 @@ class _DeferredResolution:
     have read and one copy of the environment, and the resolution is built from them if anything asks.
     """
 
-    __slots__ = ("config", "environ", "name", "secret", "value")
+    __slots__ = ("environ", "name", "secret", "value")
 
-    def __init__(self, config: GatewayConfig, name: str, secret: bool, value: str | None, environ: dict) -> None:
-        self.config = config
+    def __init__(self, name: str, secret: bool, value: str | None, environ: dict) -> None:
         self.name = name
         self.secret = secret
         self.value = value
@@ -208,9 +205,7 @@ class _DeferredResolution:
 
     def resolve(self) -> ResolvedNamedValue:
         env_var_name = named_value_env_var(self.name)
-        return _resolution(
-            self.config, self.name, env_var_name, self.environ.get(env_var_name), self.secret, self.value, None
-        )
+        return _resolution(self.name, env_var_name, self.environ.get(env_var_name), self.secret, self.value, None)
 
 
 class NamedValueResolutionMiddleware:
@@ -335,7 +330,7 @@ def secret_named_value_map(config: GatewayConfig) -> dict[str, str]:
             if snapshot is not None:
                 if environ is None:
                     environ = dict(os.environ)
-                deferred = _DeferredResolution(config, name, entry.secret, entry.value, environ)
+                deferred = _DeferredResolution(name, entry.secret, entry.value, environ)
                 snapshot[(config_id, name)] = (config, deferred)
             continue
         resolved = resolve_named_value(config, name)
@@ -358,8 +353,7 @@ def _secret_values(config: GatewayConfig) -> tuple[str, ...]:
 
 
 def mask_secret_text(value: str, config: GatewayConfig) -> str:
-    secrets = _secret_values(config)
-    return _redact(value, secrets) if secrets else value
+    return _redact(value, _secret_values(config))
 
 
 _ATOMS = frozenset({int, float, bool, type(None)})
@@ -455,7 +449,7 @@ def _masked_copy(item: Any, secrets: tuple[str, ...]) -> Any:
     """
     kind = type(item)
     if kind is str:
-        return _redact(item, secrets) if secrets else item
+        return _redact(item, secrets)
     if kind in _ATOMS:
         return item
     return _masker(item)(item, secrets)
@@ -502,7 +496,7 @@ def _masked_leaf(item: Any, secrets: tuple[str, ...]) -> Any:
     if isinstance(item, str):
         return _redact(item, secrets)
     if isinstance(item, bytes):
-        return _redact(item.decode("utf-8", errors="replace"), secrets)
+        return _redact(item.decode(errors="replace"), secrets)
     return item
 
 
@@ -529,7 +523,7 @@ def _keyed_copy(item: Any, secrets: tuple[str, ...]) -> Any:
     """`_masked_copy` that also redacts dict keys. One frame for each level, as `_masked_copy` has."""
     kind = type(item)
     if kind is str:
-        return _redact(item, secrets) if secrets else item
+        return _redact(item, secrets)
     if kind in _ATOMS:
         return item
     return _keyed_masker(item)(item, secrets)

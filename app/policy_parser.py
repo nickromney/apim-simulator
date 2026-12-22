@@ -458,6 +458,12 @@ def _refuse_bad_attributes(el: Element) -> None:
         raise HTTPException(status_code=500, detail=problem)
 
 
+def _wrong_section(tag: str, section_name: str) -> HTTPException:
+    if tag == "forward-request":
+        return HTTPException(status_code=500, detail="forward-request is only supported in the backend section")
+    return HTTPException(status_code=500, detail=f"{tag} is not allowed in {section_name} section")
+
+
 def _parse_node(
     el: Element,
     *,
@@ -479,9 +485,7 @@ def _parse_node(
     if catalogued is None:
         raise HTTPException(500, f"Unsupported policy element: {tag}")
     if section_name not in catalogued.sections:
-        if tag == "forward-request":
-            raise HTTPException(status_code=500, detail="forward-request is only supported in the backend section")
-        raise HTTPException(status_code=500, detail=f"{tag} is not allowed in {section_name} section")
+        raise _wrong_section(tag, section_name)
     _refuse_bad_attributes(el)
     constant = _CONSTANT_ELEMENTS.get(tag)
     if constant is not None:

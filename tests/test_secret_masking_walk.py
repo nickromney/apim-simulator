@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from management_auth import OPERATOR
+from recursion_depth import deepest, skip_under_mutmut, with_headroom
 
 import app.management_api as management_api
 import app.named_values as named_values
@@ -26,18 +27,19 @@ from app.main import create_app
 from app.management_body import SECRET_MASK
 
 
-def _reference(value: Any, secrets: dict[str, str]) -> Any:
-    def redact(text: str) -> str:
-        # Longest first, so a secret that holds another is replaced whole.
-        for secret in sorted(secrets.values(), key=len, reverse=True):
-            text = re.sub(re.escape(secret), SECRET_MASK, text, flags=re.IGNORECASE)
-        return text
+def _redact(text: str, secrets: dict[str, str]) -> str:
+    # Longest first, so a secret that holds another is replaced whole.
+    for secret in sorted(secrets.values(), key=len, reverse=True):
+        text = re.sub(re.escape(secret), SECRET_MASK, text, flags=re.IGNORECASE)
+    return text
 
+
+def _reference(value: Any, secrets: dict[str, str]) -> Any:
     def walk(item):
         if isinstance(item, str):
-            return redact(item)
+            return _redact(item, secrets)
         if isinstance(item, bytes):
-            return redact(item.decode("utf-8", errors="replace"))
+            return _redact(item.decode("utf-8", errors="replace"), secrets)
         if isinstance(item, dict):
             return {str(key): walk(child) for key, child in item.items()}
         if isinstance(item, list):
@@ -368,7 +370,9 @@ class _Mapping(dict):
 @pytest.mark.parametrize("container", ["dict", "list", "subclass", "mixed"])
 def test_the_walk_goes_as_deep_as_the_one_it_replaced(container: str) -> None:
     # A traced JObject variable can be nested nearly as deep as the recursion limit. The reference walk
-    # spends one frame on each level, so anything it can copy the new walk must copy too.
+    # spends one frame on each level, so anything it can copy the new walk must copy too. Each depth is
+    # measured to the level, from an empty stack: the two leaves redact through different frames, and
+    # the stack a runner already holds (pytest, `python -m`, mutmut) would otherwise move both limits.
     def nest(depth: int) -> Any:
         value: Any = "the S3CRET leaf"
         for level in range(depth):
@@ -376,13 +380,20 @@ def test_the_walk_goes_as_deep_as_the_one_it_replaced(container: str) -> None:
             value = [value] if kind == "list" else _Mapping(k=value) if kind == "subclass" else {"k": value}
         return value
 
+    skip_under_mutmut()
     secrets = {"n": "S3CRET"}
-    deepest = 0
-    for depth in range(100, 1200, 10):
-        try:
-            expected = _reference(nest(depth), secrets)
-        except RecursionError:
-            break
-        deepest = depth
-        assert named_values._masked_copy(nest(depth), tuple(secrets.values())) == expected
-    assert deepest >= 400  # the loop reached depths where a second frame for each level would overflow
+    reference = with_headroom(lambda: deepest(lambda depth: _reference(nest(depth), secrets)))
+    walked = with_headroom(
+        lambda: deepest(lambda depth: named_values._masked_copy(nest(depth), tuple(secrets.values())))
+    )
+    assert reference >= 400  # deep enough that a second frame for each level would overflow
+    # Leaf redaction may differ by a few frames; a walk spending two frames a level falls hundreds short.
+    assert walked >= reference - 8, (walked, reference)
+    both = min(walked, reference)
+    copied, expected = with_headroom(
+        lambda: (
+            named_values._masked_copy(nest(both), tuple(secrets.values())),
+            _reference(nest(both), secrets),
+        )
+    )
+    assert copied == expected

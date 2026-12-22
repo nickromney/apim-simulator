@@ -184,7 +184,7 @@ RELEASE_TAG_SCRIPT ?= scripts/release_tag.sh
 
 .PHONY: examples
 
-.PHONY: help ensure-certs hooks install-hooks local-ci fmt lint lint-check lint-yaml lint-markdown lint-bash32 lint-shell scan frontend-check check-version runtime-artifact release release-dry-run release-preview release-tag release-tag-dry-run test test-python test-shell test-terraform-provider compat compat-report import-tofu verify verify-dry-run verify-test verify-azure verify-otel verify-hello-otel verify-todo-otel check-host-ports check-private-port-clear smoke-mcp smoke-edge smoke-tls smoke-private smoke-ai-foundry-keyless smoke-management-gateway smoke-tutorials-live test-todo-e2e test-todo-bruno test-todo-postman export-todo-har complexity complexity-report lint-shellcheck typecheck mutation mutation-baseline mutation-clean mutation-gate mutation-results mutation-show
+.PHONY: help ensure-certs hooks install-hooks local-ci fmt lint lint-check lint-yaml lint-markdown lint-bash32 lint-shell scan frontend-check check-version runtime-artifact release release-dry-run release-preview release-tag release-tag-dry-run test test-python test-shell test-terraform-provider compat compat-report import-tofu verify verify-dry-run verify-test verify-azure verify-otel verify-hello-otel verify-todo-otel check-host-ports check-private-port-clear smoke-mcp smoke-edge smoke-tls smoke-private smoke-ai-foundry-keyless smoke-management-gateway smoke-tutorials-live test-todo-e2e test-todo-bruno test-todo-postman export-todo-har complexity complexity-report lint-shellcheck typecheck mutation mutation-baseline mutation-clean mutation-gate mutation-results mutation-score mutation-show
 
 help:
 	@echo "Local APIM Simulator"
@@ -263,6 +263,7 @@ help-dev:
 	@printf $(HELP_FMT) "mutation-clean" "Delete mutation-testing output"
 	@printf $(HELP_FMT) "mutation-gate" "Score the curated modules and fail if a mutant survives"
 	@printf $(HELP_FMT) "mutation-results" "List surviving mutants from the last run"
+	@printf $(HELP_FMT) "mutation-score" "Score unscored mutants quickly (optional MODULE=..., JOBS=4)"
 	@printf $(HELP_FMT) "mutation-show" "Show one mutant (requires MUTANT=...)"
 	@printf $(HELP_FMT) "prereqs" "Check the tools you need are installed, with a fix for each problem"
 	@printf $(HELP_FMT) "scan" "Build the gateway image and scan it with Trivy; fails on a fixable HIGH or CRITICAL finding"
@@ -580,6 +581,11 @@ mutation-baseline:
 
 mutation-gate:
 	@./scripts/mutation-test.sh --execute
+
+# Collects the suite once and forks per mutant, so it is far quicker than the
+# targets above. It skips mutants that already have a verdict, so it resumes.
+mutation-score:
+	$(UV_RUN) --extra dev --extra mutation python scripts/mutation_score.py $(MODULE) $(if $(JOBS),--jobs $(JOBS))
 
 mutation-results:
 	$(UV_RUN) --extra dev --extra mutation mutmut results

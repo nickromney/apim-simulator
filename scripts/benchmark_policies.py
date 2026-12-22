@@ -526,6 +526,13 @@ def _prepare(scenario: Scenario, app: Any) -> None:
         scenario.setup(app)
 
 
+def _dump_profile(profile, path: Path | None) -> None:
+    """Stop `profile` and write it to `path`; a run without --profile passes no profile."""
+    if profile and path:
+        profile.disable()
+        profile.dump_stats(path)
+
+
 async def _measure(name: str, scenario: Scenario, requests: int, profile_path: Path | None) -> dict:
     cfg = _gateway_config(scenario)
     inner = scenario.backend or _echo
@@ -565,9 +572,7 @@ async def _measure(name: str, scenario: Scenario, requests: int, profile_path: P
                     samples.append(time.perf_counter() - request_start)
                 elapsed = time.perf_counter() - start
                 cpu = time.process_time() - cpu_start
-                if profile and profile_path:
-                    profile.disable()
-                    profile.dump_stats(profile_path)
+                _dump_profile(profile, profile_path)
                 scenario.check and scenario.check(response)
     _check_backend_calls(name, scenario, backend_calls, requests)
     return {

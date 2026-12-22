@@ -133,7 +133,7 @@ def _rewrite_outside_strings(text: str, rewrite: Any) -> str:
             position += 1
             continue
         # Only an @ in code opens a verbatim string; one inside a literal is text.
-        verbatim = text[position] == '"' and position > code_start and text[position - 1] == "@"
+        verbatim = text[position] == '"' and text.endswith("@", code_start, position)
         code = text[code_start : position - verbatim]
         if code:
             pieces.append(rewrite(code))
@@ -144,8 +144,7 @@ def _rewrite_outside_strings(text: str, rewrite: Any) -> str:
             end = _string_end(text, position)
             pieces.append(text[position : end + 1])
         position = code_start = end + 1
-    if code_start < len(text):
-        pieces.append(rewrite(text[code_start:]))
+    pieces.append(rewrite(text[code_start:]))
     return "".join(pieces)
 
 
@@ -170,7 +169,7 @@ def _mask_strings(text: str) -> str:
         if char not in {'"', "'"}:
             position += 1
             continue
-        verbatim = char == '"' and position > 0 and text[position - 1] == "@"
+        verbatim = char == '"' and text.endswith("@", 0, position)
         end = _verbatim_end(text, position + 1) if verbatim else _string_end(text, position)
         for index in range(position + 1, end):
             out[index] = " "
@@ -218,7 +217,8 @@ def _rewrite_one_initialiser(text: str) -> str | None:
     found += [(match.start(), match, "sized") for match in _SIZED_ARRAY.finditer(masked)]
     if not found:
         return None
-    _, match, kind = max(found, key=lambda item: item[0])
+    # No two patterns match at the same position, so the positions alone order these.
+    _, match, kind = max(found)
     if kind == "sized":
         end = _closing(masked, match.end() - 1, "[", "]")
         size = text[match.end() : end]
@@ -235,7 +235,7 @@ def _rewrite_one_initialiser(text: str) -> str | None:
 
 
 def _rewrite_initialisers(text: str) -> str:
-    text = _DICTIONARY_NEW.sub("_new_dict()", text) if "Dictionary" in text else text
+    text = _DICTIONARY_NEW.sub("_new_dict()", text)
     if "new" not in text:
         return text
     for _ in range(200):
@@ -269,7 +269,7 @@ _NUMBER_MEMBER = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\.(?=[A-
 
 def _translate_literals(translated: str) -> str:
     def suffixed(match: re.Match[str]) -> str:
-        helper = "_decimal" if match.group(2) in "mM" else "_double"
+        helper = "_decimal" if match.group(2).lower() == "m" else "_double"
         return f'{helper}("{match.group(1)}")'
 
     translated = _SUFFIXED_NUMBER.sub(suffixed, translated)
@@ -333,7 +333,6 @@ def _translate_code_fragment(fragment: str) -> str:
     translated = re.sub(r"\.Value<(int|long|double|decimal|float|string|bool)>\(\s*", r'.ValueAs("\1", ', translated)
     # Convert.ToString(string) keeps null where Convert.ToString(object) gives "".
     translated = _NULLABLE_STRING_MEMBER.sub(r"(\1)", translated)
-    translated = translated.replace(".AsJwt()?.Subject", ".NullableJwtSubject()")
     # These context members are never null locally, so ?. on them is plain
     # access and the member renames below still apply.
     translated = re.sub(_NON_NULL_CONTEXT_MEMBER, r"context.\1.", translated)
@@ -345,7 +344,6 @@ def _translate_code_fragment(fragment: str) -> str:
     # Static string.Equals(a, b[, comparison]) compares like the instance form.
     translated = re.sub(r"\b(?:System\.)?[Ss]tring\.Equals\(", "_csharp_equals(", translated)
     translated = re.sub(r"\bnew\s+(?=JObject\b|JProperty\b|JArray\b)", "", translated)
-    translated = re.sub(r"(?<![\w.)])(-?\d+)\.ToString\(\)", r"str(\1)", translated)
     # The written type decides whether a stored value of another type is refused.
     translated = re.sub(
         r"\bcontext\.Variables\.GetValueOrDefault<(?:System\.)?([A-Za-z]\w*)>\(\s*",
@@ -373,8 +371,6 @@ def _translate_code_fragment(fragment: str) -> str:
     # 100L is a long; an int and a long are different types to a typed lookup.
     translated = re.sub(r"(?<![\w.])(\d+)[lL]\b", r"_long(\1)", translated)
     translated = translated.replace("int.Parse(", "_parse_int(")
-    translated = translated.replace("System.Net.WebUtility.", "WebUtility.")
-    translated = translated.replace("System.Text.RegularExpressions.", "")
     translated = re.sub(r"\bSystem\.Uri\.", "Uri.", translated)
     # C# lambdas: (x) => body and x => body. A Python lambda body also extends
     # to the end of its argument, matching C#'s lowest-precedence =>.
@@ -382,7 +378,6 @@ def _translate_code_fragment(fragment: str) -> str:
     translated = re.sub(r"\(\s*([A-Za-z_]\w*)\s*\)\s*=>", r"lambda \1:", translated)
     translated = re.sub(r"\b([A-Za-z_]\w*)\s*=>", r"lambda \1:", translated)
     translated = translated.replace("&&", " and ").replace("||", " or ")
-    translated = translated.replace("!=", " != ")
     # C# ! binds tighter than any binary operator and Python's `not` looser than
     # a comparison, so `a == !b` has no spelling with `not`. Python's ~ binds as
     # ! does; the AST transformer turns it into a negation.
@@ -399,14 +394,13 @@ def _translate_expression(expr: str) -> str:
 
 
 def _update_levels(char: str, levels: dict[str, int]) -> bool:
+    """Count an opening or closing bracket; the answer is whether `char` was one."""
     closing = {")": "(", "]": "[", "}": "{"}
     if char in levels:
         levels[char] += 1
-        return True
-    if char in closing:
+    elif char in closing:
         levels[closing[char]] -= 1
-        return True
-    return False
+    return char in levels or char in closing
 
 
 def _top_level_tokens(text: str, start: int = 0) -> Iterator[tuple[int, str]]:
@@ -429,11 +423,11 @@ def _top_level_tokens(text: str, start: int = 0) -> Iterator[tuple[int, str]]:
         position += 1
 
 
-def _find_top_level_question(expression: str) -> int:
-    return next((position for position, token in _top_level_tokens(expression) if token == "?"), -1)
+def _find_top_level(expression: str, operator: str) -> int | None:
+    return next((position for position, token in _top_level_tokens(expression) if token == operator), None)
 
 
-def _find_ternary_colon(expression: str, question: int) -> int:
+def _find_ternary_colon(expression: str, question: int) -> int | None:
     nested = 0
     for position, token in _top_level_tokens(expression, question + 1):
         if token == "?":
@@ -442,15 +436,15 @@ def _find_ternary_colon(expression: str, question: int) -> int:
             if nested == 0:
                 return position
             nested -= 1
-    return -1
+    return None
 
 
 def _find_ternary_parts(expression: str) -> tuple[str, str, str] | None:
-    question = _find_top_level_question(expression)
-    if question < 0:
+    question = _find_top_level(expression, "?")
+    if question is None:
         return None
     colon = _find_ternary_colon(expression, question)
-    if colon < 0:
+    if colon is None:
         raise SyntaxError("Conditional operator is missing ':'")
     return expression[:question], expression[question + 1 : colon], expression[colon + 1 :]
 
@@ -473,8 +467,8 @@ def _translate_ternary(expression: str) -> str:
             f"({_translate_ternary(consequent)} if {_translate_ternary(condition)} "
             f"else {_translate_ternary(alternative)})"
         )
-    coalesce = _find_top_level_coalesce(expression)
-    if coalesce < 0:
+    coalesce = _find_top_level(expression, "??")
+    if coalesce is None:
         return expression
     left, right = expression[:coalesce], expression[coalesce + 2 :]
     return f"_csharp_coalesce({_translate_ternary(left)}, {_translate_ternary(right)})"
@@ -518,8 +512,9 @@ def _split_top_level(text: str, separator: str = ",") -> list[str]:
     return pieces
 
 
-def _find_top_level_coalesce(expression: str) -> int:
-    return next((position for position, token in _top_level_tokens(expression) if token == "??"), -1)
+def _helper_call(helper: str, arguments: list[ast.expr], node: ast.expr) -> ast.Call:
+    """A call to one of the runtime helpers, standing where `node` stood."""
+    return ast.copy_location(ast.Call(func=ast.Name(id=helper), args=arguments), node)
 
 
 class _CSharpAstTransformer(ast.NodeTransformer):
@@ -529,7 +524,6 @@ class _CSharpAstTransformer(ast.NodeTransformer):
         "ToString": "_to_string_method",
         "ContainsKey": "_dict_contains_key",
         "AsJwt": "_as_jwt",
-        "NullableJwtSubject": "_nullable_jwt_subject",
         "TryGetValue": "_try_get_value",
         "ValueAs": "_jtoken_value",
         "Substring": "_csharp_substring",
@@ -583,51 +577,25 @@ class _CSharpAstTransformer(ast.NodeTransformer):
         self.generic_visit(node)  # NodeTransformer.generic_visit mutates and returns the same node
         if node.attr.startswith(_NULL_CONDITIONAL_PREFIX):
             member = node.attr.removeprefix(_NULL_CONDITIONAL_PREFIX)
-            return ast.copy_location(
-                ast.Call(
-                    func=ast.Name(id="_csharp_null_attr", ctx=ast.Load()),
-                    args=[node.value, ast.Constant(member)],
-                    keywords=[],
-                ),
-                node,
-            )
+            return _helper_call("_csharp_null_attr", [node.value, ast.Constant(member)], node)
         if node.attr.startswith(_RENAMED):
             node.attr = node.attr.removeprefix(_RENAMED)
             return node
         if node.attr[:1].islower():
             # Written by the expression, not by a rename: no .NET type has it.
-            return ast.copy_location(
-                ast.Call(
-                    func=ast.Name(id="_csharp_member", ctx=ast.Load()),
-                    args=[node.value, ast.Constant(node.attr)],
-                    keywords=[],
-                ),
-                node,
-            )
+            return _helper_call("_csharp_member", [node.value, ast.Constant(node.attr)], node)
         if node.attr == "Type":
-            return ast.copy_location(
-                ast.Call(func=ast.Name(id="_jtoken_type", ctx=ast.Load()), args=[node.value], keywords=[]), node
-            )
+            return _helper_call("_jtoken_type", [node.value], node)
         helper = {"Length": "_csharp_length", "Count": "_csharp_length", "HasValue": "_csharp_has_value"}.get(node.attr)
         if helper is None:
             return node
-        return ast.copy_location(
-            ast.Call(func=ast.Name(id=helper, ctx=ast.Load()), args=[node.value], keywords=[]),
-            node,
-        )
+        return _helper_call(helper, [node.value], node)
 
     def visit_Subscript(self, node: ast.Subscript) -> ast.AST:
         self.generic_visit(node)  # NodeTransformer.generic_visit mutates and returns the same node
         receiver = node.value
         if isinstance(receiver, ast.Attribute) and receiver.attr == _NULL_CONDITIONAL_INDEX:
-            return ast.copy_location(
-                ast.Call(
-                    func=ast.Name(id="_csharp_null_index", ctx=ast.Load()),
-                    args=[receiver.value, node.slice],
-                    keywords=[],
-                ),
-                node,
-            )
+            return _helper_call("_csharp_null_index", [receiver.value, node.slice], node)
         return node
 
     def visit_Call(self, node: ast.Call) -> ast.AST:
@@ -639,23 +607,15 @@ class _CSharpAstTransformer(ast.NodeTransformer):
         ):
             # value.Method(args) becomes helper(value, args); visiting the member on its own
             # would first turn `.Count` into a length.
-            return ast.copy_location(
-                ast.Call(
-                    func=ast.Name(id=self._methods[func.attr], ctx=ast.Load()),
-                    args=[self.visit(func.value), *[self.visit(arg) for arg in node.args]],
-                    keywords=[],
-                ),
-                node,
+            return _helper_call(
+                self._methods[func.attr], [self.visit(func.value), *[self.visit(arg) for arg in node.args]], node
             )
         if isinstance(func, ast.Attribute) and func.attr.startswith(_NULL_CONDITIONAL_PREFIX):
             # a?.Method(args): null when a is null, else the translated call.
             member = func.attr.removeprefix(_NULL_CONDITIONAL_PREFIX)
-            return ast.copy_location(
-                ast.Call(
-                    func=ast.Name(id="_csharp_null_call", ctx=ast.Load()),
-                    args=[self.visit(func.value), ast.Constant(member), *[self.visit(arg) for arg in node.args]],
-                    keywords=[],
-                ),
+            return _helper_call(
+                "_csharp_null_call",
+                [self.visit(func.value), ast.Constant(member), *[self.visit(arg) for arg in node.args]],
                 node,
             )
         self.generic_visit(node)  # NodeTransformer.generic_visit mutates and returns the same node
@@ -686,17 +646,11 @@ class _CSharpAstTransformer(ast.NodeTransformer):
             and cast.func.id == "_cast_to"
         ):
             # (T)value, written as _cast_to("T") ** value by the text rewrite.
-            return ast.copy_location(
-                ast.Call(func=ast.Name(id="_csharp_cast", ctx=ast.Load()), args=[*cast.args, node.right], keywords=[]),
-                node,
-            )
+            return _helper_call("_csharp_cast", [*cast.args, node.right], node)
         helper = {ast.Div: "_csharp_divide", ast.Mod: "_csharp_remainder", ast.Add: "_csharp_add"}.get(type(node.op))
         if helper is None:
             return node
-        return ast.copy_location(
-            ast.Call(func=ast.Name(id=helper, ctx=ast.Load()), args=[node.left, node.right], keywords=[]),
-            node,
-        )
+        return _helper_call(helper, [node.left, node.right], node)
 
 
 def _lambda_parameter_names(tree: ast.AST) -> set[str]:
@@ -993,7 +947,7 @@ _DECLARATION = re.compile(
     r"^(?:var|[A-Za-z_]\w*(?:\s*<[^>]+>)?(?:\[\])?)\s+([A-Za-z_]\w*)\s*(?:=\s*(.*))?$",
     re.DOTALL,
 )
-_STEP = re.compile(r"^([A-Za-z_]\w*)\s*(\+\+|--)$")
+_STEP = re.compile(r"^([A-Za-z_]\w*)\s*([+-])\2$")
 _COMPOUND = re.compile(r"^([A-Za-z_]\w*)\s*([-+*])=\s*(.*)$", re.DOTALL)
 _MEMBER = re.compile(r"^(.+)\.([A-Za-z]\w*)$", re.DOTALL)
 
@@ -1013,7 +967,7 @@ def _simple(text: str) -> Simple:
 def _update(text: str) -> Update | None:
     step = _STEP.match(text)
     if step:
-        return Update(step.group(1), f"{step.group(1)} {step.group(2)[0]} 1")
+        return Update(step.group(1), f"{step.group(1)} {step.group(2)} 1")
     compound = _COMPOUND.match(text)
     if compound:
         name, operator, rhs = compound.groups()
@@ -1082,8 +1036,13 @@ def _last_index_start(target: str) -> int:
     return last
 
 
+def _is_throw(statement: Statement) -> bool:
+    return isinstance(statement, Effect) and statement.text.startswith("_throw(")
+
+
 def _guarantees_return(statement: Statement) -> bool:
-    if isinstance(statement, Return):
+    """Whether nothing after `statement` can be reached: it returns or, as C# also allows, throws."""
+    if isinstance(statement, Return) or _is_throw(statement):
         return True
     if isinstance(statement, Block):
         return any(_guarantees_return(item) for item in statement.statements)

@@ -58,6 +58,29 @@ def _request_details(scenario: str) -> tuple[str, str, bytes, list[tuple[str, st
     return "POST", "/api/echo?page=2", b'{"message":"hello"}', headers
 
 
+def _raw_scope(method: str, url: str, content: bytes, headers: list[tuple[str, str]]) -> dict:
+    path, _, query = url.partition("?")
+    raw_headers = [(b"host", b"gateway.test")]
+    raw_headers += [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in headers]
+    if content or method in {"POST", "PUT", "PATCH"}:
+        raw_headers.append((b"content-length", str(len(content)).encode()))
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "root_path": "",
+        "query_string": query.encode(),
+        "headers": raw_headers,
+        "client": ("127.0.0.1", 50000),
+        "server": ("gateway.test", 80),
+    }
+    return scope
+
+
 class _RawClient:
     """Calls the application over raw ASGI, so the measured time holds less client code than with HTTPX."""
 
@@ -65,25 +88,7 @@ class _RawClient:
         self.application = application
 
     async def request(self, method: str, url: str, *, content: bytes, headers: list[tuple[str, str]]):
-        path, _, query = url.partition("?")
-        raw_headers = [(b"host", b"gateway.test")]
-        raw_headers += [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in headers]
-        if content or method in {"POST", "PUT", "PATCH"}:
-            raw_headers.append((b"content-length", str(len(content)).encode()))
-        scope = {
-            "type": "http",
-            "asgi": {"version": "3.0"},
-            "http_version": "1.1",
-            "method": method,
-            "scheme": "http",
-            "path": path,
-            "raw_path": path.encode(),
-            "root_path": "",
-            "query_string": query.encode(),
-            "headers": raw_headers,
-            "client": ("127.0.0.1", 50000),
-            "server": ("gateway.test", 80),
-        }
+        scope = _raw_scope(method, url, content, headers)
         incoming = [{"type": "http.request", "body": content, "more_body": False}]
         done = asyncio.Event()
         status = 0
@@ -115,6 +120,13 @@ class _RawResponse:
 
     def raise_for_status(self) -> None:
         assert self.status_code == 200, self.status_code
+
+
+def _dump_profile(profile, path: Path | None) -> None:
+    """Stop `profile` and write it to `path`; a run without --profile passes no profile."""
+    if profile:
+        profile.disable()
+        profile.dump_stats(path)
 
 
 async def _measure(scenario: str, requests: int, profile_path: Path | None, driver: str = "httpx") -> dict:
@@ -153,9 +165,7 @@ async def _measure(scenario: str, requests: int, profile_path: Path | None, driv
                     assert response.status_code == 200 and response.content == payload
                 elapsed = time.perf_counter() - start
                 cpu_elapsed = time.process_time() - cpu_start
-                if profile:
-                    profile.disable()
-                    profile.dump_stats(profile_path)
+                _dump_profile(profile, profile_path)
     return {
         "scenario": scenario,
         "driver": driver,

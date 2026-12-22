@@ -97,30 +97,12 @@ class SecurityIngressMiddleware:
             return await self._deny(scope, receive, send, "body-read-timeout", 408)
         if error:
             return await self._deny(scope, receive, send, error, 413 if error == "body-limit" else 400)
-        matches = (
-            waf_findings(
-                scope["path"],
-                scope.get("query_string", b"").decode(errors="replace"),
-                body,
-                settings.waf_rules,
-            )
-            if settings.waf_mode != "disabled"
-            else []
-        )
+        matches = _waf_matches(scope, body, settings)
         if matches:
             self._audit(scope, "waf:" + ",".join(matches), 403 if settings.waf_mode == "block" else 200)
             if settings.waf_mode == "block":
                 return await self._deny(scope, receive, send, "waf", 403, audit=False)
-        delivered = False
-
-        async def replay():
-            nonlocal delivered
-            if not delivered:
-                delivered = True
-                return {"type": "http.request", "body": body, "more_body": False}
-            return await receive()
-
-        await self.app(scope, replay, send)
+        await self.app(scope, _replay_body(body, receive), send)
 
     def _audit(self, scope, reason, status):
         sink = getattr(scope["app"].state, "security_audit_sink", None)
@@ -146,6 +128,31 @@ class SecurityIngressMiddleware:
         )(scope, receive, send)
 
 
+def _waf_matches(scope, body, settings):
+    if settings.waf_mode == "disabled":
+        return []
+    return waf_findings(
+        scope["path"],
+        scope.get("query_string", b"").decode(errors="replace"),
+        body,
+        settings.waf_rules,
+    )
+
+
+def _replay_body(body, receive):
+    """An ASGI `receive` that delivers the already-read body once, then defers to the real one."""
+    delivered = False
+
+    async def replay():
+        nonlocal delivered
+        if not delivered:
+            delivered = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        return await receive()
+
+    return replay
+
+
 def _allowed_peer(peer, networks):
     try:
         address = ipaddress.ip_address(peer)
@@ -154,16 +161,20 @@ def _allowed_peer(peer, networks):
     return any(address in ipaddress.ip_network(network) for network in networks)
 
 
-async def _read_bounded_body(scope, receive, limit):
-    headers = dict(scope["headers"])
+def _declared_length_error(scope, limit):
     try:
-        length = int(headers.get(b"content-length", b"0"))
+        length = int(dict(scope["headers"]).get(b"content-length", b"0"))
     except ValueError:
-        return b"", "invalid-content-length"
+        return "invalid-content-length"
     if length < 0:
-        return b"", "invalid-content-length"
-    if length > limit:
-        return b"", "body-limit"
+        return "invalid-content-length"
+    return "body-limit" if length > limit else None
+
+
+async def _read_bounded_body(scope, receive, limit):
+    error = _declared_length_error(scope, limit)
+    if error is not None:
+        return b"", error
     chunks, total = [], 0
     while True:
         message = await receive()

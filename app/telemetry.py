@@ -372,20 +372,23 @@ def instrument_httpx_client(client: httpx.AsyncClient | httpx.Client, telemetry:
     client._otel_httpx_instrumented = True  # ty: ignore[invalid-assignment]  # ad-hoc marker on httpx client
 
 
+def _span_attribute_value(value: Any) -> Any:
+    """What to set on a span for a value: scalars and all-scalar lists as they are, else text; None to skip."""
+    if value is None or isinstance(value, bool | str | int | float):
+        return value
+    if isinstance(value, list):
+        if not value:
+            return None
+        if all(isinstance(item, bool | str | int | float) for item in value):
+            return value
+    return str(value)
+
+
 def set_current_span_attributes(**attributes: Any) -> None:
     span = trace.get_current_span()
     if span is None or not span.is_recording():
         return
     for key, value in attributes.items():
-        if value is None:
-            continue
-        if isinstance(value, bool | str | int | float):
-            span.set_attribute(key, value)
-            continue
-        if isinstance(value, list):
-            if not value:
-                continue
-            if all(isinstance(item, bool | str | int | float) for item in value):
-                span.set_attribute(key, value)
-                continue
-        span.set_attribute(key, str(value))
+        attribute = _span_attribute_value(value)
+        if attribute is not None:
+            span.set_attribute(key, attribute)

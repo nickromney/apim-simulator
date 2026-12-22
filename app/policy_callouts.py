@@ -41,20 +41,7 @@ class SetBackendService(PolicyNode):
         resolved_base_url = render_policy_value(self.base_url or "", req, runtime) if self.base_url else None
 
         if resolved_backend_id:
-            req.variables["selected_backend_id"] = resolved_backend_id
-            if runtime and runtime.gateway_config:
-                gateway_config = runtime.gateway_config
-                backend = gateway_config.backends.get(resolved_backend_id)
-                # A workspace backend is invisible outside its workspace, which
-                # also covers backend IDs chosen by a policy expression.
-                if backend is None or not backend_visible_to_api(
-                    gateway_config, resolved_backend_id, str(req.variables.get("api_id") or "") or None
-                ):
-                    raise HTTPException(status_code=500, detail=f"Unknown backend: {resolved_backend_id}")
-                req.variables["selected_backend_url"] = backend.url
-            if runtime and runtime.trace is not None:
-                runtime.trace.selected_backend = {"backend_id": resolved_backend_id}
-            _record_step(runtime, "set-backend-service", {"backend_id": resolved_backend_id})
+            self._select_backend_id(req, runtime, resolved_backend_id)
             return None
 
         if not resolved_base_url:
@@ -70,6 +57,22 @@ class SetBackendService(PolicyNode):
             runtime.trace.selected_backend = {"base_url": resolved_base_url}
         _record_step(runtime, "set-backend-service", {"base_url": resolved_base_url})
         return None
+
+    def _select_backend_id(self, req: PolicyRequest, runtime: PolicyRuntime | None, backend_id: str) -> None:
+        req.variables["selected_backend_id"] = backend_id
+        if runtime and runtime.gateway_config:
+            gateway_config = runtime.gateway_config
+            backend = gateway_config.backends.get(backend_id)
+            # A workspace backend is invisible outside its workspace, which
+            # also covers backend IDs chosen by a policy expression.
+            if backend is None or not backend_visible_to_api(
+                gateway_config, backend_id, str(req.variables.get("api_id") or "") or None
+            ):
+                raise HTTPException(status_code=500, detail=f"Unknown backend: {backend_id}")
+            req.variables["selected_backend_url"] = backend.url
+        if runtime and runtime.trace is not None:
+            runtime.trace.selected_backend = {"backend_id": backend_id}
+        _record_step(runtime, "set-backend-service", {"backend_id": backend_id})
 
 
 _CLIENT_DEFAULT_HEADERS = ("accept", "accept-encoding", "connection", "user-agent")
@@ -261,15 +264,7 @@ class SendRequest(PolicyNode):
             raise HTTPException(status_code=500, detail="send-request mode must be new or copy")
         copying = mode == "copy"
 
-        url = str(req.variables.get("original_request_url") or "") if copying else ""
-        if self.url is not None:
-            url = render_policy_value(self.url, req, runtime)
-        if not url:
-            raise HTTPException(status_code=500, detail="send-request requires set-url")
-
-        method = req.method if copying else "GET"
-        if self.method is not None:
-            method = render_policy_value(self.method, req, runtime).upper()
+        url, method = self._callout_target(req, runtime, copying)
 
         temp_req = PolicyRequest(
             method=req.method,
@@ -293,32 +288,52 @@ class SendRequest(PolicyNode):
         self._apply_callout_authentication(temp_req, req, runtime)
         return url, method, temp_req
 
+    def _callout_target(self, req: PolicyRequest, runtime: PolicyRuntime | None, copying: bool) -> tuple[str, str]:
+        url = str(req.variables.get("original_request_url") or "") if copying else ""
+        if self.url is not None:
+            url = render_policy_value(self.url, req, runtime)
+        if not url:
+            raise HTTPException(status_code=500, detail="send-request requires set-url")
+
+        method = req.method if copying else "GET"
+        if self.method is not None:
+            method = render_policy_value(self.method, req, runtime).upper()
+        return url, method
+
     def _apply_callout_authentication(
         self, temp_req: PolicyRequest, req: PolicyRequest, runtime: PolicyRuntime | None
     ) -> None:
         """Apply local adaptations for callout authentication policies."""
-        if self.authentication_managed_identity_resource is not None:
-            resource = render_policy_value(self.authentication_managed_identity_resource, req, runtime)
-            if not resource:
-                if self.authentication_managed_identity_output_token_variable_name:
-                    req.variables[self.authentication_managed_identity_output_token_variable_name] = None
-                if self.authentication_managed_identity_ignore_error:
-                    return
-                raise HTTPException(status_code=500, detail="send-request managed identity token acquisition failed")
-            token = self._callout_identity_token(resource, runtime)
-            if token is None:
-                return
-            temp_req.headers["authorization"] = f"Bearer {token}"
-            if self.authentication_managed_identity_output_token_variable_name:
-                req.variables[self.authentication_managed_identity_output_token_variable_name] = token
-                _record_variable_write(
-                    runtime,
-                    self.authentication_managed_identity_output_token_variable_name,
-                    token,
-                    "send-request",
-                )
+        resource = self.authentication_managed_identity_resource
+        if resource is not None and not self._apply_managed_identity(temp_req, req, runtime, resource):
+            return
         if self.authentication_certificate_thumbprint is not None:
             AuthenticationCertificate(thumbprint=self.authentication_certificate_thumbprint).apply(temp_req, runtime)
+
+    def _apply_managed_identity(
+        self, temp_req: PolicyRequest, req: PolicyRequest, runtime: PolicyRuntime | None, template: str
+    ) -> bool:
+        """False when the policy stops here, without going on to the certificate."""
+        resource = render_policy_value(template, req, runtime)
+        if not resource:
+            if self.authentication_managed_identity_output_token_variable_name:
+                req.variables[self.authentication_managed_identity_output_token_variable_name] = None
+            if self.authentication_managed_identity_ignore_error:
+                return False
+            raise HTTPException(status_code=500, detail="send-request managed identity token acquisition failed")
+        token = self._callout_identity_token(resource, runtime)
+        if token is None:
+            return False
+        temp_req.headers["authorization"] = f"Bearer {token}"
+        if self.authentication_managed_identity_output_token_variable_name:
+            req.variables[self.authentication_managed_identity_output_token_variable_name] = token
+            _record_variable_write(
+                runtime,
+                self.authentication_managed_identity_output_token_variable_name,
+                token,
+                "send-request",
+            )
+        return True
 
     def _callout_identity_token(self, resource, runtime):
         try:

@@ -19,14 +19,15 @@ To find the next function to split, ask for everything above a threshold,
 highest first:
 
 ```bash
-make complexity-report THRESHOLD=8
+make complexity-report THRESHOLD=7
 ```
 
 ## The ratchet
 
-`max-complexity` is **8**, which was the target. It got there in two moves: set
-at 14 to hold the line that already existed, then lowered once the 24 functions
-above 8 had been split.
+`max-complexity` is **7**. It got there in three moves: set at 14 to hold the
+line that already existed, lowered to 8 once the 24 functions above it had been
+split, then to 7 once the 80 functions sitting exactly at 8 had been split too.
+142 functions sit at 7 today; they are the next step if the ratchet moves again.
 
 The number only ever goes down. Never raise it to admit a new function. A gate
 that fails on arrival gets suppressed rather than fixed, which is why it was
@@ -36,7 +37,7 @@ introduced as a ratchet rather than as the target value with a backlog of
 ## Where it stood, and where it stands
 
 Every function in `app/`, `scripts/`, `tests/` and `examples/` is now at or below
-8. Thirty-three were above it when this started.
+7. Thirty-three were above 8 when this started.
 
 | Function | Before | After |
 | --- | ---: | ---: |
@@ -49,6 +50,25 @@ Every function in `app/`, `scripts/`, `tests/` and `examples/` is now at or belo
 | `parse_condition` | 10 | recogniser table |
 
 `app/policy.py` held thirteen of the thirty-three and now holds none.
+
+## The step from 8 to 7
+
+Most of the 80 were one extraction each: a block with its own name (the
+session-affinity choice in `select_pool_member`, the WAF decision in the ingress
+middleware, the managed-identity step of a `send-request`) moved beside its
+caller. The ones worth copying deleted a branch instead of moving it:
+
+- `_subscription_scope_applies` tested a product-scoped subscription on its own,
+  then fell through to the identical test for every other scope.
+- `_match_segments` carried a `wildcard` flag to skip a length check after the
+  loop; returning from the wildcard branch removed the flag and its test.
+- `liquid_template._member` checked a name against `size`, `first` and `last`
+  before calling `_special`, which already answers `None` for any other name.
+- `_standard_number` worked out the default precision four times, and spelled N
+  and F as two branches that differ only in grouping.
+
+A deleted branch also deletes its mutants, which an extraction does not: see
+[mutation testing](mutation-testing.md).
 
 ## What the big ones were actually made of
 
