@@ -200,6 +200,7 @@ def test_overlay_mounts_the_key_read_only_and_selects_the_keyless_config() -> No
     assert service["volumes"] == ["./examples/ai-gateway/.runtime/workload-identity:/run/workload-identity:ro"]
 
 
+@pytest.mark.repo
 def test_signing_key_stays_out_of_git_and_images() -> None:
     gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     dockerignore = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
@@ -207,6 +208,7 @@ def test_signing_key_stays_out_of_git_and_images() -> None:
     assert "examples/ai-gateway/.runtime" in dockerignore
 
 
+@pytest.mark.repo
 def test_root_entrypoints_delegate_to_the_example_makefile() -> None:
     root = (ROOT / "Makefile").read_text(encoding="utf-8")
     example = (EXAMPLE / "Makefile").read_text(encoding="utf-8")

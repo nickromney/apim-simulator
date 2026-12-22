@@ -100,6 +100,24 @@ def _build_mock_response(spec: dict[str, Any]) -> httpx.Response:
     return httpx.Response(status_code, headers=headers, content=(spec.get("body") or "").encode("utf-8"))
 
 
+def _run_step(client: TestClient, step: dict[str, Any]) -> dict[str, Any]:
+    response = client.request(
+        step.get("method", "GET"),
+        step["path"],
+        params=step.get("query", {}),
+        headers=step.get("headers", {}),
+        content=(step.get("body") or "").encode("utf-8"),
+    )
+    actual_step: dict[str, Any] = {
+        "status_code": response.status_code,
+        "headers": {key.lower(): value for key, value in response.headers.items()},
+        "body_text": response.text,
+    }
+    if response.headers.get("content-type", "").startswith("application/json"):
+        actual_step["json"] = response.json()
+    return actual_step
+
+
 def _run_fixture(entry: FixtureEntry) -> None:
     policy_xml = _load_fixture_file(entry.id, "policy.xml")
     request_spec = _load_fixture_file(entry.id, "request.json")
@@ -168,21 +186,7 @@ def _run_fixture(entry: FixtureEntry) -> None:
 
     with TestClient(app) as client:
         for step in steps:
-            response = client.request(
-                step.get("method", "GET"),
-                step["path"],
-                params=step.get("query", {}),
-                headers=step.get("headers", {}),
-                content=(step.get("body") or "").encode("utf-8"),
-            )
-            actual_step: dict[str, Any] = {
-                "status_code": response.status_code,
-                "headers": {key.lower(): value for key, value in response.headers.items()},
-                "body_text": response.text,
-            }
-            if response.headers.get("content-type", "").startswith("application/json"):
-                actual_step["json"] = response.json()
-            actual_steps.append(actual_step)
+            actual_steps.append(_run_step(client, step))
 
     actual: dict[str, Any]
     if len(actual_steps) == 1 and "steps" not in expected:

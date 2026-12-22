@@ -621,19 +621,12 @@ def _top_level_spans(text: str) -> list[bool] | None:
     stack: list[str] = []
     in_string = False
     for index, char in enumerate(blanked):
-        if char == '"':
-            in_string = not in_string
+        in_string = in_string != (char == '"')
+        if in_string or char == '"':
             flags.append(False)
             continue
-        if in_string:
-            flags.append(False)
-            continue
-        if char == "<" and _generic_end(blanked, index) is not None:
-            stack.append(">")
-            flags.append(False)
-            continue
-        if char in _OPENERS:
-            stack.append(_OPENERS[char])
+        if closer := _closer_of(char, blanked, index):
+            stack.append(closer)
             flags.append(False)
             continue
         if stack and char == stack[-1]:
@@ -644,6 +637,13 @@ def _top_level_spans(text: str) -> list[bool] | None:
             return None
         flags.append(not stack)
     return None if stack or in_string else flags
+
+
+def _closer_of(char: str, text: str, index: int) -> str | None:
+    """The bracket that closes the one opening at `index`, if it opens one."""
+    if char == "<" and _generic_end(text, index) is not None:
+        return ">"
+    return _OPENERS.get(char)
 
 
 def _generic_end(text: str, index: int) -> int | None:

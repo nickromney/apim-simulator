@@ -11,6 +11,7 @@ from urllib.parse import quote, unquote_plus
 import httpx
 import pytest
 from fastapi import HTTPException
+from node_ids import plain
 
 from app.config import GatewayConfig
 from app.main import create_app
@@ -66,7 +67,7 @@ def _get(inbound: str, sent: list[httpx.Request], url: str, *lines: tuple[bytes,
 
 
 @pytest.mark.parametrize(
-    "case", RECORDED["expressions"] + CHARACTERS, ids=lambda case: f"{case['where']} {case['value']!a}"
+    "case", RECORDED["expressions"] + CHARACTERS, ids=lambda case: f"{case['where']} {plain(case['value'])}"
 )
 def test_a_header_value_is_sent_or_refused_as_azure_did(case: dict[str, Any]) -> None:
     sent: list[httpx.Request] = []
@@ -86,7 +87,7 @@ def test_a_header_value_is_sent_or_refused_as_azure_did(case: dict[str, Any]) ->
         assert units == [int(code) for code in case["seen"].split(",")]
 
 
-@pytest.mark.parametrize("case", RECORDED["literals"], ids=lambda case: ascii(case["xml"]))
+@pytest.mark.parametrize("case", RECORDED["literals"], ids=lambda case: plain(case["xml"]))
 def test_a_value_written_in_the_policy(case: dict[str, Any]) -> None:
     sent: list[httpx.Request] = []
     written = f'<set-header name="x-v" exists-action="override"><value>{case["xml"]}</value></set-header>'
@@ -114,7 +115,7 @@ LIST = (
 )
 
 
-@pytest.mark.parametrize("case", READ_BACK, ids=lambda case: f"{case['where']} {case['value']!a}")
+@pytest.mark.parametrize("case", READ_BACK, ids=lambda case: f"{case['where']} {plain(case['value'])}")
 def test_a_header_value_reads_back_as_azure_showed_it(case: dict[str, Any]) -> None:
     returned = f"<return-response>{OK}<set-body>{LIST}</set-body></return-response>"
     if case["where"] == "set by a policy":

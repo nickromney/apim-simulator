@@ -232,14 +232,13 @@ def _integer_only(value: Any, specifier: str) -> int:
 
 def _standard_number(value: Any, letter: str, precision: int | None) -> str:
     upper = letter.upper()
-    if upper == "N":
-        return _fixed(value, 2 if precision is None else precision, grouped=True)
-    if upper == "F":
-        return _fixed(value, 2 if precision is None else precision, grouped=False)
+    places = 2 if precision is None else precision
+    if upper in {"N", "F"}:
+        return _fixed(value, places, grouped=upper == "N")
     if upper == "P":
-        return _fixed(value * 100, 2 if precision is None else precision, grouped=True) + "%"
+        return _fixed(value * 100, places, grouped=True) + "%"
     if upper == "C":
-        text = _fixed(abs(value), 2 if precision is None else precision, grouped=True)
+        text = _fixed(abs(value), places, grouped=True)
         return f"-${text}" if value < 0 else f"${text}"
     if upper == "E":
         return _exponential(value, 6 if precision is None else precision, letter == "E")

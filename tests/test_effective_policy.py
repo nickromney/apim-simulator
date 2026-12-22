@@ -1,14 +1,17 @@
+import re
 from xml.etree import ElementTree
 
 import pytest
 from fastapi import HTTPException
 
-from app.config import GatewayConfig, ProductConfig, RouteConfig
+from app.config import ApiConfig, GatewayConfig, ProductConfig, RouteConfig
 from app.effective_policy import (
     EMPTY_POLICY_XML,
     effective_policy_xml,
     policy_xml_documents_for_target,
+    stacked_policy_scopes,
     stacked_policy_xml_documents,
+    validate_policy_xml_syntax,
 )
 from app.policy import PolicyRequest, apply_backend, apply_inbound, apply_on_error, apply_outbound, parse_policies_xml
 from app.urls import http_url
@@ -302,3 +305,96 @@ def test_effective_xml_replaces_base_per_section() -> None:
     assert inbound is not None
     values = [item.findtext("value") for item in inbound]
     assert values == ["child", "global"]
+
+
+@pytest.mark.parametrize(
+    ("xml", "message"),
+    [
+        ("<policies><inbound>", "Invalid policies XML"),
+        ("<inbound />", "Policies XML must have <policies> root"),
+    ],
+)
+def test_unusable_policy_xml_is_rejected_with_its_reason(xml: str, message: str) -> None:
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        validate_policy_xml_syntax(xml)
+
+
+@pytest.mark.parametrize("before", ["", "<base />"], ids=["alone", "after-a-direct-base"])
+def test_effective_xml_rejects_a_nested_base(before: str) -> None:
+    """https://learn.microsoft.com/en-us/azure/api-management/set-edit-policies"""
+    xml = f"<policies><inbound>{before}<choose><when><base /></when></choose></inbound></policies>"
+    message = "The base element is only allowed directly inside a policy section"
+
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        effective_policy_xml([xml])
+
+
+# --- scope labels ----------------------------------------------------------
+#
+# Accepted equivalents, by mutmut name:
+# - x__route_policy_scopes__mutmut_7 looks up "XXXX" for a route with no API. Neither it nor "" names one.
+# - x__route_policy_scopes__mutmut_15 clears the pending flag with None, which is as false as False.
+# - x_stacked_policy_scopes__mutmut_1 changes the default product ID. The one caller that relies on it
+#   drops the labels.
+
+
+def _document(name: str) -> str:
+    return f'<policies><inbound><set-header name="{name}"><value>1</value></set-header></inbound></policies>'
+
+
+def _scoped_config(route: RouteConfig, *, global_xml: str = "") -> GatewayConfig:
+    api = ApiConfig(name="orders", path="orders", upstream_base_url=http_url("upstream"), policies_xml=_document("api"))
+    return GatewayConfig(policies_xml=global_xml, apis={"orders": api}, routes=[route])
+
+
+def _route(documents: list[str], **fields: str) -> RouteConfig:
+    return RouteConfig(
+        name="r1",
+        path_prefix="/api",
+        upstream_base_url=http_url("upstream"),
+        policies_xml_documents=documents,
+        **fields,
+    )
+
+
+def test_each_document_is_labelled_with_the_scope_that_authored_it() -> None:
+    route = _route([_document("api"), _document("op")], api_id="orders", operation_id="list")
+    cfg = _scoped_config(route, global_xml=_document("global"))
+    product = ProductConfig(name="Starter", policies_xml=_document("product"))
+
+    assert stacked_policy_scopes(cfg, route, product, "starter") == [
+        ("global", _document("global")),
+        ("product:starter", _document("product")),
+        ("api:orders", _document("api")),
+        ("operation:orders/list", _document("op")),
+    ]
+
+
+def test_a_gateway_without_a_global_policy_shows_the_default_one_as_global() -> None:
+    route = _route([])
+
+    assert [scope for scope, _ in stacked_policy_scopes(_scoped_config(route), route, None)] == ["global"]
+
+
+def test_an_operation_document_identical_to_its_apis_is_still_the_operations() -> None:
+    route = _route([_document("api"), _document("api")], api_id="orders", operation_id="list")
+
+    scopes = [scope for scope, _ in stacked_policy_scopes(_scoped_config(route), route, None)]
+
+    assert scopes == ["global", "api:orders", "operation:orders/list"]
+
+
+def test_a_document_that_is_not_the_apis_is_the_operations_even_when_it_comes_first() -> None:
+    route = _route([_document("op"), _document("api")], api_id="orders")
+
+    scopes = [scope for scope, _ in stacked_policy_scopes(_scoped_config(route), route, None)]
+
+    assert scopes == ["global", "operation:orders/", "api:orders"]
+
+
+def test_a_route_outside_the_catalogue_is_labelled_by_its_name() -> None:
+    route = _route([_document("own")])
+
+    scopes = [scope for scope, _ in stacked_policy_scopes(_scoped_config(route), route, None)]
+
+    assert scopes == ["global", "route:r1"]

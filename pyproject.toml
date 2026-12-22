@@ -112,12 +112,12 @@ ignore = ["E501"]
 "xml.etree.ElementTree.XML".msg = "Parse policy XML with app.policy_rawxml.parse_policy_xml."
 
 [tool.ruff.lint.mccabe]
-# A ratchet that has reached its target. A function scoring 14 is telling you it
-# holds fourteen paths a reader has to keep straight, and that a name is hiding
-# in there; 8 is the point at which that stops being true. This number only ever
+# A ratchet. A function scoring 14 is telling you it holds fourteen paths a
+# reader has to keep straight, and that a name is hiding in there. It reached 8,
+# then 7 once the 80 functions sitting at 8 were split. This number only ever
 # goes down -- never raise it to admit a new function. Route-registration
 # builders carry a scoped noqa instead; see docs/complexity.md for why.
-max-complexity = 8
+max-complexity = 7
 
 [tool.ruff.format]
 quote-style = "double"

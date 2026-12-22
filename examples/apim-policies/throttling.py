@@ -56,6 +56,11 @@ def _expect(response: httpx.Response, status: int) -> int:
     return status
 
 
+def _delete_all(client: httpx.Client, resources: list[str]) -> None:
+    for resource in reversed(resources):
+        _manage(client, "DELETE", resource)
+
+
 def run(client: httpx.Client) -> dict:
     """Create isolated policies, assert their gateway behavior, and delete the resources."""
     suffix = uuid.uuid4().hex[:12]
@@ -184,8 +189,7 @@ def run(client: httpx.Client) -> dict:
         }
         return {"guide": "advanced-request-throttling", "results": results}
     finally:
-        for resource in reversed(resources):
-            _manage(client, "DELETE", resource)
+        _delete_all(client, resources)
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from management_auth import OPERATOR
+from node_ids import plain
 
 from app.config import GatewayConfig
 from app.graphql_data_source import resolver_policy
@@ -145,7 +146,7 @@ def _last_error(reply: httpx.Response) -> str | None:
 
 def _id(call: dict[str, Any]) -> str:
     label = re.sub(r"[^ -~]", "?", call["label"])[:60]
-    return f"{call['recording']}-{call['area']}-{label}"
+    return f"{call['recording']}-{call['area']}-{plain(label)}"
 
 
 @pytest.mark.parametrize("call", AZURE["calls"], ids=_id)
@@ -187,7 +188,7 @@ def _refusal(xml: str) -> str | None:
     return None
 
 
-@pytest.mark.parametrize("save", SAVES, ids=lambda save: save["label"])
+@pytest.mark.parametrize("save", SAVES, ids=lambda save: plain(save["label"]))
 def test_a_resolver_policy_is_saved_or_refused_as_azure_did(save: dict[str, Any]) -> None:
     refused = _refusal(save["xml"])
     assert (refused is not None) == ((save["status"] >= 400) != (save["label"] in NOT_FOLLOWED))

@@ -96,6 +96,32 @@ def _exercise_traffic(apim_base_url: str, verify_todo: bool, todo_subscription_k
             updated.raise_for_status()
 
 
+def _verify_todo_signals(
+    client: httpx.Client, prometheus_id: int, tempo_id: int, loki_services: list[str], tempo_services: list[str]
+) -> None:
+    todo_metrics = _wait_for(
+        "Todo metrics",
+        lambda: _prom_query(client, prometheus_id, "todo_api_requests_total").get("data", {}).get("result", []),
+    )
+    if not any(item.get("metric", {}).get("service_name") == "todo-api" for item in todo_metrics):
+        raise RuntimeError("Prometheus does not include todo-api metrics")
+
+    if "todo-api" not in loki_services:
+        raise RuntimeError("Loki does not include todo-api logs")
+    if "todo-api" not in tempo_services:
+        raise RuntimeError("Tempo does not include todo-api traces")
+
+    apim_route_values = _wait_for(
+        "APIM route tags in Tempo",
+        lambda: _tempo_tag_values(client, tempo_id, "apim.route.name"),
+    )
+    if not any(value.startswith("Todo API:") for value in apim_route_values):
+        raise RuntimeError("Tempo does not include Todo API route tags")
+
+    print(f"Todo metrics visible: {len(todo_metrics)} series")
+    print(f"Tempo APIM route tags: {', '.join(sorted(apim_route_values))}")
+
+
 def main() -> None:
     grafana_base_url = os.getenv("GRAFANA_BASE_URL", "https://lgtm.apim.127.0.0.1.sslip.io:8443")
     grafana_user = os.getenv("GRAFANA_USER", "admin")
@@ -147,27 +173,7 @@ def main() -> None:
         print(f"Tempo services: {', '.join(sorted(tempo_services))}")
 
         if verify_todo:
-            todo_metrics = _wait_for(
-                "Todo metrics",
-                lambda: _prom_query(client, prometheus_id, "todo_api_requests_total").get("data", {}).get("result", []),
-            )
-            if not any(item.get("metric", {}).get("service_name") == "todo-api" for item in todo_metrics):
-                raise RuntimeError("Prometheus does not include todo-api metrics")
-
-            if "todo-api" not in loki_services:
-                raise RuntimeError("Loki does not include todo-api logs")
-            if "todo-api" not in tempo_services:
-                raise RuntimeError("Tempo does not include todo-api traces")
-
-            apim_route_values = _wait_for(
-                "APIM route tags in Tempo",
-                lambda: _tempo_tag_values(client, tempo_id, "apim.route.name"),
-            )
-            if not any(value.startswith("Todo API:") for value in apim_route_values):
-                raise RuntimeError("Tempo does not include Todo API route tags")
-
-            print(f"Todo metrics visible: {len(todo_metrics)} series")
-            print(f"Tempo APIM route tags: {', '.join(sorted(apim_route_values))}")
+            _verify_todo_signals(client, prometheus_id, tempo_id, loki_services, tempo_services)
 
     print("otel verification passed")
 

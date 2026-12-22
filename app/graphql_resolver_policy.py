@@ -87,6 +87,14 @@ def _request_error(request: Element) -> str | None:
     return None
 
 
+def _element_error(element: Any) -> str | None:
+    if problem := _sequence_error(element):
+        return problem
+    if element.attrib:
+        return f"The '{next(iter(element.attrib))}' attribute is not declared."
+    return None
+
+
 def resolver_root(xml: str) -> Any:
     """The parsed `http-data-source`, or a ValueError that says why the service would not save it."""
     try:
@@ -96,12 +104,8 @@ def resolver_root(xml: str) -> Any:
     if root.tag != "http-data-source":
         raise ValueError("Resolver policy must have an http-data-source root")
     for element in (root, *root):
-        if problem := _sequence_error(element):
+        if problem := _element_error(element):
             raise ValueError(f"Error in element 'http-data-source': {problem}")
-        if element.attrib:
-            raise ValueError(
-                f"Error in element 'http-data-source': The '{next(iter(element.attrib))}' attribute is not declared."
-            )
     if root.find("backend") is not None and (root.find("http-response") is None or len(root.find("backend")) == 0):
         # Azure answers a bare 500 here. Its schema wants a forward-request, and an http-response after it.
         raise ValueError(

@@ -44,6 +44,22 @@ def assert_header(response: httpx.Response, name: str, expected: str) -> None:
         raise SystemExit(f"expected response header {name}={expected!r}, got {actual!r}")
 
 
+def check_cors_preflight() -> None:
+    preflight = httpx.options(
+        f"{APIM_BASE_URL}/api/todos",
+        headers={
+            "Origin": FRONTEND_BASE_URL,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,ocp-apim-subscription-key",
+        },
+        timeout=5.0,
+    )
+    if preflight.status_code != 200:
+        raise SystemExit(f"expected CORS preflight 200, got {preflight.status_code}")
+    if preflight.headers.get("access-control-allow-origin") != FRONTEND_BASE_URL:
+        raise SystemExit("CORS preflight did not echo the allowed frontend origin")
+
+
 def main() -> None:
     title = f"todo-smoke-{uuid.uuid4().hex[:8]}"
 
@@ -64,19 +80,7 @@ def main() -> None:
     assert health.json()["status"] == "ok"
     assert_header(health, "x-todo-demo-policy", "applied")
 
-    preflight = httpx.options(
-        f"{APIM_BASE_URL}/api/todos",
-        headers={
-            "Origin": FRONTEND_BASE_URL,
-            "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": "content-type,ocp-apim-subscription-key",
-        },
-        timeout=5.0,
-    )
-    if preflight.status_code != 200:
-        raise SystemExit(f"expected CORS preflight 200, got {preflight.status_code}")
-    if preflight.headers.get("access-control-allow-origin") != FRONTEND_BASE_URL:
-        raise SystemExit("CORS preflight did not echo the allowed frontend origin")
+    check_cors_preflight()
 
     missing = httpx.get(f"{APIM_BASE_URL}/api/todos", timeout=5.0)
     if missing.status_code != 401 or missing.json() != MISSING_KEY_BODY:

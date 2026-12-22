@@ -12,10 +12,13 @@ the circuit breaker actually make: boundaries, rotation order, and priority.
 
 from __future__ import annotations
 
+import httpx
 import pytest
+from fastapi import HTTPException
 
 from app.backend_pool import (
     apply_backend_credentials,
+    backend_connection_failure_matches,
     backend_health_entry,
     pool_member_breaker,
     record_backend_result,
@@ -98,6 +101,9 @@ def test_a_success_does_not_reset_a_count_rule() -> None:
         (34, [False, False, True, True], 3),
         (100, [True], 0),
         (0, [True, True, True], None),
+        (0.5, [True], 0),
+        (1, [True], 0),
+        (67, [False, True, True], None),
     ],
 )
 def test_a_percentage_rule_opens_on_its_share_with_no_minimum_sample(
@@ -151,6 +157,61 @@ def test_a_failure_count_below_one_still_trips_on_the_first_failure() -> None:
     record_backend_result(health, breaker, "a", now=10.0, failed=True)
 
     assert health["a"]["open_until"] == pytest.approx(15.0)
+
+
+def test_a_success_exactly_one_interval_old_no_longer_dilutes_the_failure_share() -> None:
+    breaker = BackendCircuitBreakerConfig(failure_percentage=100, interval_seconds=10, trip_duration_seconds=30)
+    health: dict = {}
+    record_backend_result(health, breaker, "b", now=0.0, failed=False)
+
+    record_backend_result(health, breaker, "b", now=10.0, failed=True)
+
+    assert health["b"]["open_until"] == 40.0
+
+
+def test_expired_successes_are_not_kept_on_the_health_entry() -> None:
+    breaker = BackendCircuitBreakerConfig(failure_count=5, interval_seconds=10)
+    health: dict = {"b": {"failures": [], "successes": [0.0], "open_until": 0.0}}
+
+    record_backend_result(health, breaker, "b", now=100.0, failed=True)
+
+    assert health["b"] == {"failures": [100.0], "open_until": 0.0}
+
+
+def test_a_trip_forgets_the_successes_counted_before_it() -> None:
+    breaker = BackendCircuitBreakerConfig(failure_percentage=50, interval_seconds=60, trip_duration_seconds=1)
+    health: dict = {}
+    for now, failed in enumerate([False, False, False, True, True, True]):
+        record_backend_result(health, breaker, "b", now=float(now), failed=failed)
+    assert health["b"]["open_until"] == 6.0
+
+    record_backend_result(health, breaker, "b", now=10.0, failed=True)
+
+    assert health["b"]["open_until"] == 11.0
+
+
+# --- connection failures ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("reasons", "exc", "counts"),
+    [
+        (["Backend Connection Failure"], httpx.ConnectError("refused"), True),
+        (["connectionFailure"], None, True),
+        (["Time out"], httpx.ReadTimeout("slow"), True),
+        (["timeout"], httpx.ConnectError("refused"), False),
+        (["BackendConnectionFailure"], httpx.ReadTimeout("slow"), False),
+        (["Server errors"], httpx.ConnectError("refused"), False),
+        (["Server errors"], httpx.ReadTimeout("slow"), False),
+    ],
+)
+def test_an_unsent_request_counts_only_under_the_reason_naming_its_kind(
+    reasons: list[str], exc: BaseException | None, counts: bool
+) -> None:
+    """As a live gateway counted refused connections and timeouts (2026-12-11)."""
+    breaker = BackendCircuitBreakerConfig(error_reasons=reasons)
+
+    assert backend_connection_failure_matches(breaker, exc) is counts
 
 
 # --- which breaker applies -------------------------------------------------
@@ -257,6 +318,17 @@ def test_weight_gives_a_member_proportionally_more_of_the_rotation() -> None:
     assert picked.count("b") == 2
 
 
+def test_the_heaviest_member_takes_its_turns_first() -> None:
+    """A live gateway served weights 1 and 3 as `3331` repeated (2026-12-11)."""
+    cfg = _config("a", "b")
+    pool = _pool(_member("a", weight=1), _member("b", weight=3))
+    health: dict = {}
+
+    picked = [select_pool_member(cfg, health, "p", pool, now=0.0)[0] for _ in range(8)]
+
+    assert picked == ["b", "b", "b", "a", "b", "b", "b", "a"]
+
+
 def test_a_weight_below_one_still_earns_one_slot() -> None:
     cfg = _config("a", "b")
     pool = _pool(_member("a", weight=0), _member("b", weight=0))
@@ -316,6 +388,50 @@ def test_rotation_state_is_kept_per_pool() -> None:
 
     assert select_pool_member(cfg, health, "left", pool, now=0.0)[0] == "a"
     assert select_pool_member(cfg, health, "right", pool, now=0.0)[0] == "a"
+
+
+# --- session affinity ------------------------------------------------------
+
+
+def _sticky_pool(*members: BackendPoolMemberConfig) -> BackendConfig:
+    affinity = BackendSessionAffinityConfig(session_id=BackendSessionIdConfig(source="Cookie", name="SessionId"))
+    return BackendConfig(url="https://pool.invalid", type="pool", pool=list(members), session_affinity=affinity)
+
+
+def test_a_session_is_kept_on_its_member() -> None:
+    cfg = _config("a", "b")
+    pool = _sticky_pool(_member("a"), _member("b"))
+
+    selected = select_pool_member(cfg, {}, "p", pool, now=0.0, session_id="b")
+
+    assert selected is not None and selected[0] == "b"
+
+
+def test_a_session_id_is_ignored_by_a_pool_without_affinity() -> None:
+    cfg = _config("a", "b")
+
+    selected = select_pool_member(cfg, {}, "p", _pool(_member("a"), _member("b")), now=0.0, session_id="b")
+
+    assert selected is not None and selected[0] == "a"
+
+
+def test_an_unknown_session_id_falls_back_to_the_rotation() -> None:
+    cfg = _config("a", "b")
+    pool = _sticky_pool(_member("a"), _member("b"))
+
+    selected = select_pool_member(cfg, {}, "p", pool, now=0.0, session_id="gone")
+
+    assert selected is not None and selected[0] == "a"
+
+
+def test_a_session_leaves_its_member_while_that_circuit_is_open() -> None:
+    cfg = _config("a", "b")
+    pool = _sticky_pool(_member("a"), _member("b"))
+    health: dict = {"b": {"failures": [], "open_until": 100.0}}
+
+    selected = select_pool_member(cfg, health, "p", pool, now=0.0, session_id="b")
+
+    assert selected is not None and selected[0] == "a"
 
 
 # --- backend credentials ---------------------------------------------------
@@ -383,7 +499,7 @@ def test_managed_identity_without_a_resource_sets_only_the_flag() -> None:
     req = _policy_request()
     apply_backend_credentials(_backend(auth_type="managed_identity"), req, _config())
 
-    assert req.headers["authorization"].startswith("Bearer local-apim-mi.")
+    assert req.headers["authorization"] == f"Bearer {issue_local_managed_identity_token('')}"
     assert "x-apim-managed-identity" not in req.headers
 
 
@@ -394,10 +510,48 @@ def test_client_certificate_auth_is_signalled_as_a_header() -> None:
     assert req.headers["x-apim-client-certificate"] == "present"
 
 
+def test_client_certificate_auth_without_a_certificate_is_an_error() -> None:
+    backend = BackendConfig(url="https://upstream.invalid", auth_type="client_certificate")
+
+    with pytest.raises(HTTPException) as caught:
+        apply_backend_credentials(backend, _policy_request(), _config())
+
+    assert caught.value.status_code == 500
+    assert caught.value.detail == "Backend client certificate is not configured"
+
+
+@pytest.mark.parametrize(
+    "certificate", [{"client_certificate_file": "client.pem"}, {"client_certificate_thumbprints": ["AA11"]}]
+)
+def test_client_certificate_auth_accepts_a_configured_certificate(certificate: dict) -> None:
+    backend = BackendConfig(url="https://upstream.invalid", auth_type="client_certificate", **certificate)
+    req = _policy_request()
+
+    apply_backend_credentials(backend, req, _config())
+
+    assert list(req.headers) == []
+
+
+@pytest.mark.parametrize(
+    ("fields", "header_name"),
+    [
+        ({"auth_type": "basic", "basic_username": "user", "basic_password": "pass"}, "authorization"),
+        ({"auth_type": "managed_identity"}, "authorization"),
+        ({"auth_type": "client_certificate"}, "x-apim-client-certificate"),
+        ({"authorization_scheme": "Bearer", "authorization_parameter": "tok"}, "authorization"),
+        ({"header_credentials": {"X-Api-Key": "secret"}}, "x-api-key"),
+        ({"client_certificate_thumbprints": ["AA11"]}, "x-apim-client-certificate-thumbprints"),
+    ],
+)
+def test_credential_header_names_are_sent_in_lower_case(fields: dict, header_name: str) -> None:
+    req = _policy_request()
+
+    apply_backend_credentials(_backend(**fields), req, _config())
+
+    assert list(req.headers) == [header_name]
+
+
 def test_an_unset_auth_type_adds_nothing() -> None:
-    # Accepted equivalents: _apply_auth_type__mutmut_4 and __mutmut_5 rewrite the
-    # "none" fallback. Nothing compares against it: an auth type that matches
-    # none of the three branches falls through, whatever it is called.
     req = _policy_request()
     auth = apply_backend_credentials(_backend(), req, _config())
 
@@ -482,12 +636,7 @@ def test_no_thumbprint_header_is_set_when_none_are_configured() -> None:
 
 
 def test_a_repaired_health_entry_is_stored_back_on_the_health_map() -> None:
-    """The caller mutates the entry it is handed, so it has to be the stored one.
-
-    Accepted equivalents: backend_health_entry__mutmut_3 and __mutmut_5 change
-    the setdefault default to None or drop it. The isinstance check below
-    replaces anything that is not a dict, so the default never reaches a caller.
-    """
+    """The caller mutates the entry it is handed, so it has to be the stored one."""
     health: dict = {"b": "not an entry"}
 
     entry = backend_health_entry(health, "b")

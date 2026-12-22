@@ -26,39 +26,43 @@ def create_legacy_app() -> FastAPI:
     return app
 
 
+async def _fetch_legacy_order(client: httpx.AsyncClient | None, order_id: str) -> httpx.Response:
+    http_client = httpx.AsyncClient() if client is None else client
+    try:
+        response = await http_client.get(
+            f"{os.getenv('LEGACY_ORDERS_URL', 'http://legacy-orders:8000')}/api/orders/{order_id}"
+        )
+        response.raise_for_status()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Legacy order service unavailable") from exc
+    finally:
+        if client is None:
+            await http_client.aclose()
+    return response
+
+
+def _adapt_legacy_order(response: httpx.Response) -> dict[str, object]:
+    try:
+        legacy = response.json()
+        if not isinstance(legacy, dict):
+            raise TypeError("legacy order payload must be an object")
+        return {
+            "order_id": str(legacy["legacy_order_no"]),
+            "account_id": str(legacy["accountCode"]),
+            "total": {"amount": legacy["totalCents"] / 100, "currency": "GBP"},
+            "status": str(legacy["statusLabel"]).lower(),
+        }
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=502, detail="Legacy order service returned invalid order data") from exc
+
+
 def create_adapter_app(client: httpx.AsyncClient | None = None) -> FastAPI:
     app = FastAPI(title="Order domain adapter")
     app.state.client = client
 
     @app.get("/api/orders/{order_id}")
     async def get_order(order_id: str) -> dict[str, object]:
-        http_client = app.state.client
-        owns_client = http_client is None
-        if owns_client:
-            http_client = httpx.AsyncClient()
-        try:
-            response = await http_client.get(
-                f"{os.getenv('LEGACY_ORDERS_URL', 'http://legacy-orders:8000')}/api/orders/{order_id}"
-            )
-            response.raise_for_status()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise HTTPException(status_code=502, detail="Legacy order service unavailable") from exc
-        finally:
-            if owns_client:
-                await http_client.aclose()
-
-        try:
-            legacy = response.json()
-            if not isinstance(legacy, dict):
-                raise TypeError("legacy order payload must be an object")
-            return {
-                "order_id": str(legacy["legacy_order_no"]),
-                "account_id": str(legacy["accountCode"]),
-                "total": {"amount": legacy["totalCents"] / 100, "currency": "GBP"},
-                "status": str(legacy["statusLabel"]).lower(),
-            }
-        except (ValueError, KeyError, TypeError) as exc:
-            raise HTTPException(status_code=502, detail="Legacy order service returned invalid order data") from exc
+        return _adapt_legacy_order(await _fetch_legacy_order(app.state.client, order_id))
 
     @app.get("/health")
     def health() -> dict[str, str]:

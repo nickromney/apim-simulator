@@ -1305,6 +1305,11 @@ def _apply_api_import_document(res: TFResource, acc: _ImportAccumulator, candida
     # parse_api_import has already rejected any value other than these two.
     candidate.translate_required_query_parameters = "query" if query_mode == "query" else "template"
     candidate.schemas = imported.schemas
+    _adopt_imported_operations(candidate, imported)
+    _record_api_import(acc, api_name, imported)
+
+
+def _adopt_imported_operations(candidate: ApiConfig, imported: Any) -> None:
     for operation in imported.operations:
         candidate.operations[operation.name] = OperationConfig(
             name=operation.display_name,
@@ -1316,18 +1321,14 @@ def _apply_api_import_document(res: TFResource, acc: _ImportAccumulator, candida
             responses=operation.responses,
         )
 
-    acc.diagnostics.append(
-        ImportDiagnostic(
-            status="supported",
-            scope=f"api:{api_name}",
-            feature="api_import",
-            detail=f"Imported {len(imported.operations)} operations from {imported.format}.",
-        )
+
+def _record_api_import(acc: _ImportAccumulator, api_name: str, imported: Any) -> None:
+    scope = f"api:{api_name}"
+    details = [("supported", f"Imported {len(imported.operations)} operations from {imported.format}.")]
+    details.extend(("adapted", item) for item in imported.diagnostics)
+    acc.diagnostics.extend(
+        ImportDiagnostic(status=status, scope=scope, feature="api_import", detail=detail) for status, detail in details
     )
-    for item in imported.diagnostics:
-        acc.diagnostics.append(
-            ImportDiagnostic(status="adapted", scope=f"api:{api_name}", feature="api_import", detail=item)
-        )
 
 
 def _merge_api_revision(

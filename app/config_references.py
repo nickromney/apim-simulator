@@ -222,24 +222,21 @@ def _field_references(cfg: GatewayConfig) -> Iterator[Reference]:
         yield from _each(f"subscription {subscription_id}", "api", [subscription.api_id])
 
 
+def _candidates(cfg: GatewayConfig) -> Iterator[tuple[Reference, str | None]]:
+    for reference in _field_references(cfg):
+        yield reference, None
+    for source, prefix, xml, is_fragment in _policy_documents(cfg):
+        for kind, target in policy_references(xml, cfg, fragment=is_fragment):
+            yield Reference(source, kind, target), prefix
+
+
 def _walk(cfg: GatewayConfig) -> Iterator[tuple[Reference, str | None]]:
     """Each reference once, with the error prefix of the policy text it came from."""
     seen: set[Reference] = set()
-
-    def fresh(reference: Reference) -> bool:
-        if reference in seen:
-            return False
-        seen.add(reference)
-        return True
-
-    for reference in _field_references(cfg):
-        if fresh(reference):
-            yield reference, None
-    for source, prefix, xml, is_fragment in _policy_documents(cfg):
-        for kind, target in policy_references(xml, cfg, fragment=is_fragment):
-            reference = Reference(source, kind, target)
-            if fresh(reference):
-                yield reference, prefix
+    for reference, prefix in _candidates(cfg):
+        if reference not in seen:
+            seen.add(reference)
+            yield reference, prefix
 
 
 def _collection(cfg: GatewayConfig, kind: str) -> Any:

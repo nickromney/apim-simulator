@@ -173,20 +173,29 @@ async def _object(
     return _Outcome(dict(zip(fields, [outcome.value for outcome in outcomes], strict=True)), errors)
 
 
+_ABSENT = object()  # a field that nothing supplies, as opposed to one supplied as null
+
+
+async def _field_value(call: _Call, field: _Field, definition: Any, parent: Any) -> Any:
+    type_ = definition.type
+    resolver = call.resolver(field)
+    if read := described(field.parent_type, field.name):
+        return read(call.schema, parent, argument_values(definition, field.nodes[0], call.variables) or {})
+    if resolver is not None:
+        return value_of_reply(type_, await _resolved(call, field, resolver, parent))
+    if isinstance(parent, dict) and field.name in parent:
+        return value_in_object(type_, parent[field.name])
+    return _ABSENT
+
+
 async def _field(call: _Call, field: _Field, parent: Any) -> _Outcome:
     if field.name == "__typename":
         return _Outcome(field.parent_type.name)
     definition = call.definition(field)
     type_ = definition.type
     try:
-        resolver = call.resolver(field)
-        if read := described(field.parent_type, field.name):
-            value = read(call.schema, parent, argument_values(definition, field.nodes[0], call.variables) or {})
-        elif resolver is not None:
-            value = value_of_reply(type_, await _resolved(call, field, resolver, parent))
-        elif isinstance(parent, dict) and field.name in parent:
-            value = value_in_object(type_, parent[field.name])
-        else:
+        value = await _field_value(call, field, definition, parent)
+        if value is _ABSENT:
             return _spread(type_, field.failed() if isinstance(parent, list) else field.missing())
     except RefusedByBackend as exc:
         _LOG.warning("graphql resolver %s/%s: %s", field.parent_type.name, field.name, exc)

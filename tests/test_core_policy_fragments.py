@@ -224,6 +224,17 @@ class _AiServices:
         ]
         return {"id": document["id"], "redactedText": redacted, "entities": entities, "warnings": []}
 
+    def _analyse_documents(self, documents: list[dict]) -> tuple[list[dict], list[dict]]:
+        analysed, errors = [], []
+        for document in documents:
+            if len(document["text"]) > self.max_document:
+                # Azure answers 200 and reports the document under results.errors.
+                error = {"code": "InvalidArgument", "innererror": {"code": "InvalidDocument"}}
+                errors.append({"id": document["id"], "error": error})
+            else:
+                analysed.append(self._analyse(document))
+        return analysed, errors
+
     def _pii(self, request: httpx.Request, body: dict) -> httpx.Response:
         assert request.headers["Ocp-Apim-Subscription-Key"] == "local-foundry-key-alpha"
         if self.language_status != 200:
@@ -233,14 +244,7 @@ class _AiServices:
         documents = body["analysisInput"]["documents"]
         if len(documents) > 5:
             return httpx.Response(400, json={"error": {"code": "InvalidRequest", "message": "Too many documents."}})
-        analysed, errors = [], []
-        for document in documents:
-            if len(document["text"]) > self.max_document:
-                # Azure answers 200 and reports the document under results.errors.
-                error = {"code": "InvalidArgument", "innererror": {"code": "InvalidDocument"}}
-                errors.append({"id": document["id"], "error": error})
-            else:
-                analysed.append(self._analyse(document))
+        analysed, errors = self._analyse_documents(documents)
         if self.drop_documents:
             analysed = analysed[: -self.drop_documents]
         if self.reverse_documents:

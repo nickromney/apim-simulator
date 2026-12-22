@@ -162,6 +162,17 @@ def _without_wait(body: str) -> str:
     return head + re.sub(r"\d+", "N", wait)
 
 
+def _assert_recorded_headers(got: httpx.Response, row: dict) -> None:
+    for name, value in row["headers"].items():
+        if name in {"retry-after", "x-retry"}:
+            # The recorded Date is when the answer was sent, a moment after the wait was worked out.
+            assert abs(int(got.headers[name]) - int(value)) <= 2, row["case"]
+        elif name not in _NOT_COMPARED:
+            assert got.headers[name] == value, (row["case"], name)
+    for name in ("x-rem", "x-used", "retry-after", "x-retry"):
+        assert (name in got.headers) == (name in row["headers"]), (row["case"], name)
+
+
 @pytest.mark.contract("POLICY-LLM-TOKEN-LIMIT")
 @pytest.mark.parametrize("key", dict.fromkeys(row["key"] for row in CAPTURE["tokens"]))
 def test_a_token_limit_answers_as_a_live_apim_did(gateway: _Gateway, key: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -175,14 +186,7 @@ def test_a_token_limit_answers_as_a_live_apim_did(gateway: _Gateway, key: str, m
         got = gateway.call(row["operation"], "chat/completions", params=row["query"], json=body, headers=headers)
 
         assert got.status_code == row["status"], (row["case"], got.text)
-        for name, value in row["headers"].items():
-            if name in {"retry-after", "x-retry"}:
-                # The recorded Date is when the answer was sent, a moment after the wait was worked out.
-                assert abs(int(got.headers[name]) - int(value)) <= 2, row["case"]
-            elif name not in _NOT_COMPARED:
-                assert got.headers[name] == value, (row["case"], name)
-        for name in ("x-rem", "x-used", "retry-after", "x-retry"):
-            assert (name in got.headers) == (name in row["headers"]), (row["case"], name)
+        _assert_recorded_headers(got, row)
         if row["dump"]:
             assert _last_error(got.text) == _last_error(row["body"])
         elif row["body"]:

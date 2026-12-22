@@ -115,6 +115,13 @@ def mask_secrets(shape: SecretShape, payload: dict[str, Any]) -> dict[str, Any]:
     return masked
 
 
+def _restore_map(field: str, sent: dict[str, Any], kept_map: dict[str, Any]) -> dict[str, Any]:
+    missing = sorted(name for name, value in sent.items() if is_mask(value) and name not in kept_map)
+    if missing:
+        raise _nothing_stored(f"{field} {', '.join(missing)}")
+    return {name: kept_map[name] if is_mask(value) else value for name, value in sent.items()}
+
+
 def restore_secrets(shape: SecretShape, payload: dict[str, Any], stored: dict[str, Any] | None) -> dict[str, Any]:
     """A copy of a PUT body with the stored secret wherever the body sent the mask.
 
@@ -130,11 +137,7 @@ def restore_secrets(shape: SecretShape, payload: dict[str, Any], stored: dict[st
                 raise _nothing_stored(path)
             holder[key] = kept
     for field in shape.maps:
-        sent, kept_map = restored.get(field) or {}, stored.get(field) or {}
-        missing = sorted(name for name, value in sent.items() if is_mask(value) and name not in kept_map)
-        if missing:
-            raise _nothing_stored(f"{field} {', '.join(missing)}")
-        restored[field] = {name: kept_map[name] if is_mask(value) else value for name, value in sent.items()}
+        restored[field] = _restore_map(field, restored.get(field) or {}, stored.get(field) or {})
     for field in shape.urls:
         if isinstance(restored.get(field), str):
             restored[field] = _restore_url(restored[field], stored.get(field), field)

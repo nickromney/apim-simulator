@@ -156,7 +156,10 @@ def main() -> None:
     if args.routes < 2 or args.routes % 2:
         parser.error("--routes must be a positive even number of at least two")
     logging.disable(logging.CRITICAL)
-    result = asyncio.run(_measure(args.scenario, args.requests, args.profile, args.routes))
+    try:
+        result = asyncio.run(_measure(args.scenario, args.requests, args.profile, args.routes))
+    finally:
+        logging.disable(logging.NOTSET)  # the varying wrapper's test calls main() in-process
     output = json.dumps(result, indent=2) + "\n"
     if args.output:
         args.output.write_text(output, encoding="utf-8")

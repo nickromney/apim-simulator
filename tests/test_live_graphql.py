@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from node_ids import plain
 
 from app.config import GatewayConfig
 from app.graphql_errors import reply_json
@@ -135,7 +136,7 @@ def _caller_headers(headers: Any) -> list[tuple[str, str]]:
     return [(name, lowered[name]) for name in ("authorization", "x-api-in", "x-caller") if name in lowered]
 
 
-@pytest.mark.parametrize("call", CALLS, ids=lambda call: call["label"])
+@pytest.mark.parametrize("call", CALLS, ids=lambda call: plain(call["label"]))
 def test_a_graphql_call_is_answered_as_azure_answered_it(call: dict[str, Any]) -> None:
     azure = call["reply"]
     assert _replay(call) == {
@@ -164,7 +165,9 @@ def test_a_failed_resolver_does_not_tell_the_caller_where_its_backend_is() -> No
 
 
 @pytest.mark.parametrize(
-    "value", ['quote " and \\ and \\" both', "\\u0041 stays text", "tab\tnewline\n", "<b>&'+`</b>", "é £ 😀", "\x7f"]
+    "value",
+    ['quote " and \\ and \\" both', "\\u0041 stays text", "tab\tnewline\n", "<b>&'+`</b>", "é £ 😀", "\x7f"],
+    ids=plain,
 )
 def test_an_escaped_reply_still_reads_back_as_the_same_text(value: str) -> None:
     written = reply_json({"data": {"word": value}})

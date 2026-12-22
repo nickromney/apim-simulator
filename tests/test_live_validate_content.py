@@ -17,6 +17,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from management_auth import OPERATOR
+from node_ids import plain
 
 from app.config import (
     ApiConfig,
@@ -69,7 +70,7 @@ def _content(attributes: str = "") -> str:
     return f'<content type="application/json" validate-as="json" action="prevent"{attributes} />'
 
 
-@pytest.mark.parametrize("case", CAPTURE["cases"], ids=lambda case: f"{case['additional']}-{case['body']}")
+@pytest.mark.parametrize("case", CAPTURE["cases"], ids=lambda case: plain(f"{case['additional']}-{case['body']}"))
 def test_a_body_is_held_to_the_schema_as_on_azure(case: dict) -> None:
     attributes = SCHEMA if case["additional"] else f'{SCHEMA} allow-additional-properties="false"'
 

@@ -47,13 +47,15 @@ def _expectation_failure(case: dict, path: str, simulator: httpx.Response, azure
     expected = case.get("expected_status")
     if expected is not None and (simulator.status_code != expected or azure.status_code != expected):
         return f"{path}: expected {expected}, simulator {simulator.status_code}, Azure {azure.status_code}"
-    if "expected_body" in case:
-        if _response_body(simulator) != case["expected_body"] or _response_body(azure) != case["expected_body"]:
-            return f"{path}: response does not match expected body"
+    if "expected_body" in case and (
+        _response_body(simulator) != case["expected_body"] or _response_body(azure) != case["expected_body"]
+    ):
+        return f"{path}: response does not match expected body"
     # Parsed JSON hides spacing; a case that pins the bytes names the exact text.
-    if "expected_body_text" in case:
-        if simulator.text != case["expected_body_text"] or azure.text != case["expected_body_text"]:
-            return f"{path}: response does not match expected body text"
+    if "expected_body_text" in case and (
+        simulator.text != case["expected_body_text"] or azure.text != case["expected_body_text"]
+    ):
+        return f"{path}: response does not match expected body text"
     expected_headers = {name.lower(): value for name, value in (case.get("expected_headers") or {}).items()}
     for target, response in (("simulator", simulator), ("Azure", azure)):
         actual = _selected_headers(response, list(expected_headers))

@@ -114,6 +114,13 @@ def _element_to_json(element: DomElement, names: _XmlToJsonNames, always_array: 
             children[names.cdata] = ["".join([*children.get(names.cdata, []), child.data])]
         elif child.nodeType == Node.TEXT_NODE and child.data.strip():
             children[names.text] = ["".join([*children.get(names.text, []), child.data]).strip()]
+    return _collapsed(result, children, names, always_array)
+
+
+def _collapsed(
+    result: dict[str, Any], children: dict[str, list[Any]], names: _XmlToJsonNames, always_array: bool
+) -> Any:
+    """The element's attributes and children as one value: null, bare text, or an object."""
     if not result and not children:
         return None
     if not result and set(children) == {names.text}:

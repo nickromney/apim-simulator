@@ -118,6 +118,7 @@ def test_config_has_only_local_demo_identifiers() -> None:
     assert json.loads(text)["named_values"]["core-pii-language-endpoint"]["value"] == "http://aifoundry-simulator:8000"
 
 
+@pytest.mark.repo
 def test_makefile_reuses_the_root_ai_foundry_stack_and_checks_the_network() -> None:
     example = (EXAMPLE / "Makefile").read_text(encoding="utf-8")
     root = (ROOT / "Makefile").read_text(encoding="utf-8")

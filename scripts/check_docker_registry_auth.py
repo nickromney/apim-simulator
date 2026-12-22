@@ -73,6 +73,24 @@ def helper_contains_registry(helper_bin: str, keys: list[str]) -> bool:
     return any(key in listing for key in keys)
 
 
+def check_helper(helper_name: str, keys: list[str], display_name: str, registry: str) -> int:
+    helper_bin = f"docker-credential-{helper_name}"
+    if shutil.which(helper_bin) is None:
+        print(
+            f"WARN {display_name} uses {helper_bin}, but it is not available on PATH",
+            file=sys.stderr,
+        )
+        return 1
+    if helper_contains_registry(helper_bin, keys):
+        print(f"OK   {display_name} credentials found via {helper_bin}")
+        return 0
+    print(
+        f"WARN {display_name} credentials not found via {helper_bin} (run: {login_hint(registry)})",
+        file=sys.stderr,
+    )
+    return 1
+
+
 def main(argv: list[str]) -> int:
     if len(argv) not in {2, 3}:
         print(
@@ -102,21 +120,7 @@ def main(argv: list[str]) -> int:
 
     helper_name = helper_name_for_registry(config, keys)
     if helper_name:
-        helper_bin = f"docker-credential-{helper_name}"
-        if shutil.which(helper_bin) is None:
-            print(
-                f"WARN {display_name} uses {helper_bin}, but it is not available on PATH",
-                file=sys.stderr,
-            )
-            return 1
-        if helper_contains_registry(helper_bin, keys):
-            print(f"OK   {display_name} credentials found via {helper_bin}")
-            return 0
-        print(
-            f"WARN {display_name} credentials not found via {helper_bin} (run: {login_hint(registry)})",
-            file=sys.stderr,
-        )
-        return 1
+        return check_helper(helper_name, keys, display_name, registry)
 
     auths = config.get("auths") or {}
     if any(key in auths for key in keys):

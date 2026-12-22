@@ -115,7 +115,7 @@ class CalloutBody:
 
     def AsJObject(self, preserve_content: bool = False) -> dict[str, Any]:
         try:
-            payload = json.loads(self._read(preserve_content).decode("utf-8"), object_hook=_JObjectView)
+            payload = json.loads(self._read(preserve_content).decode(), object_hook=_JObjectView)
         except (UnicodeDecodeError, json.JSONDecodeError):
             # Microsoft documents the runtime exception, but not its exact message.
             raise ValueError("The message body is not a valid JSON.") from None
@@ -125,7 +125,7 @@ class CalloutBody:
         return payload
 
     def AsString(self, preserve_content: bool = False) -> str:
-        return self._read(preserve_content).decode("utf-8", errors="replace")
+        return self._read(preserve_content).decode(errors="replace")
 
     def AsBytes(self, preserve_content: bool = False) -> bytes:
         return self._read(preserve_content)
@@ -244,7 +244,7 @@ def _split_url(url: str) -> tuple[str, str, int | None, str, str]:
 def _raw_query(query_string: str) -> dict[str, list[str]]:
     """Query values as sent, still percent-encoded, keys in first-seen order (a live gateway, 2026-12-11)."""
     values: dict[str, list[str]] = {}
-    for pair in query_string.split("&") if query_string else ():
+    for pair in query_string.split("&"):
         if not pair:
             continue
         name, _, value = pair.partition("=")
@@ -255,15 +255,15 @@ def _raw_query(query_string: str) -> dict[str, list[str]]:
 def _query_view(query_string: str, current: Any) -> dict[str, list[str]]:
     """The raw values, unless a policy has since changed the query; changed names show the policy's values."""
     raw = _raw_query(query_string)
-    decoded = _as_value_lists(current) if current is not None else None
-    if decoded is None:
+    if current is None:
         return raw
     view: dict[str, list[str]] = {}
-    for name, values in decoded.items():
-        sent = next((raw[key] for key in raw if unquote(key.replace("+", " ")) == name), None)
-        same = sent is not None and [unquote(item.replace("+", " ")) for item in sent] == list(values)
-        raw_name = next((key for key in raw if unquote(key.replace("+", " ")) == name), name)
-        view[raw_name if same else name] = list(sent) if same and sent is not None else [str(item) for item in values]
+    for name, values in _as_value_lists(current).items():
+        sent = next((key for key in raw if unquote(key.replace("+", " ")) == name), None)
+        if sent is not None and [unquote(item.replace("+", " ")) for item in raw[sent]] == list(values):
+            view[sent] = raw[sent]
+        else:
+            view[name] = [str(item) for item in values]
     return view
 
 
@@ -325,7 +325,7 @@ class _OnFirstRead[T]:
 
     def __init__(self, build: Callable[[Any, PolicyRequest], T]):
         self._build = build
-        self._slot = ""
+        self._slot: str
 
     def __set_name__(self, owner: type, name: str) -> None:
         self._slot = f"_{name}"
@@ -371,7 +371,7 @@ class _MessageView:
         return self._values() == other._values()
 
     def __repr__(self) -> str:
-        shown = ", ".join(f"{name}={value!r}" for name, value in zip(self._FIELDS, self._values(), strict=True))
+        shown = ", ".join(f"{name}={getattr(self, name)!r}" for name in self._FIELDS)
         return f"{self.__class__.__name__}({shown})"
 
 
@@ -452,7 +452,7 @@ class _ExpressionRequest(_MessageView):
         self._source = lambda: req
         self.method = req.method
         incoming_host = str(req.variables.get("forwarded_host") or req.variables.get("incoming_host") or "")
-        host = incoming_host.split(",", 1)[0].strip()
+        host = incoming_host.partition(",")[0].strip()
         if ":" in host and not host.startswith("["):
             host = host.rsplit(":", 1)[0]
         self.original_host = host
@@ -548,10 +548,9 @@ class _ExpressionRequest(_MessageView):
     def ToHttpMessage(self, limit: int = 1024) -> str:
         from app.http_message import request_http_message
 
-        body = self.body.AsString(True).encode("utf-8") if self.body is not None else b""
+        body = self.body.AsString(True).encode() if self.body is not None else b""
         # The request as the caller sent it.
-        path = self.original_url.Path if self.original_url is not None else self.path
-        return request_http_message(self.method, path, self.headers, body, limit, query=self.query)
+        return request_http_message(self.method, self.original_url.Path, self.headers, body, limit, query=self.query)
 
 
 def _reason_phrase(status: int) -> str:
@@ -592,7 +591,7 @@ class _ExpressionResponse(_MessageView):
     def ToHttpMessage(self, limit: int = 1024) -> str:
         from app.http_message import response_http_message
 
-        body = self.body.AsString(True).encode("utf-8") if self.body is not None else b""
+        body = self.body.AsString(True).encode() if self.body is not None else b""
         return response_http_message(self.status_code, self.headers, body, limit)
 
 
@@ -909,7 +908,7 @@ _UNSPLIT_HEADERS = frozenset(
 _CONNECTION_OPTIONS = frozenset({"close", "keep-alive", "upgrade"})
 
 
-def _header_values(name: str, values: list[str], *, set_by_policy: bool = False) -> list[str]:
+def _header_values(name: str, values: list[str], *, set_by_policy: bool) -> list[str]:
     """A header the caller sent as `a, b` is the values a and b.
 
     A live gateway split the caller's value at every comma, quoted or not, and
@@ -975,9 +974,22 @@ def _as_value_lists(values: Any) -> dict[str, Any]:
     return {str(key): [value] if isinstance(value, str) else value for key, value in values.items()}
 
 
+def _last_error(error: Any) -> _ExpressionLastError | None:
+    """context.LastError: null until a policy has failed."""
+    if not isinstance(error, dict):
+        return None
+    return _ExpressionLastError(
+        Source=str(error.get("Source") or ""),
+        Reason=_error_text(error, "Reason"),
+        Message=str(error.get("Message") or ""),
+        Scope=_error_text(error, "Scope"),
+        Section=str(error.get("Section") or ""),
+        Path=_error_text(error, "Path"),
+        PolicyId=_error_text(error, "PolicyId"),
+    )
+
+
 def build_expression_context(req: PolicyRequest) -> ExpressionContext:
-    error = req.variables.get("_last_error")
-    error_values = error if isinstance(error, dict) else {}
     subscription_id = str(req.variables.get("subscription_id") or "")
     # A live gateway gives a GraphQL resolver no API, operation, caller or deployment (2026-12-17).
     in_resolver = "_graphql_arguments" in req.variables
@@ -1001,7 +1013,7 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
             str(req.variables.get("gateway_id") or "managed"),
             str(req.variables.get("service_id") or "apim-simulator"),
             str(req.variables.get("service_name") or "apim-simulator"),
-            req.variables.get("gateway_is_managed", True) is not False,
+            req.variables.get("gateway_is_managed") is not False,
         ),
         Workspace=_ExpressionWorkspace(**req.variables["_expression_workspace"])
         if req.variables.get("_expression_workspace")
@@ -1013,17 +1025,7 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
         if in_resolver
         else None,
         RequestId=str(req.variables.get("request_id") or ""),
-        last_error=_ExpressionLastError(
-            Source=str(error_values.get("Source") or ""),
-            Reason=_error_text(error_values, "Reason"),
-            Message=str(error_values.get("Message") or ""),
-            Scope=_error_text(error_values, "Scope"),
-            Section=str(error_values.get("Section") or ""),
-            Path=_error_text(error_values, "Path"),
-            PolicyId=_error_text(error_values, "PolicyId"),
-        )
-        if isinstance(error, dict)
-        else None,
+        last_error=_last_error(req.variables.get("_last_error")),
     )
 
 
@@ -1206,7 +1208,7 @@ def _dotnet_failure(exc: Exception) -> DotNetError | None:
     if isinstance(exc, MissingKey):
         dictionary = exc.dictionary
         named = f"{dictionary} " if dictionary else ""
-        trace = _DICTIONARY_TRACES.get(dictionary, "")
+        trace = _DICTIONARY_TRACES[dictionary]
         return DotNetError(f"The given key '{exc.args[0]}' was not present in the {named}dictionary.{trace}")
     if isinstance(exc, IndexError):
         return DotNetError("Index was outside the bounds of the array.")

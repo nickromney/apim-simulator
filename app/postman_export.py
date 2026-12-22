@@ -14,8 +14,7 @@ from app.openapi_export import build_openapi
 SCHEMA = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 
 
-def redact_collection(collection: dict[str, Any], config: GatewayConfig) -> dict[str, Any]:
-    """Scrub configured credentials even when copied into public example metadata."""
+def _configured_secrets(config: GatewayConfig) -> set[str | None]:
     from app.named_values import secret_named_value_map
 
     secrets: set[str | None] = {client.secret for client in config.control_plane.local_clients.values()}
@@ -28,6 +27,30 @@ def redact_collection(collection: dict[str, Any], config: GatewayConfig) -> dict
         for value in backend.query_credentials.values():
             secrets.update(value if isinstance(value, list) else [value])
     secrets.update(secret_named_value_map(config).values())
+    return secrets
+
+
+def _redact_item(item: dict[str, Any], patterns: list[re.Pattern]) -> None:
+    _redact_fields(item, ("name",), patterns)
+    request = item["request"]
+    _redact_fields(request, ("description",), patterns)
+    for header in request["header"]:
+        if header["key"].casefold() != "content-type":
+            _redact_fields(header, ("value",), patterns)
+    url = request["url"]
+    for entry in url.get("query", []) + url.get("variable", []):
+        _redact_fields(entry, ("value",), patterns)
+    suffix = "&".join(
+        quote(entry["key"], safe="") + "=" + quote(entry["value"], safe="{}")
+        for entry in url.get("query", [])
+        if not entry.get("disabled")
+    )
+    url["raw"] = url["raw"].partition("?")[0] + ("?" + suffix if suffix else "")
+
+
+def redact_collection(collection: dict[str, Any], config: GatewayConfig) -> dict[str, Any]:
+    """Scrub configured credentials even when copied into public example metadata."""
+    secrets = _configured_secrets(config)
     patterns = [
         # In any letter case: a secret can be copied into a description or a default folded.
         re.compile((r"(?<!\w)" + re.escape(value) + r"(?!\w)") if len(value) < 8 else re.escape(value), re.IGNORECASE)
@@ -36,21 +59,7 @@ def redact_collection(collection: dict[str, Any], config: GatewayConfig) -> dict
     result = deepcopy(collection)
     _redact_fields(result["info"], ("name",), patterns)
     for item in result["item"]:
-        _redact_fields(item, ("name",), patterns)
-        request = item["request"]
-        _redact_fields(request, ("description",), patterns)
-        for header in request["header"]:
-            if header["key"].casefold() != "content-type":
-                _redact_fields(header, ("value",), patterns)
-        url = request["url"]
-        for entry in url.get("query", []) + url.get("variable", []):
-            _redact_fields(entry, ("value",), patterns)
-        suffix = "&".join(
-            quote(entry["key"], safe="") + "=" + quote(entry["value"], safe="{}")
-            for entry in url.get("query", [])
-            if not entry.get("disabled")
-        )
-        url["raw"] = url["raw"].partition("?")[0] + ("?" + suffix if suffix else "")
+        _redact_item(item, patterns)
     return result
 
 
