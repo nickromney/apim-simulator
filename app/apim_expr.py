@@ -307,9 +307,6 @@ class _ExpressionUrl:
             Query=ExpressionMap(query, dictionary="Query"),
         )
 
-    def ToString(self) -> str:
-        return str(self)
-
     def __str__(self) -> str:
         default_port = 80 if self.Scheme == "http" else 443
         port = "" if self.Port == default_port else f":{self.Port}"
@@ -807,7 +804,7 @@ def _backend_path(req: PolicyRequest) -> str:
     if req.variables.get("_rewrite_uri_applied"):
         return path
     api = req.variables.get("_expression_api")
-    prefix = "/" + str(api.get("Path") or "").strip("/") if isinstance(api, dict) and api.get("Path") else ""
+    prefix = "/" + str(api["Path"]).strip("/") if isinstance(api, dict) and api.get("Path") else ""
     if prefix and (path == prefix or path.startswith(prefix + "/")):
         return path[len(prefix) :] or "/"
     return path
@@ -1212,8 +1209,6 @@ def _dotnet_failure(exc: Exception) -> DotNetError | None:
         return DotNetError(f"The given key '{exc.args[0]}' was not present in the {named}dictionary.{trace}")
     if isinstance(exc, IndexError):
         return DotNetError("Index was outside the bounds of the array.")
-    if isinstance(exc, ZeroDivisionError):
-        return DotNetError("Attempted to divide by zero.")
     if isinstance(exc, AttributeError) and exc.name is not None and exc.obj is None:
         # A member read or called on null, such as a body a read without
         # preserveContent left behind for the next expression.
@@ -1224,7 +1219,7 @@ def _dotnet_failure(exc: Exception) -> DotNetError | None:
 def evaluate_apim_expression(expression: str, context: ExpressionContext) -> Any:
     try:
         return run_program(translate(expression), context)
-    except (MissingKey, IndexError, ZeroDivisionError, AttributeError) as exc:
+    except (MissingKey, IndexError, AttributeError) as exc:
         failure = _dotnet_failure(exc)
         if failure is None:
             raise

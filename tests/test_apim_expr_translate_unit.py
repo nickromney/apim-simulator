@@ -2,17 +2,24 @@
 
 Accepted equivalents (mutmut keys under `app.apim_expr_translate.`):
 
-- `x__interpolation_end__mutmut_3`, `x__simple_statement_end__mutmut_8`,
-  `x__assignment_split__mutmut_8` and `x__last_index_start__mutmut_8` start the
-  open-quote marker as `None` instead of `""`. It is only tested for truth until
-  a quote character replaces it.
+- `x__interpolation_end__mutmut_3`, `x__top_level_tokens__mutmut_9`,
+  `x__translate_nested_groups__mutmut_4`, `x__balanced_end__mutmut_3`,
+  `x__simple_statement_end__mutmut_8`, `x__assignment_split__mutmut_8` and
+  `x__last_index_start__mutmut_8` start the open-quote marker as `None` instead
+  of `""`. It is only tested for truth until a quote character replaces it.
+- `x__rewrite_outside_strings__mutmut_2`, `x__split_top_level__mutmut_3` and
+  `x__mask_strings__mutmut_19` slice from `None` instead of 0, which is the same place.
+- `x__rewrite_outside_strings__mutmut_19` looks for the `@` from the start of the
+  text. Only the character before the quote matters, and right after a literal
+  that is a closing quote, never an `@`.
 - `x__closing__mutmut_8` counts depth downwards instead of upwards. The only
   question asked of the depth is whether it is zero.
 - `x__rewrite_one_initialiser__mutmut_8` and `_9` rename the "anonymous" kind,
   which is never compared: it is what is left after "sized", "array" and "list".
-- `xǁ_CSharpAstTransformerǁvisit_Subscript__mutmut_14` and `_18` drop
-  `keywords=[]` and `ctx=ast.Load()`, which are the `ast` defaults on every
-  supported Python (3.13 and later).
+- `x__translate_code_fragment__mutmut_171`, `_172`, `_184` and `_198` change the
+  case of a pattern compiled with `re.IGNORECASE`.
+- `x_interpolation_parts__mutmut_9` never reuses the split it made, so the text is
+  split again, lazily, into the same pieces.
 """
 
 from __future__ import annotations
@@ -59,6 +66,12 @@ def test_unclosed_verbatim_string_is_refused() -> None:
 def test_a_typed_get_value_or_default_keeps_its_method(type_name: str) -> None:
     source = f'claims.GetValueOrDefault<{type_name}>("k")'
     assert translator._translate_code_fragment(source) == 'claims.GetValueOrDefault("k")'
+
+
+@pytest.mark.parametrize("literal", ["'!'", "'&'", "'\"'"], ids=["not", "and", "double quote"])
+def test_operators_inside_a_character_literal_are_text(literal: str) -> None:
+    translated = translator._translate_expression(f"a.Replace({literal}, b) && c")
+    assert _tree(translated) == _tree(f"a.Replace({literal}, b) and c")
 
 
 def test_unclosed_bracket_is_named_in_the_refusal() -> None:

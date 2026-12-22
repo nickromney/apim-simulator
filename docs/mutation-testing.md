@@ -178,24 +178,34 @@ cd "$COPY" && uv run --project "$REPO" --extra dev python -m pytest -q -p no:cac
 
 ## Baseline
 
-Measured in September 2026, before `app/apim_expr.py` was split into three
-modules. Run `make mutation-baseline` for current scores.
+Measured in December 2026 with `make mutation-score`.
 
-Score = killed / (killed + survived). "Unreached" counts mutants no test in the
-suite touches at all, which coverage does not report and which is usually the
-more alarming number.
+Score = killed / (killed + survived), rounded down. "Unreached" counts mutants no
+test in the suite touches at all, which coverage does not report and which is
+usually the more alarming number.
 
 | Module | Killed | Survived | Unreached | Score |
 | --- | ---: | ---: | ---: | ---: |
-| `app/effective_policy.py` | 67 | 1 | 0 | 98% |
-| `app/backend_pool.py` | 242 | 4 | 0 | 98% |
-| `app/apim_expr.py` | 536 | 12 | 0 | 97% |
-| `app/urls.py` | 19 | 2 | 0 | 90% |
-| `app/named_values.py` | 118 | 2 | 0 | 98% |
+| `app/urls.py` | 23 | 0 | 0 | 100% |
+| `app/backend_pool.py` | 344 | 0 | 0 | 100% |
+| `app/effective_policy.py` | 151 | 5 | 0 | 96% |
+| `app/named_values.py` | 732 | 29 | 0 | 96% |
+| `app/apim_expr.py` | 1287 | 3 | 0 | 99% |
+| `app/apim_expr_translate.py` | 1830 | 19 | 0 | 98% |
+| `app/apim_expr_runtime.py` | – | – | – | not scored |
 
-The last two are reconciled scores: mutmut's forked worker crashed on those
-mutants, and `--reconcile` re-ran them one at a time in a fresh process. See
-"Reconciling out of process" below.
+Every survivor in the table is an accepted equivalent, recorded with its reason
+beside the module's tests.
+
+`app/apim_expr_runtime.py` has 1,582 mutants and no complete run yet. Treat it as
+unmeasured, not as passing. `make mutation-score MODULE=app.apim_expr_runtime`
+scores it.
+
+### How the September 2026 scores were reached
+
+The rest of this section describes the first pass, when these modules were
+smaller and `app/apim_expr.py` had not been split into three. Its figures are
+from that pass, not the table above.
 
 `app/named_values.py` scored 52% the first time it could be scored at all, and
 every one of the 54 mutants the forked worker had been crashing on turned out to
@@ -395,20 +405,15 @@ could observe. Record those next to the test that would otherwise be expected to
 kill them. Never drop one silently from the score: a survivor you cannot explain
 is a gap, and a survivor you can explain is documentation.
 
-Three are recorded so far. `policy_xml_documents_for_target` reads its list with
-`getattr(target, "policies_xml_documents", [])` and passes the result through
-`or []`, so changing that default to `None` cannot change the returned list for
-any target. The note sits beside the test in
-`tests/test_effective_policy.py`.
+The lists are in `tests/test_effective_policy.py`, `tests/test_named_values_unit.py`,
+`tests/test_apim_expr_unit.py` and `tests/test_apim_expr_translate_unit.py`. They
+name mutants by mutmut's numbers, which shift when the function changes, so check
+a list against `make mutation-results` after editing its module.
 
-The expression evaluator keeps two. `eval` is handed an empty `__builtins__`,
-and four mutants weaken or remove it and survive, because `_validate_ast`
-refuses every name outside the allowlist before `eval` is ever reached: nothing
-that gets that far can name a builtin. The empty globals stay as a second line
-of defence rather than because a test can observe them. Separately, spelling an
-encoding "UTF-8", changing the maxsplit of a split whose `[0]` is all anyone
-reads, and upper-casing a literal inside a pattern compiled with
-`re.IGNORECASE` are all the same source in different words.
+Most fall into a few kinds: a flag or marker that starts as `None` instead of
+another false value, a slice from `None` instead of 0, a pattern whose case
+changes under `re.IGNORECASE`, and a shortcut whose slower route gives the same
+answer.
 
 ## Holding the line
 

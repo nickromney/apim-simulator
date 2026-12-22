@@ -226,6 +226,9 @@ def test_a_substring_outside_the_text_is_refused(call: str) -> None:
         ("Math.Min(1, 2)", 1),
         ("Math.Abs(0 - 3)", 3),
         ("Math.Pow(2, 3)", 8.0),
+        ("Math.Pow(0, 0 - 1)", math.inf),
+        ("Math.Pow(0 - 10, 309)", -math.inf),
+        ("Math.Pow(0 - 10, 400)", math.inf),
         ("Math.Sqrt(9)", 3.0),
         ("Math.Sqrt(0)", 0.0),
         ("Math.Sign(0 - 4)", -1),
@@ -244,12 +247,14 @@ def test_arithmetic_answers_as_csharp_does(expression: str, expected: Any) -> No
         assert type(actual) is type(expected)
 
 
-@pytest.mark.parametrize("expression", ["0.0 / 0", "Math.Sqrt(0 - 1)", "7.5 % 0", "double.NaN / 0"])
+@pytest.mark.parametrize(
+    "expression", ["0.0 / 0", "Math.Sqrt(0 - 1)", "Math.Pow(0 - 8, 0.5)", "7.5 % 0", "double.NaN / 0"]
+)
 def test_an_undefined_double_is_nan(expression: str) -> None:
     assert math.isnan(_evaluate(expression))
 
 
-@pytest.mark.parametrize("expression", ["1 / 0", "1 % 0", "1.5m / 0", "1 / 0m"])
+@pytest.mark.parametrize("expression", ["1 / 0", "1 % 0", "1.5m / 0", "1 / 0m", "1.5m % 0", "1 % 0m", "0m % 0m"])
 def test_an_integer_or_decimal_divided_by_zero_is_refused(expression: str) -> None:
     assert _refusal(expression) == "Attempted to divide by zero."
 

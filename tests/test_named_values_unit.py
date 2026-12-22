@@ -205,6 +205,11 @@ def test_policy_named_value_validation_rejects_unknown_references() -> None:
         validate_named_value_references("<set-body>{{missing}}</set-body>", _config())
 
 
+def test_every_unknown_named_value_is_listed_once_in_order() -> None:
+    with pytest.raises(ValueError, match=r"^unknown named value referenced by policy: first, second$"):
+        validate_named_value_references("<set-body>{{second}}{{first}}{{second}}</set-body>", _config())
+
+
 # --- which values count as secrets -----------------------------------------
 
 
@@ -655,12 +660,21 @@ def test_only_a_dict_past_the_scan_size_is_answered_by_one_scan_of_its_keys() ->
 
 # Accepted equivalents (mutmut keys without the `app.named_values.` prefix). Each gives the same
 # output for every input; most only swap a fast path for the slower path that says the same.
+# x__vault_http_client__mutmut_40: not following redirects is HTTPX's default. The argument stays
+#   because a vault token must not follow one.
 # x__local_vault_value__mutmut_35, 38, 39: HTTPX upper-cases the method, and header names are
 #   case-insensitive.
-# x__redact__mutmut_11, 13, 14: the regular expression finds what the lower-cased search finds in
-#   ASCII; a substitution with nothing to replace returns the same text.
+# x_named_value_references__mutmut_8: what a liquid body leaves behind only matters to a reference
+#   that spans the whole element, which no policy document holds.
+# x_secret_named_value_map__mutmut_3: moves the size at which resolving is deferred by one.
+# x__secret_patterns__mutmut_1, 4: compile the patterns again instead of reusing them.
+# x__secret_patterns__mutmut_10, 17: a walk with no secrets returns before it reads the length.
+# x__secret_patterns__mutmut_18, x__redact__mutmut_11, 13, 14: the regular expression finds what the
+#   lower-cased search finds in ASCII; a substitution with nothing to replace returns the same text.
 # x__redact__mutmut_34, 36: str.__getitem__ with a full slice returns an exact str itself.
-# x__keyed_copy__mutmut_1, x__keyed_masker__mutmut_1, 2, x__keyed_dict__mutmut_17,
+# x__masked_copy__mutmut_1, x__masker__mutmut_1, 2, x__masked_dict__mutmut_2, x__masked_list__mutmut_2,
+#   x__keyed_copy__mutmut_1, x__keyed_masker__mutmut_1, 2, x__keyed_dict__mutmut_17,
 #   x__keyed_list__mutmut_2: the exact-type shortcuts; the isinstance route copies the same.
+# x__masked_dict__mutmut_18, 20: str() of an exact str is the same str.
 # x__keyed_dict__mutmut_15: a wider separator can only change a scan's answer for a secret that
 #   spans two keys, and then only which way each key is redacted, not the result.
