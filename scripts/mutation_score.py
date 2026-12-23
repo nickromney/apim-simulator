@@ -22,7 +22,7 @@ import subprocess
 import sys
 import time
 import traceback
-from collections import Counter, deque
+from collections import Counter, defaultdict, deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -55,8 +55,16 @@ def function_of(mutant: str) -> str:
 
 
 def in_running_order(tests: Iterable[str], durations: dict[str, float], killers: Counter[str]) -> list[str]:
-    """Tests that have killed the most mutants so far come first, then the fastest."""
-    return sorted(tests, key=lambda test: (-killers[test], durations[test]))
+    """Tests that have killed the most mutants so far come first, then the fastest files.
+
+    A file's tests stay together, in name order. Moving between files tears down
+    their shared fixtures, and rebuilding those can cost far more than the tests.
+    """
+    tests = list(tests)
+    by_file: defaultdict[str, float] = defaultdict(float)
+    for test in tests:
+        by_file[test.partition("::")[0]] += durations[test]
+    return sorted(tests, key=lambda test: (-killers[test], by_file[test.partition("::")[0]], test))
 
 
 def time_limit(estimate: float) -> float:
@@ -73,6 +81,13 @@ def summary(module: str, codes: Iterable[int | None]) -> str:
         return f"{module}\tNOT SCORED\t{unscored} without a verdict, {unreached} unreached"
     score = killed * 100 // (killed + survived)
     return f"{module}\t{killed} killed\t{survived} survived\t{unreached} unreached\t{score}%"
+
+
+def control_problem(failed: list[str], code: int, stopped_after: float | None) -> str:
+    """Why the run with no mutant active did not pass, for whoever has to fix it."""
+    if stopped_after is not None:
+        return f"it was stopped after {stopped_after:.0f}s, over its time or memory limit"
+    return f"first failure {failed[0]}" if failed else f"its process ended with exit code {code}"
 
 
 class Verdicts:
@@ -163,6 +178,7 @@ class _Scorer:
         self.killers: Counter[str] = Counter()
         self.workers: dict[int, _Worker] = {}
         self.checked = 0.0
+        self.problem = ""
 
     def tests_for(self, mutant: str) -> list[str]:
         return [test for test in self.covering.get(function_of(mutant), ()) if test in self.items]
@@ -197,10 +213,13 @@ class _Scorer:
             time.sleep(0.02)
 
     def _finish(self, worker: _Worker, code: int) -> tuple[str, int]:
-        failed = worker.files.with_suffix(".failed")
-        if failed.exists():
-            self.killers[failed.read_text(encoding="utf-8").splitlines()[0]] += 1
-            failed.unlink()
+        named = worker.files.with_suffix(".failed")
+        failed = named.read_text(encoding="utf-8").splitlines() if named.exists() else []
+        named.unlink(missing_ok=True)
+        if worker.mutant == CONTROL:
+            self.problem = control_problem(failed, code, time.time() - worker.started if worker.stopped else None)
+        elif failed:
+            self.killers[failed[0]] += 1
         shutil.rmtree(worker.files.with_suffix(".tmp"), ignore_errors=True)
         return worker.mutant, TIMEOUT if worker.stopped else code
 
@@ -256,7 +275,7 @@ def pytest_runtestloop(session: pytest.Session) -> bool | None:
     gc.freeze()  # a collection in a child would copy every page it shares with this process
     for module in settings["modules"]:
         if not scorer.score(module):
-            print(f"\n{module}: a covering test fails, or runs out of time, with no mutant active", file=sys.stderr)
+            print(f"\n{module}: the tests do not pass with no mutant active: {scorer.problem}", file=sys.stderr)
             session.testsfailed += 1
             break
     return True

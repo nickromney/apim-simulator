@@ -4,6 +4,15 @@ The gateway reaches `app.apim_expr` through policy documents, which exercises
 the translation table only where some policy happens to use it. These drive the
 module directly: one case per translation rule, per validation refusal, and per
 branch of the request normaliser.
+
+Accepted equivalents (mutmut keys under `app.apim_expr.`):
+
+- `xǁCalloutBodyǁ__init____mutmut_4` starts the consumed flag as `None`, which is
+  as false as `False`.
+- `xǁ_ExpressionApiǁof__mutmut_13` passes `None` as the fallback host. Neither it
+  nor `""` replaces the URL's own host.
+- `x__backend_path__mutmut_29` gives an API without a path the prefix "XXXX". A
+  request path starts with "/", so it matches no more than `""` does.
 """
 
 from __future__ import annotations
@@ -207,9 +216,6 @@ def test_original_host_takes_the_first_forwarded_entry_and_strips_the_port() -> 
 
 
 def test_only_the_last_colon_of_a_host_is_treated_as_the_port() -> None:
-    # Accepted equivalents: _normalize_request__mutmut_16 and __mutmut_19 change
-    # the maxsplit of the comma split. Only element [0] is ever read, so no
-    # forwarded-host value can tell the three spellings apart.
     assert _context(variables={"incoming_host": "a:b:8080"}).request.original_host == "a:b"
 
 
@@ -388,9 +394,6 @@ def test_casts_are_dropped() -> None:
 
 
 def test_dotnet_booleans_translate_in_any_case() -> None:
-    # Accepted equivalents: _translate_expression__mutmut_17 and __mutmut_31
-    # upper-case the literal inside the pattern. The substitution is compiled
-    # with re.IGNORECASE, so the pattern's own case cannot matter.
     assert _evaluate("@(true)") is True
     assert _evaluate("@(TRUE)") is True
     assert _evaluate("@(false)") is False
@@ -403,12 +406,6 @@ def test_logical_operators_translate() -> None:
     assert _evaluate("@(!false)") is True
     assert _evaluate('@("a" != "b")') is True
     assert _evaluate('@("a" == "a")') is True
-
-
-# Accepted equivalent: _translate_expression__mutmut_56 removes the "!=" spacing
-# replace and survives. The spacing only changes what the negation rewrite sees
-# for a "!" written directly after an "=", and every such expression -- "a !=!b"
-# translates to "a != not b" -- is a syntax error either way.
 
 
 def test_operator_translation_does_not_rewrite_string_literals() -> None:
@@ -593,11 +590,6 @@ def test_an_envelope_is_only_stripped_when_both_ends_are_present() -> None:
 
 
 def test_the_allowed_names_are_not_refused() -> None:
-    # Accepted equivalents: evaluate_apim_expression__mutmut_19, 22, 24 and 25
-    # weaken or drop the empty __builtins__ passed to eval. _validate_ast runs
-    # first and refuses every name outside the allowlist, so nothing that
-    # reaches eval can name a builtin. The empty globals stay as a second line
-    # of defence, not because a test can observe it.
     assert _evaluate("@(context.Request.Method)") == "GET"
     assert _evaluate("@(True)") is True
     assert _evaluate("@(False)") is False
@@ -1572,6 +1564,10 @@ def test_an_error_without_details_reads_as_empty_text() -> None:
     )
 
 
+def test_an_api_path_keeps_its_own_letters_and_gains_one_leading_slash() -> None:
+    assert _context(variables={"_expression_api": {"Path": "X/orders/X/"}}).Api.Path == "/X/orders/X"
+
+
 def test_an_api_offers_https_unless_it_says_otherwise() -> None:
     assert tuple(_context().Api.Protocols) == ("https",)
     assert tuple(_context(variables=_WORKING_VALUES).Api.Protocols) == ("http",)
@@ -1585,8 +1581,9 @@ def test_a_graphql_resolver_sees_its_arguments_and_parent_but_no_api() -> None:
     assert (context.Api, context.Operation, context.Deployment) == (None, None, None)
     assert evaluate_apim_expression('@(context.GraphQL.Arguments["id"])', context) == 7
     assert evaluate_apim_expression('@(context.GraphQL.Parent["name"])', context) == "Ada"
-    assert "GraphQLArguments" in str(context.graphql.Arguments)
-    assert "GraphQLParentFieldValue" in str(context.graphql.Parent)
+    namespace = "Microsoft.WindowsAzure.ApiManagement.Proxy.Gateway.Context"
+    assert str(context.graphql.Arguments) == f"{namespace}.GraphQLArguments"
+    assert str(context.graphql.Parent) == f"{namespace}.GraphQLParentFieldValue"
 
 
 def test_only_a_graphql_resolver_has_a_graphql_member() -> None:
@@ -1598,6 +1595,7 @@ def test_only_a_graphql_resolver_has_a_graphql_member() -> None:
     [
         ({"_expression_api": {"Path": "/shop/"}}, "/shop/list", "/list"),
         ({"_expression_api": {"Path": "shop"}}, "/shop", "/"),
+        ({"_expression_api": {"Path": "/X/"}}, "/X/list", "/list"),
         ({"_expression_api": {"Path": "shop"}}, "/shopping", "/shopping"),
         ({"_expression_api": {"Path": "shop"}}, "/other", "/other"),
         ({"_expression_api": {"Path": ""}}, "/shop", "/shop"),
@@ -1647,7 +1645,9 @@ def test_an_unknown_header_keeps_its_own_capitals() -> None:
 
 
 def test_the_later_of_two_spellings_of_a_known_header_is_the_one_shown() -> None:
-    assert dict(_context(headers={"accept": "b", "Accept": "a"}).request.headers) == {"Accept": ["a"]}
+    # A plain dict can hold both spellings; the request's own header map merges them first.
+    variables = {"_request_headers": {"accept": "b", "Accept": "a"}}
+    assert dict(_context(variables=variables).request.headers) == {"Accept": ["a"]}
 
 
 def test_a_response_can_be_written_as_an_http_message() -> None:
@@ -1656,6 +1656,8 @@ def test_a_response_can_be_written_as_an_http_message() -> None:
     assert context.response.ToHttpMessage() == "HTTP/1.1 200 OK\r\nx-a: 1\r\n\r\nhello"
     assert context.response.ToHttpMessage(2) == "HTTP/1.1 200 OK\r\nx-a: 1\r\n\r\nhe"
     assert context.response.body.AsString() == "hello"
+    long_body = _context(response_status_code=200, response_body=b"a" * 1025).response
+    assert long_body.ToHttpMessage() == "HTTP/1.1 200 OK\r\n\r\n" + "a" * 1024
     assert _context(response_status_code=204).response.ToHttpMessage() == "HTTP/1.1 204 No Content\r\n\r\n"
 
 

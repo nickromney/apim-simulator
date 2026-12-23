@@ -336,6 +336,7 @@ def test_effective_xml_rejects_a_nested_base(before: str) -> None:
 # - x__route_policy_scopes__mutmut_15 clears the pending flag with None, which is as false as False.
 # - x_stacked_policy_scopes__mutmut_1 changes the default product ID. The one caller that relies on it
 #   drops the labels.
+# - x_stacked_policy_scopes__mutmut_18 looks up None instead of the workspace ID, for a target that has none.
 
 
 def _document(name: str) -> str:

@@ -10,7 +10,16 @@ from pathlib import Path
 import pytest
 
 from scripts import mutation_score
-from scripts.mutation_score import KILLED, NO_TESTS, SURVIVED, TIMEOUT, Verdicts, in_running_order, summary
+from scripts.mutation_score import (
+    KILLED,
+    NO_TESTS,
+    SURVIVED,
+    TIMEOUT,
+    Verdicts,
+    control_problem,
+    in_running_order,
+    summary,
+)
 
 
 def _metadata(mutants: Path, codes: dict[str, int | None]) -> Path:
@@ -40,10 +49,27 @@ def test_a_module_without_a_verdict_for_every_mutant_gets_no_percentage(codes: l
     assert summary("app.urls", codes) == f"app.urls\tNOT SCORED\t{reason}"
 
 
-def test_tests_that_kill_most_run_first_and_then_the_fastest() -> None:
-    durations = {"slow": 9.0, "quick": 0.1, "killer": 5.0}
+def test_tests_that_kill_most_run_first_and_then_the_fastest_files_each_kept_together() -> None:
+    durations = {"slow.py::b": 9.0, "quick.py::a": 0.2, "slow.py::a": 0.1, "quick.py::b": 0.3, "slow.py::killer": 5.0}
 
-    assert in_running_order(durations, durations, Counter({"killer": 2})) == ["killer", "quick", "slow"]
+    order = in_running_order(durations, durations, Counter({"slow.py::killer": 2}))
+
+    assert order == ["slow.py::killer", "quick.py::a", "quick.py::b", "slow.py::a", "slow.py::b"]
+
+
+@pytest.mark.parametrize(
+    ("failed", "code", "stopped_after", "reason"),
+    [
+        (["tests/test_a.py::test_x", "tests/test_b.py::test_y"], 1, None, "first failure tests/test_a.py::test_x"),
+        ([], 3, None, "its process ended with exit code 3"),
+        ([], -9, 1200.4, "it was stopped after 1200s, over its time or memory limit"),
+    ],
+    ids=["a test failed", "crashed", "stopped"],
+)
+def test_a_control_run_that_does_not_pass_says_why(
+    failed: list[str], code: int, stopped_after: float | None, reason: str
+) -> None:
+    assert control_problem(failed, code, stopped_after) == reason
 
 
 def test_only_mutants_without_a_verdict_are_scored(tmp_path: Path) -> None:

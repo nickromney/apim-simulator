@@ -806,7 +806,15 @@ class _MathNamespace:
 
     @staticmethod
     def Pow(value: float, power: float) -> float:
-        return math.pow(value, power)
+        """Where Python raises, .NET answers NaN or an infinity."""
+        try:
+            return math.pow(value, power)
+        except ValueError:  # a root of a negative number, or zero to a negative power
+            if value:
+                return math.nan
+        except OverflowError:
+            pass
+        return math.copysign(math.inf, value) if power % 2 == 1 else math.inf
 
     @staticmethod
     def Sqrt(value: float) -> float:
@@ -1082,9 +1090,11 @@ def _csharp_remainder(left: Any, right: Any) -> Any:
         if right == 0:
             raise DotNetError(_DIVIDE_BY_ZERO)
         return left - right * _truncated_quotient(left, right)
-    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
-        return math.fmod(left, right) if right else math.nan
-    return left % right
+    if isinstance(left, Decimal) or isinstance(right, Decimal):
+        if right == 0:
+            raise DotNetError(_DIVIDE_BY_ZERO)
+        return left % right
+    return math.fmod(left, right) if right else math.nan
 
 
 def _dict_contains_key(value: Any, key: Any) -> bool:
