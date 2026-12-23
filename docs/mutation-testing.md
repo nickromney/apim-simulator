@@ -192,14 +192,10 @@ usually the more alarming number.
 | `app/named_values.py` | 732 | 29 | 0 | 96% |
 | `app/apim_expr.py` | 1287 | 3 | 0 | 99% |
 | `app/apim_expr_translate.py` | 1830 | 19 | 0 | 98% |
-| `app/apim_expr_runtime.py` | – | – | – | not scored |
+| `app/apim_expr_runtime.py` | 1553 | 29 | 0 | 98% |
 
 Every survivor in the table is an accepted equivalent, recorded with its reason
 beside the module's tests.
-
-`app/apim_expr_runtime.py` has 1,582 mutants and no complete run yet. Treat it as
-unmeasured, not as passing. `make mutation-score MODULE=app.apim_expr_runtime`
-scores it.
 
 ### How the September 2026 scores were reached
 
@@ -406,8 +402,8 @@ kill them. Never drop one silently from the score: a survivor you cannot explain
 is a gap, and a survivor you can explain is documentation.
 
 The lists are in `tests/test_effective_policy.py`, `tests/test_named_values_unit.py`,
-`tests/test_apim_expr_unit.py` and `tests/test_apim_expr_translate_unit.py`. They
-name mutants by mutmut's numbers, which shift when the function changes, so check
+`tests/test_apim_expr_unit.py`, `tests/test_apim_expr_translate_unit.py` and
+`tests/test_apim_expr_runtime_unit.py`. They name mutants by mutmut's numbers, which shift when the function changes, so check
 a list against `make mutation-results` after editing its module.
 
 Most fall into a few kinds: a flag or marker that starts as `None` instead of

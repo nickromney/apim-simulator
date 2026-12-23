@@ -1,6 +1,32 @@
 """What each expression helper answers, written as the C# a policy author writes and the .NET result.
 
 Every row states a result, not that two evaluations agree: a helper that always failed would pass that.
+
+Accepted equivalents (mutmut keys under `app.apim_expr_runtime.`):
+
+- `x__truncated_quotient__mutmut_7`, `_8`, `_10` and `_11` move the sign test to
+  take in zero. A zero dividend has no sign to lose, and a zero divisor is refused first.
+- `x__csharp_divide__mutmut_31` and `_40` divide infinity by one, or multiply it by two.
+- `x__csharp_try_parse__mutmut_2` and `_4` read null as "None" or "XXXX", which is
+  no more a number than `""` is.
+- `x__bind_try_parse_jwt__mutmut_3` reads null as the token "None", which is not a JWT either.
+- `x__csharp_compare_to__mutmut_10` treats a string and a non-string as two
+  strings. Comparing them fails either way.
+- `x__throw__mutmut_3` reads `Message` from a thrown null, which is the same
+  NullReferenceException.
+- `x__format_guid__mutmut_6`, `xǁ_EncodingASCIIǁGetBytes__mutmut_7` and
+  `xǁ_EncodingASCIIǁGetString__mutmut_11` change the case of a name read in any case.
+- `mutmut_6` of `EscapeDataString` and of `EscapeUriString`, and `mutmut_13` of
+  `UrlEncode`, add X to the safe characters. A letter is always safe.
+- `mutmut_1` of `_python_regex`, of `_RegexInstance.__init__` and of `IsMatch`,
+  `Match`, `Replace` and `split` in `_RegexNamespace` default the options to 1, a
+  bit that `re` gives no meaning.
+- `xǁExpressionMapǁ__init____mutmut_5` and `_12` skip the quick copy of a plain
+  dict. The loop after it builds the same map.
+- `x_build_environment__mutmut_18` hands the bound helpers no context. None of
+  today's reads it; test the context when one does.
+- `mutmut_1`, `_2` and `_3` of `SerializeObject` rename its default formatting,
+  which is only compared with "Formatting.Indented".
 """
 
 from __future__ import annotations
@@ -430,10 +456,17 @@ def _is_null(expression: str) -> None:
         ('JToken.Parse("[1,\\n x]")', "Expecting value. Path '', line 2, position 2."),
         ("Guid.Empty.Type", "Type is not defined for UUID."),
         ("(new { a = 1 }).b", "Unsupported expression member: b"),
+        ('JObject.Parse("{}")?.eMail', "Unsupported expression member: eMail"),
+        ('JObject.Parse("{}")?.eMail()', "Unsupported expression member: eMail"),
     ],
 )
 def test_a_json_member_refuses_as_newtonsoft_does(expression: str, message: str) -> None:
     assert _refusal(expression) == message
+
+
+def test_base64_with_a_foreign_character_is_refused_rather_than_read_around() -> None:
+    with pytest.raises(ValueError):
+        _evaluate('Convert.FromBase64String("aGV!sbG8=")')
 
 
 @_answers(
