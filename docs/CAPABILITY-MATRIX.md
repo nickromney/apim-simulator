@@ -29,7 +29,7 @@ rows retain the older labels so the matrix remains easy to scan.
 | Gateway error envelope | Yes | N/A | Public API routes return `{"statusCode": <int>, "message": "<text>"}` with `application/json`; `/apim/management`, `/apim/portal`, and health/probe routes retain their local FastAPI response shapes |
 | Config reload | Yes | N/A | `/apim/reload` + file watcher |
 | Reset to baseline | Yes | N/A | `POST /apim/management/reset` restores the configuration the process started with and empties traces, logs, caches, rate-limit and quota counters, circuit-breaker state and fault rules. Simulator-only. See [reset without a restart](LOCAL-LIFECYCLE.md#reset-without-a-restart) |
-| CORS | Yes | `azurerm_api_management` | Gateway API CORS comes only from the `cors` policy; `allowed_origins` in config now only covers the simulator's own `/apim/*` endpoints |
+| CORS | Yes | `azurerm_api_management` | Gateway API CORS comes only from the `cors` policy; `allowed_origins` in config now only covers the simulator's own `/apim/*` endpoints. An empty list allows no other origin; use `["*"]` to allow every origin |
 | Public network access | Partial | `azurerm_api_management.public_network_access_enabled` / AzAPI `properties.publicNetworkAccess` | Imported into service metadata only; local reachability is not enforced |
 | Client cert (mTLS) | Yes | `azurerm_api_management.client_certificate_enabled` | `client_certificate.mode` |
 | Negotiate client cert | Yes | `azurerm_api_management.hostname_configuration.negotiate_client_certificate` | Via proxy headers |

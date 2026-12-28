@@ -29,7 +29,7 @@ cp .env.example .env
 
 Then uncomment the upstream overrides. Each is pinned by digest in `.env.example`:
 
-- `EDGE_PROXY_IMAGE` and `NGINX_RUNTIME_IMAGE`: `nginx:1.29.5-alpine`
+- `EDGE_PROXY_IMAGE` and `NGINX_RUNTIME_IMAGE`: `nginx:1.31.11-alpine`
 - `PYTHON_BUILD_IMAGE` and `PYTHON_RUNTIME_IMAGE`: `python:3.13-slim`
 - `SMOKE_RUNNER_IMAGE`: `python:3.13-slim`
 

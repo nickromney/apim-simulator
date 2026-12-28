@@ -57,9 +57,6 @@ packages = ["app"]
 
 [tool.uv]
 exclude-newer = "7 days"
-# ty 1.0.0 was released on 2026-12-01 and adopted inside the cooldown on purpose.
-# Remove this override once 2026-12-08 has passed.
-exclude-newer-package = { ty = "2026-12-03T00:00:00Z" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

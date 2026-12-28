@@ -211,6 +211,22 @@ def test_simulator_own_endpoints_keep_cors_middleware() -> None:
     assert resp.headers["access-control-allow-origin"] == ORIGIN
 
 
+def test_empty_allowed_origins_allows_no_other_origin_on_simulator_endpoints() -> None:
+    app = create_app(config=GatewayConfig(allowed_origins=[], routes=[]))
+    preflight_headers = {
+        "Origin": ORIGIN,
+        "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "authorization",
+    }
+    with TestClient(app) as client:
+        resp = client.get("/apim/health", headers={"Origin": ORIGIN})
+        preflight = client.options("/apim/management/status", headers=preflight_headers)
+    assert resp.status_code == 200
+    assert "access-control-allow-origin" not in resp.headers
+    assert preflight.status_code == 400
+    assert "access-control-allow-origin" not in preflight.headers
+
+
 def test_preflight_with_no_cors_policy_is_not_answered_by_the_gateway() -> None:
     """No cors policy in scope: the preflight is an ordinary OPTIONS that finds no operation."""
     client, seen = _client("<policies><inbound /></policies>", methods=["GET"])

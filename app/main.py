@@ -778,7 +778,7 @@ def _add_cors_middleware(app: FastAPI, gateway_config: GatewayConfig) -> None:
     app.add_middleware(NamedValueResolutionMiddleware)
     app.add_middleware(
         _SimulatorCORSMiddleware,
-        allow_origins=gateway_config.allowed_origins or ["*"],
+        allow_origins=gateway_config.allowed_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

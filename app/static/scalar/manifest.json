@@ -1,10 +1,10 @@
 {
   "package": "@scalar/api-reference",
-  "version": "1.72.1",
-  "released": "2026-09-25T10:46:16.196Z",
-  "tarball": "https://registry.npmjs.org/@scalar/api-reference/-/api-reference-1.72.1.tgz",
-  "integrity": "sha512-XpEJ0rfc/cXbCrR+iC4kK0o/WwX2dTtGQbT049OlPKAHD6IMIFdTeGz2r+M27P2EDWKyUITRm/NzlP8z2pw/Ow==",
+  "version": "1.89.0",
+  "released": "2026-12-18T13:11:04.992Z",
+  "tarball": "https://registry.npmjs.org/@scalar/api-reference/-/api-reference-1.89.0.tgz",
+  "integrity": "sha512-XhE2ze3fQqcJpnBb9BHLjePo5B8lqVRuFuS9Z6/bKBOK4toMwD8ifqPw+yfIK8P5htlOoG23rBTPYNl5SHL3rA==",
   "member": "package/dist/browser/standalone.js",
-  "sha256": "bf091006bdc3af6067af77c2f534812e3e633e94a94e87138069f570f33b762c",
+  "sha256": "022dce79c4b43771ac3cc1e2e258c6c6267eab683aaa00369e9a358aa7ba1ecd",
   "license": "MIT"
 }

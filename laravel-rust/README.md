@@ -1,7 +1,7 @@
 # APIM gateway on Laravel Rust (prototype)
 
 A prototype port of the gateway's request path to [Laravel for Rust](https://laravel.com/rust)
-0.3.0 (beta), to see how much code it takes there and how fast it runs. It reads the same
+0.4.0 (beta), to see how much code it takes there and how fast it runs. It reads the same
 JSON configuration file as the Python simulator.
 
 It ports one slice:
@@ -58,7 +58,7 @@ crate, so the backend is never the slow part.
 
 - **Python**: Python 3.13.18, `python -m app.run_server`, which is what the container runs:
   uvicorn with one worker process.
-- **Laravel Rust**: Rust 1.100.1, `cargo build --release`, one process, all cores.
+- **Laravel Rust**: Rust 1.100.1, laravel-rust 0.3.0, `cargo build --release`, one process, all cores.
 - **Load**: `ab` with keep-alive, 300 warm-up requests, then 5,000 (Python) or 50,000
   (Rust) measured requests. No request failed on either side.
 

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Default: Docker Hardened Images (DHI). The runtime has no shell or package
 # manager; dependencies are installed with the matching -dev image. To use
-# stock images instead, set both to python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 (see .env.example).
+# stock images instead, set both to python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f (see .env.example).
 # Due 2026-12-19: `make scan` reports 8 fixable HIGH findings (glibc, openssl,
 # zstd) in the runtime digest below. Both tags were rebuilt on 2026-12-12 with
 # the fixes; adopt those digests everywhere once they are seven days old, then
@@ -9,7 +9,7 @@
 ARG PYTHON_BUILD_IMAGE=dhi.io/python:3.13-debian13-dev@sha256:ea5fd1cae2463b48c7627577584e582ce3d6d99ba3789723051df9a707f658b0
 ARG PYTHON_RUNTIME_IMAGE=dhi.io/python:3.13-debian13@sha256:1fe1883f0c28d90b7364e6f069437801c9e8f150c886f02f74bfcefc9ea14591
 
-FROM ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # Third-party dependencies only. This stage changes only when pyproject.toml or
 # uv.lock change, so app commits reuse it. Every Python image in this repo
