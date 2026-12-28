@@ -18,6 +18,12 @@ def test_default_env_config_is_provider_neutral_without_oidc_env(monkeypatch):
     assert config.oidc is None
 
 
+def test_empty_allowed_origins_env_allows_no_origin(monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "")
+
+    assert _default_config_from_env().allowed_origins == []
+
+
 def test_default_env_config_requires_complete_oidc_when_auth_is_enabled(monkeypatch):
     monkeypatch.setenv("ALLOW_ANONYMOUS", "false")
     monkeypatch.setenv("OIDC_ISSUER", "https://issuer.example.test")

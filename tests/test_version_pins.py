@@ -52,7 +52,7 @@ def _image_references() -> list[tuple[str, str]]:
 def test_scan_finds_the_images_it_is_meant_to_police() -> None:
     images = {value.split("@")[0] for _, value in _image_references()}
 
-    assert {"dhi.io/python:3.13-debian13", "python:3.13-slim", "quay.io/keycloak/keycloak:26.4.7"} <= images
+    assert {"dhi.io/python:3.13-debian13", "python:3.13-slim", "quay.io/keycloak/keycloak:26.8.3"} <= images
 
 
 def test_every_external_image_is_pinned_by_digest() -> None:

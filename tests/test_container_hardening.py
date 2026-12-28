@@ -47,7 +47,7 @@ def _assert_node_security_floor_policy(checker: Path) -> None:
 
 
 PINNED_LGTM_IMAGE = "grafana/otel-lgtm:0.24.0@sha256:a7fbde2893d86ae4807701bc482736243e584eb90b5faa273d291ffff2a1374f"
-PINNED_NODE_BUILDER = "node:22.23.4-alpine3.24@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914"
+PINNED_NODE_BUILDER = "node:22.24.0-alpine3.24@sha256:c61d3350ca158f233d0089b94230c2225bbad04cf25d7c7b9f7dd1a113ff8a75"
 
 
 def _load_yaml(relative_path: str) -> dict:
@@ -98,7 +98,7 @@ def test_non_dhi_opt_out_is_documented() -> None:
     env_example = (REPO_ROOT / ".env.example").read_text()
     assert "PYTHON_BUILD_IMAGE=python:3.13-slim" in env_example
     assert "PYTHON_RUNTIME_IMAGE=python:3.13-slim" in env_example
-    assert "NGINX_RUNTIME_IMAGE=nginx:1.29.5-alpine" in env_example
+    assert "NGINX_RUNTIME_IMAGE=nginx:1.31.11-alpine" in env_example
 
 
 def test_edge_stack_uses_apim_namespaced_dns() -> None:

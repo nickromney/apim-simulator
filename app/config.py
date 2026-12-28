@@ -1534,7 +1534,7 @@ def _default_config_from_env() -> GatewayConfig:
         control_plane = ControlPlaneConfig(enabled=True, local_clients={client_id: client})
 
     return GatewayConfig(
-        allowed_origins=allowed_origins or ["*"],
+        allowed_origins=allowed_origins,
         allow_anonymous=allow_anonymous,
         oidc=oidc_config,
         products={"default": ProductConfig(name="Default", require_subscription=bool(subscription_key))},

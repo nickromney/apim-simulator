@@ -1,11 +1,9 @@
 # syntax=docker/dockerfile:1.7
 ARG NGINX_RUNTIME_IMAGE=dhi.io/nginx:1.29.5-debian13@sha256:9683af47feae3bab0031b489ed85f93f340a0f8b83a2edccc9f761dbfce1bffd
-# Node 22.23.4 includes the 2026-10-21 security fixes (including CVE-2026-111497
-# and CVE-2026-105482). This Node image is build-only; Nginx serves static output.
-# Release notes: https://nodejs.org/en/blog/release/v22.23.4/
-# The official Alpine tag was published 2026-10-22T02:39:08Z; the isolated
-# container proof is pending its seven-day cooldown or a reviewed digest exception.
-ARG TODO_FRONTEND_BUILD_IMAGE=node:22.23.4-alpine3.24@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
+# Node 22.24.0 is a security release. This Node image is build-only; Nginx serves
+# static output. Release notes: https://nodejs.org/en/blog/release/v22.24.0/
+# The official Alpine tag was published 2026-12-09T21:36:21Z.
+ARG TODO_FRONTEND_BUILD_IMAGE=node:22.24.0-alpine3.24@sha256:c61d3350ca158f233d0089b94230c2225bbad04cf25d7c7b9f7dd1a113ff8a75
 FROM ${TODO_FRONTEND_BUILD_IMAGE} AS builder
 
 # Node is build-only; the served artifact runs in the nginx stage below.
@@ -21,7 +19,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci
 COPY . .
 RUN npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.26.1-alpine3.23@sha256:2389ebfa5b7f43eeafbd6be0c3700cc46690ef842ad962f6c5bd6be49ed82039 AS runtime-config-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS runtime-config-builder
 
 WORKDIR /src
 ARG TARGETOS
