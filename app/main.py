@@ -63,7 +63,7 @@ from app.telemetry import (
     reset_correlation_id,
     set_correlation_id,
 )
-from app.urls import AZURE_HEALTH_PATH
+from app.urls import AZURE_HEALTH_PATH, CATCH_ALL_PATH
 from app.version_workflow import build_version_workflow_router
 from app.workload_identity import build_workload_identity_router
 
@@ -468,7 +468,7 @@ def _build_catch_all_router() -> APIRouter:  # noqa: C901 - one branch per route
     """
     router = APIRouter()
 
-    @router.api_route("/{full_path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
+    @router.api_route(CATCH_ALL_PATH, methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
     async def gateway_proxy(full_path: str, request: Request) -> Response:
         return await _serve_api_call(request)
 
