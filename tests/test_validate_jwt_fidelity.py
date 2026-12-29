@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import time
 from typing import Any
@@ -8,7 +9,8 @@ from typing import Any
 import httpx
 import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from fastapi import HTTPException
 from jwt.algorithms import ECAlgorithm, RSAAlgorithm
 
@@ -320,6 +322,40 @@ def test_openid_configuration_cache_is_shared_for_one_hour() -> None:
         "https://issuer.example/config",
         "https://issuer.example/jwks",
     ]
+
+
+def _padded(part: bytes) -> bytes:
+    return base64.urlsafe_b64encode(part)
+
+
+def test_a_correctly_signed_token_may_keep_its_base64_padding() -> None:
+    """RFC 7515 leaves the `=` padding out; PyJWT 2.15 takes a token that has it. Not checked against a live gateway."""
+    jwk, private_key = _rsa_material()
+    verifier = OIDCVerifier("https://issuer.example", "api", jwks_uri=None, jwks={"keys": [jwk]})
+    policy = parse_policies_xml(
+        '<policies><inbound><validate-jwt header-name="Authorization" require-scheme="Bearer"><issuer-signing-keys>'
+        f'<key n="{jwk["n"]}" e="{jwk["e"]}" id="rsa-kid" /></issuer-signing-keys></validate-jwt></inbound></policies>'
+    ).inbound[0]
+    claims = {"iss": "https://issuer.example", "aud": "api", "exp": int(time.time()) + 300, "sub": "someone"}
+    head = _padded(json.dumps({"alg": "RS256", "kid": "rsa-kid"}).encode())
+    for filler in ("", "x", "xx"):
+        body = _padded(json.dumps({**claims, "filler": filler}).encode())
+        signature = private_key.sign(head + b"." + body, padding.PKCS1v15(), hashes.SHA256())
+        token = b".".join([head, body, _padded(signature)]).decode()
+        assert token.endswith("=")
+        assert verifier.decode(token)["sub"] == "someone"
+
+        altered = b".".join([head, body, _padded(signature[:-1] + bytes([signature[-1] ^ 1]))]).decode()
+        with pytest.raises(HTTPException):
+            verifier.decode(altered)
+
+        async def answers(*tokens: str) -> list[Any]:
+            async with _static_client() as client:
+                return [await policy.apply_async(_request(each), _runtime(client)) for each in tokens]
+
+        accepted, refused = asyncio.run(answers(token, altered))
+        assert accepted is None
+        assert refused is not None and refused.status_code == 401
 
 
 def test_config_oidc_verifier_selects_ec_algorithm_and_rejects_rs384() -> None:

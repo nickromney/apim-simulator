@@ -432,6 +432,26 @@ def test_a_connection_named_header_reaches_the_backend_but_not_the_caller() -> N
     assert response.headers["x-visible"] == "yes"
 
 
+@pytest.mark.parametrize("path", ["/api%0A", "/ap%0Ai", "/%0A"])
+def test_a_newline_in_an_unserved_path_gets_the_gateways_own_404(path: str) -> None:
+    with _app_client(_config(), httpx.MockTransport(lambda _: httpx.Response(200))) as client:
+        reply = client.get(path)
+    assert reply.status_code == 404
+    assert reply.json() == {"statusCode": 404, "message": "Resource not found"}
+
+
+def test_a_newline_in_a_served_path_reaches_the_backend_as_it_was_sent() -> None:
+    seen: list[bytes] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.raw_path)
+        return httpx.Response(204)
+
+    with _app_client(_config(), httpx.MockTransport(handler)) as client:
+        assert client.get("/api/a%0Ab%0A").status_code == 204
+    assert seen == [b"/a%0Ab%0A"]
+
+
 def test_a_raw_non_ascii_path_is_answered_with_an_empty_400() -> None:
     """A live gateway refused `GET /o/echo/é` sent unescaped (2026-12-11).
 

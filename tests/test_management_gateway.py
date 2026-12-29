@@ -194,6 +194,20 @@ def test_router_drops_hop_by_hop_headers_and_keeps_host() -> None:
     assert headers["x-forwarded-for"] == "203.0.113.9, 127.0.0.1"
 
 
+def test_router_forwards_a_path_with_a_newline_as_it_was_sent() -> None:
+    seen: list[bytes] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.raw_path)
+        return httpx.Response(204)
+
+    async def scenario(client: httpx.AsyncClient) -> None:
+        assert (await client.get("/api/a%0Ab%0A")).status_code == 204
+
+    _run_with_upstream(handler, scenario)
+    assert seen == [b"/api/a%0Ab%0A"]
+
+
 def test_router_answers_its_own_probes_without_the_serving_instance() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused", request=request)

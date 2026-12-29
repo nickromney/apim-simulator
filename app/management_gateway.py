@@ -24,6 +24,7 @@ from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
 from app.upstream_stream import UpstreamStreamingResponse
+from app.urls import CATCH_ALL_PATH
 
 logger = logging.getLogger("apim-simulator.management-gateway")
 
@@ -192,7 +193,7 @@ def _build_router() -> APIRouter:
             "serving_gateway": await _probe_upstream(settings, request.app.state.http_client),
         }
 
-    @router.api_route("/{full_path:path}", methods=FORWARDED_METHODS, include_in_schema=False)
+    @router.api_route(CATCH_ALL_PATH, methods=FORWARDED_METHODS, include_in_schema=False)
     async def forward(full_path: str, request: Request) -> Response:  # noqa: ARG001 - path is read from the scope
         return await forward_request(request)
 

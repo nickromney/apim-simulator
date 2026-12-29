@@ -91,7 +91,7 @@ EXPECTED_ROUTES = {
     ("DELETE", "/apim/management/subscriptions/{subscription_id}"),
     ("DELETE", "/apim/management/tags/{tag_id}"),
     ("DELETE", "/apim/management/users/{user_id}"),
-    ("DELETE", "/{full_path:path}"),
+    ("DELETE", "/{full_path:any_path}"),
     ("GET", "/"),
     ("GET", "/apim/health"),
     ("GET", "/apim/management/api-version-sets"),
@@ -190,10 +190,10 @@ EXPECTED_ROUTES = {
     ("GET", "/apim/openapi.json"),
     ("GET", "/apim/redoc"),
     ("GET", "/status-0123456789abcdef"),
-    ("GET", "/{full_path:path}"),
+    ("GET", "/{full_path:any_path}"),
     ("PATCH", "/apim/management/subscriptions/{subscription_id}"),
     ("PUT", "/apim/management/subscriptions/{subscription_id}"),
-    ("PATCH", "/{full_path:path}"),
+    ("PATCH", "/{full_path:any_path}"),
     ("POST", "/apim/oauth2/v2.0/token"),
     ("POST", "/apim/management/apis/{api_id}/import"),
     ("POST", "/apim/management/apis/{api_id}/artifacts"),
@@ -205,7 +205,7 @@ EXPECTED_ROUTES = {
     ("POST", "/apim/management/subscriptions/{subscription_id}/rotate"),
     ("POST", "/apim/portal/subscriptions"),
     ("POST", "/apim/reload"),
-    ("POST", "/{full_path:path}"),
+    ("POST", "/{full_path:any_path}"),
     ("PUT", "/apim/management/api-version-sets/{version_set_id}"),
     ("PUT", "/apim/management/apis/{api_id}"),
     ("PUT", "/apim/management/apis/{api_id}/artifacts"),
@@ -232,7 +232,7 @@ EXPECTED_ROUTES = {
     ("PUT", "/apim/management/products/{product_id}/tags/{tag_id}"),
     ("PUT", "/apim/management/tags/{tag_id}"),
     ("PUT", "/apim/management/users/{user_id}"),
-    ("PUT", "/{full_path:path}"),
+    ("PUT", "/{full_path:any_path}"),
 }
 
 
@@ -269,7 +269,7 @@ def test_gateway_catch_all_is_registered_last() -> None:
     """
     app = create_app()
     paths = [route.path for route in _flatten_routes(app.routes) if hasattr(route, "methods")]
-    catch_all_positions = [index for index, path in enumerate(paths) if path == "/{full_path:path}"]
+    catch_all_positions = [index for index, path in enumerate(paths) if path == "/{full_path:any_path}"]
 
     assert catch_all_positions, "gateway catch-all route is missing"
     specific_positions = [index for index, path in enumerate(paths) if path.startswith("/apim/")]
