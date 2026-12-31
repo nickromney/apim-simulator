@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from xml.etree.ElementTree import Element, SubElement
+
 import pytest
 from fastapi import HTTPException
 
@@ -12,6 +14,8 @@ from app.config import (
     OperationResponseMetadataConfig,
 )
 from app.policy import PolicyRequest, PolicyRuntime, apply_inbound, parse_policies_xml
+from app.policy_attributes import CHILDREN, OPEN, undeclared_child_refusal
+from app.policy_catalogue import CATALOGUE
 
 
 def _policy(section: str, body: str) -> str:
@@ -72,8 +76,8 @@ def test_choose_requires_when_and_condition_but_accepts_boolean_constants() -> N
     false_req = PolicyRequest(method="GET", path="/", query={}, headers={}, variables={})
     assert apply_inbound([true_doc], true_req) is None
     assert apply_inbound([false_doc], false_req) is None
-    assert true_req.variables["selected"] == "yes"
-    assert false_req.variables["selected"] == "otherwise"
+    assert true_req.policy_variables["selected"] == "yes"
+    assert false_req.policy_variables["selected"] == "otherwise"
 
 
 @pytest.mark.parametrize(
@@ -281,3 +285,119 @@ def test_llm_emit_token_metric_is_inbound_only() -> None:
     policy = '<llm-emit-token-metric><dimension name="API ID" /></llm-emit-token-metric>'
     with pytest.raises(HTTPException):
         parse_policies_xml(f"<policies><outbound>{policy}</outbound></policies>")
+
+
+@pytest.mark.parametrize(
+    ("element", "child", "expected"),
+    [
+        ('<choose><when condition="@(true)" /><else /></choose>', "else", "when, otherwise"),
+        ('<choose><when condition="@(true)" /><return-response /></choose>', "return-response", "when, otherwise"),
+        (
+            '<check-header name="x" failed-check-httpcode="401" failed-check-error-message="no" ignore-case="false">'
+            "<values><value>a</value></values></check-header>",
+            "values",
+            "value",
+        ),
+        (
+            '<validate-jwt header-name="Authorization"><issuer-signing-keys><key>c2VjcmV0</key></issuer-signing-keys>'
+            '<required-claims><claim name="role"><valeu>admin</valeu></claim></required-claims></validate-jwt>',
+            "valeu",
+            "value",
+        ),
+    ],
+)
+def test_an_element_a_policy_does_not_declare_is_refused(element: str, child: str, expected: str) -> None:
+    """Left out in silence, a misspelt child is a check that never runs."""
+    with pytest.raises(HTTPException) as refusal:
+        parse_policies_xml(_policy("inbound", element))
+    assert f"has invalid child element '{child}'" in refusal.value.detail
+    assert f"expected: '{expected}'" in refusal.value.detail
+
+
+@pytest.mark.parametrize(
+    "xml",
+    [
+        "<base>{}</base>",
+        '<xsl-transform>{}<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0" />'
+        "</xsl-transform>",
+        '<include-fragment fragment-id="f">{}</include-fragment>',
+        '<set-variable name="a" value="b">{}</set-variable>',
+        '<rate-limit-by-key calls="1" renewal-period="60" counter-key="k">{}</rate-limit-by-key>',
+        '<quota-by-key calls="1" renewal-period="300" counter-key="k">{}</quota-by-key>',
+        '<set-backend-service base-url="http://b.test">{}</set-backend-service>',
+        '<rewrite-uri template="/x">{}</rewrite-uri>',
+        '<authentication-basic username="u" password="p">{}</authentication-basic>',
+        "<mock-response>{}</mock-response>",
+        '<cache-lookup-value key="k" variable-name="v">{}</cache-lookup-value>',
+        '<llm-token-limit counter-key="k" tokens-per-minute="1" estimate-prompt-tokens="false">{}</llm-token-limit>',
+        '<return-response><set-status code="200" reason="OK">{}</set-status></return-response>',
+        '<send-request response-variable-name="r"><set-url>http://side.test/{}</set-url><set-method>GET</set-method></send-request>',
+        '<send-request response-variable-name="r"><set-url>http://side.test/</set-url><set-method>GET</set-method>{}</send-request>',
+        '<validate-jwt header-name="A"><openid-config url="http://i.test/">{}</openid-config></validate-jwt>',
+        '<validate-jwt header-name="A"><issuer-signing-keys><key>c2VjcmV0{}</key></issuer-signing-keys></validate-jwt>',
+        '<validate-content unspecified-content-type-action="ignore" max-size="1" size-exceeded-action="ignore">{}'
+        "</validate-content>",
+        '<validate-parameters specified-parameter-action="ignore" unspecified-parameter-action="ignore">{}'
+        "</validate-parameters>",
+        '<validate-parameters specified-parameter-action="ignore" unspecified-parameter-action="ignore">'
+        '<query specified-parameter-action="ignore" unspecified-parameter-action="ignore">{}</query>'
+        "</validate-parameters>",
+    ],
+)
+def test_a_policy_inside_an_element_that_does_not_take_it_is_refused(xml: str) -> None:
+    fragments = {"f": "<fragment />"}
+    parse_policies_xml(_policy("inbound", xml.format("")), policy_fragments=fragments)
+    for inside in (
+        '<check-header name="x" failed-check-httpcode="401" failed-check-error-message="no" ignore-case="false" />',
+        "<bogus />",
+    ):
+        with pytest.raises(HTTPException, match="has invalid child element") as refusal:
+            parse_policies_xml(_policy("inbound", xml.format(inside)), policy_fragments=fragments)
+        assert refusal.value.status_code == 500
+
+
+def _nested(path: str) -> tuple[Element, Element]:
+    """An element at a path, inside its policy: the policy, and the innermost element."""
+    outer, *inner = path.split("/")
+    policy = innermost = Element(outer)
+    for tag in inner:
+        innermost = SubElement(innermost, tag)
+    return policy, innermost
+
+
+def test_every_element_says_what_it_holds() -> None:
+    """One rule for them all, so a policy added to the catalogue without its children fails here."""
+    tags = {tag for element in CATALOGUE for tag in (element.name, *element.aliases)}
+    assert tags - set(CHILDREN) == {path for path in OPEN if "/" not in path}
+    for path, expected in CHILDREN.items():
+        policy, innermost = _nested(path)
+        assert undeclared_child_refusal(policy) is None, path
+        SubElement(innermost, "bogus")
+        refusal = undeclared_child_refusal(policy)
+        assert refusal is not None, path
+        assert f"The element '{innermost.tag}' has invalid child element 'bogus'." in refusal
+        innermost.remove(innermost[0])
+        for child in expected:
+            SubElement(innermost, child)
+        assert undeclared_child_refusal(policy) is None, path
+
+
+def test_a_second_otherwise_is_refused() -> None:
+    with pytest.raises(HTTPException, match="only one otherwise"):
+        parse_policies_xml(
+            _policy("inbound", '<choose><when condition="@(true)" /><otherwise /><otherwise /></choose>')
+        )
+
+
+@pytest.mark.parametrize(
+    ("sections", "problem"),
+    [
+        ("<inbound /><inbound />", "<inbound> is repeated"),
+        ("<inbounds />", "<inbounds> is not a policy section"),
+        ("<ip-filter action='allow' />", "<ip-filter> is not a policy section"),
+    ],
+)
+def test_a_section_that_would_never_run_is_refused(sections: str, problem: str) -> None:
+    """https://learn.microsoft.com/en-us/azure/api-management/set-edit-policies"""
+    with pytest.raises(HTTPException, match=problem):
+        parse_policies_xml(f"<policies>{sections}</policies>")

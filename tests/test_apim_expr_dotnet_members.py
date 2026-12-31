@@ -45,7 +45,8 @@ def _request(**overrides: Any) -> PolicyRequest:
         "path": "/items",
         "query": {"q": "1"},
         "headers": {"x-key": "demo", "Authorization": f"Bearer {_JWT}"},
-        "variables": {"v": "x", "obj": None},
+        "variables": {},
+        "policy_variables": {"v": "x", "obj": None},
         "body": b'{"a":1}',
     }
     fields.update(overrides)
@@ -135,10 +136,10 @@ _REFUSED = [
 @pytest.mark.parametrize(("expression", "member"), _REFUSED)
 def test_a_python_or_simulator_member_is_refused(expression: str, member: str) -> None:
     request = _request()
-    variables_before = dict(request.variables)
+    variables_before = dict(request.policy_variables)
     with pytest.raises(ValueError, match=f"^Unsupported expression member: {member}$"):
         _evaluate(expression, request)
-    assert request.variables == variables_before
+    assert request.policy_variables == variables_before
     assert request.headers == _request().headers
 
 
@@ -146,7 +147,7 @@ def test_a_python_member_cannot_reach_a_stored_value() -> None:
     """A value a policy stored is shared with later policies; a Python member must not change it."""
     stored = {"a": 1}
     listed = [1, 2]
-    request = _request(variables={"obj": stored, "list": listed})
+    request = _request(policy_variables={"obj": stored, "list": listed})
     for expression in (
         '@(((JObject)context.Variables["obj"]).clear())',
         '@(((JArray)context.Variables["list"]).pop())',
@@ -348,13 +349,15 @@ def test_an_integer_attribute_that_is_not_a_number_is_still_refused_as_such() ->
     from app.policy_transforms import SetStatus
     from app.policy_values import _validated_policy_int
 
-    request = _request(variables={"v": "x"})
+    request = _request(policy_variables={"v": "x"})
     with pytest.raises(HTTPException, match="set-status code must be an integer"):
         SetStatus(code='@(context.Variables["v"])', reason="x").apply(request)
     with pytest.raises(HTTPException, match="calls must be an integer"):
         _validated_policy_int('@(context.Variables["v"])', request, None, name="calls", minimum=1)
     assert (
-        _validated_policy_int('@(context.Variables["n"])', _request(variables={"n": "7"}), None, name="n", minimum=1)
+        _validated_policy_int(
+            '@(context.Variables["n"])', _request(policy_variables={"n": "7"}), None, name="n", minimum=1
+        )
         == 7
     )
 
@@ -414,7 +417,7 @@ def test_the_renamed_members_still_work() -> None:
 
 def test_a_null_conditional_python_member_is_refused_and_changes_nothing() -> None:
     stored = {"a": 1}
-    request = _request(headers={"X-A": "a"}, variables={"o": stored})
+    request = _request(headers={"X-A": "a"}, policy_variables={"o": stored})
     for expression, member in (
         ('@(context.Request.Headers.GetValueOrDefault("X-A")?.upper())', "upper"),
         ('@(((JObject)context.Variables["o"])?.clear())', "clear"),

@@ -69,7 +69,7 @@ class AuthenticationManagedIdentity(PolicyNode):
         resource = render_policy_value(self.resource, req, runtime)
         if not resource:
             if self.output_token_variable_name:
-                req.variables[self.output_token_variable_name] = None
+                req.policy_variables[self.output_token_variable_name] = None
             if self.ignore_error:
                 return None
             raise HTTPException(status_code=500, detail="authentication-managed-identity token acquisition failed")
@@ -84,7 +84,7 @@ class AuthenticationManagedIdentity(PolicyNode):
             raise
         req.headers["authorization"] = f"Bearer {token}"
         if self.output_token_variable_name:
-            req.variables[self.output_token_variable_name] = token
+            req.policy_variables[self.output_token_variable_name] = token
             _record_variable_write(runtime, self.output_token_variable_name, token, "authentication-managed-identity")
         _record_step(runtime, "authentication-managed-identity", {"resource": resource})
         return None

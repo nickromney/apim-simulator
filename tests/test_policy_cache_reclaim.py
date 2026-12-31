@@ -43,7 +43,7 @@ def _store_response(runtime: PolicyRuntime, path: str, duration: str = "2") -> N
 def _lookup_value(runtime: PolicyRuntime, key: str) -> bool:
     req = _request()
     CacheLookupValue(key=key, variable_name="v").apply(req, runtime)
-    return "v" in req.variables
+    return "v" in req.policy_variables
 
 
 def _lookup_response(runtime: PolicyRuntime, path: str) -> bool:
@@ -162,7 +162,7 @@ def test_a_sweep_leaves_missed_cache_keys_alone() -> None:
     # Same-request behaviour unchanged: storing the missed key still reads as a miss for this request.
     CacheStoreValue(key="missed", value="'v'", duration="100").apply(req, runtime)
     CacheLookupValue(key="missed", variable_name="v").apply(req, runtime)
-    assert "v" not in req.variables
+    assert "v" not in req.policy_variables
     # The next request shares the stores but not the per-request missed keys.
     later = PolicyRuntime(clock=runtime.clock, value_cache=runtime.value_cache)
     assert _lookup_value(later, "missed")

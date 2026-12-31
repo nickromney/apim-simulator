@@ -568,7 +568,7 @@ async def apply_backend_async(
     req.section = "backend"
     if runtime is not None:
         for name, value in runtime.backend_variable_initializers:
-            req.variables[name] = value
+            req.policy_variables[name] = value
             _record_variable_write(runtime, name, value, "llm-token-limit")
         runtime.backend_variable_initializers.clear()
     return await _apply_section_async(docs, "backend", req, runtime)
@@ -628,6 +628,7 @@ def apply_outbound(
     *,
     headers: dict[str, str],
     variables: dict[str, Any] | None = None,
+    policy_variables: dict[str, Any] | None = None,
     response_status_code: int | None = None,
     response_body: bytes = b"",
     response_media_type: str | None = None,
@@ -639,6 +640,7 @@ def apply_outbound(
         query={},
         headers=headers,
         variables=variables or {},
+        policy_variables=policy_variables,
         response_status_code=response_status_code,
         response_headers=headers,
         response_body=response_body,

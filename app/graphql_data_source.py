@@ -110,7 +110,15 @@ def _resolver_request(call: FieldCall, original: Any, method: str) -> Any:
         _graphql_parent=call.parent or {},
         _request_headers=MultiValueMap(seen or headers),
     )
-    req = PolicyRequest(method=method, path="/", query={}, headers=headers, variables=variables, body=call.body())
+    req = PolicyRequest(
+        method=method,
+        path="/",
+        query={},
+        headers=headers,
+        variables=variables,
+        body=call.body(),
+        policy_variables=dict(original.policy_variables),
+    )
     # context.Response is there before the call is made: a 200 with nothing in it.
     req.response_status_code = 200
     return req

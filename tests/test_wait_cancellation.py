@@ -90,8 +90,8 @@ def test_a_cancelled_wait_leaves_no_child_running_and_sets_no_variable(wait_for:
         release.set()
         await _yield()
         assert completed == []
-        assert "a" not in req.variables
-        assert "b" not in req.variables
+        assert "a" not in req.policy_variables
+        assert "b" not in req.policy_variables
 
     asyncio.run(scenario())
 
@@ -124,7 +124,7 @@ def test_a_child_failing_while_the_wait_is_cancelled_logs_no_unretrieved_excepti
         gc.collect()
         await _yield()
         assert [context.get("message") for context in unhandled] == []
-        assert "a" not in req.variables
+        assert "a" not in req.policy_variables
 
     asyncio.run(scenario())
 
@@ -201,8 +201,8 @@ def test_wait_any_goes_on_when_the_first_child_to_finish_succeeded(
     order: tuple[str, str], timing: dict[str, str]
 ) -> None:
     req = asyncio.run(_run_any(order, timing))
-    assert "ok" in req.variables
-    assert "bad" not in req.variables
+    assert "ok" in req.policy_variables
+    assert "bad" not in req.policy_variables
 
 
 @pytest.mark.parametrize(
@@ -235,7 +235,7 @@ def test_wait_all_still_fails_on_a_failing_child_once_every_child_has_finished()
         req = _request()
         with pytest.raises(PolicyConnectionError, match="send-request failed: timed out"):
             await apply_inbound_async([_policies("all", ("bad", "ok"))], req, _runtime(handler))
-        assert "ok" in req.variables
+        assert "ok" in req.policy_variables
         return answered
 
     assert asyncio.run(scenario()) == ["ok"]

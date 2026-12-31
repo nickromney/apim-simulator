@@ -18,7 +18,7 @@ import time
 
 # Tests and the golden generator patch app.apim_expr.uuid.uuid4, so the name stays importable here.
 import uuid as uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from http import HTTPStatus
@@ -50,6 +50,7 @@ from app.apim_expr_runtime import (
     # Patched by tests and the golden generator as app.apim_expr._DateTimeNamespace.
     _DateTimeNamespace as _DateTimeNamespace,
 )
+from app.apim_expr_runtime import claim_text as claim_text
 from app.apim_expr_translate import (
     Block,
     Declare,
@@ -607,10 +608,21 @@ _NO_DEFAULT: Any = object()
 
 
 class _ExpressionVariables(ExpressionMap):
-    """context.Variables: every variable can be read, but the gateway's own working entries are not listed."""
+    """context.Variables: the variables policies set, and those facts of the gateway's own a policy may read.
+
+    Only the first are listed. The gateway's are copies (`_readable`): an expression can add to a list it is given.
+    """
+
+    def __init__(
+        self, data: dict[str, Any] | None, *, dictionary: str = "Variables", gateway: Mapping[str, Any] | None = None
+    ):
+        super().__init__(data, dictionary=dictionary)
+        for name, value in _readable(gateway or {}).items():
+            self.setdefault(name, value)
+        self._own = frozenset(map(str, data or ()))
 
     def _listed(self) -> list[str]:
-        return [key for key in self.keys() if not key.startswith("_") and key not in _PIPELINE_VARIABLES]
+        return [key for key in self.keys() if key in self._own]
 
     @property
     def Keys(self) -> list[str]:
@@ -636,39 +648,43 @@ class _ExpressionVariables(ExpressionMap):
         return [(key, dict.__getitem__(self, key)) for key in self._listed()]
 
 
-# Entries the gateway itself keeps in the request's variables; a policy never set them.
-_PIPELINE_VARIABLES = frozenset(
-    {
-        "route",
-        "api_id",
-        "api_name",
-        "operation_id",
-        "operation_name",
-        "subscription_id",
-        "products",
-        "product_id",
-        "user_id",
-        "location",
-        "gateway_id",
-        "gateway_is_managed",
-        "service_id",
-        "service_name",
-        "request_id",
-        "backend_id",
-        "client_ip",
-        "correlation_id",
-        "incoming_host",
-        "forwarded_host",
-        "forwarded_proto",
-        "forwarded_for",
-        "subscription_owner",
-        "subscription_groups",
-        "rate_limit_store",
-        "quota_store",
-        "original_request_url",
-        "selected_backend_url",
-    }
+# What an expression may read of the gateway's own data by name, when no policy has set a variable of that name.
+_GATEWAY_FACTS = (
+    "route",
+    "api_id",
+    "api_name",
+    "operation_id",
+    "operation_name",
+    "subscription_id",
+    "products",
+    "product_id",
+    "user_id",
+    "location",
+    "gateway_id",
+    "gateway_is_managed",
+    "service_id",
+    "service_name",
+    "request_id",
+    "backend_id",
+    "client_ip",
+    "correlation_id",
+    "incoming_host",
+    "forwarded_host",
+    "forwarded_proto",
+    "forwarded_for",
+    "subscription_owner",
+    "subscription_groups",
+    "original_request_url",
+    "selected_backend_url",
+    "selected_backend_id",
+    "upstream_url",
+    "error",
 )
+
+
+def _readable(gateway: Mapping[str, Any]) -> dict[str, Any]:
+    facts = {name: gateway[name] for name in _GATEWAY_FACTS if name in gateway}
+    return {name: list(value) if isinstance(value, list | tuple) else value for name, value in facts.items()}
 
 
 @dataclass(frozen=True)
@@ -701,15 +717,12 @@ class ExpressionContext:
     RequestId: str = ""
     Workspace: _ExpressionWorkspace | None = None
     clock: _RequestClock | None = None
+    Tracing: bool = False
 
     @property
     def LastError(self) -> _ExpressionLastError | None:
         """Null until something has failed (a live gateway, 2026-12-11)."""
         return self.last_error
-
-    @property
-    def Tracing(self) -> bool:
-        return self.variables.get("_tracing") is True
 
     @property
     def Timestamp(self) -> DateTime:
@@ -995,7 +1008,7 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
         response=_ExpressionResponse(req),
         subscription=members(ExpressionSubscription, req.variables.get("_expression_subscription"))
         or (ExpressionSubscription(Id=subscription_id) if subscription_id else None),
-        variables=_ExpressionVariables(req.variables, dictionary="Variables"),
+        variables=_ExpressionVariables(req.policy_variables, gateway=req.variables),
         clock=_RequestClock(req.variables),
         User=members(ExpressionUser, req.variables.get("_expression_user")),
         Api=None if in_resolver else _ExpressionApi.of(req.variables.get("_expression_api") or {}, _service_url(req)),
@@ -1023,6 +1036,7 @@ def build_expression_context(req: PolicyRequest) -> ExpressionContext:
         else None,
         RequestId=str(req.variables.get("request_id") or ""),
         last_error=_last_error(req.variables.get("_last_error")),
+        Tracing=req.variables.get("_tracing") is True,
     )
 
 

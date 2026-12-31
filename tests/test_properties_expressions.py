@@ -315,16 +315,16 @@ def test_a_typed_lookup_returns_only_a_value_of_that_type(stored: Any, type_name
     expected_type, _ = _TYPES[type_name]
     expression = f'@(context.Variables.GetValueOrDefault<{type_name}>("v"))'
     if type(stored) is expected_type:
-        result = _evaluate(expression, variables={"v": stored})
+        result = _evaluate(expression, policy_variables={"v": stored})
         assert result == stored and type(result) is expected_type
     else:
         with pytest.raises(InvalidCastError, match="Unable to convert context variable `v`"):
-            _evaluate(expression, variables={"v": stored})
+            _evaluate(expression, policy_variables={"v": stored})
 
 
 @given(_STORED)
 def test_an_object_lookup_takes_any_stored_type(stored: Any) -> None:
-    result = _evaluate('@(context.Variables.GetValueOrDefault<object>("v"))', variables={"v": stored})
+    result = _evaluate('@(context.Variables.GetValueOrDefault<object>("v"))', policy_variables={"v": stored})
     assert result == stored and type(result) is type(stored)
 
 
@@ -352,4 +352,4 @@ def test_a_cached_expression_reads_the_request_it_is_given(values: list[str | No
 def test_a_cached_block_starts_each_run_with_fresh_locals(starts: list[int]) -> None:
     for start in starts:
         block = '@{ var total = context.Variables.GetValueOrDefault<int>("start"); total = total + 1; return total; }'
-        assert _evaluate(block, variables={"start": start}) == start + 1
+        assert _evaluate(block, policy_variables={"start": start}) == start + 1

@@ -947,5 +947,5 @@ def build_user_payload(auth: AuthContext, issuer: str | None, audience: str | No
         "issuer": issuer or claims.get("iss"),
         "aud": audience or claims.get("aud"),
         "subscription": auth.subscription.model_dump() if auth.subscription is not None else None,
-        "products": auth.subscription_products,
+        "products": list(auth.subscription_products),
     }

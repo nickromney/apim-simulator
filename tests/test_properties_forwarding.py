@@ -265,7 +265,7 @@ def test_a_callout_header_does_not_change_the_request_it_was_sent_from(name: str
 
     assert seen == [callout]
     assert request.headers[name] == original
-    assert request.variables["after"] == original
+    assert request.policy_variables["after"] == original
 
 
 # --- AGENTS.md: a transformed body was forwarded with the incoming Content-Length ---

@@ -43,7 +43,8 @@ def _request() -> PolicyRequest:
         path="/api/items",
         query={"page": "2"},
         headers={"x-n": "5", "Authorization": "Bearer x"},
-        variables={"count": "7"},
+        variables={},
+        policy_variables={"count": "7"},
         body=b"payload",
     )
 
@@ -54,7 +55,7 @@ def _outcome(expression: str) -> tuple[Any, ...]:
         value: Any = evaluate_apim_expression(expression, build_expression_context(request))
     except Exception as exc:  # noqa: BLE001 - the failure is the observable result
         value = (type(exc).__name__, str(exc))
-    return value, request.body, dict(request.variables)
+    return value, request.body, dict(request.variables), dict(request.policy_variables)
 
 
 def _full_environment(context: Any, scope: dict[str, Any], bound: Any = None) -> dict[str, object]:

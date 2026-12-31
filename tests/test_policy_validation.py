@@ -123,7 +123,7 @@ def test_validate_content_detect_records_errors_without_blocking() -> None:
     )
     req = _request(body=b"nope", headers={"content-type": "application/json"})
     assert apply_inbound([doc], req) is None
-    errors = req.variables["contentErrors"]
+    errors = req.policy_variables["contentErrors"]
     assert len(errors) == 1
     assert errors[0]["Name"] == "application/json"
     assert errors[0]["Type"] == "RequestBody"
@@ -159,7 +159,7 @@ def test_validate_content_records_apim_error_shape_and_generic_outbound_message(
         "statusCode": 502,
         "message": "The request could not be processed due to an internal error. Contact the API owner.",
     }
-    assert req.variables["contentErrors"] == [
+    assert req.policy_variables["contentErrors"] == [
         {
             "Name": "application/json",
             "Type": "ResponseBody",
@@ -273,7 +273,7 @@ def test_validate_content_detects_size_errors_without_interrupting() -> None:
     )
     req = _request(body=b"long")
     assert apply_inbound([doc], req) is None
-    assert req.variables["sizeErrors"] == [
+    assert req.policy_variables["sizeErrors"] == [
         {
             "Name": "",
             "Type": "RequestBody",
@@ -401,7 +401,7 @@ def test_validate_content_enforces_operation_json_schema() -> None:
     assert blocked is not None
     assert blocked.status_code == 400
     assert "does not conform to the definition Request" in blocked.body.decode()
-    assert invalid.variables["contentErrors"][0]["ValidationRule"] == "IncorrectMessage"
+    assert invalid.policy_variables["contentErrors"][0]["ValidationRule"] == "IncorrectMessage"
 
 
 def test_validate_content_schema_overrides_and_case_insensitive_names() -> None:
@@ -478,8 +478,8 @@ def test_validate_content_reports_missing_api_schema() -> None:
         "statusCode": 400,
         "message": "The request could not be processed due to an internal error. Contact the API owner.",
     }
-    assert req.variables["contentErrors"][0]["Type"] == "ApiSchema"
-    assert req.variables["contentErrors"][0]["ValidationRule"] == ""
+    assert req.policy_variables["contentErrors"][0]["Type"] == "ApiSchema"
+    assert req.policy_variables["contentErrors"][0]["ValidationRule"] == ""
 
 
 def test_validate_content_reports_missing_definition() -> None:
@@ -514,8 +514,8 @@ def test_validate_content_reports_missing_definition() -> None:
     )
     blocked = apply_inbound([doc], req, PolicyRuntime(gateway_config=config))
     assert blocked is not None
-    assert req.variables["contentErrors"][0]["ValidationRule"] == "MissingDefinition"
-    assert "definition Missing" in req.variables["contentErrors"][0]["Details"]
+    assert req.policy_variables["contentErrors"][0]["ValidationRule"] == "MissingDefinition"
+    assert "definition Missing" in req.policy_variables["contentErrors"][0]["Details"]
 
 
 def test_validate_content_uses_response_schema_for_status_code() -> None:
@@ -730,7 +730,7 @@ def test_validate_parameters_records_detected_header_query_and_path_errors() -> 
         variables=_operation_variables(),
     )
     assert apply_inbound([doc], req, runtime) is None
-    errors = req.variables["parameterErrors"]
+    errors = req.policy_variables["parameterErrors"]
     assert {item["Type"] for item in errors} == {"RequestHeader", "QueryParameter", "PathParameter"}
     assert all(item["Action"] == "detect" for item in errors)
 
@@ -767,7 +767,7 @@ def test_validate_headers_rejects_unspecified_response_headers() -> None:
         "statusCode": 502,
         "message": "The request could not be processed due to an internal error. Contact the API owner.",
     }
-    assert req.variables["headerErrors"][0] == {
+    assert req.policy_variables["headerErrors"][0] == {
         "Name": "x-extra",
         "Type": "ResponseHeader",
         "ValidationRule": "Unspecified",
@@ -816,13 +816,12 @@ def test_validate_status_code_prevent_short_circuits_with_502() -> None:
     runtime = PolicyRuntime(gateway_config=_operation_config())
 
     headers: dict[str, str] = {}
-    variables = _operation_variables()
     req = PolicyRequest(
         method="POST",
         path="/api/echo",
         query={},
         headers=headers,
-        variables=variables,
+        variables=_operation_variables(),
         response_status_code=418,
         response_headers=headers,
         response_body=b"teapot",
@@ -832,7 +831,7 @@ def test_validate_status_code_prevent_short_circuits_with_502() -> None:
     assert blocked is not None
     assert blocked.status_code == 502
     assert b"teapot" not in blocked.body
-    assert variables["statusErrors"] == [
+    assert req.policy_variables["statusErrors"] == [
         {
             "Name": "418",
             "Type": "StatusCode",

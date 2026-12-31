@@ -61,7 +61,7 @@ DATA = {
 
 
 def _evaluate(expression: str) -> Any:
-    request = PolicyRequest(method="GET", path="/api", query={}, headers={}, variables=dict(DATA))
+    request = PolicyRequest(method="GET", path="/api", query={}, headers={}, variables={}, policy_variables=dict(DATA))
     return evaluate_apim_expression(f"@({expression})", build_expression_context(request))
 
 

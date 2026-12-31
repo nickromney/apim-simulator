@@ -199,6 +199,9 @@ class PolicyRequest:
     # Which policy section is executing. Policies that act on "the message"
     # (set-body, validate-content) act on the response in outbound.
     section: str = "inbound"
+    # `variables` is what the gateway knows of the call. What policies set by name is kept here and nowhere else,
+    # so no name a policy picks, or takes from the caller, can reach the gateway's own.
+    policy_variables: dict[str, Any] = field(default_factory=dict)
 
     def __init__(
         self,
@@ -213,6 +216,7 @@ class PolicyRequest:
         response_body: bytes = b"",
         response_media_type: str | None = None,
         section: str = "inbound",
+        policy_variables: dict[str, Any] | None = None,
     ) -> None:
         self.method = method
         self.path = path
@@ -226,6 +230,7 @@ class PolicyRequest:
         self.response_body = response_body
         self.response_media_type = response_media_type
         self.section = section
+        self.policy_variables = policy_variables if policy_variables is not None else {}
 
     @property
     def in_outbound(self) -> bool:
@@ -322,7 +327,7 @@ class PolicyRuntime:
     http_client: httpx.AsyncClient | None = None
     timeout_seconds: float = 30.0
     trace: PolicyTraceCollector | None = None
-    openid_cache: dict[str, tuple[float, dict[str, Any], dict[str, Any]]] = field(default_factory=dict)
+    openid_cache: dict[str, Any] = field(default_factory=dict)
     response_cache: dict[str, Any] = field(default_factory=dict)
     value_cache: dict[str, Any] = field(default_factory=dict)
     # Slots taken per limit-concurrency key, shared by every request of the app.

@@ -508,14 +508,14 @@ class CacheLookupValue(PolicyNode):
         missed = key in runtime.missed_cache_keys
         entry = None if missed else _cleanup_value_cache(runtime.value_cache, key, now)
         if entry is not None:
-            req.variables[self.variable_name] = entry.value
+            req.policy_variables[self.variable_name] = entry.value
             _record_variable_write(runtime, self.variable_name, entry.value, "cache-lookup-value")
             _record_step(runtime, "cache-lookup-value", {"status": "hit", "cache_key": key, "adapted": adapted})
             return None
         runtime.missed_cache_keys.add(key)
         if self.default_value is not None:
             value = evaluate_policy_value(self.default_value, req, runtime)
-            req.variables[self.variable_name] = value
+            req.policy_variables[self.variable_name] = value
             _record_variable_write(runtime, self.variable_name, value, "cache-lookup-value-default")
         _record_step(runtime, "cache-lookup-value", {"status": "miss", "cache_key": key, "adapted": adapted})
         return None

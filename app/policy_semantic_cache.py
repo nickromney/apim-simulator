@@ -279,7 +279,14 @@ async def _embed(text: str, backend_id: str, req: PolicyRequest, runtime: Policy
     backend = config.backends.get(backend_id)
     if backend is None or not backend.url:
         raise HTTPException(status_code=500, detail=f"llm-semantic-cache-lookup unknown backend: {backend_id}")
-    callout = PolicyRequest(method="POST", path="/", query={}, headers={}, variables=dict(req.variables))
+    callout = PolicyRequest(
+        method="POST",
+        path="/",
+        query={},
+        headers={},
+        variables=dict(req.variables),
+        policy_variables=dict(req.policy_variables),
+    )
     auth = apply_backend_credentials(backend, callout, config)
     headers = dict(callout.headers.as_header_pairs())
     if not any(name.lower() in {"authorization", "api-key"} for name in headers):

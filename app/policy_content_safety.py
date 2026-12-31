@@ -174,7 +174,14 @@ class _ContentSafetyClient:
         backend = config.backends.get(backend_id)
         if backend is None or not backend.url:
             raise HTTPException(status_code=500, detail=f"llm-content-safety unknown backend: {backend_id}")
-        callout = PolicyRequest(method="POST", path="/", query={}, headers={}, variables=dict(req.variables))
+        callout = PolicyRequest(
+            method="POST",
+            path="/",
+            query={},
+            headers={},
+            variables=dict(req.variables),
+            policy_variables=dict(req.policy_variables),
+        )
         auth = apply_backend_credentials(backend, callout, config)
         return cls(
             client=client,

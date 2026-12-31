@@ -2,28 +2,35 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hashlib
 import json
+import logging
+import math
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 from xml.etree.ElementTree import Element
 
+import httpx
 import jwt
+from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePublicKey
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from fastapi import HTTPException
 from jwt.algorithms import ECAlgorithm, HMACAlgorithm, RSAAlgorithm
 from jwt.exceptions import (
     ExpiredSignatureError,
     ImmatureSignatureError,
+    InvalidKeyError,
     InvalidSignatureError,
     InvalidTokenError,
     MissingRequiredClaimError,
 )
 
-from app.apim_expr import JwtValue
+from app.apim_expr import JwtValue, claim_text
 from app.policy_model import PolicyNode, PolicyRequest, PolicyRuntime, ResponseSpec
 from app.policy_values import (
     _json_error_response,
@@ -147,9 +154,26 @@ def _jwk_to_key(jwk: dict[str, Any]) -> Any:
             return ECAlgorithm.from_jwk(json.dumps(jwk))
         if key_type == "oct":
             return HMACAlgorithm.from_jwk(json.dumps(jwk))
-    except (InvalidTokenError, ValueError) as exc:
+    except Exception as exc:  # noqa: BLE001 - whatever is wrong with a member of someone else's key set
         raise _JwtValidationError("JwtInvalid", "Invalid signing key") from exc
     raise _JwtValidationError("JwtInvalid", "Unsupported signing key type")
+
+
+# .NET checks the lifetime, not when a token was issued, nor that its subject and ID are strings.
+_CLAIMS_CHECKED_HERE = {
+    "verify_aud": False,
+    "verify_iss": False,
+    "verify_iat": False,
+    "verify_sub": False,
+    "verify_jti": False,
+}
+
+
+def _key_fits(key: Any, algorithm: str) -> bool:
+    """Whether a key can verify this algorithm at all: a token may name any, and a key set may hold several kinds."""
+    if algorithm.startswith("HS"):
+        return isinstance(key, bytes)
+    return isinstance(key, EllipticCurvePublicKey if algorithm.startswith("ES") else RSAPublicKey)
 
 
 def _decode_signed_token(
@@ -160,14 +184,15 @@ def _decode_signed_token(
     require_expiration: bool,
     leeway: int,
 ) -> dict[str, Any]:
+    if not _key_fits(key, algorithm):
+        raise _JwtValidationError("TokenSignatureInvalid", "Signature validation failed")
     try:
         return jwt.decode(
             token,
             key,
             algorithms=[algorithm],
             options={
-                "verify_aud": False,
-                "verify_iss": False,
+                **_CLAIMS_CHECKED_HERE,
                 "require": ["exp"] if require_expiration else [],
             },
             leeway=leeway,
@@ -176,7 +201,7 @@ def _decode_signed_token(
         raise _expired_token_error(token) from exc
     except ImmatureSignatureError as exc:
         raise _JwtValidationError("JwtInvalid", "Token is not yet valid") from exc
-    except InvalidSignatureError as exc:
+    except (InvalidSignatureError, InvalidKeyError) as exc:
         raise _JwtValidationError("TokenSignatureInvalid", "Signature validation failed") from exc
     except InvalidTokenError as exc:
         raise _token_error(exc) from exc
@@ -187,9 +212,8 @@ def _decode_unsigned_token(token: str, *, require_expiration: bool, leeway: int)
         return jwt.decode(
             token,
             options={
+                **_CLAIMS_CHECKED_HERE,
                 "verify_signature": False,
-                "verify_aud": False,
-                "verify_iss": False,
                 "verify_exp": True,
                 "verify_nbf": True,
                 "require": ["exp"] if require_expiration else [],
@@ -243,6 +267,10 @@ class ValidateJwt(PolicyNode):
                 if not header_value.startswith(expected_prefix):
                     return None
                 return header_value[len(expected_prefix) :].strip()
+            scheme, _, credentials = header_value.strip().partition(" ")
+            if header_name.lower() == "authorization" and scheme.lower() == "bearer":
+                # Microsoft's Entra examples read a bearer token from Authorization without require-scheme.
+                return credentials.strip()
             return header_value.strip()
 
         query_name = (
@@ -261,7 +289,7 @@ class ValidateJwt(PolicyNode):
         _record_variable_write(runtime, "_last_jwt_claims", claims, "validate-jwt")
         if self.output_token_variable_name:
             jwt_value = JwtValue(claims, token)
-            req.variables[self.output_token_variable_name] = jwt_value
+            req.policy_variables[self.output_token_variable_name] = jwt_value
             _record_variable_write(runtime, self.output_token_variable_name, jwt_value, "validate-jwt")
         _record_jwt_validation(
             runtime,
@@ -283,8 +311,8 @@ class ValidateJwt(PolicyNode):
             raise HTTPException(status_code=500, detail="validate-jwt requires an HTTP client")
 
         try:
-            claims = await self._decode_token(token, req, runtime)
-            self._validate_claims(claims, req, runtime)
+            claims, discovered_issuers = await self._decode_token(token, req, runtime)
+            self._validate_claims(claims, discovered_issuers, req, runtime)
         except _JwtValidationError as exc:
             _record_jwt_validation(runtime, {"status": "invalid", "detail": exc.detail, "reason": exc.reason})
             return self._failure(req, runtime, exc.reason, exc.detail, exc.public)
@@ -341,58 +369,67 @@ class ValidateJwt(PolicyNode):
         kid: str | None,
         req: PolicyRequest,
         runtime: PolicyRuntime,
-    ) -> list[tuple[Any, dict[str, Any] | None]]:
-        if self.issuer_signing_keys:
-            matching = [item for item in self.issuer_signing_keys if item.key_id == kid]
-            keys = matching or self.issuer_signing_keys
-            return [(item.key, None) for item in keys]
+    ) -> tuple[list[tuple[Any, tuple[str, ...]]], _JwtValidationError | None]:
+        """The keys to try, each with the issuers its source names, and why a source gave none, if one did not.
 
+        With both keys and an openid-config in the policy, either may have signed the token, so an endpoint
+        that cannot be read is passed over: it is the reason to give only when no other source verifies the token.
+        """
+        matching = [item.key for item in self.issuer_signing_keys if kid is not None and item.key_id == kid]
+        given = matching or [item.key for item in self.issuer_signing_keys]
         urls = self._openid_config_urls(req, runtime)
-        if not urls:
+        if not urls and not given:
             raise HTTPException(status_code=500, detail="validate-jwt requires at least one openid-config url")
-        candidates: list[tuple[Any, dict[str, Any] | None]] = []
+        discovered: list[tuple[Any, tuple[str, ...]]] = []
+        issuers: list[str] = []
+        unread: _JwtValidationError | None = None
         for url in urls:
-            metadata, jwks = await _load_openid_configuration(url, runtime)
-            keys = [item for item in jwks.get("keys") or [] if isinstance(item, dict)]
-            if kid:
-                keys = [item for item in keys if item.get("kid") == kid] or keys
-            candidates.extend((_jwk_to_key(item), metadata) for item in keys)
-        return candidates
+            try:
+                metadata, jwks = await _load_openid_configuration(url, runtime, kid=kid)
+                named = (metadata["issuer"],) if metadata["issuer"] else ()
+                issuers.extend(named)
+                discovered.extend((key, named) for key in _discovered_keys(jwks, kid))
+            except _JwtValidationError as exc:
+                unread = exc
+        return [(key, tuple(issuers)) for key in given] + discovered, unread
 
     @staticmethod
     def _decode_candidates(
         token: str,
         algorithm: str,
-        candidates: list[tuple[Any, dict[str, Any] | None]],
+        candidates: list[tuple[Any, tuple[str, ...]]],
         *,
         require_expiration: bool,
         leeway: int,
-        has_explicit_issuers: bool,
         kid: str | None = None,
-    ) -> dict[str, Any]:
+        unread: _JwtValidationError | None = None,
+    ) -> tuple[dict[str, Any], tuple[str, ...]]:
         if not candidates:
-            raise _JwtValidationError("TokenSignatureKeyNotFound", "No signing key matched the token")
-        last_error: _JwtValidationError | None = None
-        for key, metadata in candidates:
+            raise unread or _JwtValidationError("TokenSignatureKeyNotFound", "No signing key matched the token")
+        last_error = _JwtValidationError("JwtInvalid", "JWT validation failed")
+        for key, issuers in candidates:
             try:
                 claims = _decode_signed_token(
                     token, key, algorithm, require_expiration=require_expiration, leeway=leeway
                 )
-                if not has_explicit_issuers and metadata and metadata.get("issuer"):
-                    claims["_metadata_issuer"] = metadata.get("issuer")
-                return claims
+                return claims, issuers
             except _JwtValidationError as exc:
+                if exc.reason != "TokenSignatureInvalid":
+                    raise  # this key signed it, so the fault is the token's and no other key can mend it
                 last_error = exc
-        if last_error is not None and last_error.reason == "TokenSignatureInvalid" and not kid:
-            raise _key_not_found_error([key for key, _metadata in candidates])
-        raise last_error or _JwtValidationError("JwtInvalid", "JWT validation failed")
+        if unread is not None:
+            raise unread
+        if not kid:
+            raise _key_not_found_error([key for key, _issuers in candidates])
+        raise last_error
 
     async def _decode_token(
         self,
         token: str,
         req: PolicyRequest,
         runtime: PolicyRuntime,
-    ) -> dict[str, Any]:
+    ) -> tuple[dict[str, Any], tuple[str, ...]]:
+        """The token's claims, and the issuers discovered with the key that signed it."""
         try:
             unverified = jwt.get_unverified_header(token)
         except InvalidTokenError as exc:
@@ -404,25 +441,34 @@ class ValidateJwt(PolicyNode):
         if algorithm == "none":
             if require_signed:
                 raise _JwtValidationError("TokenSignatureInvalid", "Unsigned tokens are not allowed")
-            return _decode_unsigned_token(token, require_expiration=require_expiration, leeway=clock_skew)
+            return _decode_unsigned_token(token, require_expiration=require_expiration, leeway=clock_skew), ()
         if algorithm not in _SUPPORTED_JWT_ALGORITHMS:
             raise _JwtValidationError("TokenSignatureInvalid", f"Unsupported JWT algorithm: {algorithm}")
-        candidates = await self._candidate_signing_keys(unverified.get("kid"), req, runtime)
-        return self._decode_candidates(
+        candidates, unread = await self._candidate_signing_keys(unverified.get("kid"), req, runtime)
+        claims, issuers = self._decode_candidates(
             token,
             algorithm,
             candidates,
             require_expiration=require_expiration,
             leeway=clock_skew,
-            has_explicit_issuers=bool(self.issuers),
             kid=unverified.get("kid"),
+            unread=unread,
         )
+        if self.openid_config_urls and not self.issuers:
+            _require_known_issuer(claims, issuers, unread)
+        return claims, issuers
 
-    def _check_issuer(self, claims: dict[str, Any], req: PolicyRequest, runtime: PolicyRuntime | None) -> None:
+    def _check_issuer(
+        self,
+        claims: dict[str, Any],
+        discovered_issuers: tuple[str, ...],
+        req: PolicyRequest,
+        runtime: PolicyRuntime | None,
+    ) -> None:
         """The issuer must be one the policy names, or the one discovered from metadata."""
         expected = [render_policy_value(item, req, runtime) for item in self.issuers]
-        if not expected and claims.get("_metadata_issuer"):
-            expected = [str(claims.get("_metadata_issuer"))]
+        if not expected:
+            expected = list(discovered_issuers)
         if expected and str(claims.get("iss") or "") not in expected:
             raise _invalid_issuer_error(claims, expected)
 
@@ -447,10 +493,10 @@ class ValidateJwt(PolicyNode):
     def _claim_values(actual: Any, separator: str | None) -> list[str]:
         """A claim's values, whether it is a list, a delimited string, or a scalar."""
         if isinstance(actual, list):
-            return [str(item) for item in actual]
+            return [claim_text(item) for item in actual]
         if separator and isinstance(actual, str):
             return [item.strip() for item in actual.split(separator) if item.strip()]
-        return [str(actual)]
+        return [claim_text(actual)]
 
     def _check_required_claims(self, claims: dict[str, Any], req: PolicyRequest, runtime: PolicyRuntime | None) -> None:
         """Each required claim must be present and match, by `any` or by `all`."""
@@ -475,8 +521,14 @@ class ValidateJwt(PolicyNode):
                     f"Claim {claim.name} value of {actual_text} is not allowed. Access denied.",
                 )
 
-    def _validate_claims(self, claims: dict[str, Any], req: PolicyRequest, runtime: PolicyRuntime | None) -> None:
-        self._check_issuer(claims, req, runtime)
+    def _validate_claims(
+        self,
+        claims: dict[str, Any],
+        discovered_issuers: tuple[str, ...],
+        req: PolicyRequest,
+        runtime: PolicyRuntime | None,
+    ) -> None:
+        self._check_issuer(claims, discovered_issuers, req, runtime)
         self._check_audience(claims, req, runtime)
         self._check_required_claims(claims, req, runtime)
 
@@ -487,6 +539,17 @@ def _invalid_issuer_error(claims: dict[str, Any], expected: list[str]) -> _JwtVa
         f"validationParameters.ValidIssuer: '' or validationParameters.ValidIssuers: '{', '.join(expected)}'."
     )
     return _JwtValidationError("TokenInvalidIssuer", detail, "Invalid issuer")
+
+
+def _require_known_issuer(claims: dict[str, Any], issuers: tuple[str, ...], unread: _JwtValidationError | None) -> None:
+    """With only an openid-config to name the issuer, one that it has not named is refused, whatever the reason."""
+    issuer = str(claims.get("iss") or "")
+    if issuer in issuers:
+        return
+    if issuers and unread is None:
+        raise _invalid_issuer_error(claims, list(issuers))
+    why = unread.detail if unread is not None else "The OpenID configuration names no issuer."
+    raise _JwtValidationError("TokenInvalidIssuer", f"The issuer '{issuer}' is not known: {why}", "Invalid issuer")
 
 
 ENTRA_AUTHORITY = "https://login.microsoftonline.com"
@@ -530,16 +593,28 @@ class ValidateAzureAdToken(ValidateJwt):
     def _openid_config_urls(self, req: PolicyRequest, runtime: PolicyRuntime) -> list[str]:
         return [f"{self._authority(runtime)}/{self._tenant(req, runtime)}/v2.0/.well-known/openid-configuration"]
 
-    def _check_issuer(self, claims: dict[str, Any], req: PolicyRequest, runtime: PolicyRuntime | None) -> None:
-        expected = {str(claims.get("_metadata_issuer") or "")} - {""}
+    def _check_issuer(
+        self,
+        claims: dict[str, Any],
+        discovered_issuers: tuple[str, ...],
+        req: PolicyRequest,
+        runtime: PolicyRuntime | None,
+    ) -> None:
+        expected = set(discovered_issuers)
         if self._authority(runtime) == ENTRA_AUTHORITY:
             tenant = self._tenant(req, runtime)
             expected |= {f"https://sts.windows.net/{tenant}/", f"{ENTRA_AUTHORITY}/{tenant}/v2.0"}
         if str(claims.get("iss") or "") not in expected:
             raise _invalid_issuer_error(claims, sorted(expected))
 
-    def _validate_claims(self, claims: dict[str, Any], req: PolicyRequest, runtime: PolicyRuntime | None) -> None:
-        super()._validate_claims(claims, req, runtime)
+    def _validate_claims(
+        self,
+        claims: dict[str, Any],
+        discovered_issuers: tuple[str, ...],
+        req: PolicyRequest,
+        runtime: PolicyRuntime | None,
+    ) -> None:
+        super()._validate_claims(claims, discovered_issuers, req, runtime)
         if not self.client_application_ids:
             return
         allowed = {render_policy_value(item, req, runtime) for item in self.client_application_ids}
@@ -549,6 +624,24 @@ class ValidateAzureAdToken(ValidateJwt):
             raise _JwtValidationError(
                 "TokenClaimValueMismatch", f"Client application {caller or '(none)'} is not allowed. Access denied."
             )
+
+
+def _key_items(jwks: dict[str, Any]) -> list[dict[str, Any]]:
+    return [item for item in jwks.get("keys") or [] if isinstance(item, dict)]
+
+
+def _discovered_keys(jwks: dict[str, Any], kid: str | None) -> list[Any]:
+    """The keys with the token's kid, or every key. One that cannot be used, whatever its kind, is passed over."""
+    items = _key_items(jwks)
+    keys, unusable = [], None
+    for item in [item for item in items if kid and item.get("kid") == kid] or items:
+        try:
+            keys.append(_jwk_to_key(item))
+        except _JwtValidationError as exc:
+            unusable = exc
+    if unusable is not None and not keys:
+        raise unusable
+    return keys
 
 
 def _decode_policy_key(value: str) -> bytes:
@@ -578,26 +671,34 @@ def _parse_issuer_signing_keys(el: Element) -> list[IssuerSigningKey]:
 
 
 def _parse_required_claims(el: Element, policy_name: str) -> list[RequiredClaim]:
+    if el.find("required-claims") is not None and el.find("required-claims/claim") is None:
+        raise HTTPException(status_code=500, detail=f"{policy_name} required-claims requires at least one claim")
     required_claims: list[RequiredClaim] = []
-    required_claims_el = el.find("required-claims")
-    if required_claims_el is not None:
-        for claim_el in required_claims_el.findall("claim"):
-            name = (claim_el.attrib.get("name") or "").strip()
-            if not name:
-                raise HTTPException(status_code=500, detail=f"{policy_name} claim missing name")
-            values = [_text_or_empty(value_el) for value_el in claim_el.findall("value") if _text_or_empty(value_el)]
-            match = str(claim_el.attrib.get("match") or "all")
-            if match not in {"all", "any"}:
-                raise HTTPException(status_code=500, detail=f"{policy_name} claim match must be all or any")
-            required_claims.append(
-                RequiredClaim(
-                    name=name,
-                    values=values,
-                    match=match,
-                    separator=str(claim_el.attrib.get("separator")) if claim_el.attrib.get("separator") else None,
-                )
+    for claim_el in el.findall("./required-claims/claim"):
+        name = (claim_el.attrib.get("name") or "").strip()
+        if not name:
+            raise HTTPException(status_code=500, detail=f"{policy_name} claim missing name")
+        match = str(claim_el.attrib.get("match") or "all")
+        if match not in {"all", "any"}:
+            raise HTTPException(status_code=500, detail=f"{policy_name} claim match must be all or any")
+        required_claims.append(
+            RequiredClaim(
+                name=name,
+                # An empty value, such as a named value that holds nothing, is kept: it matches only an empty claim.
+                values=[_text_or_empty(value_el) for value_el in claim_el.findall("value")],
+                match=match,
+                separator=claim_el.attrib.get("separator") or None,
             )
+        )
     return required_claims
+
+
+def _listed_values(el: Element, container: str, child: str, policy_name: str) -> list[str]:
+    """The values a policy lists. A list that is there but holds none is refused: it would check nothing."""
+    values = [text for item in el.findall(f"./{container}/{child}") if (text := _text_or_empty(item))]
+    if not values and el.find(container) is not None:
+        raise HTTPException(status_code=500, detail=f"{policy_name} {container} requires at least one {child}")
+    return values
 
 
 def _parse_validate_jwt(el: Element) -> ValidateJwt:
@@ -607,11 +708,6 @@ def _parse_validate_jwt(el: Element) -> ValidateJwt:
         raise HTTPException(status_code=500, detail="validate-jwt requires exactly one token source")
 
     required_claims = _parse_required_claims(el, "validate-jwt")
-
-    audiences_el = el.find("audiences")
-    audiences = [_text_or_empty(item) for item in el.findall("./audiences/audience") if _text_or_empty(item)]
-    if audiences_el is not None and not audiences:
-        raise HTTPException(status_code=500, detail="validate-jwt audiences requires at least one audience")
 
     decryption_keys_el = el.find("decryption-keys")
     if decryption_keys_el is not None:
@@ -635,15 +731,15 @@ def _parse_validate_jwt(el: Element) -> ValidateJwt:
         openid_config_urls=[
             str(item.attrib.get("url")) for item in el.findall("openid-config") if item.attrib.get("url")
         ],
-        issuers=[_text_or_empty(item) for item in el.findall("./issuers/issuer") if _text_or_empty(item)],
-        audiences=audiences,
+        issuers=_listed_values(el, "issuers", "issuer", "validate-jwt"),
+        audiences=_listed_values(el, "audiences", "audience", "validate-jwt"),
         issuer_signing_keys=_parse_issuer_signing_keys(signing_keys_el) if signing_keys_el is not None else [],
         required_claims=required_claims,
     )
 
 
 def _application_ids(el: Element, container: str) -> list[str]:
-    return [_text_or_empty(item) for item in el.findall(f"./{container}/application-id") if _text_or_empty(item)]
+    return _listed_values(el, container, "application-id", "validate-azure-ad-token")
 
 
 def _parse_validate_azure_ad_token(el: Element) -> ValidateAzureAdToken:
@@ -659,7 +755,7 @@ def _parse_validate_azure_ad_token(el: Element) -> ValidateAzureAdToken:
     if el.find("decryption-keys") is not None:
         raise HTTPException(status_code=500, detail="validate-azure-ad-token decryption-keys are unsupported")
     header_name = el.attrib.get("header-name") or (None if explicit_sources else "Authorization")
-    audiences = [_text_or_empty(item) for item in el.findall("./audiences/audience") if _text_or_empty(item)]
+    audiences = _listed_values(el, "audiences", "audience", "validate-azure-ad-token")
     # A backend application ID is the token audience, as a bare GUID or an api:// URI.
     for application_id in _application_ids(el, "backend-application-ids"):
         audiences.extend([application_id, f"api://{application_id}"])
@@ -678,25 +774,75 @@ def _parse_validate_azure_ad_token(el: Element) -> ValidateAzureAdToken:
     )
 
 
-async def _load_openid_configuration(url: str, runtime: PolicyRuntime) -> tuple[dict[str, Any], dict[str, Any]]:
+# How long before a discovered key set is fetched again, and how soon after a fetch, failed or not, the next may be made:
+# https://learn.microsoft.com/en-us/azure/api-management/validate-jwt-policy#elements
+_OPENID_KEPT_SECONDS = 3600
+_OPENID_REFRESH_SECONDS = 300
+
+
+@dataclass
+class _Discovered:
+    """What one openid-config endpoint has given, and when it was last asked."""
+
+    metadata: dict[str, Any] = field(default_factory=dict)
+    jwks: dict[str, Any] = field(default_factory=dict)
+    fetched_at: float = -math.inf
+    tried_at: float = -math.inf
+    # Requests that need a fetch at the same time share one.
+    fetching: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    def due(self, now: float, kid: str | None) -> bool:
+        if now - self.tried_at < _OPENID_REFRESH_SECONDS:
+            return False
+        return now - self.fetched_at >= _OPENID_KEPT_SECONDS or self._lacks(kid)
+
+    def _lacks(self, kid: str | None) -> bool:
+        return bool(kid) and all(item.get("kid") != kid for item in _key_items(self.jwks))
+
+
+async def _load_openid_configuration(
+    url: str, runtime: PolicyRuntime, *, kid: str | None = None
+) -> tuple[dict[str, Any], dict[str, Any]]:
     now = runtime.clock() if runtime.clock is not None else time.monotonic()
-    cached = runtime.openid_cache.get(url)
-    if cached is not None:
-        cached_at, metadata, jwks = cached
-        if now - cached_at < 3600:
-            return metadata, jwks
-        runtime.openid_cache.pop(url, None)
+    held: _Discovered = runtime.openid_cache.setdefault(url, _Discovered())
+    if held.due(now, kid):
+        async with held.fetching:
+            if held.due(now, kid):  # not when another request fetched it meanwhile
+                await _refresh(held, url, runtime, now)
+    # What is held stays in use while the endpoint cannot be read, however long that lasts.
+    if held.fetched_at == -math.inf:
+        detail = f"The OpenID configuration at {url.partition('?')[0]} could not be read."
+        raise _JwtValidationError("TokenSignatureKeyNotFound", detail, "Signature validation failed")
+    return held.metadata, held.jwks
+
+
+async def _refresh(held: _Discovered, url: str, runtime: PolicyRuntime, now: float) -> None:
+    try:
+        metadata, held.jwks = await _fetch_openid_configuration(url, runtime)
+        # Only text names an issuer. One already learnt stays in use when a later reply names none.
+        named = metadata.get("issuer")
+        issuer = named if isinstance(named, str) and named else held.metadata.get("issuer")
+        held.metadata = {**metadata, "issuer": issuer}
+        held.fetched_at = now
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+        logging.getLogger("apim-simulator").warning(
+            "openid-config %s could not be read (%s)", url.partition("?")[0], type(exc).__name__
+        )
+    held.tried_at = now
+
+
+async def _fetch_openid_configuration(url: str, runtime: PolicyRuntime) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The metadata and its key set. A reply that is not such a document, an HTML page say, is a ValueError."""
     if runtime.http_client is None:
         raise HTTPException(status_code=500, detail="validate-jwt requires an HTTP client")
     metadata_response = await runtime.http_client.get(url, timeout=runtime.timeout_seconds)
     metadata_response.raise_for_status()
     metadata = metadata_response.json()
     if not isinstance(metadata, dict) or not metadata.get("jwks_uri"):
-        raise HTTPException(status_code=500, detail="Invalid openid-config document")
+        raise ValueError("not an openid-config document")
     jwks_response = await runtime.http_client.get(str(metadata["jwks_uri"]), timeout=runtime.timeout_seconds)
     jwks_response.raise_for_status()
     jwks = jwks_response.json()
-    if not isinstance(jwks, dict):
-        raise HTTPException(status_code=500, detail="Invalid JWKS document")
-    runtime.openid_cache[url] = (now, metadata, jwks)
+    if not isinstance(jwks, dict) or not isinstance(jwks.get("keys"), list):
+        raise ValueError("not a key set")
     return metadata, jwks

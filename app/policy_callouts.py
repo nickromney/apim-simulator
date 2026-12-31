@@ -274,6 +274,7 @@ class SendRequest(PolicyNode):
             variables={
                 key: value for key, value in req.variables.items() if not key.startswith("_authentication_certificate_")
             },
+            policy_variables=dict(req.policy_variables),
             body=req.body if copying and not req.in_outbound else b"",
             section=req.section,
         )
@@ -317,7 +318,7 @@ class SendRequest(PolicyNode):
         resource = render_policy_value(template, req, runtime)
         if not resource:
             if self.authentication_managed_identity_output_token_variable_name:
-                req.variables[self.authentication_managed_identity_output_token_variable_name] = None
+                req.policy_variables[self.authentication_managed_identity_output_token_variable_name] = None
             if self.authentication_managed_identity_ignore_error:
                 return False
             raise HTTPException(status_code=500, detail="send-request managed identity token acquisition failed")
@@ -326,7 +327,7 @@ class SendRequest(PolicyNode):
             return False
         temp_req.headers["authorization"] = f"Bearer {token}"
         if self.authentication_managed_identity_output_token_variable_name:
-            req.variables[self.authentication_managed_identity_output_token_variable_name] = token
+            req.policy_variables[self.authentication_managed_identity_output_token_variable_name] = token
             _record_variable_write(
                 runtime,
                 self.authentication_managed_identity_output_token_variable_name,
@@ -358,7 +359,7 @@ class SendRequest(PolicyNode):
     ) -> None:
         """Record a failed callout the policy asked to tolerate."""
         response_variable_name = self._response_variable_name(req, runtime)
-        req.variables[response_variable_name] = None
+        req.policy_variables[response_variable_name] = None
         _record_variable_write(runtime, response_variable_name, None, "send-request")
         _record_send_request(
             runtime,
@@ -412,7 +413,7 @@ class SendRequest(PolicyNode):
             reason=response.reason_phrase,
         )
         response_variable_name = self._response_variable_name(req, runtime)
-        req.variables[response_variable_name] = callout
+        req.policy_variables[response_variable_name] = callout
         _record_variable_write(runtime, response_variable_name, callout, "send-request")
         code_name = trace_entries.status_name(response.status_code)
         if code_name:

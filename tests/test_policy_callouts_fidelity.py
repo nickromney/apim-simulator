@@ -28,6 +28,7 @@ def _request(
     body: bytes = b"request-body",
     headers: dict[str, str] | None = None,
     variables: dict[str, object] | None = None,
+    policy_variables: dict[str, object] | None = None,
 ) -> PolicyRequest:
     return PolicyRequest(
         method=method,
@@ -35,6 +36,7 @@ def _request(
         query={},
         headers=headers or {},
         variables=variables or {},
+        policy_variables=policy_variables,
         body=body,
     )
 
@@ -114,7 +116,7 @@ def test_send_request_evaluates_response_variable_name() -> None:
     )
     req = _request()
     asyncio.run(apply_inbound_async([doc], req, _runtime(handler)))
-    assert isinstance(req.variables["result"], CalloutResponse)
+    assert isinstance(req.policy_variables["result"], CalloutResponse)
     assert '@(context.Variables.GetValueOrDefault("target",""))' not in req.variables
 
 
@@ -140,7 +142,7 @@ def test_send_request_body_remains_available_to_outbound_when_traced(traced: boo
             await apply_outbound_async([doc], req, runtime)
             assert req.response_body == b'{"orders":3}'
             # The policy still consumes the body normally; tracing alone must not.
-            assert req.variables["orders"].Body.AsString() == ""
+            assert req.policy_variables["orders"].Body.AsString() == ""
             if traced:
                 assert runtime.trace.variable_writes[0]["value"]["body_text"] == '{"orders":3}'
         finally:
@@ -169,7 +171,7 @@ def test_send_request_header_does_not_change_parent_expression_context() -> None
     asyncio.run(apply_inbound_async([doc], req, _runtime(handler)))
     assert seen == ["callout"]
     assert req.headers["x-example"] == "original"
-    assert req.variables["after"] == "original"
+    assert req.policy_variables["after"] == "original"
 
 
 def test_send_request_proxy_is_rejected_instead_of_dropped() -> None:
@@ -209,7 +211,7 @@ def test_send_request_managed_identity_sets_bearer_without_marker_headers() -> N
     assert seen[0]["authorization"].startswith("Bearer local-apim-mi.")
     assert "x-apim-managed-identity" not in seen[0]
     assert "x-apim-managed-identity-resource" not in seen[0]
-    assert req.variables["token"].startswith("local-apim-mi.")
+    assert req.policy_variables["token"].startswith("local-apim-mi.")
 
 
 def test_authentication_basic_replaces_existing_authorization() -> None:
@@ -238,7 +240,7 @@ def test_authentication_managed_identity_sets_bearer_and_output_token() -> None:
     req = _request(headers={"authorization": "Bearer caller"})
     assert apply_inbound([doc], req) is None
     assert req.headers["authorization"].startswith("Bearer local-apim-mi.")
-    assert req.variables["token"].startswith("local-apim-mi.")
+    assert req.policy_variables["token"].startswith("local-apim-mi.")
 
 
 def test_authentication_certificate_is_parsed_as_local_adaptation() -> None:
@@ -326,7 +328,9 @@ def test_return_response_starts_from_response_variable_and_preserves_order() -> 
         "</return-response></inbound></policies>"
     )
     req = _request(
-        variables={"existing": CalloutResponse(status_code=201, headers={"x-existing": "yes"}, content=b"original")}
+        policy_variables={
+            "existing": CalloutResponse(status_code=201, headers={"x-existing": "yes"}, content=b"original")
+        }
     )
     result = apply_inbound([doc], req)
     assert result is not None

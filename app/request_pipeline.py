@@ -17,7 +17,7 @@ import re
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, MutableMapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from email.utils import formatdate, parsedate_to_datetime
 from functools import lru_cache
 from typing import Any
@@ -534,6 +534,14 @@ def _copy_headers(headers: Mapping[str, str]) -> dict[str, str] | MultiValueMap:
     return headers.copy() if isinstance(headers, MultiValueMap) else dict(headers)
 
 
+def _without_content_length(headers: Mapping[str, str]) -> dict[str, str] | MultiValueMap:
+    """A copy for a body that changed. A repeated header stays repeated: joined, two Set-Cookie lines are one broken cookie."""
+    kept = _copy_headers(headers)
+    for name in [name for name in kept if name.lower() == "content-length"]:
+        del kept[name]
+    return kept
+
+
 def cached_gateway_response(
     *,
     cached: tuple[float, int, dict[str, str], str | None, bytes] | None,
@@ -590,6 +598,7 @@ def cached_gateway_response(
         query=policy_req.query.copy(),
         headers=policy_req.headers.copy(),
         variables=policy_req.variables,
+        policy_variables=policy_req.policy_variables,
         body=policy_req.body,
         response_status_code=cached_status,
         response_headers=out_headers,
@@ -654,6 +663,7 @@ def _policy_response(
             query=policy_req.query.copy(),
             headers=policy_req.headers.copy(),
             variables=policy_req.variables,
+            policy_variables=policy_req.policy_variables,
             body=policy_req.body,
             response_status_code=status_code,
             response_headers=headers,
@@ -710,6 +720,11 @@ def _relayed_upstream_headers(upstream_response: httpx.Response) -> MultiValueMa
                 value = ",".join(part.strip() for part in value.split(","))  # `a, b` reached the caller as `a,b`
             headers.set_list(name, headers.get_list(name, []) + [value])
     return headers
+
+
+def _header_map(headers: httpx.Headers) -> MultiValueMap:
+    """A reply's headers with a repeated one kept repeated."""
+    return MultiValueMap({name: headers.get_list(name) for name in headers})
 
 
 def _add_pool_session_cookie(headers: MultiValueMap, pool: _PoolState) -> None:
@@ -816,6 +831,7 @@ async def _handle_backend_error_status(
                 policy_id=str(policy_req.variables.get("_policy_id") or ""),
             ),
         },
+        policy_variables=dict(policy_req.policy_variables),
         body=policy_req.body,
         response_status_code=status_code,
         response_headers=_copy_headers(upstream.headers),
@@ -907,6 +923,7 @@ async def _apply_outbound_policies(
         query=policy_req.query.copy(),
         headers=response_headers,
         variables=policy_req.variables,
+        policy_variables=policy_req.policy_variables,
         body=policy_req.body,
         response_status_code=upstream_status_code,
         response_headers=response_headers,
@@ -915,13 +932,13 @@ async def _apply_outbound_policies(
     )
     spec = await apply_outbound_async(policy_docs, outbound_req, policy_runtime)
     if spec is not None:
-        headers = {k: v for k, v in spec.headers.items() if k.lower() != "content-length"}
+        headers = _without_content_length(spec.headers)
         return _OutboundResult(
             spec.status_code, headers, spec.body, spec.media_type or headers.get("content-type"), replaced=True
         )
     headers = outbound_req.headers
     if outbound_req.response_body != content:
-        headers = {k: v for k, v in headers.items() if k.lower() != "content-length"}
+        headers = _without_content_length(headers)
     return _OutboundResult(
         outbound_req.response_status_code or upstream_status_code,
         headers,
@@ -1577,6 +1594,8 @@ class _UpstreamAttempt:
     pool: _PoolState
     # One record per backend call a fault rule changed; see app/fault_injection.py.
     injected_faults: list[dict[str, Any]] = field(default_factory=list)
+    # The reply a policy gave instead, while a `<retry>` ran its children again.
+    answer: Response | None = None
 
 
 def _retry_after_seconds(value: str | None, *, now: float) -> float | None:
@@ -1963,6 +1982,37 @@ async def _send_upstream_attempts(
     )
 
 
+def _show_attempt(policy_req: PolicyRequest, result: _UpstreamAttempt) -> bool:
+    """Let a retry's condition see how the last attempt went. False when no backend was tried."""
+    if result.response is not None:
+        policy_req.response_status_code = result.response.status_code
+        policy_req.response_headers = dict(result.response.headers)
+        policy_req.variables.pop("_last_error", None)
+        return True
+    if isinstance(result.error, httpx.RequestError):
+        policy_req.response_status_code = 500
+        policy_req.response_headers = {}
+        policy_req.variables["_last_error"] = _upstream_last_error(result.error)
+        return True
+    return False
+
+
+async def _retry_goes_again(
+    retry: Retry, last: _UpstreamAttempt, policy_req: PolicyRequest, policy_runtime: Any
+) -> bool:
+    """Whether to forward once more. The last reply is closed unless it is the one to keep."""
+    if not _show_attempt(policy_req, last):
+        return False
+    policy_runtime.missed_cache_keys.clear()  # the request waited for the backend; see CacheLookupValue
+    again = True  # also when the condition fails: nobody reads the reply then
+    try:
+        again = retry.goes_again(policy_req)
+    finally:
+        if again and last.response is not None:
+            await last.response.aclose()
+    return again
+
+
 async def _retry_forward_request(
     *,
     first: _UpstreamAttempt,
@@ -1972,7 +2022,7 @@ async def _retry_forward_request(
     policy_req: PolicyRequest,
     policy_runtime: Any,
     request: Request,
-) -> _UpstreamAttempt:
+) -> _UpstreamAttempt | ResponseSpec:
     """Repeat a `<retry>` that wraps forward-request.
 
     https://learn.microsoft.com/en-us/azure/api-management/retry-policy
@@ -1982,7 +2032,8 @@ async def _retry_forward_request(
     backend), choose the backend again and forward again. The condition sees
     the last response's status and headers; its body is not read here. When
     the backend could not be reached it sees status 500 and context.LastError,
-    as on a live gateway (2026-12-11). An open circuit ends the retry.
+    as on a live gateway (2026-12-11). An open circuit ends the retry. A child
+    that answers the call, such as a limit-concurrency with no slot left, ends it too.
     """
     retry: Retry | None = policy_req.variables.pop("_retry_forward", None)
     if retry is None:
@@ -1992,28 +2043,15 @@ async def _retry_forward_request(
     saved_status, saved_headers = policy_req.response_status_code, policy_req.response_headers
     try:
         for retry_number in range(1, count + 1):
-            response = result.response
-            if response is not None:
-                policy_req.response_status_code = response.status_code
-                policy_req.response_headers = dict(response.headers)
-                policy_req.variables.pop("_last_error", None)
-            elif isinstance(result.error, httpx.RequestError):
-                policy_req.response_status_code = 500
-                policy_req.response_headers = {}
-                policy_req.variables["_last_error"] = _upstream_last_error(result.error)
-            else:
+            if not await _retry_goes_again(retry, result, policy_req, policy_runtime):
                 break
-            policy_runtime.missed_cache_keys.clear()  # the request waited for the backend; see CacheLookupValue
-            if not retry.condition(policy_req):
-                break
-            if response is not None:
-                await response.aclose()
             delay = retry.delay_seconds(retry_number, policy_req, policy_runtime)
             _record_step(policy_runtime, "retry", {"attempt": retry_number, "delay_seconds": delay})
             await retry_sleep(policy_runtime, delay)
             policy_req.section = "backend"
-            await retry.run_children(policy_req, policy_runtime)
-            policy_req.variables.pop("_retry_forward", None)
+            answer = await retry.run_children_again(policy_req, policy_runtime)
+            if answer is not None:
+                return answer
             choice = _choose_backend(
                 cfg=cfg,
                 route=route,
@@ -2049,6 +2087,57 @@ async def _retry_forward_request(
         policy_req.response_status_code, policy_req.response_headers = saved_status, saved_headers
         policy_req.variables.pop("_last_error", None)
     return result
+
+
+async def _guarded_retry(
+    first: _UpstreamAttempt,
+    *,
+    policy_docs: list[Any],
+    client: httpx.AsyncClient,
+    cfg: GatewayConfig,
+    route: Any,
+    policy_req: PolicyRequest,
+    policy_runtime: Any,
+    request: Request,
+    **reply: Any,
+) -> _UpstreamAttempt:
+    """Repeat a `<retry>`; an error in it goes through on-error, as in the backend section it is written in."""
+    last = first
+
+    async def repeat(_docs: list[Any], req: PolicyRequest, runtime: Any) -> ResponseSpec | None:
+        nonlocal last
+        result = await _retry_forward_request(
+            first=first, client=client, cfg=cfg, route=route, policy_req=req, policy_runtime=runtime, request=request
+        )
+        if isinstance(result, ResponseSpec):
+            return result
+        last = result
+        return None
+
+    early, on_error_ran = await _guarded_stage(
+        section="backend",
+        apply_stage=repeat,
+        policy_docs=policy_docs,
+        policy_req=policy_req,
+        policy_runtime=policy_runtime,
+    )
+    if early is None:
+        return last
+    if first.response is not None:  # still open when the retry failed before it judged this reply
+        await first.response.aclose()
+    answer = _answered_by_stage(
+        early,
+        stage="backend",
+        on_error_ran=on_error_ran,
+        attempts=first.attempts,
+        policy_req=policy_req,
+        policy_runtime=policy_runtime,
+        request=request,
+        route=route,
+        cfg=cfg,
+        **reply,
+    )
+    return replace(first, response=None, answer=answer)
 
 
 _ROUTE_AUTHZ_REASONS = {
@@ -2235,9 +2324,10 @@ def _build_policy_request(
 ) -> PolicyRequest:
     """The request object policy expressions read and write.
 
-    Its `variables` are the policy-visible surface: everything a policy can
-    address by name, plus the underscore-prefixed entries the pipeline uses to
-    pass state between its own stages.
+    Its `variables` are what the gateway knows of the call, some of which an
+    expression may read by name, plus the underscore-prefixed entries the
+    pipeline uses to pass state between its own stages. What policies set is in
+    `policy_variables`, apart from these.
     """
     upstream_query = MultiValueMap()
     for name, value in request.query_params.multi_items():
@@ -2278,7 +2368,7 @@ def _build_policy_request(
             "operation_id": route.operation_id or "",
             "operation_name": operation.name if operation is not None else "",
             "subscription_id": auth.subscription.id if auth.subscription else "",
-            "products": auth.subscription_products,
+            "products": list(auth.subscription_products),
             "product_id": effective_product_id,
             "user_id": str(auth.claims.get("sub") or (subscription_owner or "").removeprefix("portal:")),
             "_expression_user": user_members(cfg, user),
@@ -2320,7 +2410,7 @@ def _build_policy_request(
             "forwarded_proto": forwarding.forwarded_proto,
             "forwarded_for": forwarding.forwarded_for,
             "subscription_owner": subscription_owner or "",
-            "subscription_groups": subscription_groups,
+            "subscription_groups": list(subscription_groups),
             "rate_limit_store": request.app.state.rate_limit_store,
             "quota_store": request.app.state.quota_store,
             "original_request_url": str(request.url),
@@ -2435,13 +2525,14 @@ async def _run_on_error(
     headers on-error set (the docs' example sets headers and shows the response).
     """
     policy_req.variables["_log_last_error"] = last_error
-    headers = dict(default.headers)
+    headers = _copy_headers(default.headers)
     failure_req = PolicyRequest(
         method=policy_req.method,
         path=policy_req.path,
         query=policy_req.query.copy(),
         headers=headers,
         variables={**policy_req.variables, "_last_error": last_error},
+        policy_variables=dict(policy_req.policy_variables),
         body=policy_req.body,
         response_status_code=status_code,
         response_headers=headers,
@@ -2457,13 +2548,10 @@ async def _run_on_error(
         return _apim_500_response(), True
     if override is not None:
         return override, True
-    headers.clear()
-    if isinstance(failure_req.headers, MultiValueMap):
-        headers.update(dict(failure_req.headers))
     return (
         ResponseSpec(
             status_code=failure_req.response_status_code or status_code,
-            headers=headers,
+            headers=failure_req.headers,
             body=failure_req.response_body,
             media_type=failure_req.response_media_type,
         ),
@@ -2733,7 +2821,7 @@ async def _respond_without_backend(
     )
     synthetic_upstream = _UpstreamPayload(
         status_code=synthetic_response.status_code,
-        headers=dict(synthetic_response.headers),
+        headers=_header_map(synthetic_response.headers),
         media_type=synthetic_response.headers.get("content-type"),
         content=synthetic_response.content,
         buffered=True,
@@ -2764,6 +2852,7 @@ async def _respond_without_backend(
             query=policy_req.query.copy(),
             headers=policy_req.headers.copy(),
             variables=policy_req.variables,
+            policy_variables=policy_req.policy_variables,
             body=policy_req.body,
             response_status_code=outbound.status_code,
             response_headers=outbound.headers,
@@ -2793,6 +2882,63 @@ async def _respond_without_backend(
     )
 
 
+def _answered_by_stage(
+    early: ResponseSpec,
+    *,
+    stage: str,
+    on_error_ran: bool,
+    attempts: int,
+    policy_req: PolicyRequest,
+    policy_runtime: Any,
+    request: Request,
+    route: Any,
+    cfg: GatewayConfig,
+    gateway_metrics: Any,
+    correlation_id: str | None,
+    trace_id: str | None,
+    trace_store: dict[str, Any],
+    trace_base: dict[str, Any],
+    trace_collector: Any,
+) -> Response:
+    """The reply to a call an inbound or backend policy ended."""
+    from app.telemetry import set_current_span_attributes
+
+    reason = "policy_on_error_override" if on_error_ran else f"policy_{stage}_short_circuit"
+    request.state.apim_result_reason = reason
+    request.state.apim_upstream_attempts = attempts
+    gateway_metrics.policy_short_circuits.add(
+        1,
+        {
+            APIM_ROUTE_NAME_ATTR: route.name,
+            "apim.policy.stage": stage,
+            "http.request.method": request.method,
+        },
+    )
+    set_current_span_attributes(**{APIM_RESULT_REASON_ATTR: reason, APIM_UPSTREAM_ATTEMPTS_ATTR: attempts})
+    return _policy_response(
+        body=early.body,
+        status_code=early.status_code,
+        headers=_copy_headers(early.headers),
+        media_type=early.media_type,
+        correlation_id=correlation_id,
+        trace_id=trace_id,
+        trace_store=trace_store,
+        trace_base=trace_base,
+        trace_collector=trace_collector,
+        cfg=cfg,
+        extra={
+            "upstream_url": None,
+            "attempts": attempts,
+            "status": early.status_code,
+            "elapsed_ms": 0,
+            "cache": None,
+            "reason": reason,
+        },
+        policy_req=policy_req,
+        policy_runtime=policy_runtime,
+    )
+
+
 async def _short_circuit_policy_stages(
     *,
     policy_docs: list[Any],
@@ -2813,8 +2959,6 @@ async def _short_circuit_policy_stages(
     The two stages differ only in which one they name, so they share a body
     rather than being written out twice.
     """
-    from app.telemetry import set_current_span_attributes
-
     if not policy_docs:
         return None
 
@@ -2846,39 +2990,22 @@ async def _short_circuit_policy_stages(
                 trace_collector=trace_collector,
                 prepared_response=cached,
             )
-        reason = "policy_on_error_override" if on_error_ran else f"policy_{stage}_short_circuit"
-        request.state.apim_result_reason = reason
-        request.state.apim_upstream_attempts = 0
-        gateway_metrics.policy_short_circuits.add(
-            1,
-            {
-                APIM_ROUTE_NAME_ATTR: route.name,
-                "apim.policy.stage": stage,
-                "http.request.method": request.method,
-            },
-        )
-        set_current_span_attributes(**{APIM_RESULT_REASON_ATTR: reason, APIM_UPSTREAM_ATTEMPTS_ATTR: 0})
-        return _policy_response(
-            body=early.body,
-            status_code=early.status_code,
-            headers=_copy_headers(early.headers),
-            media_type=early.media_type,
+        return _answered_by_stage(
+            early,
+            stage=stage,
+            on_error_ran=on_error_ran,
+            attempts=0,
+            policy_req=policy_req,
+            policy_runtime=policy_runtime,
+            request=request,
+            route=route,
+            cfg=cfg,
+            gateway_metrics=gateway_metrics,
             correlation_id=correlation_id,
             trace_id=trace_id,
             trace_store=trace_store,
             trace_base=trace_base,
             trace_collector=trace_collector,
-            cfg=cfg,
-            extra={
-                "upstream_url": None,
-                "attempts": 0,
-                "status": early.status_code,
-                "elapsed_ms": 0,
-                "cache": None,
-                "reason": reason,
-            },
-            policy_req=policy_req,
-            policy_runtime=policy_runtime,
         )
     return None
 
@@ -3670,14 +3797,21 @@ async def _serve_admitted(
         route=route,
         pool=choice.pool,
     )
-    attempt_result = await _retry_forward_request(
-        first=attempt_result,
+    attempt_result = await _guarded_retry(
+        attempt_result,
+        policy_docs=policy_docs,
         client=client,
         cfg=cfg,
         route=route,
         policy_req=policy_req,
         policy_runtime=policy_runtime,
         request=request,
+        gateway_metrics=gateway_metrics,
+        correlation_id=correlation_id,
+        trace_id=response_trace_id,
+        trace_store=trace_store,
+        trace_base=trace_base,
+        trace_collector=trace_collector,
     )
     policy_runtime.missed_cache_keys.clear()  # the request waited for the backend; see CacheLookupValue
     capture_stage(request.state, cfg, "backend_request", headers=policy_req.headers, body=policy_req.body)
@@ -3695,7 +3829,7 @@ async def _serve_admitted(
     _note_backend_call(request, policy_req, backend_id, upstream_url, upstream_response)
 
     if upstream_response is None:
-        return await _fail_upstream_unavailable(
+        return attempt_result.answer or await _fail_upstream_unavailable(
             request=request,
             cfg=cfg,
             policy_docs=policy_docs,
@@ -3783,6 +3917,7 @@ async def _serve_admitted(
             query=policy_req.query.copy(),
             headers=policy_req.headers.copy(),
             variables=policy_req.variables,
+            policy_variables=policy_req.policy_variables,
             body=policy_req.body,
             response_status_code=upstream_status_code,
             response_headers=response_headers,

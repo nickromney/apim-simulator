@@ -63,7 +63,7 @@ def test_set_method_allowed_sections_expression_and_custom_method(section: str) 
         f'<policies><{section}><set-method>@(context.Variables["method"])</set-method></{section}></policies>'
     )
     req = request()
-    req.variables["method"] = "propfind"
+    req.policy_variables["method"] = "propfind"
     req.section = section
     runtime = PolicyRuntime(trace=PolicyTraceCollector())
     getattr(docs, section.replace("-", "_"))[0].apply(req, runtime)
@@ -91,7 +91,7 @@ def test_set_method_rejects_invalid_runtime_token(method: str) -> None:
         '<policies><inbound><set-method>@(context.Variables["method"])</set-method></inbound></policies>'
     )
     req = request()
-    req.variables["method"] = method
+    req.policy_variables["method"] = method
     with pytest.raises(HTTPException, match="valid HTTP method token"):
         apply_inbound([docs], req)
     assert req.method == "GET"

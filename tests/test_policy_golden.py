@@ -74,7 +74,12 @@ def test_set_query_parameter_preserves_repeated_values_and_evaluates_name() -> N
 """
     )
     req = PolicyRequest(
-        method="GET", path="/", query={"name": ["old"], "target": ["old"]}, headers={}, variables={"name": "target"}
+        method="GET",
+        path="/",
+        query={"name": ["old"], "target": ["old"]},
+        headers={},
+        variables={},
+        policy_variables={"name": "target"},
     )
     assert apply_inbound([doc], req) is None
     assert req.query.get_list("target") == ["one", "two"]
@@ -346,7 +351,7 @@ def test_golden_policy_set_variable_renders_into_later_policy_values() -> None:
     req = PolicyRequest(method="GET", path="/api/health", query={"mode": "debug"}, headers={}, variables={})
     early = apply_inbound([doc], req)
     assert early is None
-    assert req.variables["mode"] == "debug"
+    assert req.policy_variables["mode"] == "debug"
     assert req.headers["x-mode"] == "debug"
 
 
@@ -654,12 +659,12 @@ def test_cache_store_value_duration_is_seconds_and_expires_at_boundary() -> None
     now[0] = 101.0
     hit_request = PolicyRequest(method="POST", path="/", query={}, headers={}, variables={})
     CacheLookupValue(key="key", variable_name="cached", caching_type="internal").apply(hit_request, runtime)
-    assert hit_request.variables["cached"] == "value"
+    assert hit_request.policy_variables["cached"] == "value"
 
     now[0] = 102.0
     expired_request = PolicyRequest(method="POST", path="/", query={}, headers={}, variables={})
     CacheLookupValue(key="key", variable_name="cached", caching_type="internal").apply(expired_request, runtime)
-    assert "cached" not in expired_request.variables
+    assert "cached" not in expired_request.policy_variables
 
 
 @pytest.mark.contract("POLICY-EMIT-METRIC")
@@ -764,7 +769,8 @@ def test_emit_metric_enforces_five_custom_dimensions_and_evaluates_names() -> No
         path="/",
         query={},
         headers={},
-        variables={"api_id": "demo-api", "dimension_name": "dynamic-name"},
+        variables={"api_id": "demo-api"},
+        policy_variables={"dimension_name": "dynamic-name"},
     )
 
     assert apply_inbound([doc], req, runtime) is None

@@ -136,7 +136,8 @@ class OIDCVerifier:
             )
         except HTTPException:
             raise
-        except InvalidTokenError as exc:
+        except (InvalidTokenError, TypeError) as exc:
+            # TypeError: the token names an algorithm its key is of the wrong kind for, such as HS256 with an RSA key.
             raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
 
 

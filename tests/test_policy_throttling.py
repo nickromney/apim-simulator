@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
+from app.config import GatewayConfig
 from app.policy import (
     PolicyRequest,
     PolicyRuntime,
@@ -14,6 +15,7 @@ from app.policy import (
     finalize_deferred_actions,
     parse_policies_xml,
 )
+from app.policy_throttling import _SharedCalls
 
 
 def _doc(inbound: str):
@@ -158,7 +160,7 @@ def test_rate_limit_publishes_only_requested_headers_and_variables() -> None:
     finalize_deferred_actions(req, runtime)
 
     assert response_headers == {"x-remaining": "1", "x-total": "2"}
-    assert req.variables["remaining"] == 1
+    assert req.policy_variables["remaining"] == 1
 
 
 def test_rate_limit_nested_api_and_operation_limits_are_independent() -> None:
@@ -485,3 +487,118 @@ def test_the_same_api_rate_limit_counts_separately_per_api() -> None:
         ]
 
     assert statuses == [200, 200, 200, 200, 429]
+
+
+def _statuses(inbound: str, times: list[float], *, runtime: dict[str, Any] | None = None, **variables: Any) -> list:
+    """The status each call in turn is refused with, or None, over shared stores."""
+    stores: dict[str, Any] = {"rate_limit_store": {}, "quota_store": {}}
+    doc = _doc(inbound)
+    seen = []
+    for now in times:
+        out = apply_inbound(
+            [doc],
+            _request(variables={**stores, **variables}),
+            PolicyRuntime(clock=lambda now=now: now, **runtime or {}),
+        )
+        seen.append(out.status_code if out is not None else None)
+    return seen
+
+
+_SHORT = '<rate-limit-by-key calls="100" renewal-period="1" counter-key="k" />'
+_LONG = '<rate-limit-by-key calls="2" renewal-period="60" counter-key="k" />'
+
+
+@pytest.mark.parametrize("inbound", [_SHORT + _LONG, _LONG + _SHORT])
+def test_one_key_counted_over_two_periods_keeps_the_longer_limit(inbound: str) -> None:
+    """Microsoft: a key has a single counter for every scope it is used in. The short period must not empty it.
+
+    https://learn.microsoft.com/en-us/azure/api-management/rate-limit-by-key-policy
+    """
+    assert _statuses(inbound, [1000.0, 1010.0, 1020.0, 1059.0, 1200.0]) == [None, None, 429, 429, None]
+
+
+def test_the_order_of_two_periods_decides_whether_a_refused_call_is_counted() -> None:
+    """Local: a call the first policy counted stays counted when the second refuses it (docs/CAPABILITY-MATRIX.md)."""
+    every_ten_seconds = [1000.0 + 10 * call for call in range(9)]
+    assert _statuses(_SHORT + _LONG, every_ten_seconds) == [None, None] + [429] * 7
+    assert _statuses(_LONG + _SHORT, every_ten_seconds) == [None, None, 429, 429, 429, 429, None, None, 429]
+
+
+@pytest.mark.parametrize("periods", [(300,), (300, 60)])
+def test_a_call_does_not_walk_every_call_counted_for_its_key(periods: tuple[int, ...]) -> None:
+    walked = 0
+
+    class Counted(_SharedCalls):
+        def __iter__(self):
+            nonlocal walked
+            for stamp in super().__iter__():
+                walked += 1
+                yield stamp
+
+    def limit(period: int) -> Any:
+        return _doc(f'<rate-limit-by-key calls="200000" renewal-period="{period}" counter-key="k" />')
+
+    bucket = Counted()
+    store = {"rate-limit-by-key:k": bucket}
+    bucket.extend([1000.0] * 100_000)
+    for period in periods:
+        request = _request(variables={"rate_limit_store": store})
+        assert apply_inbound([limit(period)], request, _runtime(1001.0)) is None
+    assert store["rate-limit-by-key:k"] is bucket and len(bucket) == 100_000 + len(periods)
+    assert walked < 10
+
+
+def test_one_key_counted_over_two_periods_keeps_the_shorter_limit() -> None:
+    inbound = (
+        '<rate-limit-by-key calls="1" renewal-period="10" counter-key="k" />'
+        '<rate-limit-by-key calls="100" renewal-period="60" counter-key="k" />'
+    )
+    assert _statuses(inbound, [1000.0, 1005.0, 1011.0]) == [None, 429, None]
+
+
+@pytest.mark.parametrize("inbound", [_SHORT + _LONG, _LONG + _SHORT])
+def test_a_token_bucket_counted_with_two_limits_is_not_refilled_by_the_other(inbound: str) -> None:
+    config = GatewayConfig(throttling={"algorithm": "token-bucket"})
+    seen = _statuses(inbound, [1000.0, 1002.0, 1004.0, 1006.0, 1100.0], runtime={"gateway_config": config})
+    assert seen == [None, None, 429, 429, None]
+
+
+def test_one_key_with_an_hourly_and_a_daily_quota_reaches_both() -> None:
+    """https://learn.microsoft.com/en-us/azure/api-management/quota-by-key-policy"""
+    hourly = '<quota-by-key calls="{}" renewal-period="3600" counter-key="k" />'
+    daily = '<quota-by-key calls="{}" renewal-period="86400" counter-key="k" />'
+    day = 86400.0 * 20000
+    hours = [day + 3600 * hour for hour in range(4)]
+    assert _statuses(hourly.format(100) + daily.format(2), hours) == [None, None, 403, 403]
+    assert _statuses(daily.format(100) + hourly.format(1), [day, day + 1, day + 3600]) == [None, 403, None]
+
+
+@pytest.mark.parametrize("policy", ["rate-limit", "quota"])
+def test_an_operation_limit_is_for_the_api_it_is_written_in(policy: str) -> None:
+    """Operations are "within an API": another API's operation of the same name has no such limit.
+
+    https://learn.microsoft.com/en-us/azure/api-management/rate-limit-policy
+    """
+    inbound = (
+        f'<{policy} calls="100" renewal-period="300"><api id="orders" calls="50" renewal-period="300">'
+        f'<operation id="list" calls="1" renewal-period="300" /></api>'
+        f'<api id="users" calls="50" renewal-period="300"><operation id="list" calls="2" renewal-period="300" /></api>'
+        f"</{policy}>"
+    )
+    refused = 429 if policy == "rate-limit" else 403
+    caller = {"subscription_id": "s", "operation_id": "list"}
+    times = [1000.0] * 3
+    assert _statuses(inbound, times, api_id="orders", **caller) == [None, refused, refused]
+    assert _statuses(inbound, times, api_id="users", **caller) == [None, None, refused]
+    assert _statuses(inbound, times, api_id="other", **caller) == [None, None, None]
+    stores: dict[str, Any] = {"rate_limit_store": {}, "quota_store": {}}
+    assert _statuses(inbound, [1000.0], api_id="orders", **stores, **caller) == [None]
+    assert _statuses(inbound, times, api_id="users", **stores, **caller) == [None, None, refused]
+
+
+def test_a_variable_called_subscription_id_does_not_start_a_new_counter() -> None:
+    inbound = (
+        '<set-variable name="subscription_id" value="@(Guid.NewGuid().ToString())" />'
+        '<rate-limit calls="1" renewal-period="60" />'
+    )
+    assert _statuses(inbound, [1000.0, 1001.0], subscription_id="s") == [None, 429]

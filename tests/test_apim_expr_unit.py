@@ -25,6 +25,7 @@ import pytest
 
 from app import apim_expr
 from app.apim_expr import (
+    _GATEWAY_FACTS,
     CalloutBody,
     CalloutResponse,
     ExpressionMap,
@@ -40,6 +41,10 @@ from app.apim_expr import (
 from app.policy import PolicyRequest
 
 
+def _of_the_gateway(name: str) -> bool:
+    return name.startswith("_") or name in _GATEWAY_FACTS
+
+
 def _request(**overrides: object) -> PolicyRequest:
     fields: dict[str, object] = {
         "method": "GET",
@@ -49,6 +54,12 @@ def _request(**overrides: object) -> PolicyRequest:
         "variables": {},
     }
     fields.update(overrides)
+    # The tables below write both kinds together: what the gateway knows of the call, and what a policy set.
+    written: dict[str, object] = fields["variables"]  # type: ignore[assignment]
+    by_policy = {name: written[name] for name in written if not _of_the_gateway(name)}
+    if by_policy:
+        fields["policy_variables"] = by_policy
+        fields["variables"] = {name: written[name] for name in written if _of_the_gateway(name)}
     return PolicyRequest(**fields)  # type: ignore[arg-type]
 
 
