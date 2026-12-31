@@ -47,7 +47,8 @@ def _request(value: str = "alpha") -> PolicyRequest:
         path=f"/api/{value}",
         query={"mode": value, "repeated": ["first", value]},
         headers={"X-Value": value, "Authorization": value},
-        variables={"key": value, "request_id": "request-1", "_matched_parameters": {"id": value}},
+        variables={"request_id": "request-1", "_matched_parameters": {"id": value}},
+        policy_variables={"key": value},
         body=b'{"message":"request"}',
         response_status_code=201,
         response_headers={"X-Response": value},
@@ -154,7 +155,7 @@ async def _callout_output(traced: bool) -> dict[str, Any]:
             "request_body": request.body.decode(),
             "response_body": request.response_body.decode(),
             "response_headers": dict(request.response_headers or {}),
-            "remaining_callout_body": request.variables["orders"].Body.AsString(),
+            "remaining_callout_body": request.policy_variables["orders"].Body.AsString(),
             # The listTrace entries carry clock readings, so they are left out of the frozen output.
             "trace": {key: value for key, value in asdict(trace).items() if key not in {"entries", "started"}}
             if trace

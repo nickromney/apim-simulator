@@ -75,14 +75,14 @@ def test_retry_runs_children_once_then_while_condition_holds() -> None:
     )
     req = _request()
     asyncio.run(apply_inbound_async([doc], req, _runtime()))
-    assert req.variables["n"] == 3
+    assert req.policy_variables["n"] == 3
 
 
 def test_retry_false_condition_still_runs_children_once() -> None:
     doc = parse_policies_xml(_retry('condition="false" count="5" interval="0"', _COUNTER))
     req = _request()
     asyncio.run(apply_inbound_async([doc], req, _runtime()))
-    assert req.variables["n"] == 1
+    assert req.policy_variables["n"] == 1
 
 
 def test_retry_stops_when_count_is_used_up() -> None:
@@ -90,7 +90,7 @@ def test_retry_stops_when_count_is_used_up() -> None:
     req = _request()
     runtime = _runtime()
     asyncio.run(apply_inbound_async([doc], req, runtime))
-    assert req.variables["n"] == 3
+    assert req.policy_variables["n"] == 3
     assert runtime.trace is not None
     assert runtime.trace.steps[-1] == {"step": "retry", "stopped": "count", "retries": 2}
 
@@ -145,7 +145,7 @@ def test_retry_around_send_request_retries_until_the_callout_succeeds() -> None:
     sleeps: list[float] = []
     asyncio.run(apply_inbound_async([doc], req, _runtime(handler, sleeps)))
     assert len(calls) == 3
-    assert req.variables["response"].StatusCode == 200
+    assert req.policy_variables["response"].StatusCode == 200
     assert sleeps == [1.0]
 
 
@@ -275,3 +275,73 @@ def test_retry_around_forward_request_stops_on_success() -> None:
 
     assert resp.status_code == 200
     assert resp.json() == {"attempt": 2}
+
+
+def test_retry_around_a_concurrency_limit_takes_the_slot_again_for_each_try() -> None:
+    """The slot of the first try is free once its backend has answered, so one caller never blocks itself."""
+    calls: list[int] = []
+    held: list[dict[str, int]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        held.append(dict(client.app.state.concurrency_slots))
+        return httpx.Response(503 if len(calls) < 3 else 200, text="ok")
+
+    policy = _retry(
+        'condition="@(context.Response.StatusCode == 503)" count="3" interval="0"',
+        '<limit-concurrency key="k" max-count="1"><forward-request /></limit-concurrency>',
+        "backend",
+    )
+    with _gateway(policy, handler) as client:
+        for _ in range(2):  # and nothing stays held afterwards
+            assert client.get("/api/x").status_code == 200
+    assert len(calls) == 4
+    assert held == [{"k": 1}] * 4
+
+
+def test_a_policy_that_refuses_a_retry_ends_the_call() -> None:
+    """A child's refusal on a later run was dropped, and the backend called again regardless."""
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(503)
+
+    policy = (
+        '<policies><backend><limit-concurrency key="held" max-count="1">'
+        '<retry condition="@(context.Response.StatusCode == 503)" count="3" interval="0">'
+        f'{_COUNTER}<limit-concurrency key="@((int)context.Variables[&quot;n&quot;] == 1 ? &quot;free&quot; : &quot;held&quot;)"'
+        ' max-count="1"><forward-request /></limit-concurrency>'
+        "</retry></limit-concurrency></backend></policies>"
+    )
+    with _gateway(policy, handler) as client:
+        response = client.get("/api/x")
+    assert response.status_code == 429
+    assert len(calls) == 1
+
+
+_FAILS = "@(int.Parse(&quot;x&quot;))"
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        'condition="@(int.Parse(&quot;x&quot;) == 1)" count="1" interval="0"',
+        f'condition="true" count="{_FAILS}" interval="0"',
+        f'condition="true" count="1" interval="{_FAILS}"',
+    ],
+)
+def test_the_reply_held_when_a_retry_fails_is_closed(attributes: str) -> None:
+    closed: list[bool] = []
+
+    class Body(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"never read"
+
+        async def aclose(self) -> None:
+            closed.append(True)
+
+    policy = _retry(attributes, "<forward-request />", "backend")
+    with _gateway(policy, lambda request: httpx.Response(200, stream=Body())) as client:
+        assert client.get("/api/x").status_code == 500
+    assert closed == [True]

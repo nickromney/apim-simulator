@@ -99,7 +99,8 @@ DECLARED: dict[str, frozenset[str]] = {
             "output-token-variable-name",
         }
     ),
-    "validate-jwt/openid-config": frozenset({"url"}),
+    # validate-connectivity was not tried on the live service; Microsoft's page declares it.
+    "validate-jwt/openid-config": frozenset({"url", "validate-connectivity"}),
     "validate-jwt/issuer-signing-keys": frozenset(),
     "validate-jwt/issuer-signing-keys/key": frozenset({"id", "certificate-id", "n", "e"}),
     "validate-jwt/decryption-keys": frozenset(),
@@ -130,6 +131,8 @@ DECLARED: dict[str, frozenset[str]] = {
     "validate-azure-ad-token/backend-application-ids": frozenset(),
     "validate-azure-ad-token/backend-application-ids/application-id": frozenset(),
     "validate-azure-ad-token/audiences": frozenset(),
+    "validate-azure-ad-token/decryption-keys": frozenset(),
+    "validate-azure-ad-token/decryption-keys/key": frozenset({"id", "certificate-id"}),
     "validate-azure-ad-token/audiences/audience": frozenset(),
     "validate-azure-ad-token/required-claims": frozenset(),
     "validate-azure-ad-token/required-claims/claim": frozenset({"name", "match", "separator"}),
@@ -222,8 +225,85 @@ DECLARED: dict[str, frozenset[str]] = {
     "azure-openai-emit-token-metric/dimension": frozenset({"name", "value"}),
 }
 
+# The other elements the gateway reads. Their attributes are checked by their own parser, or not at all.
+_OTHERS = frozenset(
+    {
+        "base",
+        "include-fragment",
+        "rewrite-uri",
+        "find-and-replace",
+        "json-to-xml",
+        "xml-to-json",
+        "check-header",
+        "ip-filter",
+        "rate-limit",
+        "rate-limit/api",
+        "rate-limit/api/operation",
+        "rate-limit-by-key",
+        "quota",
+        "quota/api",
+        "quota/api/operation",
+        "quota-by-key",
+        "cache-lookup",
+        "cache-store",
+        "llm-content-safety",
+        "llm-semantic-cache-lookup",
+        "llm-semantic-cache-store",
+        "azure-openai-semantic-cache-lookup",
+        "azure-openai-semantic-cache-lookup/vary-by",
+        "azure-openai-semantic-cache-store",
+        "trace",
+        "validate-content",
+        "validate-content/content",
+        "validate-content/content-type-map",
+        "validate-content/content-type-map/type",
+        "validate-headers",
+        "validate-headers/header",
+        "validate-parameters",
+        "validate-parameters/headers",
+        "validate-parameters/headers/parameter",
+        "validate-parameters/query",
+        "validate-parameters/query/parameter",
+        "validate-parameters/path",
+        "validate-parameters/path/parameter",
+        "validate-status-code",
+        "validate-status-code/status-code",
+        "xsl-transform",
+        "xsl-transform/parameter",
+    }
+)
+# What a stylesheet holds is its own.
+_STYLESHEETS = tuple(f"{{http://www.w3.org/1999/XSL/Transform}}{name}" for name in ("stylesheet", "transform"))
+
+_CALLOUT_POLICIES = (
+    "set-url",
+    "set-method",
+    "set-header",
+    "set-body",
+    "authentication-certificate",
+    "authentication-managed-identity",
+    "proxy",
+)
 # Policies that hold others which never reach the policy parser as elements of their own.
-_HOLDS_POLICIES = frozenset({"return-response", "send-request", "send-one-way-request"})
+_HOLDS_POLICIES: dict[str, tuple[str, ...]] = {
+    # `body` is the simulator's own, kept for policies written before it took set-body.
+    "return-response": ("set-status", "set-header", "set-body", "body"),
+    "send-request": _CALLOUT_POLICIES,
+    "send-one-way-request": _CALLOUT_POLICIES,
+}
+
+# What these hold is content, or policies the parser meets on their own (a `wait` names its own).
+OPEN = frozenset(
+    {
+        "choose/when",
+        "choose/otherwise",
+        "retry",
+        "limit-concurrency",
+        "wait",
+        "set-body",
+        "cross-domain",
+    }
+)
 
 
 def undeclared_attribute_refusal(policy: Element) -> str | None:
@@ -242,6 +322,49 @@ def _refusal(element: Element, path: str, policy: str) -> str | None:
         inside = f"{path}/{child.tag}"
         nested = path in _HOLDS_POLICIES and inside not in DECLARED and child.tag in DECLARED
         refusal = _refusal(child, child.tag, child.tag) if nested else _refusal(child, inside, policy)
+        if refusal is not None:
+            return refusal
+    return None
+
+
+def _children() -> dict[str, tuple[str, ...]]:
+    """The children each element takes: those with a path under it, and for most elements that is none."""
+    paths = (*DECLARED, *sorted(_OTHERS))
+    children: dict[str, tuple[str, ...]] = {path: () for path in paths if path not in OPEN}
+    for path in paths:
+        parent, _, child = path.rpartition("/")
+        if parent:
+            children[parent] = (*children[parent], child)
+    children["xsl-transform"] += _STYLESHEETS
+    return children | _HOLDS_POLICIES
+
+
+CHILDREN = _children()
+
+
+def undeclared_child_refusal(policy: Element) -> str | None:
+    """The refusal of the first child element a policy does not declare, or None.
+
+    Without it a misspelt `<required-claim>`, or a `check-header` written inside a `set-variable`, was
+    left out in silence. The wording is a live gateway's for a `wait` (2026-12-12).
+    """
+    return _child_refusal(policy, policy.tag, policy.tag)
+
+
+def _child_refusal(element: Element, path: str, policy: str) -> str | None:
+    expected = CHILDREN.get(path)
+    if expected is None:
+        return None  # open, or not an element of ours: the parser refuses that
+    for child in element:
+        if child.tag not in expected:
+            possible = f" List of possible elements expected: '{', '.join(expected)}'." if expected else ""
+            return (
+                f"Error in element '{policy}': "
+                f"The element '{element.tag}' has invalid child element '{child.tag}'.{possible}"
+            )
+        inside = f"{path}/{child.tag}"
+        nested = path in _HOLDS_POLICIES and inside not in CHILDREN
+        refusal = _child_refusal(child, child.tag, child.tag) if nested else _child_refusal(child, inside, policy)
         if refusal is not None:
             return refusal
     return None

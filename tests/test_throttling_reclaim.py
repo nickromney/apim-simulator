@@ -70,7 +70,8 @@ def _call(
     response = apply_inbound([_doc(inbound)], req, runtime)
     req.response_status_code = 200
     finalize_deferred_actions(req, runtime)
-    seen = {k: v for k, v in req.variables.items() if k not in {"rate_limit_store", "quota_store"}}
+    stores = {"rate_limit_store", "quota_store"}
+    seen = {k: v for k, v in {**req.variables, **req.policy_variables}.items() if k not in stores}
     return {
         "status": None if response is None else response.status_code,
         "headers": None if response is None else dict(response.headers),

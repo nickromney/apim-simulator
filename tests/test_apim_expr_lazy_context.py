@@ -378,7 +378,7 @@ def _count(monkeypatch: pytest.MonkeyPatch, name: str) -> list[int]:
 def test_an_expression_that_reads_no_request_part_builds_none(monkeypatch: pytest.MonkeyPatch) -> None:
     headers = _count(monkeypatch, "_header_view")
     query = _count(monkeypatch, "_query_view")
-    request = _req(headers={"x-key": "demo"}, query={"mode": "debug"}, variables={"x": "LOCAL"})
+    request = _req(headers={"x-key": "demo"}, query={"mode": "debug"}, policy_variables={"x": "LOCAL"})
     assert evaluate_apim_expression('@(context.Variables["x"] == "LOCAL")', build_expression_context(request))
     assert headers == [0]
     assert query == [0]
@@ -401,7 +401,7 @@ def test_a_part_is_built_once_per_context_however_often_it_is_read(monkeypatch: 
 def test_the_request_is_unreachable_from_expressions_and_liquid() -> None:
     from app.policy_rewrite import _parse_set_body
 
-    request = _req(headers={"x-key": "demo"}, variables={"secret": "s3cret"})
+    request = _req(headers={"x-key": "demo"}, policy_variables={"secret": "s3cret"})
     context = build_expression_context(request)
     for member in ("_source", "__dict__", "__slots__", "_headers"):
         with pytest.raises(ValueError, match="Private expression members are not accessible"):

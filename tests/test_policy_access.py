@@ -217,3 +217,28 @@ def test_ip_filter_reads_an_ipv4_caller_on_a_dual_stack_socket_as_ipv4(ip: str) 
     assert _ip("forbid", address, ip).status_code == 403
     assert _ip("allow", address, ip) is None
     assert _ip("forbid", "<address>::ffff:10.0.0.1</address>", "10.0.0.1").status_code == 403
+
+
+@pytest.mark.parametrize("name", ["client_ip", "subscription_id", "rate_limit_store", "_policy_step"])
+def test_a_variable_named_like_a_gateway_entry_leaves_that_entry_alone(name: str) -> None:
+    """A policy may choose any variable name; the gateway's own working entries share the dictionary."""
+    doc = _doc(
+        f'<set-variable name="{name}" value="mine" />'
+        f'<set-header name="x-read" exists-action="override"><value>@((string)context.Variables["{name}"])</value></set-header>'
+        f'<set-header name="x-listed" exists-action="override"><value>@(context.Variables.ContainsKey("{name}").ToString())</value></set-header>'
+    )
+    request = _req(variables={"client_ip": "10.0.0.1", "subscription_id": "sub", "rate_limit_store": {}})
+    assert apply_inbound([doc], request) is None
+    assert request.headers["x-read"] == "mine"
+    assert request.headers["x-listed"] == "True"
+    assert request.variables.get(name) != "mine"
+
+
+def test_ip_filter_judges_the_caller_not_a_variable_called_client_ip() -> None:
+    doc = _doc(
+        '<set-variable name="client_ip" value="@(context.Request.Headers.GetValueOrDefault(&quot;X-Real-IP&quot;, &quot;&quot;))" />'
+        '<ip-filter action="allow"><address>10.1.1.1</address></ip-filter>'
+    )
+    denied = apply_inbound([doc], _req({"x-real-ip": "10.1.1.1"}, {"client_ip": "203.0.113.9"}))
+    assert denied is not None and denied.status_code == 403
+    assert apply_inbound([doc], _req({"x-real-ip": "203.0.113.9"}, {"client_ip": "10.1.1.1"})) is None

@@ -355,3 +355,52 @@ def test_last_error_reports_the_policy_reason_and_envelope_message() -> None:
     assert response.status_code == 403
     assert response.headers["err-reason"] == "HeaderValueNotAllowed"
     assert response.headers["err-message"] == "Header x-required does not contain required value. Access denied."
+
+
+def test_on_error_sends_each_value_of_a_header() -> None:
+    policy = """
+    <policies>
+      <inbound><check-header name="x-required" failed-check-httpcode="403" failed-check-error-message="no" ignore-case="false" /></inbound>
+      <on-error><set-header name="Set-Cookie" exists-action="override"><value>a=1</value><value>b=2</value></set-header></on-error>
+    </policies>
+    """
+    with _client(policy) as client:
+        response = client.get("/api/x")
+    assert response.status_code == 403
+    assert response.headers.get_list("set-cookie") == ["a=1", "b=2"]
+
+
+def test_last_error_is_the_refusing_policys_own() -> None:
+    """A validation that only detects leaves its finding behind; the quota that then refuses must not report it."""
+    policy = f"""
+    <policies>
+      <inbound>
+        <validate-content unspecified-content-type-action="detect" max-size="1" size-exceeded-action="detect" errors-variable-name="found" />
+        <quota-by-key calls="1" renewal-period="300" counter-key="k" />
+      </inbound>
+      <on-error>{ERROR_HEADERS}</on-error>
+    </policies>
+    """
+    with _client(policy) as client:
+        for _ in range(2):
+            response = client.post("/api/x", content=b"hello world", headers={"content-type": "text/plain"})
+    assert response.status_code == 403
+    assert response.headers["err-reason"] == "QuotaExceeded"
+    assert response.headers["err-message"].startswith("Out of call volume quota.")
+
+
+def test_an_error_in_a_retry_around_forward_request_enters_on_error() -> None:
+    policy = f"""
+    <policies>
+      <inbound />
+      <backend><retry condition="@(int.Parse(&quot;x&quot;) == 1)" count="2" interval="0"><forward-request /></retry></backend>
+      <outbound />
+      <on-error>{ERROR_HEADERS}</on-error>
+    </policies>
+    """
+    with _client(policy) as client:
+        response = client.get("/api/x")
+    assert response.status_code == 500
+    assert response.headers["err-source"] == "retry"
+    assert response.headers["err-reason"] == "ExpressionValueEvaluationFailure"
+    assert response.headers["err-section"] == "backend"

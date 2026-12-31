@@ -683,7 +683,9 @@ def test_callout_certificate_selection_does_not_leak_into_main_backend(pki):
     )
     xml = f'<policies><inbound><send-request mode="new" response-variable-name="side"><set-url>https://side.local</set-url><set-method>GET</set-method><authentication-certificate thumbprint="{thumbprint}" /></send-request></inbound></policies>'
     document = parse_policies_xml(xml)
-    req = PolicyRequest(method="GET", path="/api", query={}, headers={}, variables={"caller": "kept"})
+    req = PolicyRequest(
+        method="GET", path="/api", query={}, headers={}, variables={}, policy_variables={"caller": "kept"}
+    )
 
     async def run():
         async with httpx.AsyncClient(
@@ -692,8 +694,8 @@ def test_callout_certificate_selection_does_not_leak_into_main_backend(pki):
             await apply_inbound_async([document], req, PolicyRuntime(gateway_config=cfg, http_client=client))
 
     asyncio.run(run())
-    assert req.variables["side"].Body.AsString() == "side response"
-    assert req.variables["caller"] == "kept"
+    assert req.policy_variables["side"].Body.AsString() == "side response"
+    assert req.policy_variables["caller"] == "kept"
     assert "_authentication_certificate_thumbprint" not in req.variables
     assert "_authentication_certificate_id" not in req.variables
 

@@ -78,7 +78,7 @@ def test_discovers_keys_from_the_tenant_and_accepts_its_v2_issuer() -> None:
     result, req, requested = _run(_policy(attrs='output-token-variable-name="jwt"'), _token(oid="o1"))
     assert result is None
     assert requested[0] == f"https://login.microsoftonline.com/{TENANT}/v2.0/.well-known/openid-configuration"
-    assert req.variables["jwt"].Claims.GetValueOrDefault("oid") == "o1"
+    assert req.policy_variables["jwt"].Claims.GetValueOrDefault("oid") == "o1"
 
 
 def test_accepts_the_tenants_v1_issuer() -> None:

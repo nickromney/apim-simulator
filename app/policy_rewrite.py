@@ -218,7 +218,7 @@ class SetVariable(PolicyNode):
 
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
         rendered = evaluate_policy_value(self.value, req, runtime)
-        req.variables[self.name] = rendered
+        req.policy_variables[self.name] = rendered
         _record_variable_write(runtime, self.name, rendered, "set-variable")
         if isinstance(rendered, str):
             _record_expression(runtime, req, "set-variable", self.value, rendered)

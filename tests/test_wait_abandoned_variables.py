@@ -80,7 +80,7 @@ async def _run(
 
 
 def _set_names(req: PolicyRequest) -> set[str]:
-    return {name for name in NAMES if name in req.variables}
+    return {name for name in NAMES if name in req.policy_variables}
 
 
 def _outcome(
@@ -194,14 +194,16 @@ def test_a_loser_released_after_the_wait_returned_sets_nothing() -> None:
 
 
 def test_the_wait_leaves_the_same_variables_dict_on_the_request() -> None:
-    """Callers share the dict between requests (PolicyRequest(variables=...)); a wait must not replace it."""
+    """Callers share the dict between requests (PolicyRequest(policy_variables=...)); a wait must not replace it."""
 
     async def scenario() -> None:
         variables: dict = {"before": 1}
-        req = PolicyRequest(method="GET", path="/api/test", query={}, headers={}, variables=variables)
+        req = PolicyRequest(
+            method="GET", path="/api/test", query={}, headers={}, variables={}, policy_variables=variables
+        )
         await _run(_wait("any", _send("ok1"), _send("ok2")) + _set("x"), {"ok1": 0, "ok2": 1}, req)
-        assert req.variables is variables
-        assert type(req.variables) is dict
+        assert req.policy_variables is variables
+        assert type(req.policy_variables) is dict
         assert {"before", "ok1", "x"} <= set(variables)
         assert "ok2" not in variables
 
@@ -222,8 +224,8 @@ def test_variable_writers_outside_a_wait_are_unchanged() -> None:
         return await _run(inbound, {"ok1": 0, "bad": 0})
 
     req = asyncio.run(scenario())
-    assert req.variables["ok1"].StatusCode == 200
-    assert req.variables["bad"] is None
-    assert req.variables["x"] == "set"
-    assert req.variables["c"] == "cached"
-    assert req.variables["slow"] == "fallback"
+    assert req.policy_variables["ok1"].StatusCode == 200
+    assert req.policy_variables["bad"] is None
+    assert req.policy_variables["x"] == "set"
+    assert req.policy_variables["c"] == "cached"
+    assert req.policy_variables["slow"] == "fallback"

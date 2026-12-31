@@ -101,14 +101,11 @@ class SendServiceBusMessage(PolicyNode):
             if attrs.get("ignore-error", "false").lower() != "true":
                 raise HTTPException(500, f"send-service-bus-message failed: {exc}") from exc
             if variable:
-                req.variables[variable] = {"Error": {"Reason": "SendFailed", "Message": str(exc)}}
+                req.policy_variables[variable] = {"Error": {"Reason": "SendFailed", "Message": str(exc)}}
             return None
         if variable:
-            req.variables[variable] = {
-                "MessageId": message_id,
-                "SessionId": session_id,
-                "TimeToLive": attrs.get("time-to-live"),
-            }
+            sent = {"MessageId": message_id, "SessionId": session_id, "TimeToLive": attrs.get("time-to-live")}
+            req.policy_variables[variable] = sent
         return None
 
 

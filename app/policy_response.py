@@ -47,7 +47,7 @@ class ReturnResponse(PolicyNode):
         _record_entry(runtime, req, "return-response", trace_entries.response_returned(code_name, reason, headers))
 
     def apply(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
-        source = req.variables.get(self.response_variable_name) if self.response_variable_name else None
+        source = req.policy_variables.get(self.response_variable_name) if self.response_variable_name else None
         if self.response_variable_name and not isinstance(source, CalloutResponse):
             raise HTTPException(
                 status_code=500,
@@ -71,6 +71,7 @@ class ReturnResponse(PolicyNode):
             query=dict(req.query),
             headers=out_headers,
             variables=req.variables,
+            policy_variables=req.policy_variables,
             # Expressions in the response still read the original request body,
             # for example to copy a JSON-RPC id into the reply.
             body=req.body,

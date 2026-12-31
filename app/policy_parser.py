@@ -18,7 +18,7 @@ from app.apim_expr import is_apim_expression
 from app.config import GatewayConfig
 from app.named_values import resolve_named_values_in_text, validate_named_value_references
 from app.policy_access import _parse_check_header, _parse_cors, _parse_ip_filter
-from app.policy_attributes import undeclared_attribute_refusal
+from app.policy_attributes import undeclared_attribute_refusal, undeclared_child_refusal
 from app.policy_authentication import (
     _parse_authentication_basic,
     _parse_authentication_certificate,
@@ -106,6 +106,8 @@ def _parse_choose(
             in_fragment=in_fragment,
         )
         branches.append((cond, steps))
+    if len(el.findall("otherwise")) > 1:
+        raise HTTPException(status_code=500, detail="choose allows only one otherwise")
     otherwise_el = el.find("otherwise")
     otherwise_steps = (
         _parse_children(
@@ -383,6 +385,7 @@ def _parse_included_fragment(
     if not (child.attrib.get("fragment-id") or "").strip():
         raise HTTPException(status_code=500, detail="include-fragment requires fragment-id")
     _reject_unknown_attributes(child, {"fragment-id"}, "include-fragment")
+    _refuse_bad_attributes(child)
     fragment_id = (child.attrib.get("fragment-id") or "").strip()
     if is_apim_expression(fragment_id):
         raise HTTPException(status_code=500, detail="include-fragment fragment-id does not allow expressions")
@@ -452,8 +455,8 @@ _CONSTANT_ELEMENTS: dict[str, Callable[[], PolicyNode]] = {
 
 
 def _refuse_bad_attributes(el: Element) -> None:
-    """Fail the policy for an undeclared attribute, then for an expression of the wrong type, as Azure does."""
-    problem = undeclared_attribute_refusal(el) or element_type_error(el)
+    """Fail the policy for an undeclared attribute or child, then for an expression of the wrong type, as Azure does."""
+    problem = undeclared_attribute_refusal(el) or undeclared_child_refusal(el) or element_type_error(el)
     if problem:
         raise HTTPException(status_code=500, detail=problem)
 
@@ -580,6 +583,19 @@ def _resolve_policy_fragment_named_values(policy_fragments: dict[str, str], conf
     return resolved
 
 
+_SECTIONS = ("inbound", "backend", "outbound", "on-error")
+
+
+def _check_sections(root: Element) -> None:
+    """Refuse a section that is misspelt or written twice; the policies in it would never run."""
+    seen: set[str] = set()
+    for child in root:
+        if child.tag not in _SECTIONS or child.tag in seen:
+            problem = "is repeated" if child.tag in seen else "is not a policy section"
+            raise HTTPException(status_code=500, detail=f"Policies XML element <{child.tag}> {problem}")
+        seen.add(child.tag)
+
+
 def parse_policies_xml(
     xml: str,
     *,
@@ -595,6 +611,7 @@ def parse_policies_xml(
         raise HTTPException(status_code=500, detail="Invalid policies XML") from exc
     if root.tag != "policies":
         raise HTTPException(status_code=500, detail="Policies XML must have <policies> root")
+    _check_sections(root)
     if gateway_config is not None:
         _resolve_policy_tree_named_values(root, gateway_config)
 

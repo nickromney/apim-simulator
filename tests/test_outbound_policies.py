@@ -263,3 +263,45 @@ def test_outbound_set_body_response_is_what_gets_cached() -> None:
     assert hits == [1]
     assert second.text == "final"
     assert second.headers["content-length"] == "5"
+
+
+_COOKIES = ["a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT", "b=2"]
+
+
+def test_a_changed_body_leaves_two_cookies_as_two_headers() -> None:
+    """Joined by a comma, they are one broken cookie to a browser."""
+    upstream = httpx.Response(200, text="ok", headers=[("set-cookie", cookie) for cookie in _COOKIES])
+    response = _run("<set-body>new</set-body>", upstream=upstream)
+    assert response.text == "new"
+    assert response.headers.get_list("set-cookie") == _COOKIES
+
+
+def test_outbound_return_response_sends_each_header_value() -> None:
+    values = "".join(f"<value>{cookie}</value>" for cookie in _COOKIES)
+    response = _run(f'<return-response><set-header name="Set-Cookie">{values}</set-header></return-response>')
+    assert response.headers.get_list("set-cookie") == _COOKIES
+
+
+def test_a_cached_reply_keeps_two_cookies_as_two_headers() -> None:
+    calls: list[int] = []
+    upstream = httpx.Response(200, text="ok", headers=[("set-cookie", cookie) for cookie in _COOKIES])
+    config = GatewayConfig(
+        allow_anonymous=True,
+        routes=[
+            RouteConfig(
+                name="cached",
+                path_prefix="/api",
+                upstream_base_url="http://upstream",
+                policies_xml="""<policies>
+  <inbound><cache-lookup vary-by-developer="false" vary-by-developer-groups="false" /></inbound>
+  <backend><forward-request /></backend>
+  <outbound><cache-store duration="60" /></outbound>
+</policies>""",
+            )
+        ],
+    )
+    transport = httpx.MockTransport(lambda request: calls.append(1) or upstream)
+    with TestClient(create_app(config=config, http_client=httpx.AsyncClient(transport=transport))) as client:
+        first, second = client.get("/api/x"), client.get("/api/x")
+    assert first.headers.get_list("set-cookie") == second.headers.get_list("set-cookie") == _COOKIES
+    assert calls == [1]

@@ -71,7 +71,7 @@ def test_source_regex_and_max_age_default():
     assert _evaluate(expression, response_headers={}) == ""
     conditional = '@(context.Variables.ContainsKey("maxAge") ? int.Parse((string)context.Variables["maxAge"]) : 3600)'
     assert _evaluate(conditional) == 3600
-    assert _evaluate(conditional, variables={"maxAge": "600"}) == 600
+    assert _evaluate(conditional, policy_variables={"maxAge": "600"}) == 600
 
 
 @pytest.mark.parametrize(
@@ -82,7 +82,7 @@ def test_regex_replace_uses_dotnet_substitutions(replacement, expected):
     assert (
         _evaluate(
             '@(Regex.Replace("ab", "(?<word>ab)", (string)context.Variables["replacement"]))',
-            variables={"replacement": replacement},
+            policy_variables={"replacement": replacement},
         )
         == expected
     )
@@ -326,4 +326,4 @@ def test_source_send_request_composition_json_constructors():
         name: CalloutResponse(status_code=200, headers={}, content=json.dumps({"name": name}).encode())
         for name in ["revenuedata", "materialdata", "throughputdata", "accidentdata"]
     }
-    assert json.loads(_evaluate(expression, variables=variables)) == {name: {"name": name} for name in variables}
+    assert json.loads(_evaluate(expression, policy_variables=variables)) == {name: {"name": name} for name in variables}

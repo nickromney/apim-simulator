@@ -75,6 +75,7 @@ def _finalize(
         query=dict(req.query),
         headers=dict(req.headers),
         variables=req.variables,
+        policy_variables=req.policy_variables,
         body=req.body,
         response_status_code=status,
         response_headers=response_headers,
@@ -441,15 +442,15 @@ def test_llm_token_limit_initializes_consumed_variable_in_backend_then_updates_o
     req = _request({}, {})
 
     assert apply_inbound([doc], req, runtime) is None
-    assert "consumed" not in req.variables
+    assert "consumed" not in req.policy_variables
 
     assert apply_backend([doc], req, runtime) is None
-    estimated = req.variables["consumed"]
+    estimated = req.policy_variables["consumed"]
     assert isinstance(estimated, int)
     assert estimated > 0
 
     _finalize(req, runtime)
-    assert req.variables["consumed"] == 60
+    assert req.policy_variables["consumed"] == 60
 
 
 def test_llm_token_limit_reads_vertex_usage_metadata() -> None:
@@ -605,7 +606,7 @@ def test_llm_emit_token_metric_defaults_namespace_and_evaluates_dimension_names(
     emitted: list[tuple[int, dict[str, str]]] = []
     runtime = PolicyRuntime(llm_metric_emitter=lambda amount, attributes: emitted.append((amount, attributes)))
     req = _request({}, {})
-    req.variables["dimension_name"] = "dynamic-name"
+    req.policy_variables["dimension_name"] = "dynamic-name"
     assert apply_inbound([doc], req, runtime) is None
     _finalize(req, runtime)
 
@@ -624,3 +625,26 @@ def test_llm_emit_token_metric_rejects_more_than_five_dimensions() -> None:
         _policy_doc(
             f"<policies><inbound><llm-emit-token-metric>{dimensions}</llm-emit-token-metric></inbound></policies>"
         )
+
+
+@pytest.mark.parametrize("hourly_first", [True, False])
+def test_one_key_with_an_hourly_and_a_daily_token_quota_reaches_both(hourly_first: bool) -> None:
+    """Each period has its own window: https://learn.microsoft.com/en-us/azure/api-management/llm-token-limit-policy"""
+    limits = [
+        f'<llm-token-limit counter-key="k" token-quota="{quota}" token-quota-period="{period}" '
+        'estimate-prompt-tokens="false" />'
+        for quota, period in ((100_000, "Hourly"), (100, "Daily"))
+    ]
+    inbound = "".join(limits if hourly_first else reversed(limits))
+    doc = _policy_doc(f"<policies><inbound>{inbound}</inbound></policies>")
+    rates: dict[str, Any] = {}
+    quotas: dict[str, Any] = {}
+    seen = []
+    for hour in range(4):
+        runtime = PolicyRuntime(clock=lambda hour=hour: 86400.0 * 20000 + 3600 * hour)
+        req = _request(rates, quotas)
+        refusal = apply_inbound([doc], req, runtime)
+        if refusal is None:
+            _finalize(req, runtime)  # 60 tokens
+        seen.append(refusal.status_code if refusal is not None else 200)
+    assert seen == [200, 200, 403, 403]

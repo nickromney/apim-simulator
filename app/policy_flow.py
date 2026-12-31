@@ -107,6 +107,24 @@ class Retry(PolicyNode):
     async def run_children(self, req: PolicyRequest, runtime: PolicyRuntime | None) -> ResponseSpec | None:
         return await _apply_steps_async(self.steps, req, runtime)
 
+    async def run_children_again(self, req: PolicyRequest, runtime: PolicyRuntime | None) -> ResponseSpec | None:
+        """Run the children for another forward: slots their last run took are free, as its backend has answered."""
+        for release in req.variables.pop("_retry_slots", ()):
+            release()
+        req.variables.pop("_forward_request_present", None)
+        return await self._run_forwarding_children(req, runtime)
+
+    async def _run_forwarding_children(self, req: PolicyRequest, runtime: PolicyRuntime | None) -> ResponseSpec | None:
+        held_before = len(PENDING_SLOT_RELEASES.get() or ())
+        out = await self.run_children(req, runtime)
+        req.variables["_retry_slots"] = (PENDING_SLOT_RELEASES.get() or [])[held_before:]
+        return out
+
+    def goes_again(self, req: PolicyRequest) -> bool:
+        """Whether the condition asks for another run. An error in it is the retry's, not its last child's."""
+        _set_policy_execution_context(req, self)
+        return self.condition(req)
+
     async def apply_async(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> ResponseSpec | None:
         token = IN_RETRY.set(True)
         try:
@@ -118,13 +136,13 @@ class Retry(PolicyNode):
         if self.wraps_forward:
             req.variables["_retry_forward"] = self
             _record_step(runtime, "retry", {"attempt": 0, "wraps_forward": True})
-            return await self.run_children(req, runtime)
+            return await self._run_forwarding_children(req, runtime)
         out = await self.run_children(req, runtime)
         if out is not None:
             return out
         count = self.retry_count(req, runtime)
         for retry_number in range(1, count + 1):
-            if not self.condition(req):
+            if not self.goes_again(req):
                 _record_step(runtime, "retry", {"stopped": "condition", "retries": retry_number - 1})
                 return None
             delay = self.delay_seconds(retry_number, req, runtime)
@@ -295,22 +313,22 @@ class Wait(PolicyNode):
 
 @contextmanager
 def _guarded_variables(req: PolicyRequest) -> Generator[None]:
-    """Guard `req.variables` for the outermost wait, until every child of it and of any wait in it has ended.
+    """Guard both sets of variables for the outermost wait, until every child of it and of any wait in it has ended.
 
-    Then the request gets its own dict back, with the changes made, because callers share it.
+    Then the request gets its own dicts back, with the changes made, because callers share them.
     """
-    variables = req.variables
-    if isinstance(variables, WaitVariables):
+    if isinstance(req.variables, WaitVariables):
         yield
         return
-    guarded = WaitVariables(variables)
-    req.variables = guarded
+    variables, policy_variables = req.variables, req.policy_variables
+    req.variables, req.policy_variables = WaitVariables(variables), WaitVariables(policy_variables)
     try:
         yield
     finally:
-        variables.clear()
-        variables.update(guarded)
-        req.variables = variables
+        for own, guarded in ((variables, req.variables), (policy_variables, req.policy_variables)):
+            own.clear()
+            own.update(guarded)
+        req.variables, req.policy_variables = variables, policy_variables
 
 
 async def _run_wait_children(
@@ -377,6 +395,9 @@ async def _apply_steps_async(
 
 
 def _set_policy_execution_context(req: PolicyRequest, step: PolicyNode) -> None:
+    # What an earlier policy found, such as a validation in `detect` mode, is not this one's error.
+    req.variables.pop("_policy_error_detail", None)
+    req.variables.pop("_policy_error_reason", None)
     req.variables["_policy_step"] = element_name(step)
     req.variables["_policy_path"] = str(getattr(step, "_policy_path", "") or "")
     req.variables["_policy_id"] = str(getattr(step, "_policy_id", "") or "")

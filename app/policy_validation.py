@@ -102,10 +102,8 @@ def _record_validation_error(
         (policy, validation_rule), "Response not allowed" if req.in_outbound else "Bad request"
     )
     if errors_variable_name:
-        existing = req.variables.get(errors_variable_name)
-        errors = existing if isinstance(existing, list) else []
-        errors.append(error)
-        req.variables[errors_variable_name] = errors
+        found = req.policy_variables.get(errors_variable_name)
+        req.policy_variables[errors_variable_name] = [*(found if isinstance(found, list) else ()), error]
     _record_step(runtime, policy, {"error": error})
 
 

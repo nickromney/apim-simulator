@@ -125,6 +125,15 @@ def _claim_time(claims: dict[str, Any], name: str) -> DateTime | None:
     return DateTime.of(datetime.datetime.fromtimestamp(value, datetime.UTC))
 
 
+def claim_text(value: Any) -> str:
+    """One claim value as .NET's JWT library gives it: a JSON `true` is the text "true", an object its JSON."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, dict | list):
+        return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+    return str(value)
+
+
 class JwtValue:
     def __init__(self, claims: dict[str, Any], token: str, header: dict[str, Any] | None = None):
         header = header or {}
@@ -137,7 +146,7 @@ class JwtValue:
         self.Algorithm = None if header.get("alg") is None else str(header["alg"])
         self.Claims = ExpressionMap(
             {
-                key: [str(item) for item in value] if isinstance(value, list) else [str(value)]
+                key: [claim_text(item) for item in value] if isinstance(value, list) else [claim_text(value)]
                 for key, value in claims.items()
                 if value is not None
             }

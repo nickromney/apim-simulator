@@ -445,7 +445,7 @@ class LlmTokenLimitDeferred(DeferredPolicyAction):
             return None
         entry = _llm_quota_entry(
             quota_store,
-            f"llm-token-quota:{self.counter_key}",
+            f"llm-token-quota:{self.token_quota_period}:{self.counter_key}",
             now=now,
             period=self.token_quota_period,
         )
@@ -498,7 +498,7 @@ class LlmTokenLimitDeferred(DeferredPolicyAction):
             (charge.remaining_rate, self.remaining_tokens_variable_name),
         ):
             if name and value is not None:
-                req.variables[name] = value
+                req.policy_variables[name] = value
                 _record_variable_write(runtime, name, value, "llm-token-limit")
 
     def finalize(self, req: PolicyRequest, runtime: PolicyRuntime | None = None) -> None:
@@ -732,7 +732,7 @@ class LlmTokenLimit(PolicyNode):
             use.rate_used = _llm_rate_tokens_used(bucket)
             use.rate_retry_after = _llm_rate_retry_after(bucket, now)
         if isinstance(quota_store, dict) and use.quota:
-            entry = _llm_quota_entry(quota_store, f"llm-token-quota:{counter_key}", now=now, period=period)
+            entry = _llm_quota_entry(quota_store, f"llm-token-quota:{period}:{counter_key}", now=now, period=period)
             use.quota_used = int(entry.get("tokens") or 0)
             use.quota_retry_after = max(1, math.ceil(float(entry.get("window_end") or now) - now))
 
@@ -753,7 +753,7 @@ class LlmTokenLimit(PolicyNode):
             (self.retry_after_header_name or "Retry-After").lower(): str(retry_after),
         }
         if self.retry_after_variable_name:
-            req.variables[self.retry_after_variable_name] = retry_after
+            req.policy_variables[self.retry_after_variable_name] = retry_after
             _record_variable_write(runtime, self.retry_after_variable_name, retry_after, "llm-token-limit")
         if use.limit and self.remaining_tokens_header_name:
             headers[self.remaining_tokens_header_name.lower()] = str(max(0, use.limit - use.rate_used))
